@@ -8,6 +8,7 @@ Each repository lists both role repositories in its own boundary graph. The same
 file is kept in HOH and OMC; each side's validator compares it with the other's.
 """
 import json
+import os
 from pathlib import Path
 import subprocess
 import sys
@@ -15,14 +16,16 @@ import sys
 GRAPHS = ("graph/omc-boundary.jsonld", "graph/development-plan.jsonld")
 
 
-def run(*args, cwd=None, timeout=10):
-    return subprocess.run(args, cwd=cwd, capture_output=True, text=True, timeout=timeout, check=True).stdout.strip()
+def run(*args, cwd=None, timeout=10, clean=False):
+    # Git exports GIT_DIR and GIT_INDEX_FILE to hooks; a lookup in another repository must drop them.
+    env = {k: v for k, v in os.environ.items() if not k.startswith("GIT_")} if clean else None
+    return subprocess.run(args, cwd=cwd, env=env, capture_output=True, text=True, timeout=timeout, check=True).stdout.strip()
 
 
 def repository(path):
     """Origin URL of the repository holding path; worktrees resolve to their shared repository."""
-    common = Path(run("git", "rev-parse", "--path-format=absolute", "--git-common-dir", cwd=path))
-    return run("git", "remote", "get-url", "origin", cwd=common.parent).removesuffix(".git")
+    common = Path(run("git", "rev-parse", "--path-format=absolute", "--git-common-dir", cwd=path, clean=True))
+    return run("git", "remote", "get-url", "origin", cwd=common.parent, clean=True).removesuffix(".git")
 
 
 def role_repositories(top):
