@@ -1,0 +1,230 @@
+"""OMC launch adapter for enrolled POSIX owners and explicit CI source scopes."""
+import base64
+import hashlib
+import json
+from pathlib import Path
+import subprocess
+import time
+import threading
+import tempfile
+
+FUTURE_OBSERVATION_CATCHUP_SECONDS = 1
+
+
+def command(n, action, *arguments):
+    from .program_launch import remote, SSH
+    argv=[n['python'],n['runner'],'--config',n['config'],action,*arguments]
+    if n.get('wsl_distribution'):
+        argv=['wsl.exe','-d',n['wsl_distribution'],'-u','root','--exec',*argv]
+        values=','.join("'"+a.replace("'","''")+"'" for a in argv)
+        script="$a=@("+values+"); & $a[0] @($a[1..($a.Count-1)]); exit $LASTEXITCODE"
+        return [*SSH,n['ssh'][0],'powershell.exe -NoProfile -NonInteractive -EncodedCommand '+base64.b64encode(script.encode('utf-16le')).decode()]
+    if n.get('sudo'):
+        require_eval_owner(n)
+        argv=['sudo','-n',*argv]
+    return remote(n,argv)
+
+
+def require_eval_owner(n):
+    from .program_launch import require
+    if n.get('uid')=='host:dgx':
+        from .cluster_job import validate_source_scope
+        require(n.get('authority')=='METAHUMO','DGX authority must be preserved')
+        validate_source_scope(n['authority'],n['uid'],n.get('source_scope'))
+        require(n.get('state_root')=='/var/lib/omc-hoh-ci','Named DGX CI owner only')
+        return
+    require(n.get('authority')=='Dimension Walker' and n.get('uid')=='host:inspect-eval-01',
+            'Privileged owner transport is limited to the registered personal evaluation VM')
+
+
+def source_allowed(n,repository):
+    from .cluster_job import validate_source_scope
+    try:validate_source_scope(n['authority'],n['uid'],n.get('source_scope'))
+    except ValueError:return False
+    return n['authority']=='Dimension Walker' or repository in n['source_scope']['projects']
+
+
+def verify(n, value):
+    from .program_launch import require
+    for k in ('policy_sha256','runner_sha256','python_sha256'):
+        require(value.get(k)==n[k],'Cluster owner changed: '+k)
+    require(value.get('host_uid')==n['uid'],'Cluster host identity')
+
+
+def query(n, action='status', key=None, *, timeout=None, archive_sha256=None, guard=None):
+    from .program_launch import require
+    args=['--key',key] if key else []
+    if action=='cancel':
+        require(guard is not None,'Cancellation requires the original execution guard')
+        args+=['--expected',json.dumps(guard,sort_keys=True,separators=(',',':'),allow_nan=False)]
+    else:require(guard is None,'Cancellation guard on a non-cancel action')
+    if archive_sha256:
+        require(action in {'compact','repair-empty-stage'} and key is None,'Exact archive maintenance request required')
+        args=['--sha256',archive_sha256]
+    r=subprocess.run(command(n,action,*args),input=b'',capture_output=True,
+                     timeout=timeout or (180 if action in {'maintain','compact'} else 30))
+    require(r.returncode==0 and len(r.stdout)<=20*1024**2,'Cluster query failed: '+r.stderr.decode(errors='replace')[-300:])
+    value=json.loads(r.stdout);verify(n,value.get('current_owner',value));return value
+
+
+def cancel(n,value):
+    """Check original owner and execution before any mutating request."""
+    from .program_launch import require
+    rows=[r for r in value.get('plan',{}).get('candidates',[]) if r.get('node')==value.get('node')]
+    require(len(rows)==1,'Original owner observation missing')
+    previous=rows[0].get('observation',{}).get('owner_identity',{})
+    require(set(previous)=={'host_uid','policy_sha256','runner_sha256','python_sha256'},
+            'Original execution owner identity incomplete')
+    verify(n,previous)
+    raw=query(n,'show',value['run_id'])
+    require(raw.get('key')==value['run_id'] and raw.get('input_sha256')==value['request']['input_sha256'],
+            'Original execution input/key changed')
+    require(all(raw.get(k)==v for k,v in previous.items()),'Original execution owner changed')
+    if raw['status'] in {'SUCCEEDED','FAILED','CANCELLED'}:return raw
+    require(raw.get('current_owner',raw).get('guarded_cancel_version')==1,
+            'Owner needs guarded-cancel support; no unbound cancellation sent')
+    request_hash=raw.get('request_sha256')
+    require(isinstance(request_hash,str) and len(request_hash)==64,'Original execution request digest missing')
+    guard={**previous,'input_sha256':value['request']['input_sha256'],'request_sha256':request_hash}
+    return query(n,'cancel',value['run_id'],guard=guard)
+
+
+def observation(n):
+    from .program_launch import require
+    value=query(n)
+    observed = value['observed_at_epoch']
+    age = time.time() - observed
+    # A small clock skew can make an otherwise fresh owner observation appear
+    # future-dated. Wait once for that bounded skew, then apply the unchanged
+    # freshness rule to the original owner timestamp.
+    if age < 0:
+        require(age >= -FUTURE_OBSERVATION_CATCHUP_SECONDS, 'Cluster observation stale')
+        time.sleep(-age)
+    require(0 <= time.time() - observed <= 30, 'Cluster observation stale')
+    require(value['active']<value['limits']['max_parallel'],'OWNER_BUSY')
+    blockers=value.get('admission_blockers',[])
+    disk={}
+    if n.get('disk_request_version')==1:
+        require(value.get('disk_request_version')==1 and value['max_run_bytes']==n['max_run_bytes'],'Disk protocol changed')
+        # Capacity blockers are decided with this program's effective bound by
+        # eligibility; identity/unknown observation blockers remain absolute.
+        blockers=[b for b in blockers if b not in {'DISK_RESERVE','Workspace disk reserve',
+                    'Backing volume disk reserve','Retained owner storage budget'}]
+        disk={'owner_disk_room_bytes':value['disk_capacity_bytes'],'owner_max_disk_bytes':value['max_run_bytes']}
+    require(not blockers,'OWNER_DISK_ADMISSION: '+', '.join(blockers))
+    return {**disk,'at':value['observed_at_epoch'],'ttl':30,'available_bytes':value['available_bytes'],
+            'owner_reserve_bytes':value['limits']['reserve_bytes'],'owner_room_bytes':value['room_bytes'],
+            'owner_state':value['enforcement'],'reservation':False,
+            'owner_identity':{k:value[k] for k in ('host_uid','policy_sha256','runner_sha256','python_sha256')}}
+
+
+def pin(n, argv, cwd):
+    from .program_launch import require
+    require(argv[:3]==[n['python'],n['runner'],'--task'] and len(argv)==4 and cwd==n['state_root'],'Installed cluster profile')
+    verify(n,query(n));return n['python_sha256']
+
+
+def prepare_request(n,p,profile,key,memory,data,directory):
+    from .program_launch import require
+    from . import owner_receipt
+    value=json.loads(data)
+    require(set(value)=={'archive_sha256','revision'},'Cluster workload fields')
+    request={**value,'key':key,'task':profile['argv'][3],'memory_bytes':memory,
+             'timeout_seconds':p['timeout_seconds'],'input_sha256':hashlib.sha256(data).hexdigest(),
+             'policy_sha256':n['policy_sha256'],'runner_sha256':n['runner_sha256']}
+    if n.get('disk_request_version')==1:
+        request['disk_bytes']=min(p['max_disk_bytes'],n['max_run_bytes'])
+    binding=owner_receipt.bind(n,request,request['input_sha256'],'cluster-job')
+    owner_receipt.persist(directory,binding)
+    return request,binding
+
+
+def execute(n,p,profile,key,memory,data,directory):
+    from .program_launch import require,execute as transport
+    from . import owner_receipt
+    request,binding=prepare_request(n,p,profile,key,memory,data,directory)
+    # A confirmed pre-admission refusal may be retried with the same run ID.
+    # Wire files belong to this transport attempt, not the persistent run.
+    with tempfile.TemporaryDirectory(prefix='wire-',dir=directory) as folder:
+        wire=Path(folder)
+        source=wire/'request';source.write_text(json.dumps(request));source.chmod(0o600)
+        response=transport(command(n,'run'),directory,source,wire,p['timeout_seconds']+60,20*1024**2)
+        require(response['transport_error'] is None and response['returncode']!=255,'Cluster transport uncertain; reconcile same ID')
+        raw=json.loads((wire/'stdout').read_bytes())
+    if raw.get('status')=='REJECTED' and raw.get('reason') in {
+            'OWNER_BUSY','MEMORY_RESERVE','DISK_RESERVE','Workspace disk reserve','Backing volume disk reserve','Retained owner storage budget'}:
+        return {'returncode':125,'transport_error':None,'admission_refused':raw['reason']}
+    require(raw.get('status')!='REJECTED','Cluster owner rejected: '+str(raw.get('reason','')))
+    verify(n,raw)
+    require(raw.get('key')==key and raw.get('input_sha256')==request['input_sha256'] and
+            raw.get('archive_sha256')==request['archive_sha256'],'Cluster output/input mismatch')
+    limit=owner_receipt.verify(raw,binding)
+    require(raw['status'] in {'SUCCEEDED','FAILED','CANCELLED'},'Cluster run not settled')
+    for name in ('stdout','stderr'):
+        output=raw.pop(name,'').encode();require(len(output)<=limit,'Output bound')
+        (directory/name).write_bytes(output)
+    return {'returncode':0 if raw['status']=='SUCCEEDED' else (raw.get('returncode') or 125),
+            'transport_error':None,'owner_receipt':raw}
+
+
+def reconcile(n,value,directory):
+    from .program_launch import require
+    from . import owner_receipt
+    raw=query(n,'show',value['run_id'])
+    require(raw.get('key')==value['run_id'] and raw.get('input_sha256')==value['request']['input_sha256'],'Cluster job/input mismatch')
+    previous=next(r for r in value['plan']['candidates'] if r['node']==value['node'])['observation']['owner_identity']
+    require(all(raw.get(k)==v for k,v in previous.items()),'Original execution owner changed')
+    if raw['status'] not in {'SUCCEEDED','FAILED','CANCELLED'}:
+        return {**value,'status':'UNKNOWN','owner_status':raw['status']}
+    limit=owner_receipt.verify(raw,owner_receipt.from_record(value,'cluster-job',directory))
+    outputs={name:raw.get(name,'') for name in ('stdout','stderr')}
+    require(all(isinstance(text,str) and len(text.encode())<=limit for text in outputs.values()),'Cluster output bound')
+    for name in ('stdout','stderr'):
+        (directory/name).write_text(outputs[name]);raw.pop(name,None);value[name]=str(directory/name)
+    value.update(status='SUCCEEDED' if raw['status']=='SUCCEEDED' else 'FAILED',
+                 returncode=0 if raw['status']=='SUCCEEDED' else (raw.get('returncode') or 125),
+                 owner_receipt=raw,reconciled_at=time.time(),transport_error=None)
+    return value
+
+
+def stage_size_args(n, size):
+    """Negotiate the installed CLI, including pre-capability status versions."""
+    if query(n).get('stage_accepts_expected_bytes'):
+        return ['--expected-bytes', str(size)]
+    probe = subprocess.run(command(n, '--help'), input=b'', capture_output=True, timeout=30)
+    if probe.returncode == 0 and len(probe.stdout) <= 16384 and b'--expected-bytes EXPECTED_BYTES' in probe.stdout:
+        return ['--expected-bytes', str(size)]
+    return []
+
+
+def stage(n, emit, timeout=300):
+    """Stream an immutable archive twice: digest, then owner-admitted transfer.
+
+    No local source tree or unbounded local archive is created.
+    """
+    from .program_launch import require
+    class HashSink:
+        def __init__(self):self.hash=hashlib.sha256();self.bytes=0
+        def write(self,data):
+            self.bytes+=len(data);require(self.bytes<=256*1024**2,'Staging archive bound')
+            self.hash.update(data);return len(data)
+        def flush(self):pass
+    sink=HashSink();emit(sink);expected=sink.hash.hexdigest()
+    size_args=stage_size_args(n,sink.bytes)
+    process=subprocess.Popen(command(n,'stage','--sha256',expected,*size_args),stdin=subprocess.PIPE,stdout=subprocess.PIPE,stderr=subprocess.PIPE)
+    timer=threading.Timer(timeout,process.kill);timer.start()
+    try:
+        stream=process.stdin
+        try:emit(stream)
+        except BrokenPipeError:pass
+        finally:
+            try:stream.close()
+            except BrokenPipeError:pass
+        process.stdin=None
+        output,error=process.communicate(timeout=timeout)
+        require(process.returncode==0,'Cluster archive staging failed: '+error.decode(errors='replace')[-500:]+' '+output.decode(errors='replace')[-500:])
+        value=json.loads(output);require(value['status']=='READY' and value['sha256']==expected,'Staging identity mismatch')
+        return value
+    finally:
+        timer.cancel()
+        if process.poll() is None:process.kill();process.wait()

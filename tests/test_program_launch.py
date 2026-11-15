@@ -1,0 +1,241 @@
+import copy
+import hashlib
+import json
+from pathlib import Path
+import shlex
+import shutil
+import subprocess
+import sys
+import tempfile
+import time
+import unittest
+from unittest.mock import patch
+
+from scripts import program_launch as l
+
+HASH_EXECUTABLE=str(Path(shutil.which('sha256sum') or shutil.which('shasum')).resolve())
+
+
+def catalog():
+    nodes = {
+        'dev-01': dict(uid='host:dev-01', adapter='scratch', authority='Dimension Walker',
+                       runner='/bin/scratch', reserve_bytes=8*l.GIB, max_job_bytes=8*l.GIB, source_ref='owner:local'),
+        'delltower': dict(uid='host:delltower-precision-7960', adapter='ailab-batch', authority='METAHUMO',
+                          runner='/bin/batch', observer='/bin/rebalance', ssh=['delltower'], owner_node='delltower',
+                          profile=None, reserve_bytes=25*l.GIB, max_job_bytes=l.GIB, source_ref='owner:dell'),
+        'dtd': dict(uid='host:dtd', adapter='ailab-batch', authority='METAHUMO', runner='/bin/batch',
+                    observer='/bin/rebalance', ssh=['delltower', 'dtd'], owner_node='dtd', profile='dtd-kjra',
+                    reserve_bytes=12*l.GIB, max_job_bytes=40*l.GIB, source_ref='owner:dtd'),
+    }
+    p = dict(kind='batch', memory_bytes=l.GIB, timeout_seconds=10, max_output_bytes=1024**2,
+             max_disk_bytes=1024**2, stdin='workload-data', source_ref='test:contract', profiles={})
+    for name in nodes:
+        p['profiles'][name] = dict(argv=[HASH_EXECUTABLE], cwd='/', executable_sha256='a'*64)
+    return dict(schema='omc-program-catalog/1', authority='OWNER_LOCAL_CONFIGURATION', nodes=nodes,
+                programs={'hash': p}, source_refs=['test:owner'])
+
+
+def probe(node):
+    return dict(at=time.time(), ttl=30, available_bytes=64*l.GIB, owner_room_bytes=32*l.GIB,
+                reservation=False, owner_state='TEST')
+
+
+def planning(c, name, memory=None, on=None, prefer='dev-01'):
+    return l.plan(c, name, memory, on, prefer, probe=probe, pinner=lambda *a: 'a'*64)
+
+
+class LaunchTests(unittest.TestCase):
+    def test_long_public_id_fits_native_owner_label_without_truncation_collision(self):
+        self.assertEqual(l.owner_label('short'), 'omc-short')
+        a, b = 'a'*63+'b', 'a'*63+'c'
+        self.assertLessEqual(len(l.owner_label(a)), 60)
+        self.assertNotEqual(l.owner_label(a), l.owner_label(b))
+        self.assertEqual(l.owner_label(a), l.owner_label(a))
+
+    def test_direct_new_program_runs_locally_without_registration_or_catalog_mutation(self):
+        c = catalog(); original = copy.deepcopy(c)
+        generated, name = l.prepare_invocation(c, ['/usr/bin/printf', '%s', 'value'], '/',
+                                              pinner=lambda *a: 'b'*64)
+        self.assertEqual(c, original)
+        p = generated['programs'][name]
+        self.assertEqual(list(p['profiles']), ['dev-01'])
+        self.assertEqual(p['profiles']['dev-01']['argv'][-1], 'value')
+        self.assertEqual(p['source_ref'], 'cli:omc-launch-exec')
+
+    def test_direct_exact_profile_reuses_graph_and_offloads_for_memory(self):
+        generated, name = l.prepare_invocation(catalog(), [HASH_EXECUTABLE], '/',
+            memory=12*l.GIB, input_present=True, pinner=lambda *a: 'a'*64)
+        self.assertEqual(name, 'hash')
+        self.assertEqual(planning(generated, name, 12*l.GIB)['selected'], 'dtd')
+
+    def test_direct_working_directory_requires_declared_independence(self):
+        c = catalog()
+        with tempfile.TemporaryDirectory() as tmp:
+            generated, name = l.prepare_invocation(c, [HASH_EXECUTABLE], tmp, pinner=lambda *a: 'a'*64)
+            self.assertNotEqual(name, 'hash')
+            self.assertEqual(list(generated['programs'][name]['profiles']), ['dev-01'])
+            c['programs']['hash']['invocation_cwd'] = 'independent'
+            _, name = l.prepare_invocation(c, [HASH_EXECUTABLE], tmp, pinner=lambda *a: 'a'*64)
+            self.assertEqual(name, 'hash')
+
+    def test_direct_replica_uses_existing_owner_and_never_copies_a_project(self):
+        c = catalog()
+        generated, name = l.prepare_invocation(c, ['/usr/bin/printf', '%s', 'value'], '/',
+            replicas=['dtd=/home/kjra'], pinner=lambda *a: 'b'*64)
+        self.assertEqual(set(generated['programs'][name]['profiles']), {'dev-01', 'dtd'})
+        self.assertEqual(generated['programs'][name]['profiles']['dtd']['cwd'], '/home/kjra')
+        self.assertEqual(generated['nodes'], c['nodes'])
+
+    def test_direct_replica_refuses_inline_source_and_ambiguous_profiles(self):
+        with self.assertRaisesRegex(ValueError, 'inline source'):
+            l.prepare_invocation(catalog(), ['/usr/bin/python3', '-c', 'print(1)'], '/',
+                replicas=['dtd=/home/kjra'], pinner=lambda *a: 'b'*64)
+        c = catalog(); c['programs']['duplicate'] = copy.deepcopy(c['programs']['hash'])
+        with self.assertRaisesRegex(ValueError, 'Ambiguous'):
+            l.prepare_invocation(c, [HASH_EXECUTABLE], '/', pinner=lambda *a: 'a'*64)
+
+    def test_direct_command_limits_and_unknown_replica_are_rejected(self):
+        for kwargs in ({'timeout': 86401}, {'disk': 65*l.GIB}, {'output': 65*1024**2},
+                       {'replicas': ['missing=/']}, {'replicas': ['dtd']}):
+            with self.assertRaises((ValueError, KeyError)):
+                l.prepare_invocation(catalog(), ['/usr/bin/printf', '%s', 'x'], '/',
+                                     pinner=lambda *a: 'a'*64, **kwargs)
+
+    def test_graph_answers_program_host_owner_and_hop(self):
+        c = l.validate(catalog()); g = l.graph(c)
+        edges = {(e['from_uid'], e['type'], e['to_uid']) for e in g['relations']}
+        self.assertIn(('omc:program:hash:profile:dtd', 'RUNS_ON', 'host:dtd'), edges)
+        self.assertIn(('omc:launch-route:dtd', 'VIA', 'host:delltower-precision-7960'), edges)
+        self.assertIn(('omc:program:hash:profile:dtd', 'CONTROLLED_BY', 'omc:launch-owner:dtd'), edges)
+        self.assertTrue(all(n['properties']['locator'].startswith('file://') for n in g['nodes']))
+
+    def test_local_preferred_and_memory_overflow_routes_remote(self):
+        c = catalog()
+        self.assertEqual(planning(c, 'hash')['selected'], 'dev-01')
+        result = planning(c, 'hash', 12*l.GIB)
+        self.assertEqual(result['selected'], 'dtd')
+        self.assertFalse(result['reservation_created'])
+
+    def test_actual_low_local_observation_falls_back(self):
+        def low(n):
+            o = probe(n)
+            if n['adapter'] == 'scratch': o['available_bytes'] = 8*l.GIB
+            return o
+        result = l.plan(catalog(), 'hash', probe=low, pinner=lambda *a: 'a'*64)
+        self.assertNotEqual(result['selected'], 'dev-01')
+        self.assertEqual(result['candidates'][0]['reason'], 'MEMORY_RESERVE')
+
+    def test_stale_and_unknown_are_not_zero_or_available(self):
+        def stale(n): return {**probe(n), 'at': time.time()-31}
+        self.assertEqual(l.plan(catalog(), 'hash', probe=stale, pinner=lambda *a: 'a'*64)['status'], 'WAITING')
+        def unknown(n): raise ValueError('owner unavailable')
+        self.assertIsNone(l.plan(catalog(), 'hash', probe=unknown)['selected'])
+
+    def test_changed_executable_and_explicit_unavailable_node_do_not_fallback(self):
+        c = catalog()
+        self.assertEqual(l.plan(c, 'hash', on='dev-01', probe=probe, pinner=lambda *a: 'b'*64)['status'], 'WAITING')
+        self.assertIsNone(planning(c, 'hash', 12*l.GIB, on='dev-01')['selected'])
+
+    def test_unknown_gateway_duplicate_host_and_wrong_authority_rejected(self):
+        for mutate in (lambda c: c['nodes']['dtd'].update(ssh=['absent', 'dtd']),
+                       lambda c: c['nodes']['dtd'].update(uid='host:dev-01'),
+                       lambda c: c['nodes']['dev-01'].update(authority='METAHUMO')):
+            c = catalog(); mutate(c)
+            with self.assertRaises(ValueError): l.validate(c)
+
+    def test_shell_metacharacters_remain_single_remote_arguments(self):
+        c = catalog(); p = c['programs']['hash']; profile = p['profiles']['dtd']
+        profile.update(argv=['/usr/bin/printf', '%s', '$(touch BAD);`id`'], cwd='/a b')
+        argv = l.command(c['nodes']['dtd'], p, profile, 'unit1', l.GIB)
+        inner = shlex.split(argv[-1]); command = shlex.split(inner[-1])
+        self.assertEqual(command[:2], ['/bin/sh', '-c'])
+        script = command[2]
+        self.assertIn("cd -- '/a b'", script)
+        self.assertEqual(shlex.split(script.split(' && exec ', 1)[1])[-1], '$(touch BAD);`id`')
+
+    def test_owner_pressure_freshness_and_profile_checked(self):
+        c = catalog(); n = c['nodes']['dtd']
+        raw = dict(node='dtd', profile='dtd-kjra', at=time.time(), daemonAt=time.time(), level='ok',
+                   host={'available': 30*l.GIB, 'memory': {'some': 0}}, batch={'high': 20*l.GIB, 'current': l.GIB})
+        with patch.object(l, 'query', return_value=json.dumps(raw).encode()):
+            self.assertFalse(l.observation(n)['reservation'])
+        for change in ({'level': 'critical'}, {'daemonAt': time.time()-60}, {'profile': None}):
+            with patch.object(l, 'query', return_value=json.dumps({**raw, **change}).encode()):
+                with self.assertRaises(ValueError): l.observation(n)
+
+    def test_ambiguous_start_never_relaunches(self):
+        calls = []
+        def lost(*args): calls.append(args); raise subprocess.TimeoutExpired('ssh', 1)
+        with tempfile.TemporaryDirectory() as directory:
+            c = catalog()
+            first = l.run(c, 'hash', directory, 'same', on='dtd', planner=planning, executor=lost)
+            second = l.run(c, 'hash', directory, 'same', on='dtd', planner=planning, executor=lost)
+            self.assertEqual(first['status'], 'UNKNOWN'); self.assertTrue(second['replayed'])
+            self.assertEqual(len(calls), 1)
+            with self.assertRaises(ValueError): l.run(c, 'hash', directory, 'same', memory=2*l.GIB, on='dtd', planner=planning)
+
+    def test_waiting_is_retryable_without_start_intent(self):
+        with tempfile.TemporaryDirectory() as directory:
+            first = l.run(catalog(), 'hash', directory, 'queued', memory=128*l.GIB, planner=planning)
+            self.assertEqual(first['status'], 'WAITING')
+            self.assertFalse((Path(directory)/'queued'/'stdout').exists())
+
+    def test_input_snapshot_and_result_are_replayed(self):
+        calls = []
+        def executor(argv, cwd, source, directory, timeout, limit):
+            calls.append(source.read_bytes()); (directory/'stdout').write_bytes(b'answer')
+            (directory/'stderr').write_bytes(b''); return dict(returncode=0, transport_error=None)
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory)/'source.txt'; path.write_bytes(b'known input')
+            c = catalog()
+            first = l.run(c, 'hash', Path(directory)/'runs', 'same', path, planner=planning, executor=executor)
+            second = l.run(c, 'hash', Path(directory)/'runs', 'same', path, planner=planning, executor=executor)
+            self.assertEqual(first['status'], 'SUCCEEDED'); self.assertTrue(second['replayed'])
+            self.assertEqual(calls, [b'known input']); self.assertEqual(first['stdout_sha256'], hashlib.sha256(b'answer').hexdigest())
+            path.write_bytes(b'changed')
+            with self.assertRaises(ValueError): l.run(c, 'hash', Path(directory)/'runs', 'same', path, planner=planning)
+
+    def test_streaming_output_is_bounded(self):
+        with tempfile.TemporaryDirectory() as directory:
+            d = Path(directory)
+            result = l.execute([sys.executable, '-c', "import os; os.write(1,b'x'*100000)"], d, None, d, 2, 1024)
+            self.assertEqual(result['transport_error'], 'OUTPUT_LIMIT')
+            self.assertLessEqual((d/'stdout').stat().st_size, 1024)
+
+    def test_registration_cli_parses_options_after_program_name(self):
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory)/'catalog.json'; path.write_text(json.dumps(catalog()))
+            with patch.object(l, 'pin', return_value='a'*64):
+                result = l.main(['--catalog', str(path), 'register', 'new', '--node', 'dev-01', '--cwd', '/',
+                                 '--source-ref', 'test', '--', '/usr/bin/true'])
+            self.assertEqual(result, 0)
+            self.assertEqual(json.loads(path.read_text())['programs']['new']['profiles']['dev-01']['argv'], ['/usr/bin/true'])
+
+    def test_authenticated_endpoint_is_distinct_from_down(self):
+        c = catalog()
+        c['programs']['api'] = dict(kind='http', node='dev-01', url='http://127.0.0.1:1234/', source_ref='test')
+        with patch.object(l.subprocess, 'run', return_value=subprocess.CompletedProcess([], 0, b'401', b'')):
+            result = l.connect(c, 'api')
+        self.assertEqual(result['status'], 'AUTH_REQUIRED')
+        self.assertTrue(result['transport_ready']); self.assertFalse(result['execution_started'])
+
+    def test_owner_admission_block_does_not_become_free_memory(self):
+        with patch.object(l, 'query', return_value=json.dumps({'available': 0, 'resource_headroom': {'blockers': []}}).encode()):
+            with self.assertRaisesRegex(ValueError, 'admission currently blocked'):
+                l.observation(catalog()['nodes']['dev-01'])
+
+    def test_busy_project_with_free_global_slots_is_not_launched(self):
+        response = {'available': 3, 'resource_headroom': {'blockers': []},
+                    'submission': {'can_attempt_admission': False, 'blockers': ['PROJECT_LANE_OCCUPIED']}}
+        with patch.object(l, 'query', return_value=json.dumps(response).encode()):
+            with self.assertRaisesRegex(ValueError, 'PROJECT_LANE_OCCUPIED'):
+                l.observation(catalog()['nodes']['dev-01'])
+
+    def test_state_budget_preserves_existing_output(self):
+        with tempfile.TemporaryDirectory() as directory:
+            p = Path(directory)/'run'; p.mkdir(); out = p/'stdout'; out.write_bytes(b'keep')
+            with self.assertRaises(ValueError): l.state_capacity(Path(directory), 256*1024**2)
+            self.assertEqual(out.read_bytes(), b'keep')
+
+
+if __name__ == '__main__': unittest.main()

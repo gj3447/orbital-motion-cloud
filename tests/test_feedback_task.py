@@ -1,0 +1,68 @@
+import base64
+import contextlib
+import hashlib
+import io
+import json
+from pathlib import Path
+import tempfile
+import unittest
+from unittest.mock import patch
+from deploy.configure_feedback_task import INSTALL
+
+class FeedbackInstallTests(unittest.TestCase):
+ def setUp(self):
+  self.temp=tempfile.TemporaryDirectory();self.addCleanup(self.temp.cleanup);self.root=Path(self.temp.name)
+  (self.root/"runs").mkdir();(self.root/"runtime").mkdir()
+  self.base=self.root/"base.py";self.base.write_text("print('existing task')\n")
+  self.config=self.root/"owner.json";self.policy={"enabled":True,"authority":"Dimension Walker","host_uid":"host:windows-metahumo-wsl",
+   "root":str(self.root),"worker":str(self.base),"worker_sha256":self.digest(self.base.read_bytes()),
+   "tasks":{"backend":"backend"},"max_memory_bytes":6442450944,"reserve_bytes":4294967296,"max_parallel":1,"custom":{"keep":True}}
+  self.config.write_text(json.dumps(self.policy))
+  worker=b"print('feedback task')\n"
+  self.request={"config":str(self.config),"expected_policy":self.digest(self.config.read_bytes()),
+   "worker":base64.b64encode(worker).decode(),"worker_sha256":self.digest(worker)}
+ def digest(self,data):return hashlib.sha256(data).hexdigest()
+ def install(self):
+  env={}
+  try:
+   with patch("sys.stdin",io.StringIO(json.dumps(self.request))),contextlib.redirect_stdout(io.StringIO()):
+    exec(INSTALL,env)
+  finally:
+   if env.get("lock"):env["lock"].close()
+ def test_preserves_policy_tasks_and_dispatcher(self):
+  self.install();new=json.loads(self.config.read_text())
+  for key in self.policy:
+   if key not in {"worker","worker_sha256","tasks"}:self.assertEqual(new[key],self.policy[key])
+  self.assertEqual(new["tasks"],{"backend":"backend","feedback-browser":"feedback-browser"})
+  import subprocess,sys
+  for task,expected in [("backend","existing task"),("feedback-browser","feedback task")]:
+   actual=subprocess.check_output([sys.executable,new["worker"],task],text=True).strip()
+   self.assertEqual(actual,expected)
+ def test_active_run_prevents_any_policy_change(self):
+  d=self.root/"runs"/"other";d.mkdir();(d/"run.json").write_text(json.dumps({"status":"RUNNING"}))
+  before=self.config.read_bytes()
+  with self.assertRaisesRegex(AssertionError,"Active"):self.install()
+  self.assertEqual(before,self.config.read_bytes())
+ def test_stale_policy_and_changed_base_fail_closed(self):
+  self.config.write_text(self.config.read_text()+" ")
+  with self.assertRaisesRegex(AssertionError,"Policy changed"):self.install()
+  self.request["expected_policy"]=self.digest(self.config.read_bytes());self.base.write_text("changed")
+  with self.assertRaisesRegex(AssertionError,"worker changed"):self.install()
+ def test_repeat_extension_does_not_wrap_itself(self):
+  self.install();first=json.loads(self.config.read_text())
+  self.request["expected_policy"]=self.digest(self.config.read_bytes());self.install();second=json.loads(self.config.read_text())
+  self.assertEqual(first,second)
+  self.assertEqual(second["feedback_extension"]["base_worker"],str(self.base))
+ def test_stage_fix_preserves_limits_and_exact_old_runner(self):
+  runner=self.root/"runner.py"
+  runner.write_text("def stage(p, expected, stream):\n return None\ndef status(p):\n return {'schema': 'omc-cluster-status/1', 'active': 0}\ndef main():\n ap.add_argument('--sha256');ap.add_argument('--key')\n value=stage(p,a.sha256,sys.stdin.buffer)\n")
+  import inspect
+  from scripts import cluster_job
+  self.request['stage_source']=inspect.getsource(cluster_job.stage)
+  self.policy['runner']=str(runner);self.config.write_text(json.dumps(self.policy))
+  self.request.update(fix_stage_capacity=True,expected_policy=self.digest(self.config.read_bytes()),expected_runner=self.digest(runner.read_bytes()))
+  before=runner.read_bytes();self.install();new=json.loads(self.config.read_text())
+  self.assertEqual(runner.read_bytes(),before)
+  self.assertIn('expected_bytes is None',Path(new['runner']).read_text())
+  for key in ['max_memory_bytes','reserve_bytes','max_parallel','custom']:self.assertEqual(new[key],self.policy[key])
+if __name__=="__main__":unittest.main()

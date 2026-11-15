@@ -1,0 +1,832 @@
+"""Graph-driven launch through existing owners; no second resource allocator.
+
+The private catalog is a program/route binding, not a host inventory or lease
+ledger. Batch commands are owner-registered argv, never supplied by the planner.
+Remote profiles run installed programs. Environment and credentials are not
+synchronized. Only explicit workload stdin crosses the route; the personal
+Windows test task also accepts a bounded, explicitly selected source bundle.
+"""
+from __future__ import annotations
+
+import argparse
+import copy
+import fcntl
+import hashlib
+import json
+import math
+import os
+from pathlib import Path
+import re
+import selectors
+import shlex
+import shutil
+import signal
+import socket
+import subprocess
+import sys
+import time
+from urllib.parse import quote, urlsplit
+import uuid
+from contextlib import contextmanager
+
+from .placement import atomic, load, require
+from .execution_observation import observe
+
+ROOT = Path(__file__).resolve().parents[1]
+DEFAULT = ROOT / '.local/launch/catalog.json'
+GIB = 1024**3
+NAME = re.compile(r'[a-zA-Z0-9][a-zA-Z0-9_.-]{0,63}\Z')
+SHA = re.compile(r'[a-f0-9]{64}\Z')
+SSH = ['ssh', '-T', '-o', 'BatchMode=yes', '-o', 'StrictHostKeyChecking=yes',
+       '-o', 'ConnectTimeout=8', '-o', 'ServerAliveInterval=10', '-o', 'ServerAliveCountMax=2']
+RELATIONS = {
+    'HAS_PROFILE': ('Program', 'ExecutionProfile'),
+    'RUNS_ON': ('ExecutionProfile', 'Host'),
+    'CONTROLLED_BY': ('ExecutionProfile', 'ExecutionOwner'),
+    'CONNECTS_TO': ('Program', 'Endpoint'),
+    'HOSTED_ON': ('Endpoint', 'Host'),
+    'USES_ROUTE': ('ExecutionProfile', 'AccessRoute'),
+    'TARGETS': ('AccessRoute', 'Host'),
+    'VIA': ('AccessRoute', 'Host'),
+}
+
+
+def sha(raw):
+    return hashlib.sha256(raw).hexdigest()
+
+
+def digest(value):
+    return sha(json.dumps(value, sort_keys=True, separators=(',', ':'), allow_nan=False).encode())
+
+
+def size(value):
+    match = re.fullmatch(r'([1-9][0-9]*)([KMG]?)', str(value))
+    require(match, 'Size must be bytes or an integer with K/M/G suffix')
+    return int(match[1]) * 1024**('KMG'.find(match[2]) + 1 if match[2] else 0)
+
+
+def token(value):
+    require(isinstance(value, str) and NAME.fullmatch(value), 'Invalid name')
+    return value
+
+
+def absolute(value):
+    require(isinstance(value, str) and value.startswith('/') and '\x00' not in value
+            and '\n' not in value, 'Absolute path required')
+    return value
+
+
+def validate(c):
+    require(c.get('schema') == 'omc-program-catalog/1', 'Catalog schema')
+    require(c.get('authority') == 'OWNER_LOCAL_CONFIGURATION', 'Catalog authority')
+    require(set(c) == {'schema', 'authority', 'nodes', 'programs', 'source_refs'}, 'Catalog fields')
+    require(c['source_refs'] and all(isinstance(x, str) and x for x in c['source_refs']), 'Source references required')
+    require(0 < len(c['nodes']) <= 64 and len(c['programs']) <= 256, 'Catalog size')
+    uids = set()
+    for name, n in c['nodes'].items():
+        token(name)
+        require(isinstance(n['uid'], str) and n['uid'].startswith(('host:', 'ailab:host:')) and n['uid'] not in uids, 'Host UID collision')
+        uids.add(n['uid'])
+        require(n['authority'] in {'Dimension Walker', 'METAHUMO'}, 'Node authority')
+        require(n['adapter'] in {'scratch', 'ailab-batch', 'windows-job', 'cluster-job', 'systemd-edge', 'connect-only'}, 'Unknown owner adapter')
+        require(isinstance(n['source_ref'], str) and n['source_ref'], 'Node source required')
+        if n['adapter'] == 'scratch':
+            require(n['authority'] == 'Dimension Walker' and not n.get('ssh'), 'Scratch is the local DW owner')
+            absolute(n['runner'])
+        if n['adapter'] == 'ailab-batch':
+            require(n['authority'] == 'METAHUMO' and n.get('ssh'), 'AILAB owner route required')
+            absolute(n['runner']); absolute(n['observer'])
+            token(n['owner_node'])
+        if n['adapter'] == 'windows-job':
+            from . import windows_owner
+            require(n['authority'] == 'Dimension Walker' and len(n.get('ssh', [])) == 1, 'Personal Windows owner route')
+            for key in ('python', 'runner', 'config', 'state_root'): windows_owner.absolute(n[key])
+            for key in ('python_sha256', 'runner_sha256', 'policy_sha256'):
+                require(SHA.fullmatch(n[key]), 'Windows owner revision pin')
+        if n['adapter'] == 'cluster-job':
+            from .cluster_job import validate_source_scope
+            validate_source_scope(n['authority'],n['uid'],n.get('source_scope'))
+            require(n.get('ssh'), 'Registered cluster owner route')
+            for key in ('python','runner','config','state_root'): absolute(n[key])
+            for key in ('python_sha256','runner_sha256','policy_sha256'):
+                require(SHA.fullmatch(n[key]), 'Cluster owner revision pin')
+        if n['adapter'] == 'systemd-edge':
+            require(n['uid']=='host:airo' and n['authority']=='METAHUMO' and n.get('ssh')==['airo'],'Named edge owner scope')
+            absolute(n['policy']);require(SHA.fullmatch(n['policy_sha256']),'Edge owner policy pin')
+        for alias in n.get('ssh', []): token(alias)
+        require(len(n.get('ssh', [])) <= 3, 'At most three registered SSH hops')
+        if n['adapter'] != 'connect-only':
+            require(type(n['reserve_bytes']) is int and n['reserve_bytes'] >= GIB, 'Owner reserve')
+            require(type(n['max_job_bytes']) is int and n['max_job_bytes'] >= 128*1024**2, 'Owner job cap')
+    for name, p in c['programs'].items():
+        token(name)
+        require(p['kind'] in {'batch', 'http', 'tcp'}, 'Program kind')
+        require(p.get('source_ref'), 'Program source required')
+        if p['kind'] == 'batch':
+            require(p.get('invocation_cwd', 'exact') in {'exact', 'independent'}, 'Invocation working directory contract')
+            require(type(p['memory_bytes']) is int and 128*1024**2 <= p['memory_bytes'] <= 128*GIB, 'Memory request bound')
+            require(type(p['timeout_seconds']) is int and 1 <= p['timeout_seconds'] <= 86400, 'Runtime bound')
+            require(type(p['max_output_bytes']) is int and 1 <= p['max_output_bytes'] <= 64*1024**2, 'Output bound')
+            require(type(p['max_disk_bytes']) is int and 1 <= p['max_disk_bytes'] <= 64*GIB, 'Disk bound')
+            require(p['stdin'] in {'none', 'workload-data'}, 'Input contract')
+            require(0 < len(p['profiles']) <= 64, 'Program profiles required')
+            for host, profile in p['profiles'].items():
+                require(host in c['nodes'] and c['nodes'][host]['adapter'] != 'connect-only', 'No executable owner on node')
+                argv = profile['argv']
+                require(isinstance(argv, list) and 0 < len(argv) <= 128 and
+                        all(isinstance(a, str) and '\x00' not in a and len(a) <= 8192 for a in argv), 'Registered argv required')
+                if c['nodes'][host]['adapter'] == 'windows-job':
+                    from . import windows_owner
+                    windows_owner.absolute(argv[0]); windows_owner.absolute(profile['cwd'])
+                    require(len(argv) == 4 and argv[:3] == [c['nodes'][host]['python'], c['nodes'][host]['runner'], '--worker'],
+                            'Windows installed task profile required')
+                else:
+                    absolute(argv[0]); absolute(profile['cwd'])
+                require(SHA.fullmatch(profile['executable_sha256']), 'Executable pin required')
+        else:
+            require(p['node'] in c['nodes'], 'Endpoint node missing')
+            u = urlsplit(p['url'])
+            require(u.hostname and not u.username and not u.password and
+                    u.scheme in ({'http', 'https'} if p['kind'] == 'http' else {'tcp', 'rdp'}), 'Endpoint URL')
+            require(u.port is None or 1 <= u.port <= 65535, 'Endpoint port')
+            if 'health_url' in p:
+                health = urlsplit(p['health_url'])
+                require(health.scheme in {'http', 'https'} and health.hostname and
+                        not health.username and not health.password, 'Health URL')
+    graph(c)  # The actual consumer and graph projection share the same bindings.
+    return c
+
+
+def graph(c, catalog_path=DEFAULT):
+    nodes, edges = {}, []
+    def node(uid, node_type, **props):
+        value = {'uid': uid, 'type': node_type, **props}
+        require(uid not in nodes or nodes[uid] == value, 'Graph UID collision')
+        nodes[uid] = value
+        return uid
+    def edge(a, predicate, b):
+        require((nodes[a]['type'], nodes[b]['type']) == RELATIONS[predicate], 'Predicate domain/range')
+        row = {'from': a, 'predicate': predicate, 'to': b}
+        require(row not in edges, 'Duplicate edge')
+        edges.append(row)
+    for name, n in c['nodes'].items():
+        node(n['uid'], 'Host', alias=name, authority=n['authority'], source_ref=n['source_ref'])
+    for name, n in c['nodes'].items():
+        route = node('omc:launch-route:' + name, 'AccessRoute', transport='ssh' if n.get('ssh') else 'local-or-existing-endpoint',
+                     hops=n.get('ssh', []), source_ref=n['source_ref'])
+        edge(route, 'TARGETS', n['uid'])
+        for via in n.get('route_nodes', n.get('ssh', [])[:-1]):
+            require(via in c['nodes'], 'SSH gateway must be a graph node')
+            edge(route, 'VIA', c['nodes'][via]['uid'])
+    for name, p in c['programs'].items():
+        program = node('omc:program:' + name, 'Program', name=name, kind=p['kind'], source_ref=p['source_ref'],
+                       invocation_cwd=p.get('invocation_cwd', 'exact'))
+        if p['kind'] == 'batch':
+            for host, profile in p['profiles'].items():
+                n = c['nodes'][host]
+                owner = node('omc:launch-owner:' + host, 'ExecutionOwner', adapter=n['adapter'], authority=n['authority'])
+                variant = node(program + ':profile:' + host, 'ExecutionProfile', executable_sha256=profile['executable_sha256'],
+                               semantic_basis='OWNER_REGISTERED; equivalence not inferred from executable hash')
+                edge(program, 'HAS_PROFILE', variant); edge(variant, 'RUNS_ON', n['uid']); edge(variant, 'CONTROLLED_BY', owner)
+                edge(variant, 'USES_ROUTE', 'omc:launch-route:' + host)
+        else:
+            endpoint = node(program + ':endpoint', 'Endpoint', url=p['url'])
+            edge(program, 'CONNECTS_TO', endpoint); edge(endpoint, 'HOSTED_ON', c['nodes'][p['node']]['uid'])
+    locator = 'file://' + socket.gethostname() + quote(str(Path(catalog_path).absolute()), safe='/')
+    return {'schema': 'property-graph/v2', 'scope': 'OMC_PROGRAM_ROUTING', 'authority': 'OWNER_LOCAL_CONFIGURATION',
+            'catalog_sha256': digest(c), 'source_refs': c['source_refs'],
+            'nodes': [{'uid': n['uid'], 'labels': [n['type']],
+                       'properties': {**{k: v for k, v in n.items() if k != 'uid'}, 'locator': locator}}
+                      for n in nodes.values()],
+            'relations': [{'uid': 'omc:launch-edge:' + digest(e)[:24], 'from_uid': e['from'],
+                           'to_uid': e['to'], 'type': e['predicate'],
+                           'properties': {'description': json.dumps({'predicate': e['predicate'],
+                               'scope': 'OMC_PROGRAM_ROUTING', 'authority': 'OWNER_LOCAL_CONFIGURATION'}, sort_keys=True),
+                               'participants': [{'role': 'source', 'uid': e['from']}, {'role': 'target', 'uid': e['to']}]}}
+                          for e in edges]}
+
+
+def remote(n, argv):
+    command = list(argv)
+    for alias in reversed(n.get('ssh', [])):
+        command = [*SSH, alias, shlex.join(command)]
+    return command
+
+
+def query(n, argv, timeout=25):
+    r = subprocess.run(remote(n, argv), input=b'', capture_output=True, timeout=timeout,
+                       cwd=n.get('launch_cwd') if n['adapter'] == 'scratch' else None)
+    require(r.returncode == 0, 'Owner query failed: ' + r.stderr.decode(errors='replace')[-500:])
+    require(len(r.stdout) <= 1024**2, 'Owner query output too large')
+    return r.stdout
+
+
+def pin(n, argv, cwd):
+    if n['adapter'] == 'cluster-job':
+        from . import cluster_owner
+        return cluster_owner.pin(n, argv, cwd)
+    if n['adapter'] == 'windows-job':
+        from . import windows_owner
+        return windows_owner.pin(n, argv, cwd)
+    query(n, ['test', '-d', cwd]); query(n, ['test', '-x', argv[0]])
+    value = query(n, ['sha256sum', '--', argv[0]]).split()[0].decode()
+    require(SHA.fullmatch(value), 'Executable digest unavailable')
+    return value
+
+
+def prepare_invocation(c, argv, cwd, *, memory=GIB, timeout=120, disk=64*1024**2,
+                       output=1024**2, input_present=False, replicas=(), pinner=pin):
+    """Reuse an exact owner profile, or bind a new local invocation immediately.
+
+    A remote replica is an explicit installed-command/cwd declaration. It never
+    syncs project files or environment. Unknown local jobs do not become remote
+    merely because an executable happens to have the same name elsewhere.
+    """
+    require(argv, 'Command required after --')
+    cwd = str(Path(cwd).resolve()); require(Path(cwd).is_dir(), 'Working directory missing')
+    executable = shutil.which(argv[0])
+    require(executable, 'Local executable not found')
+    argv = [os.path.abspath(executable), *argv[1:]]
+    local = [name for name, n in c['nodes'].items() if n['adapter'] == 'scratch']
+    require(len(local) == 1, 'Exactly one local execution owner required')
+    host = local[0]
+    matches = [name for name, p in c['programs'].items() if p['kind'] == 'batch'
+               and p['profiles'].get(host, {}).get('argv') == argv
+               and (p.get('invocation_cwd') == 'independent' or p['profiles'][host]['cwd'] == cwd)
+               and (not input_present or p['stdin'] == 'workload-data')]
+    require(len(matches) <= 1, 'Ambiguous invocation; use launch run with an explicit program name')
+    derived = copy.deepcopy(c)
+    if matches:
+        name = matches[0]
+        program = derived['programs'][name]
+        program.update(memory_bytes=memory, timeout_seconds=timeout, max_disk_bytes=disk, max_output_bytes=output)
+    else:
+        name = 'exec-' + digest({'argv': argv, 'cwd': cwd})[:32]
+        program = {'kind': 'batch', 'memory_bytes': memory, 'timeout_seconds': timeout,
+                   'max_output_bytes': output, 'max_disk_bytes': disk,
+                   'stdin': 'workload-data' if input_present else 'none',
+                   'source_ref': 'cli:omc-launch-exec', 'profiles': {host: {
+                       'argv': argv, 'cwd': cwd, 'executable_sha256': pinner(c['nodes'][host], argv, cwd)}}}
+        derived['programs'][name] = program
+    for declaration in replicas:
+        node, sep, remote_cwd = declaration.partition('=')
+        require(sep and node in c['nodes'] and node != host, 'Replica must be NODE=/installed/working/directory')
+        require(c['nodes'][node]['adapter'] == 'ailab-batch', 'Replica has no authorized batch owner')
+        absolute(remote_cwd)
+        # Inline interpreter programs are source payload, not installed replicas.
+        interpreter = Path(argv[0]).name
+        require(interpreter not in {'sh', 'bash', 'dash', 'zsh', 'fish', 'env'} and
+                not (re.match(r'(python|node|ruby|perl|php)', interpreter) and
+                     any(x in {'-c', '-e', '-p', '--eval', '--print'} or x.startswith('--eval=') for x in argv[1:])),
+                'Remote replicas must execute installed programs; inline source is not transferred')
+        program['profiles'][node] = {'argv': argv, 'cwd': remote_cwd,
+                                    'executable_sha256': pinner(c['nodes'][node], argv, remote_cwd)}
+    validate(derived)
+    return derived, name
+
+
+def observation(n):
+    started = time.time()
+    if n['adapter'] == 'cluster-job':
+        from . import cluster_owner
+        return cluster_owner.observation(n)
+    if n['adapter']=='systemd-edge':
+        from . import edge_owner
+        return edge_owner.observation(n)
+    if n['adapter'] == 'windows-job':
+        from . import windows_owner
+        return windows_owner.observation(n)
+    if n['adapter'] == 'scratch':
+        admission = json.loads(query(n, [n['runner'], 'jobs', '--for-label', n.get('launch_label', 'omc-program-launch')]))
+        resources = admission['resource_headroom']
+        require(admission['available'] > 0 and not resources['blockers'], 'Managed scratch admission currently blocked')
+        submission = admission.get('submission')
+        require(submission and submission.get('can_attempt_admission') is True,
+                'Managed project/FIFO admission blocked: ' + ','.join((submission or {}).get('blockers', ['OWNER_VIEW_MISSING'])))
+        require(0 <= time.time() - admission['observed_epoch'] <= 30, 'Managed scratch observation stale')
+        raw = observe(n['uid'])
+        require(raw['memory_available_bytes'] is not None, 'Local memory not observed')
+        ram=admission.get('ram_admission')
+        room=n['max_job_bytes'];available=min(raw['memory_available_bytes'],resources['available_memory_bytes'])
+        if ram is not None:
+            require(ram.get('schema')=='storage-ram-admission/v1' and ram.get('method')=='FULL_DECLARED_CAPS',
+                    'Unknown native RAM admission contract')
+            require(type(ram.get('maximum_request_bytes')) is int and ram['maximum_request_bytes']>=0 and
+                    type(ram.get('committed_bytes')) is int and ram['committed_bytes']>=0 and
+                    ram.get('available_memory_bytes')==resources['available_memory_bytes'] and
+                    ram.get('reserve_bytes')==resources['limits']['min_available_memory_bytes'] and
+                    ram.get('unknown_lease_ids')==[] and not ram.get('blockers') and
+                    ram['maximum_request_bytes']<=max(0,ram['available_memory_bytes']-ram['reserve_bytes']-ram['committed_bytes']),
+                    'Native RAM commitment observation invalid or blocked')
+            # The native owner already applied local/parent/cache accounting.
+            # Use its admissible request bound rather than a second memory model.
+            room=min(n['max_job_bytes'],ram['maximum_request_bytes']);available=resources['available_memory_bytes']
+        return {'at': started, 'ttl': 30, 'available_bytes': available,
+                'owner_reserve_bytes': resources['limits']['min_available_memory_bytes'],
+                'owner_room_bytes': room, 'owner_state': 'MANAGED_SCRATCH_ADMISSION_REQUIRED',
+                'ram_admission_protocol':1 if ram is not None else 0,
+                'reservation': False, 'boot_id': raw['boot_id']}
+    raw = json.loads(query(n, [n['observer'], 'status', '--json']))
+    require(raw['node'] == n['owner_node'] and raw['profile'] == n.get('profile'), 'Owner/profile identity mismatch')
+    require(0 <= time.time() - raw['daemonAt'] <= 30 and 0 <= time.time() - raw['at'] <= 30, 'Owner observation stale')
+    require(raw['level'] == 'ok', 'Owner under memory pressure')
+    require(raw['host']['memory']['some'] <= 20, 'Owner memory PSI too high')
+    require(type(raw['batch']['high']) is int and type(raw['batch']['current']) is int, 'Owner batch budget unobserved')
+    return {'at': started, 'ttl': 30, 'available_bytes': raw['host']['available'],
+            'owner_room_bytes': max(0, raw['batch']['high'] - raw['batch']['current']),
+            'owner_state': 'AILAB_BATCH_SOFT_THROTTLE', 'reservation': False,
+            'daemon_at': raw['daemonAt'], 'profile': raw['profile']}
+
+
+def eligibility(n, p, o, memory, now):
+    require(isinstance(o,dict),'Invalid owner observation')
+    require(type(now) in (int,float) and math.isfinite(now),'Invalid comparison time')
+    require(type(o.get('at')) in (int,float) and math.isfinite(o['at']) and o['at']>=0,
+            'Invalid owner observation timestamp')
+    require(type(o.get('ttl')) is int and 1<=o['ttl']<=30,'Invalid owner observation TTL')
+    for field in ('available_bytes','owner_room_bytes'):
+        require(type(o.get(field)) is int and 0<=o[field]<(1<<63),'Invalid owner capacity: '+field)
+    reserve=o.get('owner_reserve_bytes',0)
+    require(type(reserve) is int and 0<=reserve<(1<<63),'Invalid owner reserve')
+    digest(o)
+    if not 0 <= now - o['at'] <= o['ttl']: return 'STALE_OBSERVATION'
+    if memory > n['max_job_bytes']: return 'OWNER_JOB_CAP'
+    if memory + max(n['reserve_bytes'], o.get('owner_reserve_bytes', 0)) > o['available_bytes']: return 'MEMORY_RESERVE'
+    if memory > o['owner_room_bytes']: return 'OWNER_BATCH_HEADROOM'
+    if 'owner_disk_room_bytes' in o:
+        for field in ('owner_disk_room_bytes','owner_max_disk_bytes'):
+            require(type(o.get(field)) is int and 0<=o[field]<(1<<63),'Invalid owner disk capacity: '+field)
+        require(type(p.get('max_disk_bytes')) is int and p['max_disk_bytes']>0,'Program disk bound missing')
+        effective=min(p['max_disk_bytes'],o['owner_max_disk_bytes'])
+        if effective<16*1024**2 or effective>o['owner_disk_room_bytes']:return 'OWNER_DISK_HEADROOM'
+    return None
+
+
+def plan(c, name, memory=None, on=None, prefer='auto', probe=observation, pinner=pin,
+         admission_label='omc-program-launch'):
+    require(name in c['programs'], 'Program not registered')
+    p = c['programs'][name]; require(p['kind'] == 'batch', 'Use connect for existing services')
+    memory = p['memory_bytes'] if memory is None else memory
+    require(type(memory) is int and 128*1024**2 <= memory <= 128*GIB, 'Memory request bound')
+    require(on is None or on in p['profiles'], 'Program has no profile for requested node')
+    rows = []
+    for host, profile in p['profiles'].items():
+        if on and on != host: continue
+        n = dict(c['nodes'][host])
+        if n['adapter'] == 'scratch': n.update(launch_cwd=profile['cwd'], launch_label=admission_label)
+        if n['adapter'] == 'windows-job': n['requested_task']=profile['argv'][3]
+        row = {'node': host, 'host_uid': n['uid'], 'eligible': False}
+        if memory > n['max_job_bytes']:
+            row['reason']='OWNER_JOB_CAP';rows.append(row);continue
+        try:
+            o = copy.deepcopy(probe(n))
+            reason = eligibility(n, p, o, memory, time.time())
+            row['observation'] = o
+            if reason: row['reason'] = reason
+            else:
+                require(pinner(n, profile['argv'], profile['cwd']) == profile['executable_sha256'], 'Installed executable changed; re-register profile')
+                row['eligible'] = True
+        except (OSError, ValueError, KeyError, TypeError, subprocess.SubprocessError) as e:
+            row['reason'] = str(e)
+        rows.append(row)
+    for row in rows:
+        if row['eligible'] and not 0 <= time.time() - row['observation']['at'] <= row['observation']['ttl']:
+            row.update(eligible=False, reason='STALE_OBSERVATION')
+    def rank(row):
+        node = c['nodes'][row['node']]
+        if prefer == 'auto':
+            # Portable programs already enrolled on the personal worker offload
+            # there first. A busy/changed owner fails eligibility, then falls back.
+            order={'windows-job':0,'cluster-job':0,'scratch':1,'systemd-edge':2,'ailab-batch':3}
+            return (node['authority'] != 'Dimension Walker', order[node['adapter']],
+                    -row['observation']['available_bytes'], row['node'])
+        return (row['node'] != prefer, -row['observation']['available_bytes'], row['node'])
+    choices = sorted((x for x in rows if x['eligible']), key=rank)
+    return {'schema': 'omc-program-plan/1', 'program': name, 'catalog_sha256': digest(c), 'memory_bytes': memory,
+            'status': 'READY' if choices else 'WAITING', 'selected': choices[0]['node'] if choices else None,
+            'candidates': rows, 'reservation_created': False,
+            'selection_policy': 'PERSONAL_INSTALLED_WORKER_THEN_LOCAL_THEN_COMPANY' if prefer == 'auto' else 'EXPLICIT_PREFERENCE'}
+
+
+def owner_label(key):
+    # The public run ID allows 64 characters; the native scratch owner allows
+    # 60. Keep ordinary labels readable and bind longer IDs deterministically.
+    return 'omc-' + (key if len(key) <= 56 else sha(key.encode())[:40])
+
+
+def command(n, p, profile, key, memory):
+    if n['adapter'] == 'scratch':
+        return [n['runner'], 'run', owner_label(key), '--timeout', str(p['timeout_seconds']),
+                '--max-bytes', str(p['max_disk_bytes']), '--ram-bytes', str(memory), '--', *profile['argv']]
+    bounded = ['/usr/bin/timeout', '--signal=TERM', '--kill-after=5', str(p['timeout_seconds']), *profile['argv']]
+    argv = [n['runner'], '--name', owner_label(key), '--mem', str(memory), '--', *bounded]
+    # SSH invokes a shell. Quote every owner-registered token, including cwd.
+    return remote(n, ['/bin/sh', '-c', 'cd -- ' + shlex.quote(profile['cwd']) + ' && exec ' + shlex.join(argv)])
+
+
+def execute(argv, cwd, source, directory, timeout, output_limit):
+    """Bound output while streaming it to private files; never capture it in RAM."""
+    outputs = [directory / 'stdout', directory / 'stderr']
+    streams = []; proc = None
+    try:
+        for p in outputs:
+            stream = p.open('xb'); os.chmod(p, 0o600); streams.append(stream)
+        with source.open('rb') if source else open(os.devnull, 'rb') as stdin:
+            proc = subprocess.Popen(argv, cwd=cwd, stdin=stdin, stdout=subprocess.PIPE,
+                                    stderr=subprocess.PIPE, start_new_session=True)
+        started = time.monotonic(); count = 0; reason = None
+        with selectors.DefaultSelector() as selector:
+            for pipe, dest in zip((proc.stdout, proc.stderr), streams):
+                os.chmod(dest.name, 0o600); selector.register(pipe, selectors.EVENT_READ, dest)
+            while selector.get_map():
+                if time.monotonic() - started > timeout + 30:
+                    reason = 'TRANSPORT_DEADLINE'; break
+                for key, _ in selector.select(timeout=.25):
+                    chunk = os.read(key.fileobj.fileno(), 65536)
+                    if not chunk: selector.unregister(key.fileobj); continue
+                    count += len(chunk)
+                    if count > output_limit: reason = 'OUTPUT_LIMIT'; break
+                    key.data.write(chunk)
+                if reason: break
+        if reason:
+            stop_group(proc, signal.SIGTERM)
+        try: code = proc.wait(timeout=5)
+        except subprocess.TimeoutExpired:
+            stop_group(proc, signal.SIGKILL); code = proc.wait()
+        return {'returncode': code, 'transport_error': reason}
+    finally:
+        if proc is not None and proc.poll() is None:
+            stop_group(proc, signal.SIGTERM)
+            try: proc.wait(timeout=5)
+            except subprocess.TimeoutExpired: stop_group(proc, signal.SIGKILL); proc.wait()
+        for f in streams: f.close()
+        if proc is not None: proc.stdout.close(); proc.stderr.close()
+
+
+def stop_group(proc, sig):
+    try: os.killpg(proc.pid, sig)
+    except ProcessLookupError: pass
+
+
+def state_capacity(root, additional):
+    """Bound this launcher's retained results without pruning another run."""
+    total = 0; count = 0
+    for child in root.iterdir():
+        require(not child.is_symlink(),'Unexpected run directory symlink in launch state')
+    for path in root.glob('*/*'):
+        require(not path.is_symlink(), 'Unexpected symlink in launch state')
+        if path.is_file():
+            count += 1; total += path.stat().st_size
+            require(count <= 8192 and total + additional <= 256*1024**2,
+                    'Launch result store full; archive completed results before new work')
+
+
+def run_directory(root,key,*,create=True):
+    """Reject redirected state directories before creating any lock or output."""
+    token(key);root=Path(root).absolute()
+    require(root.resolve()==root,'Launch state root must be a direct canonical path')
+    if create:root.mkdir(parents=True,exist_ok=True,mode=0o700)
+    require(root.is_dir() and not root.is_symlink(),'Launch state root must be a directory')
+    directory=root/key
+    require(not directory.is_symlink(),'Run directory symlink refused')
+    if create:directory.mkdir(exist_ok=True,mode=0o700)
+    require(directory.is_dir() and directory.resolve()==directory,'Run directory binding changed')
+    return directory
+
+
+@contextmanager
+def run_lock(path):
+    require(not path.is_symlink(),'Run lock symlink refused')
+    fd=os.open(path,os.O_WRONLY|os.O_CREAT|os.O_APPEND|getattr(os,'O_NOFOLLOW',0),0o600)
+    with os.fdopen(fd,'a') as lock:
+        try:fcntl.flock(lock,fcntl.LOCK_EX|fcntl.LOCK_NB)
+        except BlockingIOError:raise ValueError('This run is already being handled; use show')
+        yield lock
+
+
+def execution_binding(c,name,on=None):
+    """Bind the program and its candidate owner/route closure, not the inventory."""
+    p=c['programs'][name]
+    pending=[on] if on else list(p['profiles'])
+    nodes={}
+    while pending:
+        alias=pending.pop()
+        require(alias in c['nodes'],'Execution route node missing')
+        if alias in nodes:continue
+        n=c['nodes'][alias];nodes[alias]=n
+        pending.extend(n.get('route_nodes',n.get('ssh',[])[:-1]))
+    return digest({'schema':'omc-program-execution-binding/1','authority':c['authority'],
+                   'program':p,'nodes':nodes})
+
+
+def same_intent(previous,current):
+    if previous.get('binding_schema')=='omc-launch-intent/2':
+        return {k:v for k,v in previous.items() if k!='catalog_sha256'}=={
+            k:v for k,v in current.items() if k!='catalog_sha256'}
+    if 'binding_schema' in previous:return False
+    # Old records have no dependency fingerprint: only a matching original
+    # inventory can establish their scope. Never guess an old owner or route.
+    return previous=={k:v for k,v in current.items()
+                      if k not in ('binding_schema','execution_binding_sha256')}
+
+
+def original_node(c,value):
+    """Resolve stable identity, never re-target an old run by a mutable alias."""
+    rows=[r for r in value.get('plan',{}).get('candidates',[]) if r.get('node')==value.get('node')]
+    identities=[value.get('execution_host_uid'),value.get('owner_receipt',{}).get('host_uid')]
+    for row in rows:
+        identities.extend([row.get('host_uid'),row.get('observation',{}).get('owner_identity',{}).get('host_uid')])
+    identities={x for x in identities if x is not None}
+    require(len(identities)==1,'Original execution host identity unavailable or conflicting')
+    uid=next(iter(identities))
+    found=[n for n in c['nodes'].values() if n['uid']==uid]
+    require(len(found)==1 and found[0]['adapter']==value['execution_owner'],'Original execution owner is not registered')
+    return found[0]
+
+
+def run(c, name, root, key, input_path=None, memory=None, on=None, prefer='auto', planner=plan, executor=execute,
+        expected_input_sha256=None):
+    directory=run_directory(root,key);root=directory.parent
+    with run_lock(directory/'.lock'):
+        p = c['programs'][name]; require(p['kind'] == 'batch', 'Batch required')
+        data = b''
+        if input_path:
+            require(p['stdin'] == 'workload-data', 'Program does not accept input')
+            from .rebalance_corpus import read_bytes
+            data = read_bytes(Path(input_path).absolute(), limit=1024**2)
+        if expected_input_sha256 is not None:
+            require(isinstance(expected_input_sha256, str) and SHA.fullmatch(expected_input_sha256)
+                    and sha(data) == expected_input_sha256, 'Approved input changed before dispatch')
+        request = {'program': name, 'program_sha256': digest(p), 'catalog_sha256': digest(c),
+                   'input_sha256': sha(data), 'input_present': bool(input_path), 'memory': memory, 'on': on, 'prefer': prefer,
+                   'binding_schema':'omc-launch-intent/2','execution_binding_sha256':execution_binding(c,name,on)}
+        record = directory / 'run.json'
+        refusals=[]
+        if record.exists():
+            old = load(record); require(same_intent(old['request'],request), 'Run ID already binds a different request')
+            if old['status'] != 'WAITING': return {**old, 'replayed': True}
+            request['catalog_sha256']=old['request']['catalog_sha256']
+            refusals=list(old.get('prestart_refusals',[]))[-16:]
+        state_capacity(root, p['max_output_bytes'] + len(data) + 65536)
+        # Only confirmed non-starts may defer a candidate. UNKNOWN attempts
+        # already returned above and explicit placement never silently changes.
+        deferred={row['node'] for row in refusals if not on and row.get('node') in p['profiles']
+                  and isinstance(row.get('at'),(int,float)) and 0<=time.time()-row['at']<30}
+        planning=c
+        if deferred:
+            planning=copy.deepcopy(c)
+            planning['programs'][name]['profiles']={k:v for k,v in p['profiles'].items() if k not in deferred}
+        decision = (planner(planning, name, memory, on, prefer, admission_label=owner_label(key))
+                    if planner is plan else planner(planning, name, memory, on, prefer))
+        if deferred:decision['deferred_prestart_nodes']=sorted(deferred)
+        value = {'schema': 'omc-program-run/1', 'run_id': key, 'request': request, 'plan': decision,
+                 'status': decision['status'], 'updated_at': time.time()}
+        if refusals:value['prestart_refusals']=refusals
+        if not decision['selected']:
+            atomic(record, value); return value
+        host = decision['selected']; n = c['nodes'][host]; profile = p['profiles'][host]
+        # Input is snapshotted before intent. Retrying an ambiguous start never launches again.
+        stdin = directory / 'input'
+        if input_path:
+            with stdin.open('wb') as f: os.chmod(stdin, 0o600); f.write(data)
+        value.update(status='START_INTENT', node=host, execution_host_uid=n['uid'], execution_owner=n['adapter'],
+                     memory_enforcement='HARD_CGROUP_LIMIT' if n['adapter'] == 'scratch' else 'OWNER_MEMORY_HIGH_SOFT_LIMIT',
+                     reservation_semantics='DELEGATED_TO_MANAGED_SCRATCH' if n['adapter'] == 'scratch' else 'NONE_SOFT_THROTTLING_ONLY')
+        if n['adapter'] == 'windows-job':
+            value.update(memory_enforcement='HARD_WINDOWS_JOB_OBJECT', reservation_semantics='OWNER_SERIAL_LOCK_AND_FRESH_ADMISSION')
+        if n['adapter'] == 'cluster-job':
+            selected = next(r for r in decision['candidates'] if r['node']==host)
+            value.update(memory_enforcement=selected['observation']['owner_state'],
+                         reservation_semantics='OWNER_LOCK_AND_AGGREGATE_BUDGET')
+        if n['adapter']=='systemd-edge':
+            value.update(memory_enforcement='CGROUP_V1_AGGREGATE_RAM_PLUS_SWAP_CAP',reservation_semantics='OWNER_FLOCK_AND_FRESH_ADMISSION')
+        if n['adapter'] in {'cluster-job','windows-job'}:
+            from . import cluster_owner,windows_owner
+            adapter=cluster_owner if n['adapter']=='cluster-job' else windows_owner
+            _,binding=adapter.prepare_request(n,p,profile,key,decision['memory_bytes'],data,directory)
+            value['native_request_binding']=binding
+        atomic(record, value)
+        try:
+            if n['adapter'] == 'cluster-job':
+                from . import cluster_owner
+                result = cluster_owner.execute(n, p, profile, key, decision['memory_bytes'], data, directory)
+            elif n['adapter'] == 'windows-job':
+                from . import windows_owner
+                result = windows_owner.execute(n, p, profile, key, decision['memory_bytes'], data, directory)
+            elif n['adapter']=='systemd-edge':
+                from . import edge_owner
+                result=edge_owner.execute(n,p,profile,key,decision['memory_bytes'],data,directory)
+            else:
+                argv = command(n, p, profile, key, decision['memory_bytes'])
+                result = executor(argv, profile['cwd'] if n['adapter'] == 'scratch' else ROOT,
+                                  stdin if input_path else None, directory, p['timeout_seconds'], p['max_output_bytes'])
+            unknown = result['transport_error'] or (n.get('ssh') and result['returncode'] == 255)
+            value.update(result, status='UNKNOWN' if unknown else ('SUCCEEDED' if result['returncode'] == 0 else 'FAILED'))
+            if result.get('admission_refused'):
+                value.update(status='WAITING',reason=result['admission_refused'],execution_started=False)
+                value['prestart_refusals']=(refusals+[{'node':host,'reason':result['admission_refused'],'at':time.time()}])[-16:]
+        except (OSError, ValueError, subprocess.SubprocessError, KeyboardInterrupt) as e:
+            value.update(status='UNKNOWN', reason=str(e)[:500])
+        value.update(updated_at=time.time(), stdout=str(directory / 'stdout'), stderr=str(directory / 'stderr'))
+        if (directory / 'stdout').exists(): value['stdout_sha256'] = sha((directory / 'stdout').read_bytes())
+        atomic(record, value)
+        return value
+
+
+def connect(c, name):
+    p = c['programs'][name]; require(p['kind'] in {'http', 'tcp'}, 'Use run for batch programs')
+    u = urlsplit(p['url']); port = u.port or (443 if u.scheme == 'https' else 80)
+    if p['kind'] == 'http':
+        r = subprocess.run(['curl', '--silent', '--show-error', '--max-time', '8', '--output', os.devnull,
+                            '--write-out', '%{http_code}', p.get('health_url', p['url'])], capture_output=True, timeout=10)
+        code = r.stdout.decode(errors='replace')
+        ready = r.returncode == 0 and code.isdigit() and 200 <= int(code) < 400
+        auth = r.returncode == 0 and code in {'401', '403'}
+        detail = {'http_status': code, 'transport_ready': r.returncode == 0 and code != '000'}
+    else:
+        try:
+            with socket.create_connection((u.hostname, port), timeout=5): pass
+            ready = True
+        except OSError: ready = False
+        auth = False
+        detail = {'check': 'TCP_CONNECT_ONLY; application login not verified'}
+    return {'schema': 'omc-program-connection/1', 'program': name, 'node': p['node'],
+            'url': p['url'], 'status': 'READY' if ready else ('AUTH_REQUIRED' if auth else 'UNAVAILABLE'), 'execution_started': False, **detail}
+
+
+def main(argv=None):
+    argv = list(sys.argv[1:] if argv is None else argv)
+    registered_argv = []
+    if any(x in argv for x in ('register', 'exec')) and '--' in argv:
+        split = argv.index('--'); registered_argv = argv[split + 1:]; argv = argv[:split]
+    ap = argparse.ArgumentParser(description=__doc__)
+    ap.add_argument('--catalog', type=Path, default=DEFAULT)
+    sub = ap.add_subparsers(dest='action', required=True)
+    for name in ('list', 'graph', 'check'):
+        cmd = sub.add_parser(name)
+        if name == 'graph': cmd.add_argument('--run', help='Inspect the exact private binding of a direct invocation')
+    reg = sub.add_parser('register', help='Register an installed program profile; no program or source copying')
+    reg.add_argument('name'); reg.add_argument('--node', required=True); reg.add_argument('--cwd', required=True)
+    reg.add_argument('--memory', type=size, default=GIB); reg.add_argument('--timeout', type=int, default=120)
+    reg.add_argument('--stdin', choices=['none', 'workload-data'], default='none')
+    reg.add_argument('--source-ref', required=True)
+    direct = sub.add_parser('exec', help='Submit a command without prior registration; reuse exact installed owner profiles')
+    direct.add_argument('--cwd', default=os.getcwd())
+    direct.add_argument('--memory', type=size, default=4*GIB)
+    direct.add_argument('--timeout', type=int, default=7200)
+    direct.add_argument('--disk', type=size, default=8*GIB)
+    direct.add_argument('--output-limit', type=size, default=8*1024**2)
+    direct.add_argument('--replica', action='append', default=[], metavar='NODE=CWD')
+    direct.add_argument('--on'); direct.add_argument('--prefer', default='auto')
+    direct.add_argument('--input', type=Path); direct.add_argument('--id')
+    direct.add_argument('--wait-seconds', type=int, default=0)
+    direct.add_argument('--dry-run', action='store_true')
+    direct.add_argument('--json', action='store_true', help='Return execution metadata instead of program stdout')
+    for name in ('plan', 'run'):
+        cmd = sub.add_parser(name); cmd.add_argument('name'); cmd.add_argument('--memory', type=size)
+        cmd.add_argument('--on'); cmd.add_argument('--prefer', default='auto')
+        if name == 'run':
+            cmd.add_argument('--input', type=Path); cmd.add_argument('--id', default=None)
+            cmd.add_argument('--wait-seconds', type=int, default=0)
+    sub.add_parser('show').add_argument('id')
+    sub.add_parser('reconcile', help='Read a Windows owner result without submitting again').add_argument('id')
+    sub.add_parser('cancel', help='Request cancellation of the exact Windows owner run').add_argument('id')
+    sub.add_parser('retire', help='Release a confirmed edge systemd unit; preserve its files and local result').add_argument('id')
+    maintenance = sub.add_parser('maintain', help='Reclaim verified successful CI scratch on an enabled cluster owner; preserve run evidence')
+    maintenance.add_argument('--node', required=True)
+    maintenance.add_argument('--compact-archive', help='Losslessly compress one settled CI input by its original SHA-256; keep run evidence')
+    maintenance.add_argument('--repair-empty-stage', help='Inspect and retire only an old, unreferenced zero-byte incomplete transfer')
+    sub.add_parser('connect').add_argument('name')
+    a = ap.parse_args(argv)
+    try:
+        c = validate(load(a.catalog)); state = a.catalog.parent / 'runs'
+        if a.action == 'exec':
+            original = copy.deepcopy(c)
+            c, a.name = prepare_invocation(c, registered_argv, a.cwd, memory=a.memory, timeout=a.timeout,
+                disk=a.disk, output=a.output_limit, input_present=bool(a.input), replicas=a.replica)
+            if a.replica and not a.dry_run:
+                # An explicitly declared installed replica becomes reusable by
+                # the same exact invocation. Keep one existing binding catalog.
+                with a.catalog.with_suffix('.lock').open('a') as lock:
+                    fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+                    require(load(a.catalog) == original, 'Catalog changed during replica discovery')
+                    persisted = copy.deepcopy(original)
+                    entry = persisted['programs'].setdefault(a.name, copy.deepcopy(c['programs'][a.name]))
+                    entry['profiles'] = copy.deepcopy(c['programs'][a.name]['profiles'])
+                    validate(persisted); atomic(a.catalog, persisted)
+            if a.dry_run:
+                value = plan(c, a.name, a.memory, a.on, a.prefer)
+                print(json.dumps(value, ensure_ascii=False, indent=2))
+                return 0 if value['status'] == 'READY' else 2
+        if a.action == 'register':
+            token(a.name); require(a.node in c['nodes'], 'Unknown node')
+            argv = registered_argv
+            require(argv, 'Registered argv required after --')
+            n = c['nodes'][a.node]; require(n['adapter'] != 'connect-only', 'No launch owner')
+            if n['adapter'] == 'windows-job':
+                from . import windows_owner
+                windows_owner.absolute(argv[0]); windows_owner.absolute(a.cwd)
+            else: absolute(argv[0]); absolute(a.cwd)
+            executable = pin(n, argv, a.cwd)
+            with a.catalog.with_suffix('.lock').open('a') as lock:
+                fcntl.flock(lock, fcntl.LOCK_EX)
+                c = validate(load(a.catalog))
+                require(c['nodes'][a.node] == n, 'Node registration changed during executable check')
+                p = c['programs'].setdefault(a.name, {'kind': 'batch', 'memory_bytes': a.memory,
+                    'timeout_seconds': a.timeout, 'max_output_bytes': 1024**2, 'max_disk_bytes': 32*1024**2,
+                    'stdin': a.stdin, 'source_ref': a.source_ref, 'profiles': {}})
+                require(p['kind'] == 'batch' and p['stdin'] == a.stdin and p['memory_bytes'] == a.memory
+                        and p['timeout_seconds'] == a.timeout, 'Existing program contract differs')
+                p['profiles'][a.node] = {'argv': argv, 'cwd': a.cwd, 'executable_sha256': executable}
+                validate(c); atomic(a.catalog, c)
+            value = {'status': 'REGISTERED', 'program': a.name, 'node': a.node}
+        elif a.action == 'graph':
+            path = state/token(a.run)/'invocation.json' if a.run else a.catalog
+            value = graph(validate(load(path)), path)
+        elif a.action == 'check': value = {'status': 'VALID', 'programs': len(c['programs']), 'nodes': len(c['nodes']), 'catalog_sha256': digest(c)}
+        elif a.action == 'list':
+            value = {name: {'kind': p['kind'], 'nodes': list(p['profiles']) if p['kind'] == 'batch' else [p['node']]} for name, p in c['programs'].items()}
+        elif a.action == 'plan': value = plan(c, a.name, a.memory, a.on, a.prefer)
+        elif a.action == 'show': value = load(run_directory(state,a.id,create=False) / 'run.json')
+        elif a.action == 'maintain':
+            from . import cluster_owner
+            require(a.node in c['nodes'] and c['nodes'][a.node]['adapter']=='cluster-job','Installed cluster owner required')
+            require(not (a.compact_archive and a.repair_empty_stage),'Choose one maintenance operation')
+            action='compact' if a.compact_archive else ('repair-empty-stage' if a.repair_empty_stage else 'maintain')
+            value=cluster_owner.query(c['nodes'][a.node],action,archive_sha256=a.compact_archive or a.repair_empty_stage)
+        elif a.action in {'reconcile', 'cancel', 'retire'}:
+            from . import windows_owner
+            directory=run_directory(state,a.id,create=False); record=directory/'run.json'; value=load(record)
+            require(value.get('execution_owner') in {'windows-job','cluster-job','systemd-edge'},'Use the selected native owner for this run')
+            n=original_node(c,value)
+            if n['adapter']=='cluster-job':
+                from . import cluster_owner
+                require(a.action!='retire','Cluster receipts and inputs are retained')
+                if a.action=='cancel': value=cluster_owner.cancel(n,value)
+                else:
+                    with run_lock(directory/'.lock'):
+                        value=cluster_owner.reconcile(n,value,directory);atomic(record,value)
+            elif n['adapter']=='systemd-edge':
+                from . import edge_owner
+                if a.action=='cancel':
+                    current=edge_owner.read_result(n,a.id)
+                    require(current['properties']['Description'].endswith(value['request']['input_sha256']),'Edge request mismatch')
+                    value=edge_owner.cancel(n,a.id)
+                else:
+                    with run_lock(directory/'.lock'):
+                        if a.action=='retire':
+                            require(value['status'] in {'SUCCEEDED','FAILED'} and value.get('owner_receipt',{}).get('termination_confirmed'),
+                                    'Confirm the existing result before retiring its unit')
+                            current=edge_owner.read_result(n,a.id)
+                            require(current['properties']['InvocationID']==value['owner_receipt']['properties']['InvocationID'],'Edge invocation changed')
+                            value['owner_receipt']={**value['owner_receipt'],**edge_owner.retire(n,a.id)}
+                        else:value=edge_owner.reconcile(n,value,directory)
+                        atomic(record,value)
+            elif a.action=='cancel':
+                old=next(r for r in value['plan']['candidates'] if r['node']==value['node'])['observation']['owner_identity']
+                windows_owner.validate_identity(n,old)
+                value=windows_owner.query(n,'cancel',a.id)
+            elif a.action=='reconcile':
+                with run_lock(directory/'.lock'):
+                    value=windows_owner.reconcile(n,value,directory); atomic(record,value)
+            else:raise ValueError('Retire applies to edge systemd units')
+        elif a.action == 'connect': value = connect(c, a.name)
+        else:
+            require(0 <= a.wait_seconds <= 3600, 'Wait bound is 0..3600 seconds')
+            key = a.id or uuid.uuid4().hex
+            print('OMC run: ' + key, file=sys.stderr, flush=True)
+            if a.action == 'exec':
+                # This immutable request binding is the source consumed by run/show
+                # and graph inspection. It is private, bounded, and never published.
+                directory = run_directory(state,key)
+                binding = directory/'invocation.json'
+                state_capacity(state, len(json.dumps(c).encode()) + 65536)
+                with run_lock(directory/'.prepare.lock'):
+                    if binding.exists(): require(load(binding) == c, 'Run ID binds a different invocation')
+                    else: atomic(binding, c); binding.chmod(0o600)
+            deadline = time.monotonic() + a.wait_seconds
+            while True:
+                value = run(c, a.name, state, key, a.input, a.memory, a.on, a.prefer)
+                if value['status'] != 'WAITING' or time.monotonic() + 30 > deadline: break
+                time.sleep(30)
+                if a.action != 'exec': c = validate(load(a.catalog))
+            if a.action == 'exec' and not a.json:
+                if value.get('stdout') and Path(value['stdout']).is_file():
+                    with open(value['stdout'], 'rb') as stream: shutil.copyfileobj(stream, sys.stdout.buffer)
+                print(json.dumps({'run_id': key, 'status': value['status'], 'node': value.get('node'),
+                                  'record': str(state/key/'run.json')}), file=sys.stderr)
+                if value['status'] in {'FAILED', 'UNKNOWN', 'WAITING', 'START_INTENT'}:
+                    print(json.dumps(value.get('plan', {})), file=sys.stderr)
+                    if value.get('stderr') and Path(value['stderr']).is_file():
+                        with open(value['stderr'], 'rb') as stream:
+                            stream.seek(max(0, os.fstat(stream.fileno()).st_size-8192))
+                            print(stream.read().decode(errors='replace'), file=sys.stderr)
+                return 0 if value['status'] == 'SUCCEEDED' else 2
+        print(json.dumps(value, ensure_ascii=False, indent=2, allow_nan=False))
+        return 0 if value.get('status', 'OK') not in {'WAITING', 'FAILED', 'UNKNOWN', 'START_INTENT', 'UNAVAILABLE', 'AUTH_REQUIRED'} else 2
+    except (OSError, ValueError, KeyError, TypeError, subprocess.SubprocessError) as e:
+        print(json.dumps({'status': 'REJECTED', 'reason': str(e)}, ensure_ascii=False)); return 2
+
+
+if __name__ == '__main__':
+    raise SystemExit(main())
