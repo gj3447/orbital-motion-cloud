@@ -1,0 +1,1487 @@
+{
+  "schema": "omc-rebalance-knowledge/1",
+  "scope": "OWNER_LOCAL_TYPED_PROPERTY_GRAPH; NOT_SHARED_KG_OR_RUNTIME_AUTHORITY",
+  "recorded_on": "2026-10-17",
+  "nodes": [
+    {
+      "uid": "omc:knowledge:source:ai-native-what-is",
+      "type": "Source",
+      "label": "OMC AI-native scheduling WHAT_IS",
+      "authority": "SOURCE_DOCUMENT",
+      "content_authority": "SECONDARY_AI",
+      "publication_status": "OWNER_WORKFLOW_COMPLETE",
+      "status": "RESEARCH_REVIEWED",
+      "owner": "THE_GREAT_FLOW",
+      "path": "data/research-organization/omc-ai-native-design-20261017/what-is.md",
+      "sha256": "f94c2dc6781ca9b1db88c5a5fe379968b789e1d6c2fd5744080f882b001dc3a0",
+      "owner_ledger": "graph/research-workflow.json",
+      "owner_work_id": "omc-ai-native-design-20261017",
+      "owner_artifact_kind": "WHAT_IS",
+      "owner_commit": "149ba4e4b9b5b6aa9583599510efc8337c3091f5"
+    },
+    {
+      "uid": "omc:knowledge:resource:cpu",
+      "type": "Resource",
+      "label": "CPU",
+      "authority": "SECONDARY_AI",
+      "status": "RESEARCH_REVIEWED",
+      "source_refs": [
+        "omc:knowledge:source:ai-native-what-is"
+      ]
+    },
+    {
+      "uid": "omc:knowledge:resource:memory",
+      "type": "Resource",
+      "label": "Memory / RAM / cgroup",
+      "authority": "SECONDARY_AI",
+      "status": "RESEARCH_REVIEWED",
+      "source_refs": [
+        "omc:knowledge:source:ai-native-what-is"
+      ]
+    },
+    {
+      "uid": "omc:knowledge:resource:gpu",
+      "type": "Resource",
+      "label": "GPU compute and VRAM",
+      "authority": "SECONDARY_AI",
+      "status": "RESEARCH_REVIEWED",
+      "source_refs": [
+        "omc:knowledge:source:ai-native-what-is"
+      ]
+    },
+    {
+      "uid": "omc:knowledge:resource:network",
+      "type": "Resource",
+      "label": "Network bandwidth and latency",
+      "authority": "SECONDARY_AI",
+      "status": "RESEARCH_REVIEWED",
+      "source_refs": [
+        "omc:knowledge:source:ai-native-what-is"
+      ]
+    },
+    {
+      "uid": "omc:knowledge:feature:performance-matrix",
+      "type": "DesignFeature",
+      "label": "Profiled performance matrix and constrained ranking",
+      "authority": "SECONDARY_AI",
+      "status": "PROPOSED",
+      "source_refs": [
+        "omc:knowledge:source:ai-native-what-is"
+      ]
+    },
+    {
+      "uid": "omc:knowledge:feature:goodput",
+      "type": "DesignFeature",
+      "label": "Verified workload progress / goodput contract",
+      "authority": "SECONDARY_AI",
+      "status": "PROPOSED",
+      "source_refs": [
+        "omc:knowledge:source:ai-native-what-is"
+      ]
+    },
+    {
+      "uid": "omc:knowledge:feature:conditional-cost",
+      "type": "DesignFeature",
+      "label": "Conditional cost learner from verified outcomes",
+      "authority": "SECONDARY_AI",
+      "status": "SOURCE_PRESENT_NOT_RUNTIME_PROOF",
+      "source_refs": [
+        "omc:knowledge:source:ai-native-what-is"
+      ]
+    },
+    {
+      "uid": "omc:knowledge:feature:constraint-planner",
+      "type": "DesignFeature",
+      "label": "Constraint planner separated from owner admission",
+      "authority": "SECONDARY_AI",
+      "status": "SOURCE_PRESENT_NOT_RUNTIME_PROOF",
+      "source_refs": [
+        "omc:knowledge:source:ai-native-what-is"
+      ]
+    },
+    {
+      "uid": "omc:knowledge:feature:runtime-monitor",
+      "type": "DesignFeature",
+      "label": "Pinned runtime monitor with bounded re-probes",
+      "authority": "SECONDARY_AI",
+      "status": "PROPOSED",
+      "source_refs": [
+        "omc:knowledge:source:ai-native-what-is"
+      ]
+    },
+    {
+      "uid": "omc:knowledge:feature:outcome-loop",
+      "type": "DesignFeature",
+      "label": "Verified outcome feedback with counterbalanced cohorts",
+      "authority": "SECONDARY_AI",
+      "status": "SOURCE_PRESENT_NOT_RUNTIME_PROOF",
+      "source_refs": [
+        "omc:knowledge:source:ai-native-what-is"
+      ]
+    },
+    {
+      "uid": "omc:knowledge:feature:dag-rl-shadow",
+      "type": "DesignFeature",
+      "label": "Offline DAG policy learning in shadow only",
+      "authority": "SECONDARY_AI",
+      "status": "PROPOSED",
+      "source_refs": [
+        "omc:knowledge:source:ai-native-what-is"
+      ]
+    },
+    {
+      "uid": "omc:knowledge:feature:kv-routing",
+      "type": "DesignFeature",
+      "label": "KV/cache-aware serving route selection",
+      "authority": "SECONDARY_AI",
+      "status": "GAP",
+      "source_refs": [
+        "omc:knowledge:source:ai-native-what-is"
+      ]
+    },
+    {
+      "uid": "omc:knowledge:path:rebalance-learning",
+      "type": "RuntimePath",
+      "label": "scripts/rebalance_learning.py",
+      "authority": "SECONDARY_AI",
+      "status": "SOURCE_PRESENT_NOT_RUNTIME_PROOF",
+      "path": "scripts/rebalance_learning.py",
+      "source_refs": [
+        "omc:knowledge:source:ai-native-what-is"
+      ]
+    },
+    {
+      "uid": "omc:knowledge:path:rebalance",
+      "type": "RuntimePath",
+      "label": "scripts/rebalance.py",
+      "authority": "SECONDARY_AI",
+      "status": "SOURCE_PRESENT_NOT_RUNTIME_PROOF",
+      "path": "scripts/rebalance.py",
+      "source_refs": [
+        "omc:knowledge:source:ai-native-what-is"
+      ]
+    },
+    {
+      "uid": "omc:knowledge:path:broker",
+      "type": "RuntimePath",
+      "label": "scripts/rebalance_broker.py",
+      "authority": "SECONDARY_AI",
+      "status": "SOURCE_PRESENT_NOT_RUNTIME_PROOF",
+      "path": "scripts/rebalance_broker.py",
+      "source_refs": [
+        "omc:knowledge:source:ai-native-what-is"
+      ]
+    },
+    {
+      "uid": "omc:knowledge:path:feedback",
+      "type": "RuntimePath",
+      "label": "scripts/rebalance_feedback_loop.py",
+      "authority": "SECONDARY_AI",
+      "status": "SOURCE_PRESENT_NOT_RUNTIME_PROOF",
+      "path": "scripts/rebalance_feedback_loop.py",
+      "source_refs": [
+        "omc:knowledge:source:ai-native-what-is"
+      ]
+    },
+    {
+      "uid": "omc:knowledge:path:workload",
+      "type": "RuntimePath",
+      "label": "scripts/rebalance_workload.py",
+      "authority": "SECONDARY_AI",
+      "status": "SOURCE_PRESENT_NOT_RUNTIME_PROOF",
+      "path": "scripts/rebalance_workload.py",
+      "source_refs": [
+        "omc:knowledge:source:ai-native-what-is"
+      ]
+    },
+    {
+      "uid": "omc:knowledge:gap:gpu-admission",
+      "type": "Gap",
+      "label": "Fixed Dell controller is deployed and capability-verified; live canary admission lacks PID1 cgroup namespace proof. GPU/UMA VRAM reservation and model relocation remain unverified.",
+      "authority": "SECONDARY_AI",
+      "status": "GAP",
+      "source_refs": [
+        "omc:knowledge:source:ai-native-what-is"
+      ]
+    },
+    {
+      "uid": "omc:knowledge:gap:network-model",
+      "type": "Gap",
+      "label": "Bounded direct-TCP and NIC counter collectors exist; shared-fabric capacity and exact background-load admission remain unverified.",
+      "authority": "SECONDARY_AI",
+      "status": "GAP",
+      "source_refs": [
+        "omc:knowledge:source:ai-native-what-is"
+      ]
+    },
+    {
+      "uid": "omc:knowledge:gap:kv-runtime",
+      "type": "Gap",
+      "label": "No verified KV cache routing or transfer owner contract",
+      "authority": "SECONDARY_AI",
+      "status": "GAP",
+      "source_refs": [
+        "omc:knowledge:source:ai-native-what-is"
+      ]
+    },
+    {
+      "uid": "omc:knowledge:role:cost-learner",
+      "type": "Role",
+      "label": "AI-native cost learner",
+      "authority": "SECONDARY_AI",
+      "status": "SOURCE_PRESENT_NOT_RUNTIME_PROOF",
+      "source_refs": [
+        "omc:knowledge:source:ai-native-what-is"
+      ]
+    },
+    {
+      "uid": "omc:knowledge:role:constraint-planner",
+      "type": "Role",
+      "label": "AI-native constraint planner",
+      "authority": "SECONDARY_AI",
+      "status": "SOURCE_PRESENT_NOT_RUNTIME_PROOF",
+      "source_refs": [
+        "omc:knowledge:source:ai-native-what-is"
+      ]
+    },
+    {
+      "uid": "omc:knowledge:role:owner-executor",
+      "type": "Role",
+      "label": "Owner-authorized executor",
+      "authority": "SECONDARY_AI",
+      "status": "SOURCE_PRESENT_NOT_RUNTIME_PROOF",
+      "source_refs": [
+        "omc:knowledge:source:ai-native-what-is"
+      ]
+    },
+    {
+      "uid": "omc:knowledge:role:outcome-loop",
+      "type": "Role",
+      "label": "Verified outcome loop",
+      "authority": "SECONDARY_AI",
+      "status": "SOURCE_PRESENT_NOT_RUNTIME_PROOF",
+      "source_refs": [
+        "omc:knowledge:source:ai-native-what-is"
+      ]
+    },
+    {
+      "uid": "omc:knowledge:binding:semantic-context",
+      "type": "BindingInterface",
+      "label": "External semantic-context binding interface",
+      "authority": "SECONDARY_AI",
+      "status": "NOT_CONNECTED",
+      "source_refs": [
+        "omc:knowledge:source:ai-native-what-is"
+      ]
+    },
+    {
+      "uid": "omc:knowledge:source:gavel",
+      "type": "ResearchSource",
+      "label": "Gavel (OSDI 2020)",
+      "authority": "SECONDARY_AI",
+      "status": "RESEARCH_REVIEWED",
+      "bibliographic_uri": "https://www.usenix.org/system/files/osdi20-narayanan_deepak.pdf",
+      "section": "§3.1, §6 Fig.8",
+      "license": "MIT code: stanford-futuredata/gavel",
+      "source_refs": [
+        "omc:knowledge:source:ai-native-what-is"
+      ]
+    },
+    {
+      "uid": "omc:knowledge:source:pollux",
+      "type": "ResearchSource",
+      "label": "Pollux (OSDI 2021)",
+      "authority": "SECONDARY_AI",
+      "status": "RESEARCH_REVIEWED",
+      "bibliographic_uri": "https://www.usenix.org/conference/osdi21/presentation/qiao",
+      "section": "goodput model",
+      "license": "Apache-2.0 AdaptDL",
+      "source_refs": [
+        "omc:knowledge:source:ai-native-what-is"
+      ]
+    },
+    {
+      "uid": "omc:knowledge:source:sia",
+      "type": "ResearchSource",
+      "label": "Sia (SOSP 2023)",
+      "authority": "SECONDARY_AI",
+      "status": "RESEARCH_REVIEWED",
+      "bibliographic_uri": "https://shouxulin.github.io/pubs/sia.pdf",
+      "section": "§3.5, §4.2",
+      "license": "artifact license unverified",
+      "source_refs": [
+        "omc:knowledge:source:ai-native-what-is"
+      ]
+    },
+    {
+      "uid": "omc:knowledge:source:decima",
+      "type": "ResearchSource",
+      "label": "Decima (SIGCOMM 2019)",
+      "authority": "SECONDARY_AI",
+      "status": "RESEARCH_REVIEWED",
+      "bibliographic_uri": "https://web.mit.edu/decima/content/sigcomm-2019.pdf",
+      "section": "§§5.1–5.3, §6.2",
+      "license": "simulator license unverified",
+      "source_refs": [
+        "omc:knowledge:source:ai-native-what-is"
+      ]
+    },
+    {
+      "uid": "omc:knowledge:source:quasar",
+      "type": "ResearchSource",
+      "label": "Quasar (ASPLOS 2014)",
+      "authority": "SECONDARY_AI",
+      "status": "RESEARCH_REVIEWED",
+      "bibliographic_uri": "https://people.csail.mit.edu/delimitrou/papers/2014.asplos.quasar.pdf",
+      "section": "§3.2",
+      "license": "official OSS unverified",
+      "source_refs": [
+        "omc:knowledge:source:ai-native-what-is"
+      ]
+    },
+    {
+      "uid": "omc:knowledge:source:vidur",
+      "type": "ResearchSource",
+      "label": "Vidur (MLSys 2024)",
+      "authority": "SECONDARY_AI",
+      "status": "RESEARCH_REVIEWED",
+      "bibliographic_uri": "https://proceedings.mlsys.org/paper_files/paper/2024/file/b74a8de47d2b3c928360e0a011f48351-Paper-Conference.pdf",
+      "section": "§§4.4–4.5",
+      "license": "MIT code: microsoft/vidur",
+      "source_refs": [
+        "omc:knowledge:source:ai-native-what-is"
+      ]
+    },
+    {
+      "uid": "omc:knowledge:source:dynamo",
+      "type": "ResearchSource",
+      "label": "NVIDIA Dynamo",
+      "authority": "SECONDARY_AI",
+      "status": "RESEARCH_REVIEWED",
+      "bibliographic_uri": "https://docs.nvidia.com/dynamo/dev/kubernetes/installation/rdma-setup/overview",
+      "section": "RDMA setup",
+      "license": "Apache-2.0",
+      "source_refs": [
+        "omc:knowledge:source:ai-native-what-is"
+      ]
+    },
+    {
+      "uid": "omc:knowledge:source:mooncake",
+      "type": "ResearchSource",
+      "label": "Mooncake (FAST 2025)",
+      "authority": "SECONDARY_AI",
+      "status": "RESEARCH_REVIEWED",
+      "bibliographic_uri": "https://www.usenix.org/system/files/fast25-qin.pdf",
+      "section": "§3.2, §§4.1–4.2",
+      "license": "Apache-2.0 kvcache-ai/Mooncake",
+      "source_refs": [
+        "omc:knowledge:source:ai-native-what-is"
+      ]
+    },
+    {
+      "uid": "omc:knowledge:source:aibrix",
+      "type": "ResearchSource",
+      "label": "AIBrix",
+      "authority": "SECONDARY_AI",
+      "status": "RESEARCH_REVIEWED",
+      "bibliographic_uri": "https://aibrix.readthedocs.io/latest/features/model-serving/heterogeneous-gpu.html",
+      "section": "heterogeneous GPU serving",
+      "license": "Apache-2.0",
+      "source_refs": [
+        "omc:knowledge:source:ai-native-what-is"
+      ]
+    },
+    {
+      "uid": "omc:knowledge:source:agentic-cpu-gpu",
+      "type": "ResearchSource",
+      "label": "Agentic CPU-GPU Scheduling (2026 preprint)",
+      "authority": "SECONDARY_AI",
+      "status": "RESEARCH_REVIEWED",
+      "bibliographic_uri": "https://arxiv.org/html/2607.22242v1",
+      "section": "§§3.2, 4.1–4.4",
+      "license": "code/license unverified",
+      "source_refs": [
+        "omc:knowledge:source:ai-native-what-is"
+      ]
+    },
+    {
+      "uid": "omc:knowledge:gap:peak-memory-learning",
+      "type": "Gap",
+      "label": "Four exact-profile CPU peak samples are recorded; GPU/UMA peaks and full-lifetime OOM telemetry remain unverified.",
+      "authority": "SECONDARY_AI",
+      "status": "GAP",
+      "source_refs": [
+        "omc:knowledge:source:ai-native-what-is"
+      ]
+    },
+    {
+      "uid": "omc:knowledge:gap:hswm-not-connected",
+      "type": "Gap",
+      "label": "Native read-only canonical exporter and dependency-pinned bridge are implemented; production canonical store/config and HSWM execution authority remain unconnected.",
+      "authority": "SECONDARY_AI",
+      "status": "GAP",
+      "source_refs": [
+        "omc:knowledge:source:ai-native-what-is"
+      ]
+    },
+    {
+      "uid": "omc:knowledge:gap:transition-deferred",
+      "type": "Gap",
+      "label": "AIConfigurator to AISimulate transition is cataloged but deferred",
+      "authority": "SECONDARY_AI",
+      "status": "GAP",
+      "source_refs": [
+        "omc:knowledge:source:ai-native-what-is"
+      ]
+    },
+    {
+      "uid": "omc:knowledge:source:aiconfigurator",
+      "type": "ResearchSource",
+      "label": "AIConfigurator to AISimulate transition (source draft)",
+      "authority": "SECONDARY_AI",
+      "status": "RESEARCH_REVIEWED",
+      "bibliographic_uri": "owner-local:THE_GREAT_FLOW/data/research-organization/omc-ai-native-design-20261017/what-is.md",
+      "section": "AIConfigurator to AISimulate transition",
+      "license": "not separately published",
+      "source_refs": [
+        "omc:knowledge:source:ai-native-what-is"
+      ]
+    },
+    {
+      "uid": "omc:knowledge:feature:index-maintenance-transition",
+      "type": "DesignFeature",
+      "label": "Index-maintenance transition from AIConfigurator to AISimulate",
+      "authority": "SECONDARY_AI",
+      "status": "PROPOSED",
+      "source_refs": [
+        "omc:knowledge:source:ai-native-what-is"
+      ]
+    },
+    {
+      "uid": "omc:knowledge:path:rebalance-memory",
+      "type": "RuntimePath",
+      "label": "scripts/rebalance_memory.py",
+      "authority": "SECONDARY_AI",
+      "status": "SOURCE_PRESENT_NOT_RUNTIME_PROOF",
+      "path": "scripts/rebalance_memory.py",
+      "source_refs": [
+        "omc:knowledge:source:ai-native-what-is"
+      ]
+    },
+    {
+      "uid": "omc:knowledge:path:rebalance-network",
+      "type": "RuntimePath",
+      "label": "scripts/rebalance_network.py",
+      "authority": "SECONDARY_AI",
+      "status": "SOURCE_PRESENT_NOT_RUNTIME_PROOF",
+      "path": "scripts/rebalance_network.py",
+      "source_refs": [
+        "omc:knowledge:source:ai-native-what-is"
+      ]
+    },
+    {
+      "uid": "omc:knowledge:path:rebalance-hswm",
+      "type": "RuntimePath",
+      "label": "scripts/rebalance_hswm.py",
+      "authority": "SECONDARY_AI",
+      "status": "SOURCE_PRESENT_NOT_RUNTIME_PROOF",
+      "path": "scripts/rebalance_hswm.py",
+      "source_refs": [
+        "omc:knowledge:source:ai-native-what-is"
+      ]
+    },
+    {
+      "uid": "omc:knowledge:path:owner-memory-importer",
+      "type": "RuntimePath",
+      "label": "scripts/rebalance_owner_memory.py",
+      "authority": "SECONDARY_AI",
+      "status": "SOURCE_PRESENT_NOT_RUNTIME_PROOF",
+      "path": "scripts/rebalance_owner_memory.py",
+      "source_refs": [
+        "omc:knowledge:source:ai-native-what-is"
+      ]
+    },
+    {
+      "uid": "omc:knowledge:path:controlled-link-probe",
+      "type": "RuntimePath",
+      "label": "scripts/rebalance_link_probe.py",
+      "authority": "SECONDARY_AI",
+      "status": "SOURCE_PRESENT_NOT_RUNTIME_PROOF",
+      "path": "scripts/rebalance_link_probe.py",
+      "source_refs": [
+        "omc:knowledge:source:ai-native-what-is"
+      ]
+    },
+    {
+      "uid": "omc:knowledge:path:canonical-readset-bridge",
+      "type": "RuntimePath",
+      "label": "scripts/rebalance_canonical.py canonical read-set bridge",
+      "authority": "SECONDARY_AI",
+      "status": "SOURCE_PRESENT_NOT_RUNTIME_PROOF",
+      "path": "scripts/rebalance_canonical.py",
+      "source_refs": [
+        "omc:knowledge:source:ai-native-what-is"
+      ]
+    },
+    {
+      "uid": "omc:knowledge:path:network-counter-probe",
+      "type": "RuntimePath",
+      "label": "scripts/rebalance_network_probe.py",
+      "authority": "SECONDARY_AI",
+      "status": "SOURCE_PRESENT_NOT_RUNTIME_PROOF",
+      "path": "scripts/rebalance_network_probe.py",
+      "source_refs": [
+        "omc:knowledge:source:ai-native-what-is"
+      ]
+    },
+    {
+      "uid": "omc:knowledge:path:gpu-owner-lifecycle",
+      "type": "RuntimePath",
+      "label": "scripts/rebalance_gpu_owner.py",
+      "authority": "SECONDARY_AI",
+      "status": "SOURCE_PRESENT_NOT_RUNTIME_PROOF",
+      "path": "scripts/rebalance_gpu_owner.py",
+      "source_refs": [
+        "omc:knowledge:source:ai-native-what-is"
+      ]
+    },
+    {
+      "uid": "omc:knowledge:path:fenced-runtime",
+      "type": "RuntimePath",
+      "label": "scripts/rebalance_runtime.py",
+      "authority": "SECONDARY_AI",
+      "status": "SOURCE_PRESENT_NOT_RUNTIME_PROOF",
+      "path": "scripts/rebalance_runtime.py",
+      "source_refs": [
+        "omc:knowledge:source:ai-native-what-is"
+      ]
+    },
+    {
+      "uid": "omc:knowledge:path:feedback-finalize",
+      "type": "RuntimePath",
+      "label": "scripts/rebalance_finalize.py",
+      "authority": "SECONDARY_AI",
+      "status": "SOURCE_PRESENT_NOT_RUNTIME_PROOF",
+      "path": "scripts/rebalance_finalize.py",
+      "source_refs": [
+        "omc:knowledge:source:ai-native-what-is"
+      ]
+    },
+    {
+      "uid": "omc:knowledge:path:dell-owner-deploy",
+      "type": "RuntimePath",
+      "label": "deploy/install_dell_owner.py",
+      "authority": "SECONDARY_AI",
+      "status": "SOURCE_PRESENT_NOT_RUNTIME_PROOF",
+      "path": "deploy/install_dell_owner.py",
+      "source_refs": [
+        "omc:knowledge:source:ai-native-what-is"
+      ]
+    },
+    {
+      "uid": "omc:knowledge:path:bounded-cycle",
+      "type": "RuntimePath",
+      "label": "scripts/rebalance_cycle.py",
+      "authority": "SECONDARY_AI",
+      "status": "SOURCE_PRESENT_NOT_RUNTIME_PROOF",
+      "path": "scripts/rebalance_cycle.py",
+      "source_refs": [
+        "omc:knowledge:source:ai-native-what-is"
+      ]
+    }
+  ],
+  "edges": [
+    {
+      "uid": "e01",
+      "type": "CATALOGS",
+      "source": "omc:knowledge:source:ai-native-what-is",
+      "target": "omc:knowledge:source:gavel",
+      "status": "RESEARCH_REVIEWED",
+      "authority": "SECONDARY_AI",
+      "source_ref": "omc:knowledge:source:ai-native-what-is"
+    },
+    {
+      "uid": "e02",
+      "type": "CATALOGS",
+      "source": "omc:knowledge:source:ai-native-what-is",
+      "target": "omc:knowledge:source:pollux",
+      "status": "RESEARCH_REVIEWED",
+      "authority": "SECONDARY_AI",
+      "source_ref": "omc:knowledge:source:ai-native-what-is"
+    },
+    {
+      "uid": "e03",
+      "type": "CATALOGS",
+      "source": "omc:knowledge:source:ai-native-what-is",
+      "target": "omc:knowledge:source:sia",
+      "status": "RESEARCH_REVIEWED",
+      "authority": "SECONDARY_AI",
+      "source_ref": "omc:knowledge:source:ai-native-what-is"
+    },
+    {
+      "uid": "e04",
+      "type": "CATALOGS",
+      "source": "omc:knowledge:source:ai-native-what-is",
+      "target": "omc:knowledge:source:decima",
+      "status": "RESEARCH_REVIEWED",
+      "authority": "SECONDARY_AI",
+      "source_ref": "omc:knowledge:source:ai-native-what-is"
+    },
+    {
+      "uid": "e05",
+      "type": "CATALOGS",
+      "source": "omc:knowledge:source:ai-native-what-is",
+      "target": "omc:knowledge:source:quasar",
+      "status": "RESEARCH_REVIEWED",
+      "authority": "SECONDARY_AI",
+      "source_ref": "omc:knowledge:source:ai-native-what-is"
+    },
+    {
+      "uid": "e06",
+      "type": "CATALOGS",
+      "source": "omc:knowledge:source:ai-native-what-is",
+      "target": "omc:knowledge:source:vidur",
+      "status": "RESEARCH_REVIEWED",
+      "authority": "SECONDARY_AI",
+      "source_ref": "omc:knowledge:source:ai-native-what-is"
+    },
+    {
+      "uid": "e07",
+      "type": "CATALOGS",
+      "source": "omc:knowledge:source:ai-native-what-is",
+      "target": "omc:knowledge:source:dynamo",
+      "status": "RESEARCH_REVIEWED",
+      "authority": "SECONDARY_AI",
+      "source_ref": "omc:knowledge:source:ai-native-what-is"
+    },
+    {
+      "uid": "e08",
+      "type": "CATALOGS",
+      "source": "omc:knowledge:source:ai-native-what-is",
+      "target": "omc:knowledge:source:mooncake",
+      "status": "RESEARCH_REVIEWED",
+      "authority": "SECONDARY_AI",
+      "source_ref": "omc:knowledge:source:ai-native-what-is"
+    },
+    {
+      "uid": "e09",
+      "type": "CATALOGS",
+      "source": "omc:knowledge:source:ai-native-what-is",
+      "target": "omc:knowledge:source:aibrix",
+      "status": "RESEARCH_REVIEWED",
+      "authority": "SECONDARY_AI",
+      "source_ref": "omc:knowledge:source:ai-native-what-is"
+    },
+    {
+      "uid": "e10",
+      "type": "CATALOGS",
+      "source": "omc:knowledge:source:ai-native-what-is",
+      "target": "omc:knowledge:source:agentic-cpu-gpu",
+      "status": "RESEARCH_REVIEWED",
+      "authority": "SECONDARY_AI",
+      "source_ref": "omc:knowledge:source:ai-native-what-is"
+    },
+    {
+      "uid": "e11",
+      "type": "EVIDENCES",
+      "source": "omc:knowledge:source:gavel",
+      "target": "omc:knowledge:feature:performance-matrix",
+      "status": "RESEARCH_REVIEWED",
+      "authority": "SECONDARY_AI",
+      "source_ref": "omc:knowledge:source:ai-native-what-is"
+    },
+    {
+      "uid": "e12",
+      "type": "EVIDENCES",
+      "source": "omc:knowledge:source:pollux",
+      "target": "omc:knowledge:feature:goodput",
+      "status": "RESEARCH_REVIEWED",
+      "authority": "SECONDARY_AI",
+      "source_ref": "omc:knowledge:source:ai-native-what-is"
+    },
+    {
+      "uid": "e13",
+      "type": "EVIDENCES",
+      "source": "omc:knowledge:source:sia",
+      "target": "omc:knowledge:feature:constraint-planner",
+      "status": "RESEARCH_REVIEWED",
+      "authority": "SECONDARY_AI",
+      "source_ref": "omc:knowledge:source:ai-native-what-is"
+    },
+    {
+      "uid": "e14",
+      "type": "EVIDENCES",
+      "source": "omc:knowledge:source:decima",
+      "target": "omc:knowledge:feature:dag-rl-shadow",
+      "status": "RESEARCH_REVIEWED",
+      "authority": "SECONDARY_AI",
+      "source_ref": "omc:knowledge:source:ai-native-what-is"
+    },
+    {
+      "uid": "e15",
+      "type": "EVIDENCES",
+      "source": "omc:knowledge:source:quasar",
+      "target": "omc:knowledge:feature:conditional-cost",
+      "status": "RESEARCH_REVIEWED",
+      "authority": "SECONDARY_AI",
+      "source_ref": "omc:knowledge:source:ai-native-what-is"
+    },
+    {
+      "uid": "e16",
+      "type": "EVIDENCES",
+      "source": "omc:knowledge:source:vidur",
+      "target": "omc:knowledge:feature:conditional-cost",
+      "status": "RESEARCH_REVIEWED",
+      "authority": "SECONDARY_AI",
+      "source_ref": "omc:knowledge:source:ai-native-what-is"
+    },
+    {
+      "uid": "e17",
+      "type": "EVIDENCES",
+      "source": "omc:knowledge:source:mooncake",
+      "target": "omc:knowledge:feature:kv-routing",
+      "status": "RESEARCH_REVIEWED",
+      "authority": "SECONDARY_AI",
+      "source_ref": "omc:knowledge:source:ai-native-what-is"
+    },
+    {
+      "uid": "e18",
+      "type": "EVIDENCES",
+      "source": "omc:knowledge:source:aibrix",
+      "target": "omc:knowledge:feature:kv-routing",
+      "status": "RESEARCH_REVIEWED",
+      "authority": "SECONDARY_AI",
+      "source_ref": "omc:knowledge:source:ai-native-what-is"
+    },
+    {
+      "uid": "e19",
+      "type": "EVIDENCES",
+      "source": "omc:knowledge:source:dynamo",
+      "target": "omc:knowledge:feature:kv-routing",
+      "status": "RESEARCH_REVIEWED",
+      "authority": "SECONDARY_AI",
+      "source_ref": "omc:knowledge:source:ai-native-what-is"
+    },
+    {
+      "uid": "e20",
+      "type": "EVIDENCES",
+      "source": "omc:knowledge:source:agentic-cpu-gpu",
+      "target": "omc:knowledge:feature:runtime-monitor",
+      "status": "RESEARCH_REVIEWED",
+      "authority": "SECONDARY_AI",
+      "source_ref": "omc:knowledge:source:ai-native-what-is"
+    },
+    {
+      "uid": "e21",
+      "type": "APPLIES_TO",
+      "source": "omc:knowledge:feature:conditional-cost",
+      "target": "omc:knowledge:resource:cpu",
+      "status": "RESEARCH_REVIEWED",
+      "authority": "SECONDARY_AI",
+      "source_ref": "omc:knowledge:source:ai-native-what-is"
+    },
+    {
+      "uid": "e22",
+      "type": "APPLIES_TO",
+      "source": "omc:knowledge:feature:conditional-cost",
+      "target": "omc:knowledge:resource:memory",
+      "status": "RESEARCH_REVIEWED",
+      "authority": "SECONDARY_AI",
+      "source_ref": "omc:knowledge:source:ai-native-what-is"
+    },
+    {
+      "uid": "e23",
+      "type": "APPLIES_TO",
+      "source": "omc:knowledge:feature:performance-matrix",
+      "target": "omc:knowledge:resource:gpu",
+      "status": "RESEARCH_REVIEWED",
+      "authority": "SECONDARY_AI",
+      "source_ref": "omc:knowledge:source:ai-native-what-is"
+    },
+    {
+      "uid": "e24",
+      "type": "APPLIES_TO",
+      "source": "omc:knowledge:feature:constraint-planner",
+      "target": "omc:knowledge:resource:gpu",
+      "status": "RESEARCH_REVIEWED",
+      "authority": "SECONDARY_AI",
+      "source_ref": "omc:knowledge:source:ai-native-what-is"
+    },
+    {
+      "uid": "e25",
+      "type": "APPLIES_TO",
+      "source": "omc:knowledge:feature:runtime-monitor",
+      "target": "omc:knowledge:resource:gpu",
+      "status": "PROPOSED",
+      "authority": "SECONDARY_AI",
+      "source_ref": "omc:knowledge:source:ai-native-what-is"
+    },
+    {
+      "uid": "e26",
+      "type": "APPLIES_TO",
+      "source": "omc:knowledge:feature:kv-routing",
+      "target": "omc:knowledge:resource:network",
+      "status": "PROPOSED",
+      "authority": "SECONDARY_AI",
+      "source_ref": "omc:knowledge:source:ai-native-what-is"
+    },
+    {
+      "uid": "e27",
+      "type": "APPLIES_TO",
+      "source": "omc:knowledge:feature:outcome-loop",
+      "target": "omc:knowledge:resource:cpu",
+      "status": "RESEARCH_REVIEWED",
+      "authority": "SECONDARY_AI",
+      "source_ref": "omc:knowledge:source:ai-native-what-is"
+    },
+    {
+      "uid": "e28",
+      "type": "APPLIES_TO",
+      "source": "omc:knowledge:feature:outcome-loop",
+      "target": "omc:knowledge:resource:network",
+      "status": "RESEARCH_REVIEWED",
+      "authority": "SECONDARY_AI",
+      "source_ref": "omc:knowledge:source:ai-native-what-is"
+    },
+    {
+      "uid": "e29",
+      "type": "IMPLEMENTED_BY",
+      "source": "omc:knowledge:feature:conditional-cost",
+      "target": "omc:knowledge:path:rebalance-learning",
+      "status": "SOURCE_PRESENT_NOT_RUNTIME_PROOF",
+      "authority": "SECONDARY_AI",
+      "source_ref": "omc:knowledge:source:ai-native-what-is",
+      "evidence": "SOURCE_PRESENT_NOT_RUNTIME_PROOF"
+    },
+    {
+      "uid": "e30",
+      "type": "IMPLEMENTED_BY",
+      "source": "omc:knowledge:feature:constraint-planner",
+      "target": "omc:knowledge:path:rebalance",
+      "status": "SOURCE_PRESENT_NOT_RUNTIME_PROOF",
+      "authority": "SECONDARY_AI",
+      "source_ref": "omc:knowledge:source:ai-native-what-is",
+      "evidence": "SOURCE_PRESENT_NOT_RUNTIME_PROOF"
+    },
+    {
+      "uid": "e31",
+      "type": "IMPLEMENTED_BY",
+      "source": "omc:knowledge:feature:runtime-monitor",
+      "target": "omc:knowledge:path:feedback",
+      "status": "SOURCE_PRESENT_NOT_RUNTIME_PROOF",
+      "authority": "SECONDARY_AI",
+      "source_ref": "omc:knowledge:source:ai-native-what-is",
+      "evidence": "SOURCE_PRESENT_NOT_RUNTIME_PROOF"
+    },
+    {
+      "uid": "e32",
+      "type": "IMPLEMENTED_BY",
+      "source": "omc:knowledge:feature:outcome-loop",
+      "target": "omc:knowledge:path:feedback",
+      "status": "SOURCE_PRESENT_NOT_RUNTIME_PROOF",
+      "authority": "SECONDARY_AI",
+      "source_ref": "omc:knowledge:source:ai-native-what-is",
+      "evidence": "SOURCE_PRESENT_NOT_RUNTIME_PROOF"
+    },
+    {
+      "uid": "e33",
+      "type": "IMPLEMENTED_BY",
+      "source": "omc:knowledge:feature:goodput",
+      "target": "omc:knowledge:path:workload",
+      "status": "SOURCE_PRESENT_NOT_RUNTIME_PROOF",
+      "authority": "SECONDARY_AI",
+      "source_ref": "omc:knowledge:source:ai-native-what-is",
+      "evidence": "SOURCE_PRESENT_NOT_RUNTIME_PROOF"
+    },
+    {
+      "uid": "e34",
+      "type": "HAS_GAP",
+      "source": "omc:knowledge:feature:constraint-planner",
+      "target": "omc:knowledge:gap:gpu-admission",
+      "status": "GAP",
+      "authority": "SECONDARY_AI",
+      "source_ref": "omc:knowledge:source:ai-native-what-is"
+    },
+    {
+      "uid": "e35",
+      "type": "HAS_GAP",
+      "source": "omc:knowledge:feature:outcome-loop",
+      "target": "omc:knowledge:gap:network-model",
+      "status": "GAP",
+      "authority": "SECONDARY_AI",
+      "source_ref": "omc:knowledge:source:ai-native-what-is"
+    },
+    {
+      "uid": "e36",
+      "type": "HAS_GAP",
+      "source": "omc:knowledge:feature:kv-routing",
+      "target": "omc:knowledge:gap:kv-runtime",
+      "status": "GAP",
+      "authority": "SECONDARY_AI",
+      "source_ref": "omc:knowledge:source:ai-native-what-is"
+    },
+    {
+      "uid": "e37",
+      "type": "REALIZES",
+      "source": "omc:knowledge:role:cost-learner",
+      "target": "omc:knowledge:path:rebalance-learning",
+      "status": "SOURCE_PRESENT_NOT_RUNTIME_PROOF",
+      "authority": "SECONDARY_AI",
+      "source_ref": "omc:knowledge:source:ai-native-what-is",
+      "evidence": "SOURCE_PRESENT_NOT_RUNTIME_PROOF"
+    },
+    {
+      "uid": "e38",
+      "type": "REALIZES",
+      "source": "omc:knowledge:role:constraint-planner",
+      "target": "omc:knowledge:path:rebalance",
+      "status": "SOURCE_PRESENT_NOT_RUNTIME_PROOF",
+      "authority": "SECONDARY_AI",
+      "source_ref": "omc:knowledge:source:ai-native-what-is",
+      "evidence": "SOURCE_PRESENT_NOT_RUNTIME_PROOF"
+    },
+    {
+      "uid": "e39",
+      "type": "REALIZES",
+      "source": "omc:knowledge:role:owner-executor",
+      "target": "omc:knowledge:path:fenced-runtime",
+      "status": "SOURCE_PRESENT_NOT_RUNTIME_PROOF",
+      "authority": "SECONDARY_AI",
+      "source_ref": "omc:knowledge:source:ai-native-what-is",
+      "evidence": "SOURCE_PRESENT_NOT_RUNTIME_PROOF"
+    },
+    {
+      "uid": "e40",
+      "type": "REALIZES",
+      "source": "omc:knowledge:role:outcome-loop",
+      "target": "omc:knowledge:path:feedback-finalize",
+      "status": "SOURCE_PRESENT_NOT_RUNTIME_PROOF",
+      "authority": "SECONDARY_AI",
+      "source_ref": "omc:knowledge:source:ai-native-what-is",
+      "evidence": "SOURCE_PRESENT_NOT_RUNTIME_PROOF"
+    },
+    {
+      "uid": "e41",
+      "type": "BINDING_BOUNDARY",
+      "source": "omc:knowledge:binding:semantic-context",
+      "target": "omc:knowledge:feature:constraint-planner",
+      "status": "NOT_CONNECTED",
+      "authority": "SECONDARY_AI",
+      "source_ref": "omc:knowledge:source:ai-native-what-is"
+    },
+    {
+      "uid": "e42",
+      "type": "APPLIES_TO",
+      "source": "omc:knowledge:feature:goodput",
+      "target": "omc:knowledge:resource:cpu",
+      "status": "PROPOSED",
+      "authority": "SECONDARY_AI",
+      "source_ref": "omc:knowledge:source:ai-native-what-is"
+    },
+    {
+      "uid": "e43",
+      "type": "APPLIES_TO",
+      "source": "omc:knowledge:feature:dag-rl-shadow",
+      "target": "omc:knowledge:resource:cpu",
+      "status": "PROPOSED",
+      "authority": "SECONDARY_AI",
+      "source_ref": "omc:knowledge:source:ai-native-what-is"
+    },
+    {
+      "uid": "e44",
+      "type": "CATALOGS",
+      "source": "omc:knowledge:source:ai-native-what-is",
+      "target": "omc:knowledge:source:aiconfigurator",
+      "status": "RESEARCH_REVIEWED",
+      "authority": "SECONDARY_AI",
+      "source_ref": "omc:knowledge:source:ai-native-what-is"
+    },
+    {
+      "uid": "e45",
+      "type": "EVIDENCES",
+      "source": "omc:knowledge:source:aiconfigurator",
+      "target": "omc:knowledge:feature:index-maintenance-transition",
+      "status": "RESEARCH_REVIEWED",
+      "authority": "SECONDARY_AI",
+      "source_ref": "omc:knowledge:source:ai-native-what-is"
+    },
+    {
+      "uid": "e46",
+      "type": "APPLIES_TO",
+      "source": "omc:knowledge:feature:index-maintenance-transition",
+      "target": "omc:knowledge:resource:cpu",
+      "status": "PROPOSED",
+      "authority": "SECONDARY_AI",
+      "source_ref": "omc:knowledge:source:ai-native-what-is"
+    },
+    {
+      "uid": "e47",
+      "type": "HAS_GAP",
+      "source": "omc:knowledge:feature:index-maintenance-transition",
+      "target": "omc:knowledge:gap:transition-deferred",
+      "status": "GAP",
+      "authority": "SECONDARY_AI",
+      "source_ref": "omc:knowledge:source:ai-native-what-is"
+    },
+    {
+      "uid": "e48",
+      "type": "HAS_GAP",
+      "source": "omc:knowledge:feature:conditional-cost",
+      "target": "omc:knowledge:gap:peak-memory-learning",
+      "status": "GAP",
+      "authority": "SECONDARY_AI",
+      "source_ref": "omc:knowledge:source:ai-native-what-is"
+    },
+    {
+      "uid": "e49",
+      "type": "HAS_GAP",
+      "source": "omc:knowledge:feature:constraint-planner",
+      "target": "omc:knowledge:gap:hswm-not-connected",
+      "status": "GAP",
+      "authority": "SECONDARY_AI",
+      "source_ref": "omc:knowledge:source:ai-native-what-is"
+    },
+    {
+      "uid": "e50",
+      "type": "EVIDENCES",
+      "source": "omc:knowledge:source:pollux",
+      "target": "omc:knowledge:feature:outcome-loop",
+      "status": "RESEARCH_REVIEWED",
+      "authority": "SECONDARY_AI",
+      "source_ref": "omc:knowledge:source:ai-native-what-is"
+    },
+    {
+      "uid": "e53",
+      "type": "APPLIES_TO",
+      "source": "omc:knowledge:feature:conditional-cost",
+      "target": "omc:knowledge:resource:gpu",
+      "status": "RESEARCH_REVIEWED",
+      "authority": "SECONDARY_AI",
+      "source_ref": "omc:knowledge:source:ai-native-what-is"
+    },
+    {
+      "uid": "e54",
+      "type": "APPLIES_TO",
+      "source": "omc:knowledge:feature:conditional-cost",
+      "target": "omc:knowledge:resource:network",
+      "status": "RESEARCH_REVIEWED",
+      "authority": "SECONDARY_AI",
+      "source_ref": "omc:knowledge:source:ai-native-what-is"
+    },
+    {
+      "uid": "e55",
+      "type": "APPLIES_TO",
+      "source": "omc:knowledge:feature:constraint-planner",
+      "target": "omc:knowledge:resource:cpu",
+      "status": "PROPOSED",
+      "authority": "SECONDARY_AI",
+      "source_ref": "omc:knowledge:source:ai-native-what-is"
+    },
+    {
+      "uid": "e56",
+      "type": "APPLIES_TO",
+      "source": "omc:knowledge:feature:constraint-planner",
+      "target": "omc:knowledge:resource:memory",
+      "status": "PROPOSED",
+      "authority": "SECONDARY_AI",
+      "source_ref": "omc:knowledge:source:ai-native-what-is"
+    },
+    {
+      "uid": "e58",
+      "type": "APPLIES_TO",
+      "source": "omc:knowledge:feature:constraint-planner",
+      "target": "omc:knowledge:resource:network",
+      "status": "PROPOSED",
+      "authority": "SECONDARY_AI",
+      "source_ref": "omc:knowledge:source:ai-native-what-is"
+    },
+    {
+      "uid": "e59",
+      "type": "APPLIES_TO",
+      "source": "omc:knowledge:feature:performance-matrix",
+      "target": "omc:knowledge:resource:cpu",
+      "status": "PROPOSED",
+      "authority": "SECONDARY_AI",
+      "source_ref": "omc:knowledge:source:ai-native-what-is"
+    },
+    {
+      "uid": "e60",
+      "type": "APPLIES_TO",
+      "source": "omc:knowledge:feature:performance-matrix",
+      "target": "omc:knowledge:resource:memory",
+      "status": "PROPOSED",
+      "authority": "SECONDARY_AI",
+      "source_ref": "omc:knowledge:source:ai-native-what-is"
+    },
+    {
+      "uid": "e61",
+      "type": "APPLIES_TO",
+      "source": "omc:knowledge:feature:kv-routing",
+      "target": "omc:knowledge:resource:memory",
+      "status": "PROPOSED",
+      "authority": "SECONDARY_AI",
+      "source_ref": "omc:knowledge:source:ai-native-what-is"
+    },
+    {
+      "uid": "e62",
+      "type": "APPLIES_TO",
+      "source": "omc:knowledge:feature:kv-routing",
+      "target": "omc:knowledge:resource:gpu",
+      "status": "PROPOSED",
+      "authority": "SECONDARY_AI",
+      "source_ref": "omc:knowledge:source:ai-native-what-is"
+    },
+    {
+      "uid": "e63",
+      "type": "IMPLEMENTED_BY",
+      "source": "omc:knowledge:feature:conditional-cost",
+      "target": "omc:knowledge:path:rebalance-memory",
+      "status": "SOURCE_PRESENT_NOT_RUNTIME_PROOF",
+      "authority": "SECONDARY_AI",
+      "source_ref": "omc:knowledge:source:ai-native-what-is",
+      "evidence": "SOURCE_PRESENT_NOT_RUNTIME_PROOF"
+    },
+    {
+      "uid": "e64",
+      "type": "IMPLEMENTED_BY",
+      "source": "omc:knowledge:feature:constraint-planner",
+      "target": "omc:knowledge:path:rebalance-memory",
+      "status": "SOURCE_PRESENT_NOT_RUNTIME_PROOF",
+      "authority": "SECONDARY_AI",
+      "source_ref": "omc:knowledge:source:ai-native-what-is",
+      "evidence": "SOURCE_PRESENT_NOT_RUNTIME_PROOF"
+    },
+    {
+      "uid": "e65",
+      "type": "IMPLEMENTED_BY",
+      "source": "omc:knowledge:feature:constraint-planner",
+      "target": "omc:knowledge:path:rebalance-network",
+      "status": "SOURCE_PRESENT_NOT_RUNTIME_PROOF",
+      "authority": "SECONDARY_AI",
+      "source_ref": "omc:knowledge:source:ai-native-what-is",
+      "evidence": "SOURCE_PRESENT_NOT_RUNTIME_PROOF"
+    },
+    {
+      "uid": "e66",
+      "type": "IMPLEMENTED_BY",
+      "source": "omc:knowledge:feature:constraint-planner",
+      "target": "omc:knowledge:path:rebalance-hswm",
+      "status": "SOURCE_PRESENT_NOT_RUNTIME_PROOF",
+      "authority": "SECONDARY_AI",
+      "source_ref": "omc:knowledge:source:ai-native-what-is",
+      "evidence": "SOURCE_PRESENT_NOT_RUNTIME_PROOF"
+    },
+    {
+      "uid": "e67",
+      "type": "IMPLEMENTED_BY",
+      "source": "omc:knowledge:feature:conditional-cost",
+      "target": "omc:knowledge:path:owner-memory-importer",
+      "authority": "SECONDARY_AI",
+      "status": "SOURCE_PRESENT_NOT_RUNTIME_PROOF",
+      "evidence": "SOURCE_PRESENT_NOT_RUNTIME_PROOF",
+      "source_ref": "omc:knowledge:source:ai-native-what-is"
+    },
+    {
+      "uid": "e68",
+      "type": "IMPLEMENTED_BY",
+      "source": "omc:knowledge:feature:outcome-loop",
+      "target": "omc:knowledge:path:owner-memory-importer",
+      "authority": "SECONDARY_AI",
+      "status": "SOURCE_PRESENT_NOT_RUNTIME_PROOF",
+      "evidence": "SOURCE_PRESENT_NOT_RUNTIME_PROOF",
+      "source_ref": "omc:knowledge:source:ai-native-what-is"
+    },
+    {
+      "uid": "e69",
+      "type": "IMPLEMENTED_BY",
+      "source": "omc:knowledge:feature:constraint-planner",
+      "target": "omc:knowledge:path:controlled-link-probe",
+      "authority": "SECONDARY_AI",
+      "status": "SOURCE_PRESENT_NOT_RUNTIME_PROOF",
+      "evidence": "SOURCE_PRESENT_NOT_RUNTIME_PROOF",
+      "source_ref": "omc:knowledge:source:ai-native-what-is"
+    },
+    {
+      "uid": "e70",
+      "type": "IMPLEMENTED_BY",
+      "source": "omc:knowledge:feature:constraint-planner",
+      "target": "omc:knowledge:path:canonical-readset-bridge",
+      "authority": "SECONDARY_AI",
+      "status": "SOURCE_PRESENT_NOT_RUNTIME_PROOF",
+      "evidence": "SOURCE_PRESENT_NOT_RUNTIME_PROOF",
+      "source_ref": "omc:knowledge:source:ai-native-what-is"
+    },
+    {
+      "uid": "e71",
+      "type": "IMPLEMENTED_BY",
+      "source": "omc:knowledge:feature:constraint-planner",
+      "target": "omc:knowledge:path:network-counter-probe",
+      "authority": "SECONDARY_AI",
+      "status": "SOURCE_PRESENT_NOT_RUNTIME_PROOF",
+      "evidence": "SOURCE_PRESENT_NOT_RUNTIME_PROOF",
+      "source_ref": "omc:knowledge:source:ai-native-what-is"
+    },
+    {
+      "uid": "e72",
+      "type": "IMPLEMENTED_BY",
+      "source": "omc:knowledge:feature:constraint-planner",
+      "target": "omc:knowledge:path:gpu-owner-lifecycle",
+      "authority": "SECONDARY_AI",
+      "status": "SOURCE_PRESENT_NOT_RUNTIME_PROOF",
+      "evidence": "SOURCE_PRESENT_NOT_RUNTIME_PROOF",
+      "source_ref": "omc:knowledge:source:ai-native-what-is"
+    },
+    {
+      "uid": "e73",
+      "type": "IMPLEMENTED_BY",
+      "source": "omc:knowledge:feature:constraint-planner",
+      "target": "omc:knowledge:path:fenced-runtime",
+      "authority": "SECONDARY_AI",
+      "status": "SOURCE_PRESENT_NOT_RUNTIME_PROOF",
+      "evidence": "SOURCE_PRESENT_NOT_RUNTIME_PROOF",
+      "source_ref": "omc:knowledge:source:ai-native-what-is"
+    },
+    {
+      "uid": "e74",
+      "type": "IMPLEMENTED_BY",
+      "source": "omc:knowledge:feature:conditional-cost",
+      "target": "omc:knowledge:path:feedback-finalize",
+      "authority": "SECONDARY_AI",
+      "status": "SOURCE_PRESENT_NOT_RUNTIME_PROOF",
+      "evidence": "SOURCE_PRESENT_NOT_RUNTIME_PROOF",
+      "source_ref": "omc:knowledge:source:ai-native-what-is"
+    },
+    {
+      "uid": "e75",
+      "type": "IMPLEMENTED_BY",
+      "source": "omc:knowledge:feature:outcome-loop",
+      "target": "omc:knowledge:path:feedback-finalize",
+      "authority": "SECONDARY_AI",
+      "status": "SOURCE_PRESENT_NOT_RUNTIME_PROOF",
+      "evidence": "SOURCE_PRESENT_NOT_RUNTIME_PROOF",
+      "source_ref": "omc:knowledge:source:ai-native-what-is"
+    },
+    {
+      "uid": "e76",
+      "type": "IMPLEMENTED_BY",
+      "source": "omc:knowledge:feature:constraint-planner",
+      "target": "omc:knowledge:path:dell-owner-deploy",
+      "authority": "SECONDARY_AI",
+      "status": "SOURCE_PRESENT_NOT_RUNTIME_PROOF",
+      "evidence": "SOURCE_PRESENT_NOT_RUNTIME_PROOF",
+      "source_ref": "omc:knowledge:source:ai-native-what-is"
+    },
+    {
+      "uid": "e77",
+      "type": "IMPLEMENTED_BY",
+      "source": "omc:knowledge:feature:constraint-planner",
+      "target": "omc:knowledge:path:bounded-cycle",
+      "authority": "SECONDARY_AI",
+      "status": "SOURCE_PRESENT_NOT_RUNTIME_PROOF",
+      "evidence": "SOURCE_PRESENT_NOT_RUNTIME_PROOF",
+      "source_ref": "omc:knowledge:source:ai-native-what-is"
+    },
+    {
+      "uid": "e78",
+      "type": "IMPLEMENTED_BY",
+      "source": "omc:knowledge:feature:outcome-loop",
+      "target": "omc:knowledge:path:bounded-cycle",
+      "authority": "SECONDARY_AI",
+      "status": "SOURCE_PRESENT_NOT_RUNTIME_PROOF",
+      "evidence": "SOURCE_PRESENT_NOT_RUNTIME_PROOF",
+      "source_ref": "omc:knowledge:source:ai-native-what-is"
+    }
+  ],
+  "competency_questions": [
+    {
+      "id": "cpu-trace",
+      "resource": "omc:knowledge:resource:cpu",
+      "expected_features": [
+        "omc:knowledge:feature:conditional-cost",
+        "omc:knowledge:feature:constraint-planner",
+        "omc:knowledge:feature:dag-rl-shadow",
+        "omc:knowledge:feature:goodput",
+        "omc:knowledge:feature:index-maintenance-transition",
+        "omc:knowledge:feature:outcome-loop",
+        "omc:knowledge:feature:performance-matrix"
+      ],
+      "expected_research_sources": [
+        "omc:knowledge:source:aiconfigurator",
+        "omc:knowledge:source:decima",
+        "omc:knowledge:source:gavel",
+        "omc:knowledge:source:pollux",
+        "omc:knowledge:source:quasar",
+        "omc:knowledge:source:sia",
+        "omc:knowledge:source:vidur"
+      ],
+      "expected_runtime_paths": [
+        "omc:knowledge:path:bounded-cycle",
+        "omc:knowledge:path:canonical-readset-bridge",
+        "omc:knowledge:path:controlled-link-probe",
+        "omc:knowledge:path:dell-owner-deploy",
+        "omc:knowledge:path:feedback",
+        "omc:knowledge:path:feedback-finalize",
+        "omc:knowledge:path:fenced-runtime",
+        "omc:knowledge:path:gpu-owner-lifecycle",
+        "omc:knowledge:path:network-counter-probe",
+        "omc:knowledge:path:owner-memory-importer",
+        "omc:knowledge:path:rebalance",
+        "omc:knowledge:path:rebalance-hswm",
+        "omc:knowledge:path:rebalance-learning",
+        "omc:knowledge:path:rebalance-memory",
+        "omc:knowledge:path:rebalance-network",
+        "omc:knowledge:path:workload"
+      ],
+      "expected_gaps": [
+        "omc:knowledge:gap:gpu-admission",
+        "omc:knowledge:gap:hswm-not-connected",
+        "omc:knowledge:gap:network-model",
+        "omc:knowledge:gap:peak-memory-learning",
+        "omc:knowledge:gap:transition-deferred"
+      ]
+    },
+    {
+      "id": "ai-native-pipeline",
+      "roles": [
+        "omc:knowledge:role:cost-learner",
+        "omc:knowledge:role:constraint-planner",
+        "omc:knowledge:role:owner-executor",
+        "omc:knowledge:role:outcome-loop"
+      ],
+      "expected_runtime_paths": [
+        "omc:knowledge:path:feedback-finalize",
+        "omc:knowledge:path:fenced-runtime",
+        "omc:knowledge:path:rebalance",
+        "omc:knowledge:path:rebalance-learning"
+      ]
+    },
+    {
+      "id": "memory-trace",
+      "resource": "omc:knowledge:resource:memory",
+      "expected_features": [
+        "omc:knowledge:feature:conditional-cost",
+        "omc:knowledge:feature:constraint-planner",
+        "omc:knowledge:feature:kv-routing",
+        "omc:knowledge:feature:performance-matrix"
+      ],
+      "expected_research_sources": [
+        "omc:knowledge:source:aibrix",
+        "omc:knowledge:source:dynamo",
+        "omc:knowledge:source:gavel",
+        "omc:knowledge:source:mooncake",
+        "omc:knowledge:source:quasar",
+        "omc:knowledge:source:sia",
+        "omc:knowledge:source:vidur"
+      ],
+      "expected_runtime_paths": [
+        "omc:knowledge:path:bounded-cycle",
+        "omc:knowledge:path:canonical-readset-bridge",
+        "omc:knowledge:path:controlled-link-probe",
+        "omc:knowledge:path:dell-owner-deploy",
+        "omc:knowledge:path:feedback-finalize",
+        "omc:knowledge:path:fenced-runtime",
+        "omc:knowledge:path:gpu-owner-lifecycle",
+        "omc:knowledge:path:network-counter-probe",
+        "omc:knowledge:path:owner-memory-importer",
+        "omc:knowledge:path:rebalance",
+        "omc:knowledge:path:rebalance-hswm",
+        "omc:knowledge:path:rebalance-learning",
+        "omc:knowledge:path:rebalance-memory",
+        "omc:knowledge:path:rebalance-network"
+      ],
+      "expected_gaps": [
+        "omc:knowledge:gap:gpu-admission",
+        "omc:knowledge:gap:hswm-not-connected",
+        "omc:knowledge:gap:kv-runtime",
+        "omc:knowledge:gap:peak-memory-learning"
+      ]
+    },
+    {
+      "id": "gpu-trace",
+      "resource": "omc:knowledge:resource:gpu",
+      "expected_features": [
+        "omc:knowledge:feature:conditional-cost",
+        "omc:knowledge:feature:constraint-planner",
+        "omc:knowledge:feature:kv-routing",
+        "omc:knowledge:feature:performance-matrix",
+        "omc:knowledge:feature:runtime-monitor"
+      ],
+      "expected_research_sources": [
+        "omc:knowledge:source:agentic-cpu-gpu",
+        "omc:knowledge:source:aibrix",
+        "omc:knowledge:source:dynamo",
+        "omc:knowledge:source:gavel",
+        "omc:knowledge:source:mooncake",
+        "omc:knowledge:source:quasar",
+        "omc:knowledge:source:sia",
+        "omc:knowledge:source:vidur"
+      ],
+      "expected_runtime_paths": [
+        "omc:knowledge:path:bounded-cycle",
+        "omc:knowledge:path:canonical-readset-bridge",
+        "omc:knowledge:path:controlled-link-probe",
+        "omc:knowledge:path:dell-owner-deploy",
+        "omc:knowledge:path:feedback",
+        "omc:knowledge:path:feedback-finalize",
+        "omc:knowledge:path:fenced-runtime",
+        "omc:knowledge:path:gpu-owner-lifecycle",
+        "omc:knowledge:path:network-counter-probe",
+        "omc:knowledge:path:owner-memory-importer",
+        "omc:knowledge:path:rebalance",
+        "omc:knowledge:path:rebalance-hswm",
+        "omc:knowledge:path:rebalance-learning",
+        "omc:knowledge:path:rebalance-memory",
+        "omc:knowledge:path:rebalance-network"
+      ],
+      "expected_gaps": [
+        "omc:knowledge:gap:gpu-admission",
+        "omc:knowledge:gap:hswm-not-connected",
+        "omc:knowledge:gap:kv-runtime",
+        "omc:knowledge:gap:peak-memory-learning"
+      ]
+    },
+    {
+      "id": "network-trace",
+      "resource": "omc:knowledge:resource:network",
+      "expected_features": [
+        "omc:knowledge:feature:conditional-cost",
+        "omc:knowledge:feature:constraint-planner",
+        "omc:knowledge:feature:kv-routing",
+        "omc:knowledge:feature:outcome-loop"
+      ],
+      "expected_research_sources": [
+        "omc:knowledge:source:aibrix",
+        "omc:knowledge:source:dynamo",
+        "omc:knowledge:source:mooncake",
+        "omc:knowledge:source:pollux",
+        "omc:knowledge:source:quasar",
+        "omc:knowledge:source:sia",
+        "omc:knowledge:source:vidur"
+      ],
+      "expected_runtime_paths": [
+        "omc:knowledge:path:bounded-cycle",
+        "omc:knowledge:path:canonical-readset-bridge",
+        "omc:knowledge:path:controlled-link-probe",
+        "omc:knowledge:path:dell-owner-deploy",
+        "omc:knowledge:path:feedback",
+        "omc:knowledge:path:feedback-finalize",
+        "omc:knowledge:path:fenced-runtime",
+        "omc:knowledge:path:gpu-owner-lifecycle",
+        "omc:knowledge:path:network-counter-probe",
+        "omc:knowledge:path:owner-memory-importer",
+        "omc:knowledge:path:rebalance",
+        "omc:knowledge:path:rebalance-hswm",
+        "omc:knowledge:path:rebalance-learning",
+        "omc:knowledge:path:rebalance-memory",
+        "omc:knowledge:path:rebalance-network"
+      ],
+      "expected_gaps": [
+        "omc:knowledge:gap:gpu-admission",
+        "omc:knowledge:gap:hswm-not-connected",
+        "omc:knowledge:gap:kv-runtime",
+        "omc:knowledge:gap:network-model",
+        "omc:knowledge:gap:peak-memory-learning"
+      ]
+    }
+  ]
+}

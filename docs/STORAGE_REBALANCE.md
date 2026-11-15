@@ -1,5 +1,60 @@
 # OMC 저장소 압력과 실제 회수 경계
 
+## 2026-11-10 — Dell 디스크·메모리 owner 연결
+
+기존 회사 `MEMORY_MANAGER`에 `scripts/resource_rebalance.py`를 추가하고,
+완료된 고정 큐만 보던 `nas-tier-capacity80` 서비스에 연결했다. 매일 실행하는
+기존 tiering 작업과 전송 잠금을 공유한다. CPU·RAM은 기존 `ailab-rebalance`가 맡으며,
+디스크 이전은 그 owner의 최근 관측으로 입장하고 각 항목 직전에 다시 확인한다.
+
+루트 여유 20GiB 아래에서 적격 자료를 검토하고 40GiB 회복을 목표로 한다.
+한 회차 최대 4묶음·12GiB, 묶음당 4GiB, 32회 누계와 무진전 중단이 있다.
+scratch는 소유 그래프의 3일 휴면 규칙으로 연결했고, 최근 읽힘·점유·DB·자격·환경
+보호는 유지한다. 이 수치들은 사용자의 통합 조정 요청에 대한 AI 운영 선택이다.
+
+이전은 기존 NAS adapter의 SHA·메타데이터·원자 교환 계약을 사용한다. 이후 native
+그래프와 원래 경로 resolver에서 owner/asset/revision과 인용 멤버를 되읽는다.
+HSWM의 원문 URI와 소비 경로를 보존하는 연결이며 공유 HSWM 정본·W를 수정하지 않는다.
+상태·관측만 갱신되어도 의미 판본이 바뀐 것으로 취급하지 않도록 선언된 배치 규칙과
+그 출처·볼륨 연결만 고정한다. 불확실한 실행은 같은 round를 보존하고 중단한다.
+
+`ops inspect`의 `owner_memory`와 `owner_storage`는 등록된 같은 host UID를 사용한다.
+메모리 조정기가 active여도 디스크의 WAITING_OWNER·WAITING_ELIGIBLE·STOPPED 상태를
+가리지 않는다. 실제 감소량과 논리 이전량을 구분한다.
+`health_scope=REGISTERED_FILESYSTEMS_ONLY`와 `controlled_filesystems`를 함께 읽는다.
+현재 자동 조정 범위는 `/`이며, 이 항목의 HEALTHY를 다른 파티션·HDD·외장 SSD의
+건강 또는 용량 정상으로 확장하지 않는다.
+
+```sh
+python3 cli.py ops inspect --config .local/ops/config.json
+ssh delltower '~/.local/bin/nas-tier resource-status'
+python3 -B -m unittest tests.test_owner_storage tests.test_ops_health tests.test_ops -q
+```
+
+소유 구현·그래프 결정·복구 계약은 회사 MEMORY_MANAGER의
+`docs/RESOURCE_REBALANCE.md`와 `decision:disk-memory-rebalance`에 있다.
+첫 실조회는 기존 다른 세션의 이전을 보존하는 `WAITING_OWNER`, 메모리 `ok`였다.
+이를 새 조정기의 공간 회수 성공으로 집계하지 않는다. 등록된 URI·선택된 소유 그래프의
+검증 범위를 전체 HSWM 실행·학습 완료로 확대하지 않는다.
+
+후속 실운영에서는 새 조정기가 2회차·7묶음·7.502GiB를 이전하고 공간 목표에 도달했다.
+이어 기존 `mm.py refresh-nas`를 연결해 NAS 관측 505→3,909판과 AIR 98판을
+검증·반영했다. 완료한 7판은 생성 그래프에서도 같은 Asset/Owner, manifest SHA와
+NAS 위치로 연결된다. 이 갱신은 metadata 관측이며 전체 payload 재해시가 아니다.
+
+현재 `owner_storage.catalog_refresh`가 자료 목록의 VERIFIED/CURRENT·대기·실패와
+신선도를 별도로 보여 준다. 게시 영수증·입력 판본·소유 어휘를 검사한 뒤 기존 관측과
+생성 뷰만 갱신하고, 입력이 같으면 재작성하지 않는다. 편집 중인 배치 정책은 자동
+관측이 활성화하지 않는다. 다음 압박 회차는 기존 pending ID·완료량·예산을 이어 쓰며
+이미 끝난 자료를 이중 집계하지 않는다. 기존 native 전송 잠금은 그대로이고 관측 뷰의
+publisher 잠금은 독립적이다. 추가 운영 계약은 소유 문서의 후속 절을 따른다.
+
+아래 Dell scratch guard 설명은 10월 설치 이력이다. 11월 10일 확인한 설치판은
+삭제 기능이 없는 후보 조회용이며 timer는 disabled다. 이 작업에서 자동 삭제기로
+되돌리지 않았다.
+
+## data-01 저장소 이전 검토
+
 `scripts/storage_rebalance.py`는 data-01의 containerd 저장소를 읽고, 같은 제공 서버의
 별도 20TB 로컬 ext4로 옮기는 **운영 검토안**을 만든다. 실행·삭제·서비스 정지는 하지 않는다.
 기존 파일 [placement](HARDWARE_ADAPTIVE_PLACEMENT.md)는 원본을 보존하므로 회수량이 0이고,
@@ -169,3 +224,130 @@ scp deploy/omc-job-memory-cap delltower:.local/bin/
 scp deploy/omc-job-memory-cap.service delltower:.config/systemd/user/
 ssh delltower 'systemctl --user daemon-reload && systemctl --user enable --now omc-job-memory-cap.service'
 ```
+
+
+## 2026-11-10 전체 회수 가능 범위 재확인
+
+기존 무중단 조건을 유지해 `scripts/storage_rebalance.py --collect`로 새 계획을 계산했다.
+관측 pool은 91.87%, 80% 미만까지 필요한 회수량은 약 46.30GB다.
+VM200 containerd는 약 29.03GB이며 이것을 전부 회수한다고 가정해도 약 84.43%다.
+추가 약 17.28GB가 필요하다. 이 값은 단순 용량 추정이며 공유 thin block·동시 쓰기·실제
+회수량은 미측정이다. 새 private 입력과 결과는 `.local/storage-rebalance/plan-current.json`이다.
+
+현재 source에는 canonical Neo4j를 포함한 실행 서비스 15개가 있다. 기존 owner 계획은
+계속 `HOLD_SERVICE_CONTINUITY / NOT_EXECUTABLE`이다. 서비스 정지 없는 복제·전환이
+검증되거나 독립 SSD capacity를 확보하기 전에는 이 디렉터리를 자동 이동하지 않는다.
+NFS 제공 VM200의 부팅 디스크를 자기 NFS로 이동하면 부팅 의존성이 순환하므로 대상에서 제외한다.
+
+따라서 전체 해결의 완료 조건은 새 작업의 적격 노드 배정·실제 backing volume admission,
+완료 scratch 회수, 기존 활성 데이터의 검증된 이전 또는 hot tier 용량 확보다.
+이번 [CI 실행 경로 보완](PROGRAM_LAUNCH.md#ci-저장소-보존과-실제-배정-조건--2026-11-10-후속)을
+SSD 전체 압력 해제로 표현하지 않는다. `memory.high` 조정이나 HTTP load balancing은
+기존 디스크의 bytes를 이전하지 않으며, 등록된 cold 자료가 모두 bulk에 있으면 자동 mover는
+다른 서비스의 원천 자료를 새 cold 후보로 간주하지 않는다.
+
+Docker의 [공식 저장소 설명](https://docs.docker.com/engine/daemon/#daemon-data-directory)에 따라
+containerd image store와 Docker data-root를 별도로 다룬다. Kubernetes도
+[노드 압력에서 회수와 workload eviction](https://kubernetes.io/docs/concepts/scheduling-eviction/node-pressure-eviction/)을
+구분한다. 현재 소유 경로에 필요한 기능을 연결하는 것이며 새 Kubernetes 설치 자체를 해결로 제시하지 않는다.
+
+
+## 2026-11-11 HOH 이력 보관과 실제 SSD 회수
+
+HOH 상태 저장소의 과거 불변 객체가 현재 데이터와 수십 개 롤백 프로필에 hardlink로
+남아 있었다. CPU/RAM 배정만으로는 이 bytes가 이동하지 않는다. HOH owner의
+[상태 보관·복원 명령](https://github.com/gj3447/HOH/blob/bdec4472c98edd29c7259100de6884575d8b82ea/backend/docs/STATE_OBJECT_ARCHIVE.md)을 추가하여
+현재·롤백 head의 참조, 최근 512개와 복원 pin을 보존한 뒤 미참조 이력만 보관한다.
+20TB 주 사본의 모든 멤버를 실제 복원·해시 검증하고 별도 4TB 사본도 전체 대조한
+후에만 SSD 사본을 회수했다. 두 볼륨은 같은 NAS 호스트에 있어 외부 재해 백업은 아니다.
+
+- HOH 보관 완료 15묶음의 기록상 할당 회수량은 **35,326,922,752 bytes**다.
+  실제 복원 검사로 local 결과가 갱신된 첫 canary는 이 합계에서 제외한다.
+  주 사본과 4TB 사본 각각에서 실제 CID를 원래 경로·hardlink 관계로 복원했다.
+- 사용하지 않는 같은 Node 실행 파일 12개를 내용·소유권·mode·mtime 대조 뒤
+  hardlink로 공유해 **1,519,222,784 bytes**의 중복 할당을 회수했다.
+  현재 실행 중이거나 service가 참조하는 inode는 교체하지 않았다.
+- 기존 ORCA owner 도구로 미사용 Claude 배포판 2개를 검증·이전했다
+  (**582,774,784 bytes**). 현재 실행판과 최신 두 판은 보존했다.
+- 미사용 Docker 이미지의 archive·OCI member 검증 뒤 VM100 25개, VM200 1개를
+  회수했다. alias 복원 조건을 충족하지 못한 2개는 남겼다. Docker daemon으로
+  전체 restore를 한 시험은 아니며, 실행 container·volume은 변경하지 않았다.
+- Neo4j 두 container의 현재 Browser 사본과 설치 ZIP을 보존하고, ZIP과 bytes가
+  같은 과거 사본 50개에서 **8,240,963,584 bytes**를 회수했다. DB 데이터·로그는
+  건드리지 않았으며 container 신원과 Browser HTTP 응답을 전후 대조했다.
+
+루트 filesystem TRIM 뒤 공유 Proxmox pool은 **93.72% → 82.82%**였다.
+390,070,272,000-byte pool의 전후 순감소는 약 **42.52GB**다. 동시 writer가 있으므로
+위 파일별 할당값·TRIM 보고량을 더해서 pool 감소량으로 표현하지 않는다.
+후속 재관측은 82.84%였다. **80% 미만 완료 목표는 아직 미달성**이며
+82.84% 기준 약 11.08GB가 더 필요하다. 운영 배포는 다른 세션에서도 진행됐으며,
+본 작업이 완료한 개별 회차 안에서는 HOH service 신원이 유지됐다.
+
+`omc-hoh-storage.timer`는 시간당 fresh pool UUID/TTL과 native VM 조건을 확인한다.
+85%에서 시작, 80% 미만에서 해제하며 현재 회복 중 상태를 유지한다. 한 회차는
+2GiB 입력·256MiB RAM·swap 0·1 CPU·1시간 한도다. 로컬 조정기는 128MiB·CPU 25%다.
+head·archive·배포 판본이 바뀌거나 실행 여부가 불확실하면 자동 재시도하지 않는다.
+후보가 없으면 `NO_ELIGIBLE_DATA`로 표시하고 다른 디렉터리를 임의 삭제하지 않는다.
+사설 정책의 SHA pin과 실제 설치본·소스 일치를 확인했고, 참조·변조·복원·배포
+잠금·중복 제거 11개와 관측/상태 전이 3개 검사가 통과했다.
+
+작업 ID와 세부 결과는 HOH `.usl/local/object-archive/runs/`, primary/backup manifest와
+OMC `.local/storage-rebalance/`에 보존한다. 기존 ORCA 실행 receipt는
+`fe2ad2af249c4236a28f3e8c07ec7052`(배포판), `fb94567e69d042dba2648e6d8aff2f18`(이미지),
+`e6c88251957b46acad7ce3ef8e600690`(Browser)다. source/credential 내용은 기록에 공개하지 않는다.
+
+잔여 active containerd 전체 이전은 기존 `HOLD_SERVICE_CONTINUITY`를 유지한다.
+Docker 공식 문서도 [containerd와 Docker data-root의 별도 저장 경로](https://docs.docker.com/engine/storage/containerd/)를
+명시한다. containerd 설정 변경과 실행 데이터의 무중단 전환은 별도 검증이 필요하다.
+스냅샷을 가진 VM100의 native disk move는 원본 삭제를 거절하며, VM200 부팅 디스크를
+자기 NFS로 옮기는 구성은 순환 의존성이 생긴다. 이 제한이나 목표 사용률을 낮춰서
+전체 해결로 표시하지 않는다.
+
+### 같은 날 후속: 재개·복원 경계 보완과 Dell의 별도 압박
+
+보관 작업 재개 전 두 번째 사본의 실제 archive bytes와 복구 manifest를 다시 읽도록
+보완했다. 부분 복원은 이미 복원한 inode를 재사용하며 변경된 메타데이터를 덮어쓰지 않는다.
+집중 검사 18개를 통과한 판본의 자동 회차 `5ed7f53ba5ed40da9978bbfc8624b2e4`가
+객체 34개·경로 102개·284,766,208 allocated bytes를 추가 회수했다. 독립 사본에도
+COMPLETE manifest가 있으며, 회차 중 서비스 신원이 유지됐다. 이 판본의 소스 commit은
+HOH `33eef819fd32dc8195c44bd9a0a89b974a0e3f44`다. 전체 통합 검사는 별도 managed job으로 수행한다.
+
+Dell의 fresh fleet 관측은 root 97.3%, SSD2T 99.5%, sim 97.1%, data 98.4%다.
+Proxmox 회수가 이 물리 장비의 공간을 늘린 것은 아니다. 회사 owner의 메모리 조정기는
+살아 있으나, 설치된 `omc-scratch-guard`는 과거 자동 삭제 구현이 아닌 **읽기 전용 후보
+검토 도구**로 교체돼 있고 timer는 disabled다. 위 10월의 설치·자동 삭제 명령을 현재
+정책으로 재사용하지 않는다. source-bearing payload를 기존 signed worker로 보내거나
+GPU 진단 권한을 디스크 이동 권한으로 해석하지 않는다. 소유 데이터·활성 환경의
+보존 조건과 실제 대상 볼륨을 확인한 별도 저장소 조치가 필요하다.
+
+Dell의 현행 읽기 전용 scratch 검토를 별도 512MiB/CPU 50%/180초 작업으로 실행했으나
+전체 순회가 시간 한도에 도달했다. 삭제·이전은 없으며 후보 목록을 완전한 것으로
+채택하지 않았다. daemon의 메모리 상태 `ok`와 약 40GiB 가용 RAM은 디스크 여유나
+I/O 건강을 뜻하지 않는다. 같은 관측의 I/O PSI some/full은 약 25.76/14.83이었다.
+
+전체 재귀 검토 대신 깊이 1로 한정한 메타데이터 관측은 완료했다. Dell scratch에는
+최상위 65,402개 항목(디렉터리 62,001개·일반 파일 2,935개)이 있다. 일반 파일의
+할당 합계는 약 512.5MB이며 큰 점유 원인을 파일 이름이나 개수만으로 단정하지 않는다.
+실행 중 환경·socket·FIFO를 포함하므로 과거 삭제 timer를 되살리는 방식은 적용하지 않는다.
+
+HOH `6608c8e`의 관리 검사에서는 POSIX tmpfs fixture 18개, 루트 223개(4개 제외),
+타입 검사·export pin이 통과했다. DGX 분산 실행에서도 Interface 및 Linux 경계가 통과했고
+백엔드 타입·Engine 동일성·빌드·smoke가 통과했다. 백엔드 단위는 906 통과·26 제외·
+기존 실패 6개로 전체 성공은 아니다. 해당 실패는 HOH `DEV_STACK.md`가 원인 commit과
+원래 변경 세션을 명시한 Maple 4개, utilities/http 2개와 같으며 기대값을 임의 수정하지 않았다.
+
+최신 main 기반 `584b6a0`에서는 Interface 228 통과·4 제외, CI 경계 32+8 통과,
+타입·Engine 동일성·빌드·smoke 통과를 확인했다. 백엔드 단위는 918 통과·26 제외·
+동일한 기존 실패 6개다. 후속 `bdec447`은 status에 실제 독립 사본 SHA와 검증 시각을
+표시하며, 4TB manifest의 실조회로 archive SHA 일치를 확인했다. 운영 설치본의 파일
+pin과 native readiness, HOH health도 대조했다. source는 [HOH PR #2](https://github.com/gj3447/HOH/pull/2)에
+보존했다. 공유 canonical의 다른 세션 변경 6개와 upstream 통합이 겹쳐 main을 덮어쓰지
+않았으며, 내가 만든 과거 untracked 6개만 해시 대조 후 private 원본 보관 위치로 옮겼다.
+운영 timer는 이 체크아웃이 아닌 immutable 설치본으로 실행한다.
+
+Dell의 한정된 용량 순회에서 완료된 하위 항목 중 `claude-1001`은 약 153.03GB,
+현재 HOH Live2D 작업 경로는 약 23.48GB였다. 전체 순회는 timeout/동시 파일 변경으로
+완료하지 못했으므로 전체 합계나 안전 회수량으로 쓰지 않는다. Live2D owner 소스에는
+별도 작업 RAM/swap·저장 한도와 reserve가 이미 있으며, 이 실행 중 자료를 정리하지 않았다.
+
+마지막 pool 재관측은 83.31%, 80%까지 약 12.91GB다. 동시 쓰기가 계속되는 공유 풀의 순간값이다.
