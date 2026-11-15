@@ -1,0 +1,20 @@
+[Unit]
+Description=OMC aggregate LXC memory budget with reserved VM and host capacity
+After=pve-guests.service
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/lib/omc/proxmox_memory_budget.py --config /etc/omc/proxmox-memory-budget.json --apply
+TimeoutStartSec=15
+MemoryMax=64M
+TasksMax=16
+CPUQuota=10%
+NoNewPrivileges=true
+ProtectHome=true
+ProtectSystem=strict
+StateDirectory=omc-memory-budget
+StateDirectoryMode=0700
+ReadWritePaths=/sys/fs/cgroup/lxc /var/lib/omc-memory-budget
+
+[Install]
+WantedBy=multi-user.target

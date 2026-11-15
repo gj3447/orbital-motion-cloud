@@ -3,10 +3,18 @@ Description=OMC read-only disk, RAM and thin-pool observation across registered 
 
 [Service]
 Type=oneshot
+# Exit 3 means collection completed with critical resource alerts in the report.
+# Preserve the alerts without classifying a successful observation as a crash.
+SuccessExitStatus=3
 ExecStart=%h/.local/bin/omc-fleet-memory collect --hosts %h/.config/omc/fleet-hosts.json --state %h/.local/state/omc/fleet-memory.json
+WorkingDirectory=%h/CD/orbital_motion_cloud
+ExecStartPost=/usr/bin/python3 -B -m scripts.fleet_nodes refresh --apply
 TimeoutStartSec=300
 Nice=10
 MemoryMax=128M
+MemorySwapMax=0
+CPUQuota=25%
+TasksMax=32
 UMask=0077
 NoNewPrivileges=true
 SyslogIdentifier=omc-fleet-memory

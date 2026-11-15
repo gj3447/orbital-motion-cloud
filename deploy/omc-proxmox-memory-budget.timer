@@ -1,0 +1,11 @@
+[Unit]
+Description=Recheck OMC host memory budget and detect VM allocation drift
+
+[Timer]
+OnBootSec=90
+OnUnitInactiveSec=60
+AccuracySec=5
+Unit=omc-proxmox-memory-budget.service
+
+[Install]
+WantedBy=timers.target

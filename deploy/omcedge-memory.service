@@ -1,0 +1,20 @@
+[Unit]
+Description=OMC cgroup v1 combined memory and swap ceiling
+Requires=omcedge.slice
+After=omcedge.slice
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+RuntimeDirectory=omc-edge
+RuntimeDirectoryMode=0700
+ExecStart=/usr/bin/tee /sys/fs/cgroup/memory/omcedge.slice/memory.memsw.limit_in_bytes
+StandardInput=data
+StandardInputText=536870912
+NoNewPrivileges=yes
+MemoryMax=32M
+TasksMax=4
+TimeoutStartSec=10
+
+[Install]
+WantedBy=multi-user.target

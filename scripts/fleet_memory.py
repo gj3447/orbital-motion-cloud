@@ -4,6 +4,7 @@ import argparse
 import json
 import os
 from pathlib import Path
+import shlex
 import subprocess
 import sys
 import time
@@ -13,6 +14,11 @@ MIN_FS_BYTES = GIB
 WARN_PCT = 85.0
 CRIT_PCT = 95.0
 MEM_WARN_PCT = 10.0
+
+try:
+    from . import metahumo_native
+except ImportError:
+    import metahumo_native
 
 # POSIX sh probe sent over stdin; prints one tagged record per line and changes nothing.
 PROBE = r"""
@@ -72,8 +78,52 @@ def assess(obs):
 
 
 def observe(host, timeout):
-    command = ["sh", "-s"] if host.get("ssh") is None else [
-        "ssh", "-o", "BatchMode=yes", "-o", "ConnectTimeout=8", host["ssh"], "sh -s"]
+    if host.get('platform') == 'windows':
+        started = time.monotonic()
+        try:
+            from scripts import program_launch, windows_owner
+            catalog = program_launch.validate(program_launch.load(program_launch.DEFAULT))
+            value = windows_owner.query(catalog['nodes'][host['name']])
+            memory = value['resources']; total = memory['total_bytes']; avail = memory['available_bytes']
+            return {'host': host['name'], 'reachable': True, 'transport': 'PERSONAL_WINDOWS_OWNER',
+                    'observed_at_epoch': value['observed_at_epoch'], 'elapsed_s': round(time.monotonic()-started, 2),
+                    'memory': {'total': total, 'avail': avail, 'avail_pct': round(100*avail/total, 1)},
+                    'cpu': {'utilization_percent': memory['cpu_percent'], 'logical_count': memory['cpu_count']},
+                    'gpu': value['gpu'], 'filesystems': [], 'swap': None, 'thin_pools': [],
+                    'scratch_guard': 'WINDOWS_JOB_OBJECT', 'alerts': []}
+        except (OSError, ValueError, KeyError, subprocess.SubprocessError) as error:
+            return {'host': host['name'], 'reachable': False, 'error': str(error)[:200], 'alerts': []}
+    if host.get('ssh') in metahumo_native.HOSTS:
+        started = time.monotonic()
+        try:
+            value = metahumo_native.call(host['ssh'], 'observe', {}, timeout=timeout)
+            if value.get('schema') != 'fleet-probe-unix/2':
+                raise ValueError('Native observation schema')
+            machine = value['machine']; memory = machine['memory']; swap = machine['swap']
+            total, avail = memory['total_bytes'], memory['available_bytes']
+            obs = {'filesystems': [], 'memory': None, 'swap': None, 'thin_pools': [],
+                   'thin_pools_status': 'UNOBSERVED', 'scratch_guard': 'UNOBSERVED',
+                   'memory_scope': machine['scope'], 'transport': 'SIGNED_NATIVE_RPC',
+                   'boot_id': value['boot_id']}
+            if type(total) is int and total > 0 and type(avail) is int and 0 <= avail <= total:
+                obs['memory'] = {'total': total, 'avail': avail, 'avail_pct': round(100.0 * avail / total, 1)}
+            if type(swap['total_bytes']) is int and type(swap['available_bytes']) is int:
+                obs['swap'] = {'total': swap['total_bytes'], 'used': swap['total_bytes'] - swap['available_bytes']}
+            for fs in value['filesystems']:
+                size, used, free = fs['total_bytes'], fs['used_bytes'], fs['available_bytes']
+                if size >= MIN_FS_BYTES:
+                    obs['filesystems'].append({'mount': fs['mount_path'], 'size': size, 'avail': free,
+                                              'used_pct': round(100.0 * used / (used + free), 1) if used + free else 0.0})
+            obs.update(host=host['name'], reachable=True, elapsed_s=round(time.monotonic() - started, 2))
+            obs['alerts'] = assess(obs)
+            if obs['memory'] is None:
+                obs['alerts'].append({'level': 'warning', 'kind': 'unobserved', 'target': 'ram'})
+            return obs
+        except (ValueError, KeyError, TypeError, OSError, subprocess.SubprocessError) as error:
+            return {'host': host['name'], 'reachable': False, 'error': str(error)[-200:], 'alerts': []}
+    if host.get('ssh') is not None:
+        return observe_utilities(host, timeout)
+    command = ["sh", "-s"]
     started = time.monotonic()
     try:
         result = subprocess.run(command, input=PROBE, capture_output=True, text=True, timeout=timeout)
@@ -84,6 +134,47 @@ def observe(host, timeout):
     obs = parse(result.stdout)
     obs.update(host=host["name"], reachable=True, elapsed_s=round(time.monotonic() - started, 2))
     obs["alerts"] = assess(obs)
+    return obs
+
+
+def observe_utilities(host, timeout):
+    """Other registered hosts use installed utilities; parsing stays on DW."""
+    started = time.monotonic(); lines = []; reachable = False; errors = []
+    commands = [
+        ('fs', ['df', '-P', '-B1', '-l', '-x', 'tmpfs', '-x', 'devtmpfs', '-x', 'squashfs', '-x', 'overlay', '-x', 'efivarfs']),
+        ('mem', ['free', '-b']),
+        ('thin', ['lvs', '--noheadings', '--separator', ' ', '-o', 'vg_name,lv_name,data_percent,metadata_percent', '-S', 'lv_attr=~^t']),
+        ('guard', ['systemctl', '--user', 'is-active', 'omc-scratch-guard.timer'])]
+    for kind, argv in commands:
+        remaining = timeout - (time.monotonic() - started)
+        if remaining <= 0: errors.append('observation deadline'); break
+        try:
+            ssh = ['ssh', '-o', 'BatchMode=yes', '-o', 'ConnectTimeout=8', '-o', 'StrictHostKeyChecking=yes']
+            command = [*ssh, host['ssh'], shlex.join(argv)]
+            if host.get('ssh_via'):
+                # Resolve the target alias on its registered gateway, including
+                # any further hops configured there. No program is sent on stdin.
+                command = [*ssh, host['ssh_via'], shlex.join(command)]
+            result = subprocess.run(command,
+                                    input='', capture_output=True, text=True, timeout=remaining)
+        except (OSError, subprocess.SubprocessError) as error:
+            errors.append(str(error)[-100:]); continue
+        if len(result.stdout.encode()) > 65536: errors.append(kind + ' output exceeds bound'); continue
+        if result.returncode == 255: errors.append('SSH unavailable'); break
+        reachable = True
+        for row in result.stdout.splitlines():
+            fields = row.split()
+            if kind == 'fs' and len(fields) == 6 and fields[1].isdigit(): lines.append('fs ' + ' '.join([fields[5], *fields[1:4]]))
+            if kind == 'mem' and len(fields) == 7 and fields[0] == 'Mem:': lines.append('mem ' + fields[1] + ' ' + fields[6])
+            if kind == 'mem' and len(fields) == 4 and fields[0] == 'Swap:': lines.append('swap ' + fields[1] + ' ' + fields[2])
+            if kind == 'thin' and len(fields) == 4: lines.append('thin ' + fields[0] + '/' + ' '.join(fields[1:]))
+            if kind == 'guard' and row in {'active', 'inactive', 'failed', 'unknown'}: lines.append('guard ' + row)
+    if not reachable:
+        return {'host': host['name'], 'reachable': False, 'error': '; '.join(errors)[-200:] or 'unavailable', 'alerts': []}
+    obs = parse('\n'.join(lines)); obs['scratch_guard'] = obs['scratch_guard'] or 'UNOBSERVED'
+    obs.update(host=host['name'], reachable=True, elapsed_s=round(time.monotonic() - started, 2), transport='INSTALLED_NATIVE_UTILITIES')
+    obs['alerts'] = assess(obs)
+    if obs['memory'] is None: obs['alerts'].append({'level': 'warning', 'kind': 'unobserved', 'target': 'ram'})
     return obs
 
 
@@ -130,7 +221,7 @@ def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
     sub = parser.add_subparsers(dest="command", required=True)
     c = sub.add_parser("collect", help="observe every registered host once")
-    c.add_argument("--hosts", required=True, help="private omc-fleet-hosts/1 JSON: {\"hosts\": [{\"name\", \"ssh\"}]}; ssh null = local")
+    c.add_argument("--hosts", required=True, help="private omc-fleet-hosts/1 JSON: hosts with name, ssh and optional ssh_via gateway; ssh null = local")
     c.add_argument("--state", help="write the latest report atomically to this file")
     c.add_argument("--timeout", type=int, default=30)
     s = sub.add_parser("show", help="print the latest stored report")

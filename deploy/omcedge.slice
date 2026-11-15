@@ -1,0 +1,10 @@
+[Unit]
+Description=OMC bounded edge data utilities, separate from resident services
+
+[Slice]
+MemoryAccounting=yes
+MemoryMax=512M
+CPUAccounting=yes
+CPUQuota=50%
+TasksAccounting=yes
+TasksMax=32

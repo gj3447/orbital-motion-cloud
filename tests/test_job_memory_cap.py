@@ -26,6 +26,24 @@ def table(*rows):
 
 
 class JobMemoryCapTest(unittest.TestCase):
+    def test_protected_descendant_keeps_whole_tree_in_place(self):
+        procs = table((11, 1, 'codex'), (12, 11, 'bash'), (13, 12, 'python', 9),
+                      (14, 13, 'node', 1, DAEMON, 'pyright server'))
+        self.assertEqual(cap.plan(procs, 8 * GIB_KIB, PROTECT), ([], []))
+
+    def test_changed_incarnation_parent_or_scope_refuses_attachment(self):
+        before = table((11, 1, 'python', 1))
+        self.assertTrue(cap.same_processes(before, before, [11]))
+        self.assertFalse(cap.same_processes(before, {}, [11]))
+        for key, value in [('start', 999), ('ppid', 2), ('cgroup', BOX)]:
+            after = {11: {**before[11], key: value}}
+            self.assertFalse(cap.same_processes(before, after, [11]))
+
+    def test_protected_stragglers_are_not_adopted(self):
+        procs = table((500, 1, 'python', 1, BOX), (501, 500, 'codex'),
+                      (502, 500, 'node', 1, DAEMON, 'pyright server'))
+        self.assertEqual(cap.plan(procs, 8 * GIB_KIB, PROTECT), ([], []))
+
     def test_boxes_large_agent_job_tree_only(self):
         procs = table(
             (1, 0, "orca-ide", 1, DAEMON, "orca-ide daemon"),

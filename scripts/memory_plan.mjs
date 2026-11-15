@@ -2,11 +2,12 @@
 /** Owner-local plan queries, source hydration and RDF/SHACL checks. Never executes work items. */
 import assert from 'node:assert/strict';
 import {createHash} from 'node:crypto';
-import {createRequire} from 'node:module';
 import {readFile,lstat,mkdir,writeFile} from 'node:fs/promises';
 import {dirname,resolve,join,relative,isAbsolute} from 'node:path';
-import {fileURLToPath,pathToFileURL} from 'node:url';
+import {fileURLToPath} from 'node:url';
 import {parseArgs} from 'node:util';
+import {loadRdf} from './rdf_runtime.mjs';
+export {loadRdf};
 
 export const ROOT=resolve(dirname(fileURLToPath(import.meta.url)),'..');
 export const V='https://gj3447.github.io/orbital_motion_cloud/memory-plan/v1/';
@@ -170,11 +171,6 @@ function validateBreakdown(nodes){
  same(flat,qualified,'Step dependency projection lost its rationale');
 }
 export async function loadModel(root=ROOT){const bytes=await readFile(join(root,GRAPH));assert(bytes.length<=1024*1024,'Graph byte bound');const m=JSON.parse(bytes);validateModel(m);return m;}
-export async function loadRdf(){
- const base=process.env.OMC_RDF_RUNTIME||resolve(ROOT,'../HSWM/src/hswm/effect-runtime/package.json');const req=createRequire(base);
- const n3=req('n3'),jsonld=req('jsonld'),{QueryEngine}=req('@comunica/query-sparql-rdfjs');const {default:SHACLValidator}=await import(pathToFileURL(req.resolve('rdf-validate-shacl')));
- return {...n3,jsonld,QueryEngine,SHACLValidator};
-}
 export async function dataset(m,rdf){
  rdf ||= await loadRdf();
  validateModel(m);const nq=await rdf.jsonld.toRDF(m,{format:'application/n-quads',documentLoader:async()=>{throw Error('Remote JSON-LD contexts are disabled');}});

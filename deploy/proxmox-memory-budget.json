@@ -1,0 +1,7 @@
+{
+  "lxc_max_bytes": 51539607552,
+  "lxc_high_bytes": 48318382080,
+  "lxc_swap_bytes": 8589934592,
+  "host_reserve_bytes": 6442450944,
+  "apply_margin_bytes": 2147483648
+}

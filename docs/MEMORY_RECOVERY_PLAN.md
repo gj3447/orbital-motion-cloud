@@ -3,9 +3,54 @@
 2026-11-10 · v2.1.0 · 작성·설계 귀속 SECONDARY_AI. [최초 요청](../records/2026-11-07/memory-plan/user-request.txt)과 [큰 작업 분해 요청](../records/2026-11-08/memory-plan-breakdown/user-request.txt)을 별도 출처로 보존한다.
 독자는 사용자와 OMC/ORCA_SETTING/HOH 담당자다. 그래프를 읽는 실제 소비자는 `scripts/memory_plan.mjs`, 회귀 검사, OMC 전체 그래프 inventory다.
 
-**7개 작업군 → 19개 담당 작업 → 57개 세부 단계 → 57개 산출물 계약으로 연결했다.** 각 단계는 담당·선행·입력·출력·검사·중단·재개 지점을 가진다. 구현·운영 작업은 아직 실행하지 않았다.
+**7개 작업군 → 19개 담당 작업 → 57개 세부 단계 → 57개 산출물 계약으로 연결했다.** 각 단계는 담당·선행·입력·출력·검사·중단·재개 지점을 가진다. 그래프는 계획 판본이며, 이후 실제 구현·운영 수용은 아래 날짜별 기록과 구분한다.
 
 ## 2026-11-10 브라우저 메모리 관리 인수인계
+
+### 2026-11-11 운영 연결과 실제 수용
+
+사용자의 후속 실행 요청으로 `scripts/ops_browser_memory.py`를 기존 `ops.loop`에 연결했다.
+별도 daemon 없이 기존 controller·timer가 등록된 `image-cli-journal/v1` 출력 폴더를 관측하고,
+모든 이미지의 로컬 저장·크기·해시, 생산자 lock 해제, 완료된 원 요청, 계정의 fresh stable IDLE을
+확인한 뒤 소유자의 `/images/cleanup`만 호출한다. Codex PID·브라우저 프로세스 종료·프로필 삭제 기능은 없다.
+초안·진행 중 요청·미회수/손상 파일·UNKNOWN·허용 계정 밖의 대상은 보존한다.
+
+현재 OMC 보완 회수 등록은 `.local/ops/browser-images`다. 일반 이미지 CLI의 정상 자동 정리는
+출력 위치와 무관하게 기존 owner 구현이 맡고, OMC는 **명시적으로 등록한 출력 폴더**의 누락된 정리를 보완한다.
+다른 사용자의 임의 폴더나 미확인 과거 탭까지 자동 탐색·종료한 것으로 보고하지 않는다.
+회차당 owner 효과 1회, 기본 관측 간격 60초, 시간당 12회, 같은 요청 최대 3회로 제한한다.
+재시작해도 요청별 시도와 총 시도 수는 유지한다. 이미 닫힌 탭에 대한 같은 요청의 멱등 처리만 재사용한다.
+관측은 최대 4개 등록 root·64개 journal·512개 directory entry, 요청당 파일 검증 32MiB로 제한한다.
+한도·정책 변경·원문 불일치는 중단 사유로 남는다.
+
+오래 남아 있던 캐시 `STOPPED_GUARD`는 원 native 작업의 정상 종료·lease 반환 영수증과
+당시 I/O-only 사건을 대조하는 `feedback-review-completed`로 검토했다. OOM·swap 증가·refault·
+보호 위반·불확실 실행은 이 경로로 해제할 수 없다. 원 요청 **6회·158,376,917 bytes**를 보존했고,
+새 kernel reclaim 없이 `OBSERVED / ADMISSION_MEMORY_HEALTHY`로 돌아왔다.
+현재 여유가 충분하므로 강제로 캐시를 비우지 않고 정상 HOLD한다.
+
+검증은 관련 **100개 검사 PASS**와 운영의 실제 이미지 요청 **2건 PASS**다.
+첫 요청은 생성→모든 파일 저장→클라이언트 자동 정리까지 확인했다. 두 번째는 QA caller에서만
+마지막 정리 호출 유실을 모의했고, 기존 OMC 자동 회차가 해당 저장 결과를 검사해 탭을 닫았다.
+독립 API·CDP readback에서 두 요청의 완료·슬롯 반환, 테스트 탭 0개, OMC CLOSED 기록 2개를 확인했다.
+관리 실행 `7a8797c731714094909515c6e9fb835f`도 최종 accounting 후 exit 0으로 종료했다.
+새 요청을 무제한 재생성하지 않았으며 실제 생성 호출은 두 건이다.
+
+controller는 active, timer는 active/enabled이며 기존 **128MiB RAM·swap 0·CPU 25%·1시간 회차**를 유지한다.
+실측 current는 약 34MiB였다. 아래 명령과 기존 private 작업 기록
+`.local/ops/browser-memory-20261111/{acceptance.json,cache-review.json}`을 후속 운영자가 읽는다.
+
+```sh
+python3 cli.py ops memory browser-status --config .local/ops/config.json
+python3 cli.py ops inspect --config .local/ops/config.json
+python3 -B -m unittest tests.test_ops_browser_memory tests.test_ops_memory_review tests.test_ops tests.test_ops_health tests.test_ops_memory_loop -q
+```
+
+되돌릴 때는 기존 controller를 정지하고 보존된 `config.before.json`으로 browser 등록을 되돌린 뒤
+같은 controller·timer를 시작한다. kernel review 이력·누적 예산·이미 저장된 결과는 되감지 않는다.
+소스·구성 변경은 기존 implementation-drift 검사와 browser policy digest가 추가 효과를 보류한다.
+이 수용은 위 등록 범위의 운영 연결이며, 모든 프로그램의 메모리 최적화·24시간 성능 보증이나
+기존 19개 계획 작업 전체의 완료를 뜻하지 않는다. 원 계획과 조건부 연구의 미검증 상태는 보존한다.
 
 사용자 요청(`USER_PRIMARY`, HOH 작업 대화 발췌):
 
@@ -14,7 +59,7 @@
 
 사용자는 메모리 최적화를 OMC에 반영하고, 현재 Chrome 창이 모두 필요한지 먼저 판단하도록 요청했다.
 아래는 기존 W01·W02·W04·W05·W11에 연결하는 `SECONDARY_AI` 운영 보완안이다.
-**문서·실제 JSON-LD/SHACL 계획에 반영했으며, 자동 정리 기능의 구현·배포·절감 효과는 미검증이다.**
+**11월 10일에는 문서·JSON-LD/SHACL 계획까지 반영했고 운영은 미검증이었다. 11월 11일의 구현·운영 수용 범위는 위 기록을 따른다.**
 기존 15개 작업의 UID·상태·의존성·출처 pin을 보존하고 S07에 W16–W19와 12개 단계를 추가했다.
 
 ### 현재 관측과 필요한 상주 범위

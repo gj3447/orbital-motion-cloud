@@ -10,6 +10,8 @@ that box. MemoryHigh is off by default: without swap it throttles a runaway to a
 that never finishes (measured on Dell), holding RAM instead of releasing it. Children forked later are attached to the same box.
 Nothing is signalled; agents, shells, language servers and PROTECT_REGEX matches
 are never moved; processes already in another scope are left alone.
+Existing memory charges can remain in the source cgroup after migration. This
+sampled fallback does not replace launching managed work inside its limit.
 """
 import json
 import os
@@ -98,9 +100,15 @@ def plan(procs, trigger_kib, protect):
                 cur = procs.get(cur['ppid'])
             box = BOX_SCOPE.search(cur['cgroup']) if cur else None
             if box:
-                stragglers.setdefault(box.group(1), []).append(p['pid'])
+                if not is_agent(p) and not protect.search(p['comm'] + ' ' + p['cmdline']):
+                    stragglers.setdefault(box.group(1), []).append(p['pid'])
                 continue
             if protected(p) or not job_root(p):
+                continue
+            # A protected descendant makes the whole candidate ineligible; moving
+            # its ancestor could change the cgroup inherited by future children.
+            if any(is_agent(procs[q]) or protect.search(procs[q]['comm'] + ' ' + procs[q]['cmdline'])
+                   for q in tree(p['pid'])):
                 continue
             pids = [q for q in tree(p['pid']) if SOURCE_SCOPE.search(procs[q]['cgroup'])
                     and not is_agent(procs[q]) and not protect.search(procs[q]['comm'] + ' ' + procs[q]['cmdline'])]
@@ -143,11 +151,15 @@ def cycle(trigger_kib, protect, high, max_bytes, dry_run):
     for root, pids, anon in boxes:
         p = procs[root]
         event = dict(action='box', root=root, pids=len(pids), anon_gib=round(anon / 1048576, 1),
-                     cmd=p['cmdline'][:160], high_gib=high // GIB, max_gib=max_bytes // GIB)
+                     comm=p['comm'], high_gib=high // GIB, max_gib=max_bytes // GIB)
         if dry_run:
             log(dry_run=True, **event)
             continue
         try:
+            latest = read_procs()
+            if not same_processes(procs, latest, pids):
+                log(action='skip', root=root, reason='process incarnation or cgroup changed')
+                continue
             log(unit=box(root, pids, p['start'], high, max_bytes), **event)
         except (subprocess.SubprocessError, OSError) as e:  # process exited or bus refused; retry next cycle
             log(error=str(getattr(e, 'stderr', '') or e).strip()[:200], **event)
@@ -156,10 +168,20 @@ def cycle(trigger_kib, protect, high, max_bytes, dry_run):
             log(action='attach', unit=unit, pids=pids, dry_run=True)
             continue
         try:
+            latest = read_procs()
+            if not same_processes(procs, latest, pids):
+                log(action='skip', unit=unit, reason='process incarnation or cgroup changed')
+                continue
             attach(unit, pids)
             log(action='attach', unit=unit, pids=pids)
         except (subprocess.SubprocessError, OSError) as e:
             log(action='attach', unit=unit, pids=pids, error=str(getattr(e, 'stderr', '') or e).strip()[:200])
+
+
+def same_processes(before, after, pids):
+    return all(pid in before and pid in after and
+               all(before[pid][key] == after[pid][key] for key in ('start', 'ppid', 'cgroup'))
+               for pid in pids)
 
 
 def main():
@@ -167,6 +189,8 @@ def main():
     high = int(setting('HIGH_GIB', 0.0) * GIB)  # 0 = unset
     max_bytes = int(setting('MAX_GIB', 40.0) * GIB)
     interval = setting('INTERVAL', 15.0)
+    if not 0 < trigger_kib * 1024 < max_bytes or high < 0 or high >= max_bytes or interval < 1:
+        raise ValueError('Invalid job cap thresholds or scan interval')
     protect = re.compile(setting('PROTECT_REGEX', r'pyright|language-?server|langserver|mcp|isaacsim|/kit/|orca-ide'))
     dry_run = setting('DRY_RUN', 0) == 1
     once = setting('ONCE', 0) == 1
