@@ -1,0 +1,1345 @@
+{
+  "schema": "omc-p2p-hswm-measurement/1",
+  "recordedAt": "2026-10-18T14:45:17.632Z",
+  "authority": "SECONDARY_AI",
+  "scope": "BOUNDED_LOCAL_NATIVE_AND_PERSONAL_DGX_EXPERIMENTS",
+  "sourceModel": {
+    "path": "graph/p2p-hswm-research.json",
+    "sha256": "93dab518470ced6876d07062b210cf64f3e90b10a0ab8c5f9b8584e31130f8e4"
+  },
+  "network": {
+    "status": "VERIFIED",
+    "scope": "REGISTERED_DEV01_DGX_SSH_OPERATION_NOT_LIBP2P_WAN",
+    "totalPayloadBytes": 8388608,
+    "directions": [
+      {
+        "from": "host:dev-01",
+        "to": "host:dgx",
+        "payloadBytes": 1048576,
+        "warmupMs": [
+          572.3709436133504
+        ],
+        "samplesMs": [
+          574.0454229526222,
+          558.4214553236961,
+          561.7229626514018
+        ],
+        "medianMs": 561.7229626514018,
+        "allHashesVerified": true
+      },
+      {
+        "from": "host:dgx",
+        "to": "host:dev-01",
+        "payloadBytes": 1048576,
+        "warmupMs": [
+          350.28920974582434
+        ],
+        "samplesMs": [
+          346.6615229845047,
+          550.8668948896229,
+          550.706303678453
+        ],
+        "medianMs": 550.706303678453,
+        "allHashesVerified": true
+      }
+    ]
+  },
+  "benchmarkNfs": {
+    "schema": "omc-p2p-hswm-benchmark/1",
+    "observedAt": "2026-10-18T14:42:37.246807+00:00",
+    "sourceModel": "graph/opensource-validation.json",
+    "sourceModelSha256": "b03a994dfb0eb4e02b46cf08e2086880963f34fdc0938f50401aaf78c7cc4a0e",
+    "runnerSha256": "9e456b0462f4ad469bdb2ca2cab4f68323ead89854d27644f0e1ddc201fd533a",
+    "nativeRuntime": {
+      "dist/canonical-atom-v2-domain.js": "cfa346a2810895734cac786e0d37d77095b0159717c9056204dcde2128e93b22",
+      "dist/canonical-atom-v2-state-journal.js": "0348a054a9db08f939deea3e9dd4d18295570be9fe67ebf4eb96cb7097027eba",
+      "dist/canonical-atom-v2-content.js": "1857ef46d507542acdf73b4dcb8267ab8fbc36623527ccd0a0c67b3c547f75ae",
+      "dist/canonical-atom-v2-content-bound.js": "2282e3eea4813d5fbd3c1acdfac89f0d7ea30f3703741f20411ef1a52505c203",
+      "dist/canonical-atom-v2-rdf-projection.js": "3a32d1085139cbe41c11a89f2e6e7b9faa89404e853dc3ad8312449ee34700c2",
+      "dist/canonical-atom-v2-schema.js": "b9e7eedcd4a52a5eca37e121132b5d157dd64bab979ff14a7945f99af45722f2",
+      "dist/native-kg-standards.js": "859bd404bba5ef0f279e441441d50105a2415419d8974d2218b552e9cff50155"
+    },
+    "transportBinarySha256": "56c6dba45351351cb1220af3f7c07dca1c96e99ad178f91a53251e8e40c42cb6",
+    "archiveBytes": 188833,
+    "exportWallMs": 3882.064409,
+    "packWallMs": 19.48888,
+    "samples": [
+      {
+        "iteration": 0,
+        "warmup": true,
+        "transferWallMs": 292.589279,
+        "unpackWallMs": 9356.606547,
+        "nativeReplayWallMs": 2631.819954,
+        "offlineCacheWallMs": 1.976568,
+        "questionsMatched": 7
+      },
+      {
+        "iteration": 1,
+        "warmup": false,
+        "transferWallMs": 234.484076,
+        "unpackWallMs": 10624.962254,
+        "nativeReplayWallMs": 2256.56156,
+        "offlineCacheWallMs": 1.626423,
+        "questionsMatched": 7
+      },
+      {
+        "iteration": 2,
+        "warmup": false,
+        "transferWallMs": 283.639091,
+        "unpackWallMs": 9736.302253,
+        "nativeReplayWallMs": 2269.968316,
+        "offlineCacheWallMs": 1.543583,
+        "questionsMatched": 7
+      },
+      {
+        "iteration": 3,
+        "warmup": false,
+        "transferWallMs": 268.068036,
+        "unpackWallMs": 9561.93732,
+        "nativeReplayWallMs": 2665.733657,
+        "offlineCacheWallMs": 1.378113,
+        "questionsMatched": 7
+      },
+      {
+        "iteration": 4,
+        "warmup": false,
+        "transferWallMs": 300.993197,
+        "unpackWallMs": 9975.406927,
+        "nativeReplayWallMs": 2192.866492,
+        "offlineCacheWallMs": 1.293557,
+        "questionsMatched": 7
+      },
+      {
+        "iteration": 5,
+        "warmup": false,
+        "transferWallMs": 276.08368,
+        "unpackWallMs": 9262.386522,
+        "nativeReplayWallMs": 2223.961077,
+        "offlineCacheWallMs": 1.65456,
+        "questionsMatched": 7
+      },
+      {
+        "iteration": 6,
+        "warmup": false,
+        "transferWallMs": 326.308048,
+        "unpackWallMs": 9353.753738,
+        "nativeReplayWallMs": 2365.032435,
+        "offlineCacheWallMs": 2.043633,
+        "questionsMatched": 7
+      },
+      {
+        "iteration": 7,
+        "warmup": false,
+        "transferWallMs": 284.135289,
+        "unpackWallMs": 9019.918267,
+        "nativeReplayWallMs": 2175.186065,
+        "offlineCacheWallMs": 1.309985,
+        "questionsMatched": 7
+      },
+      {
+        "iteration": 8,
+        "warmup": false,
+        "transferWallMs": 251.726763,
+        "unpackWallMs": 8232.185222,
+        "nativeReplayWallMs": 2102.175634,
+        "offlineCacheWallMs": 1.355286,
+        "questionsMatched": 7
+      },
+      {
+        "iteration": 9,
+        "warmup": false,
+        "transferWallMs": 234.457404,
+        "unpackWallMs": 4485.539641,
+        "nativeReplayWallMs": 2445.640652,
+        "offlineCacheWallMs": 1.603835,
+        "questionsMatched": 7
+      },
+      {
+        "iteration": 10,
+        "warmup": false,
+        "transferWallMs": 378.647221,
+        "unpackWallMs": 7816.082919,
+        "nativeReplayWallMs": 2392.369709,
+        "offlineCacheWallMs": 1.286263,
+        "questionsMatched": 7
+      }
+    ],
+    "summary": {
+      "transferWallMs": {
+        "n": 10,
+        "median": 279.8613855,
+        "min": 234.457404,
+        "max": 378.647221
+      },
+      "unpackWallMs": {
+        "n": 10,
+        "median": 9308.07013,
+        "min": 4485.539641,
+        "max": 10624.962254
+      },
+      "nativeReplayWallMs": {
+        "n": 10,
+        "median": 2263.2649380000003,
+        "min": 2102.175634,
+        "max": 2665.733657
+      },
+      "offlineCacheWallMs": {
+        "n": 10,
+        "median": 1.460848,
+        "min": 1.286263,
+        "max": 2.043633
+      }
+    },
+    "offlineFreshTransfer": {
+      "outcome": "REJECTED",
+      "elapsedMs": 6.641882,
+      "reason": "P2P fetch failed: omc-p2p: transfer failed: Failed to dial the requested peer\n",
+      "partialPublished": false
+    },
+    "fullRetry": "PASS",
+    "allowlistRestart": {
+      "removedClient": {
+        "outcome": "REJECTED",
+        "elapsedMs": 19.169987,
+        "reason": "P2P fetch failed: omc-p2p: transfer failed: Connection was closed before a response was received\n"
+      },
+      "replacementClient": "RECEIVED_VERIFIED",
+      "oldLocalCache": "CACHE_VERIFIED",
+      "cachePeerAuthenticated": false,
+      "liveRevocation": "NOT_IMPLEMENTED"
+    },
+    "scope": "LOOPBACK_PROCESS_START_TRANSFER_AND_NATIVE_REPLAY; NOT_LINK_BANDWIDTH",
+    "limitations": [
+      "10 serial measured repeats and one excluded warmup, no population confidence claim.",
+      "No partial-byte resume or automatic retry.",
+      "Cache integrity does not authorize continued use after permission revocation.",
+      "WAN/NAT and cross-host libp2p are not measured."
+    ]
+  },
+  "benchmarkMemory": {
+    "schema": "omc-p2p-hswm-benchmark/1",
+    "observedAt": "2026-10-18T14:44:32.100846+00:00",
+    "sourceModel": "graph/opensource-validation.json",
+    "sourceModelSha256": "b03a994dfb0eb4e02b46cf08e2086880963f34fdc0938f50401aaf78c7cc4a0e",
+    "runnerSha256": "9e456b0462f4ad469bdb2ca2cab4f68323ead89854d27644f0e1ddc201fd533a",
+    "nativeRuntime": {
+      "dist/canonical-atom-v2-domain.js": "cfa346a2810895734cac786e0d37d77095b0159717c9056204dcde2128e93b22",
+      "dist/canonical-atom-v2-state-journal.js": "0348a054a9db08f939deea3e9dd4d18295570be9fe67ebf4eb96cb7097027eba",
+      "dist/canonical-atom-v2-content.js": "1857ef46d507542acdf73b4dcb8267ab8fbc36623527ccd0a0c67b3c547f75ae",
+      "dist/canonical-atom-v2-content-bound.js": "2282e3eea4813d5fbd3c1acdfac89f0d7ea30f3703741f20411ef1a52505c203",
+      "dist/canonical-atom-v2-rdf-projection.js": "3a32d1085139cbe41c11a89f2e6e7b9faa89404e853dc3ad8312449ee34700c2",
+      "dist/canonical-atom-v2-schema.js": "b9e7eedcd4a52a5eca37e121132b5d157dd64bab979ff14a7945f99af45722f2",
+      "dist/native-kg-standards.js": "859bd404bba5ef0f279e441441d50105a2415419d8974d2218b552e9cff50155"
+    },
+    "transportBinarySha256": "56c6dba45351351cb1220af3f7c07dca1c96e99ad178f91a53251e8e40c42cb6",
+    "archiveBytes": 188833,
+    "exportWallMs": 2718.30271,
+    "packWallMs": 17.891063,
+    "samples": [
+      {
+        "iteration": 0,
+        "warmup": true,
+        "transferWallMs": 43.518306,
+        "unpackWallMs": 10.814983,
+        "nativeReplayWallMs": 2244.385763,
+        "offlineCacheWallMs": 1.232018,
+        "questionsMatched": 7
+      },
+      {
+        "iteration": 1,
+        "warmup": false,
+        "transferWallMs": 61.243627,
+        "unpackWallMs": 8.031934,
+        "nativeReplayWallMs": 2299.764398,
+        "offlineCacheWallMs": 1.213952,
+        "questionsMatched": 7
+      },
+      {
+        "iteration": 2,
+        "warmup": false,
+        "transferWallMs": 48.704795,
+        "unpackWallMs": 8.608105,
+        "nativeReplayWallMs": 2251.434874,
+        "offlineCacheWallMs": 1.460599,
+        "questionsMatched": 7
+      },
+      {
+        "iteration": 3,
+        "warmup": false,
+        "transferWallMs": 62.656601,
+        "unpackWallMs": 9.593905,
+        "nativeReplayWallMs": 2268.747294,
+        "offlineCacheWallMs": 1.327621,
+        "questionsMatched": 7
+      },
+      {
+        "iteration": 4,
+        "warmup": false,
+        "transferWallMs": 42.941661,
+        "unpackWallMs": 9.375892,
+        "nativeReplayWallMs": 2268.752193,
+        "offlineCacheWallMs": 1.271118,
+        "questionsMatched": 7
+      },
+      {
+        "iteration": 5,
+        "warmup": false,
+        "transferWallMs": 45.367503,
+        "unpackWallMs": 8.272873,
+        "nativeReplayWallMs": 2149.887501,
+        "offlineCacheWallMs": 1.211032,
+        "questionsMatched": 7
+      },
+      {
+        "iteration": 6,
+        "warmup": false,
+        "transferWallMs": 39.073097,
+        "unpackWallMs": 7.431386,
+        "nativeReplayWallMs": 2201.683163,
+        "offlineCacheWallMs": 1.246787,
+        "questionsMatched": 7
+      },
+      {
+        "iteration": 7,
+        "warmup": false,
+        "transferWallMs": 42.138617,
+        "unpackWallMs": 9.16572,
+        "nativeReplayWallMs": 2111.114635,
+        "offlineCacheWallMs": 1.368562,
+        "questionsMatched": 7
+      },
+      {
+        "iteration": 8,
+        "warmup": false,
+        "transferWallMs": 47.375527,
+        "unpackWallMs": 7.977112,
+        "nativeReplayWallMs": 2153.135514,
+        "offlineCacheWallMs": 1.270713,
+        "questionsMatched": 7
+      },
+      {
+        "iteration": 9,
+        "warmup": false,
+        "transferWallMs": 42.479324,
+        "unpackWallMs": 8.365094,
+        "nativeReplayWallMs": 2182.381807,
+        "offlineCacheWallMs": 1.190848,
+        "questionsMatched": 7
+      },
+      {
+        "iteration": 10,
+        "warmup": false,
+        "transferWallMs": 43.055702,
+        "unpackWallMs": 8.206051,
+        "nativeReplayWallMs": 2144.685988,
+        "offlineCacheWallMs": 1.297532,
+        "questionsMatched": 7
+      }
+    ],
+    "summary": {
+      "transferWallMs": {
+        "n": 10,
+        "median": 44.2116025,
+        "min": 39.073097,
+        "max": 62.656601
+      },
+      "unpackWallMs": {
+        "n": 10,
+        "median": 8.3189835,
+        "min": 7.431386,
+        "max": 9.593905
+      },
+      "nativeReplayWallMs": {
+        "n": 10,
+        "median": 2192.032485,
+        "min": 2111.114635,
+        "max": 2299.764398
+      },
+      "offlineCacheWallMs": {
+        "n": 10,
+        "median": 1.2709155,
+        "min": 1.190848,
+        "max": 1.460599
+      }
+    },
+    "offlineFreshTransfer": {
+      "outcome": "REJECTED",
+      "elapsedMs": 4.136997,
+      "reason": "P2P fetch failed: omc-p2p: transfer failed: Failed to dial the requested peer\n",
+      "partialPublished": false
+    },
+    "fullRetry": "PASS",
+    "allowlistRestart": {
+      "removedClient": {
+        "outcome": "REJECTED",
+        "elapsedMs": 17.955275,
+        "reason": "P2P fetch failed: omc-p2p: transfer failed: Connection was closed before a response was received\n"
+      },
+      "replacementClient": "RECEIVED_VERIFIED",
+      "oldLocalCache": "CACHE_VERIFIED",
+      "cachePeerAuthenticated": false,
+      "liveRevocation": "NOT_IMPLEMENTED"
+    },
+    "scope": "LOOPBACK_PROCESS_START_TRANSFER_AND_NATIVE_REPLAY; NOT_LINK_BANDWIDTH",
+    "limitations": [
+      "10 serial measured repeats and one excluded warmup, no population confidence claim.",
+      "No partial-byte resume or automatic retry.",
+      "Cache integrity does not authorize continued use after permission revocation.",
+      "WAN/NAT and cross-host libp2p are not measured."
+    ]
+  },
+  "concurrency": {
+    "schema": "omc-p2p-hswm-native-concurrency/1",
+    "observedAt": "2026-10-18T14:37:54.984Z",
+    "cases": [
+      {
+        "id": "branch-a-from-common-parent",
+        "outcome": "ACCEPTED",
+        "reason": null,
+        "elapsedMs": 16.657350999999835
+      },
+      {
+        "id": "branch-b-from-common-parent",
+        "outcome": "ACCEPTED",
+        "reason": null,
+        "elapsedMs": 14.86842200000001
+      },
+      {
+        "id": "b-after-a-stale-parent",
+        "outcome": "REJECTED",
+        "reason": "PREDECESSOR_INVALID",
+        "elapsedMs": 0.7854960000004212
+      },
+      {
+        "id": "a-after-b-stale-parent",
+        "outcome": "REJECTED",
+        "reason": "PREDECESSOR_INVALID",
+        "elapsedMs": 0.6829560000001038
+      },
+      {
+        "id": "duplicate-a",
+        "outcome": "REJECTED",
+        "reason": "PREDECESSOR_INVALID",
+        "elapsedMs": 0.5578230000000985
+      },
+      {
+        "id": "branch-a-with-b-envelopes",
+        "outcome": "REJECTED",
+        "reason": "ENVELOPE_INVALID",
+        "elapsedMs": 1.2935410000000047
+      }
+    ],
+    "statesDiffer": true,
+    "automaticMerge": "NOT_IMPLEMENTED_IN_OMC_SNAPSHOT_PATH",
+    "scope": "LOCAL_NATIVE_JOURNAL_CONFLICT_DETECTION_NOT_BFT_CONVERGENCE",
+    "modelSha256": "93dab518470ced6876d07062b210cf64f3e90b10a0ab8c5f9b8584e31130f8e4",
+    "runnerSha256": "397a4f91fd90e2eb376876d458d01c8e4cb32a07a7225da1b8c4950c320a321d"
+  },
+  "llm": {
+    "scope": "EXPLICIT_UID_FACTUAL_LOOKUP_ONLY",
+    "model": "qwen3.8-27b",
+    "weightRevision": "UNVERIFIED",
+    "calls": 32,
+    "maxOutputTokens": 128,
+    "train": 16,
+    "holdout": 16,
+    "arms": [
+      {
+        "action": "action:full",
+        "n": 14,
+        "correct": 14,
+        "meanTokens": 2523.8571428571427,
+        "medianLatencyMs": 3737.8912259999997,
+        "train": 8,
+        "holdout": 6
+      },
+      {
+        "action": "action:selected",
+        "n": 18,
+        "correct": 18,
+        "meanTokens": 153.66666666666666,
+        "medianLatencyMs": 2628.109762,
+        "train": 8,
+        "holdout": 10
+      }
+    ],
+    "episodes": [
+      {
+        "uid": "urn:hswm:run:5e243c30-f278-416c-9454-7c7f6934334d:attempt:0",
+        "subjectUid": "omcr:p2ph:s:merkle",
+        "familyUid": "family:merkle",
+        "split": "holdout",
+        "action": "action:selected",
+        "probabilities": [
+          {
+            "actionUid": "action:full",
+            "probability": 0.5
+          },
+          {
+            "actionUid": "action:selected",
+            "probability": 0.5
+          }
+        ],
+        "success": true,
+        "tokens": 145,
+        "latencyMs": 2461.769198,
+        "actual": "[\"SOURCE\",\"SOURCE_ONLY\",\"PRIMARY_PUBLICATION\",null]",
+        "expected": "[\"SOURCE\",\"SOURCE_ONLY\",\"PRIMARY_PUBLICATION\",null]"
+      },
+      {
+        "uid": "urn:hswm:run:5e243c30-f278-416c-9454-7c7f6934334d:attempt:1",
+        "subjectUid": "omcr:p2ph:s:bft",
+        "familyUid": "family:bft",
+        "split": "holdout",
+        "action": "action:full",
+        "probabilities": [
+          {
+            "actionUid": "action:full",
+            "probability": 0.5
+          },
+          {
+            "actionUid": "action:selected",
+            "probability": 0.5
+          }
+        ],
+        "success": true,
+        "tokens": 2521,
+        "latencyMs": 3626.46829,
+        "actual": "[\"SOURCE\",\"SOURCE_ONLY\",\"PRIMARY_PUBLICATION\",null]",
+        "expected": "[\"SOURCE\",\"SOURCE_ONLY\",\"PRIMARY_PUBLICATION\",null]"
+      },
+      {
+        "uid": "urn:hswm:run:5e243c30-f278-416c-9454-7c7f6934334d:attempt:2",
+        "subjectUid": "omcr:p2ph:s:cid",
+        "familyUid": "family:cid",
+        "split": "train",
+        "action": "action:selected",
+        "probabilities": [
+          {
+            "actionUid": "action:full",
+            "probability": 0.5
+          },
+          {
+            "actionUid": "action:selected",
+            "probability": 0.5
+          }
+        ],
+        "success": true,
+        "tokens": 131,
+        "latencyMs": 2443.906247000001,
+        "actual": "[\"SOURCE\",\"SOURCE_ONLY\",\"PRIMARY_PUBLICATION\",null]",
+        "expected": "[\"SOURCE\",\"SOURCE_ONLY\",\"PRIMARY_PUBLICATION\",null]"
+      },
+      {
+        "uid": "urn:hswm:run:5e243c30-f278-416c-9454-7c7f6934334d:attempt:3",
+        "subjectUid": "omcr:p2ph:s:prior",
+        "familyUid": "family:prior",
+        "split": "train",
+        "action": "action:full",
+        "probabilities": [
+          {
+            "actionUid": "action:full",
+            "probability": 0.5
+          },
+          {
+            "actionUid": "action:selected",
+            "probability": 0.5
+          }
+        ],
+        "success": true,
+        "tokens": 2520,
+        "latencyMs": 3561.521677999999,
+        "actual": "[\"SOURCE\",\"SOURCE_ONLY\",\"SECONDARY_AI\",null]",
+        "expected": "[\"SOURCE\",\"SOURCE_ONLY\",\"SECONDARY_AI\",null]"
+      },
+      {
+        "uid": "urn:hswm:run:5e243c30-f278-416c-9454-7c7f6934334d:attempt:4",
+        "subjectUid": "omcr:p2ph:s:implementation",
+        "familyUid": "family:implementation",
+        "split": "holdout",
+        "action": "action:selected",
+        "probabilities": [
+          {
+            "actionUid": "action:full",
+            "probability": 0.5
+          },
+          {
+            "actionUid": "action:selected",
+            "probability": 0.5
+          }
+        ],
+        "success": true,
+        "tokens": 136,
+        "latencyMs": 2300.9765530000004,
+        "actual": "[\"SOURCE\",\"SOURCE_ONLY\",\"SECONDARY_AI\",null]",
+        "expected": "[\"SOURCE\",\"SOURCE_ONLY\",\"SECONDARY_AI\",null]"
+      },
+      {
+        "uid": "urn:hswm:run:5e243c30-f278-416c-9454-7c7f6934334d:attempt:5",
+        "subjectUid": "omcr:p2ph:s:observation",
+        "familyUid": "family:observation",
+        "split": "train",
+        "action": "action:full",
+        "probabilities": [
+          {
+            "actionUid": "action:full",
+            "probability": 0.5
+          },
+          {
+            "actionUid": "action:selected",
+            "probability": 0.5
+          }
+        ],
+        "success": true,
+        "tokens": 2520,
+        "latencyMs": 3547.7562469999993,
+        "actual": "[\"SOURCE\",\"SOURCE_ONLY\",\"SECONDARY_AI\",null]",
+        "expected": "[\"SOURCE\",\"SOURCE_ONLY\",\"SECONDARY_AI\",null]"
+      },
+      {
+        "uid": "urn:hswm:run:5e243c30-f278-416c-9454-7c7f6934334d:attempt:6",
+        "subjectUid": "omcr:p2ph:f:merkle",
+        "familyUid": "family:merkle",
+        "split": "holdout",
+        "action": "action:full",
+        "probabilities": [
+          {
+            "actionUid": "action:full",
+            "probability": 0.5
+          },
+          {
+            "actionUid": "action:selected",
+            "probability": 0.5
+          }
+        ],
+        "success": true,
+        "tokens": 2524,
+        "latencyMs": 3890.1286569999975,
+        "actual": "[\"FINDING\",\"SOURCE_REPORTED\",\"SECONDARY_AI\",null]",
+        "expected": "[\"FINDING\",\"SOURCE_REPORTED\",\"SECONDARY_AI\",null]"
+      },
+      {
+        "uid": "urn:hswm:run:5e243c30-f278-416c-9454-7c7f6934334d:attempt:7",
+        "subjectUid": "omcr:p2ph:f:bft",
+        "familyUid": "family:bft",
+        "split": "holdout",
+        "action": "action:selected",
+        "probabilities": [
+          {
+            "actionUid": "action:full",
+            "probability": 0.5
+          },
+          {
+            "actionUid": "action:selected",
+            "probability": 0.5
+          }
+        ],
+        "success": true,
+        "tokens": 147,
+        "latencyMs": 2685.648627999999,
+        "actual": "[\"FINDING\",\"SOURCE_REPORTED\",\"SECONDARY_AI\",null]",
+        "expected": "[\"FINDING\",\"SOURCE_REPORTED\",\"SECONDARY_AI\",null]"
+      },
+      {
+        "uid": "urn:hswm:run:5e243c30-f278-416c-9454-7c7f6934334d:attempt:8",
+        "subjectUid": "omcr:p2ph:f:cid",
+        "familyUid": "family:cid",
+        "split": "train",
+        "action": "action:full",
+        "probabilities": [
+          {
+            "actionUid": "action:full",
+            "probability": 0.5
+          },
+          {
+            "actionUid": "action:selected",
+            "probability": 0.5
+          }
+        ],
+        "success": true,
+        "tokens": 2523,
+        "latencyMs": 3867.0413289999997,
+        "actual": "[\"FINDING\",\"SOURCE_REPORTED\",\"SECONDARY_AI\",null]",
+        "expected": "[\"FINDING\",\"SOURCE_REPORTED\",\"SECONDARY_AI\",null]"
+      },
+      {
+        "uid": "urn:hswm:run:5e243c30-f278-416c-9454-7c7f6934334d:attempt:9",
+        "subjectUid": "omcr:p2ph:c:receiver",
+        "familyUid": "family:receiver",
+        "split": "holdout",
+        "action": "action:full",
+        "probabilities": [
+          {
+            "actionUid": "action:full",
+            "probability": 0.5
+          },
+          {
+            "actionUid": "action:selected",
+            "probability": 0.5
+          }
+        ],
+        "success": true,
+        "tokens": 2523,
+        "latencyMs": 3814.452416,
+        "actual": "[\"COMPONENT\",\"INTERPRETATION\",\"SECONDARY_AI\",null]",
+        "expected": "[\"COMPONENT\",\"INTERPRETATION\",\"SECONDARY_AI\",null]"
+      },
+      {
+        "uid": "urn:hswm:run:5e243c30-f278-416c-9454-7c7f6934334d:attempt:10",
+        "subjectUid": "omcr:p2ph:c:hswm",
+        "familyUid": "family:hswm",
+        "split": "train",
+        "action": "action:full",
+        "probabilities": [
+          {
+            "actionUid": "action:full",
+            "probability": 0.5
+          },
+          {
+            "actionUid": "action:selected",
+            "probability": 0.5
+          }
+        ],
+        "success": true,
+        "tokens": 2524,
+        "latencyMs": 3848.6808010000022,
+        "actual": "[\"COMPONENT\",\"INTERPRETATION\",\"SECONDARY_AI\",null]",
+        "expected": "[\"COMPONENT\",\"INTERPRETATION\",\"SECONDARY_AI\",null]"
+      },
+      {
+        "uid": "urn:hswm:run:5e243c30-f278-416c-9454-7c7f6934334d:attempt:11",
+        "subjectUid": "omcr:p2ph:c:omc",
+        "familyUid": "family:omc",
+        "split": "holdout",
+        "action": "action:selected",
+        "probabilities": [
+          {
+            "actionUid": "action:full",
+            "probability": 0.5
+          },
+          {
+            "actionUid": "action:selected",
+            "probability": 0.5
+          }
+        ],
+        "success": true,
+        "tokens": 142,
+        "latencyMs": 2632.765102000005,
+        "actual": "[\"COMPONENT\",\"INTERPRETATION\",\"SECONDARY_AI\",null]",
+        "expected": "[\"COMPONENT\",\"INTERPRETATION\",\"SECONDARY_AI\",null]"
+      },
+      {
+        "uid": "urn:hswm:run:5e243c30-f278-416c-9454-7c7f6934334d:attempt:12",
+        "subjectUid": "omcr:p2ph:e:distributed",
+        "familyUid": "family:distributed",
+        "split": "holdout",
+        "action": "action:selected",
+        "probabilities": [
+          {
+            "actionUid": "action:full",
+            "probability": 0.5
+          },
+          {
+            "actionUid": "action:selected",
+            "probability": 0.5
+          }
+        ],
+        "success": true,
+        "tokens": 142,
+        "latencyMs": 2623.4544219999952,
+        "actual": "[\"EVALUATION\",\"NOT_RUN\",\"SECONDARY_AI\",null]",
+        "expected": "[\"EVALUATION\",\"NOT_RUN\",\"SECONDARY_AI\",null]"
+      },
+      {
+        "uid": "urn:hswm:run:5e243c30-f278-416c-9454-7c7f6934334d:attempt:13",
+        "subjectUid": "omcr:p2ph:e:merge",
+        "familyUid": "family:merge",
+        "split": "train",
+        "action": "action:full",
+        "probabilities": [
+          {
+            "actionUid": "action:full",
+            "probability": 0.5
+          },
+          {
+            "actionUid": "action:selected",
+            "probability": 0.5
+          }
+        ],
+        "success": true,
+        "tokens": 2523,
+        "latencyMs": 3822.863287,
+        "actual": "[\"EVALUATION\",\"NOT_RUN\",\"SECONDARY_AI\",null]",
+        "expected": "[\"EVALUATION\",\"NOT_RUN\",\"SECONDARY_AI\",null]"
+      },
+      {
+        "uid": "urn:hswm:run:5e243c30-f278-416c-9454-7c7f6934334d:attempt:14",
+        "subjectUid": "omcr:p2ph:e:utility",
+        "familyUid": "family:utility",
+        "split": "train",
+        "action": "action:selected",
+        "probabilities": [
+          {
+            "actionUid": "action:full",
+            "probability": 0.5
+          },
+          {
+            "actionUid": "action:selected",
+            "probability": 0.5
+          }
+        ],
+        "success": true,
+        "tokens": 147,
+        "latencyMs": 2566.857788999994,
+        "actual": "[\"EVALUATION\",\"NOT_RUN\",\"SECONDARY_AI\",null]",
+        "expected": "[\"EVALUATION\",\"NOT_RUN\",\"SECONDARY_AI\",null]"
+      },
+      {
+        "uid": "urn:hswm:run:5e243c30-f278-416c-9454-7c7f6934334d:attempt:15",
+        "subjectUid": "omcr:p2ph:rel:apply-merkle",
+        "familyUid": "family:merkle",
+        "split": "holdout",
+        "action": "action:full",
+        "probabilities": [
+          {
+            "actionUid": "action:full",
+            "probability": 0.5
+          },
+          {
+            "actionUid": "action:selected",
+            "probability": 0.5
+          }
+        ],
+        "success": true,
+        "tokens": 2526,
+        "latencyMs": 3754.768823999999,
+        "actual": "[\"RELATION\",\"PROPOSED\",\"SECONDARY_AI\",null]",
+        "expected": "[\"RELATION\",\"PROPOSED\",\"SECONDARY_AI\",null]"
+      },
+      {
+        "uid": "urn:hswm:run:5e243c30-f278-416c-9454-7c7f6934334d:attempt:16",
+        "subjectUid": "omcr:p2ph:rel:apply-bft",
+        "familyUid": "family:bft",
+        "split": "holdout",
+        "action": "action:full",
+        "probabilities": [
+          {
+            "actionUid": "action:full",
+            "probability": 0.5
+          },
+          {
+            "actionUid": "action:selected",
+            "probability": 0.5
+          }
+        ],
+        "success": true,
+        "tokens": 2525,
+        "latencyMs": 3721.0136280000006,
+        "actual": "[\"RELATION\",\"PROPOSED\",\"SECONDARY_AI\",null]",
+        "expected": "[\"RELATION\",\"PROPOSED\",\"SECONDARY_AI\",null]"
+      },
+      {
+        "uid": "urn:hswm:run:5e243c30-f278-416c-9454-7c7f6934334d:attempt:17",
+        "subjectUid": "omcr:p2ph:rel:apply-cid",
+        "familyUid": "family:cid",
+        "split": "train",
+        "action": "action:full",
+        "probabilities": [
+          {
+            "actionUid": "action:full",
+            "probability": 0.5
+          },
+          {
+            "actionUid": "action:selected",
+            "probability": 0.5
+          }
+        ],
+        "success": true,
+        "tokens": 2525,
+        "latencyMs": 3680.908973000005,
+        "actual": "[\"RELATION\",\"PROPOSED\",\"SECONDARY_AI\",null]",
+        "expected": "[\"RELATION\",\"PROPOSED\",\"SECONDARY_AI\",null]"
+      },
+      {
+        "uid": "urn:hswm:run:5e243c30-f278-416c-9454-7c7f6934334d:attempt:18",
+        "subjectUid": "omcr:p2ph:o:intact-snapshot",
+        "familyUid": "family:intact-snapshot",
+        "split": "train",
+        "action": "action:full",
+        "probabilities": [
+          {
+            "actionUid": "action:full",
+            "probability": 0.5
+          },
+          {
+            "actionUid": "action:selected",
+            "probability": 0.5
+          }
+        ],
+        "success": true,
+        "tokens": 2526,
+        "latencyMs": 6681.682363,
+        "actual": "[\"OBSERVATION\",\"OBSERVED\",\"SECONDARY_AI\",\"PASS\"]",
+        "expected": "[\"OBSERVATION\",\"OBSERVED\",\"SECONDARY_AI\",\"PASS\"]"
+      },
+      {
+        "uid": "urn:hswm:run:5e243c30-f278-416c-9454-7c7f6934334d:attempt:19",
+        "subjectUid": "omcr:p2ph:rel:check-intact-snapshot",
+        "familyUid": "family:intact-snapshot",
+        "split": "train",
+        "action": "action:selected",
+        "probabilities": [
+          {
+            "actionUid": "action:full",
+            "probability": 0.5
+          },
+          {
+            "actionUid": "action:selected",
+            "probability": 0.5
+          }
+        ],
+        "success": true,
+        "tokens": 160,
+        "latencyMs": 2754.932434000002,
+        "actual": "[\"RELATION\",\"PROPOSED\",\"SECONDARY_AI\",null]",
+        "expected": "[\"RELATION\",\"PROPOSED\",\"SECONDARY_AI\",null]"
+      },
+      {
+        "uid": "urn:hswm:run:5e243c30-f278-416c-9454-7c7f6934334d:attempt:20",
+        "subjectUid": "omcr:p2ph:o:source-mutated",
+        "familyUid": "family:source-mutated",
+        "split": "holdout",
+        "action": "action:selected",
+        "probabilities": [
+          {
+            "actionUid": "action:full",
+            "probability": 0.5
+          },
+          {
+            "actionUid": "action:selected",
+            "probability": 0.5
+          }
+        ],
+        "success": true,
+        "tokens": 160,
+        "latencyMs": 2838.899749000004,
+        "actual": "[\"OBSERVATION\",\"OBSERVED\",\"SECONDARY_AI\",\"REJECTED\"]",
+        "expected": "[\"OBSERVATION\",\"OBSERVED\",\"SECONDARY_AI\",\"REJECTED\"]"
+      },
+      {
+        "uid": "urn:hswm:run:5e243c30-f278-416c-9454-7c7f6934334d:attempt:21",
+        "subjectUid": "omcr:p2ph:rel:check-source-mutated",
+        "familyUid": "family:source-mutated",
+        "split": "holdout",
+        "action": "action:full",
+        "probabilities": [
+          {
+            "actionUid": "action:full",
+            "probability": 0.5
+          },
+          {
+            "actionUid": "action:selected",
+            "probability": 0.5
+          }
+        ],
+        "success": true,
+        "tokens": 2527,
+        "latencyMs": 3720.720082,
+        "actual": "[\"RELATION\",\"PROPOSED\",\"SECONDARY_AI\",null]",
+        "expected": "[\"RELATION\",\"PROPOSED\",\"SECONDARY_AI\",null]"
+      },
+      {
+        "uid": "urn:hswm:run:5e243c30-f278-416c-9454-7c7f6934334d:attempt:22",
+        "subjectUid": "omcr:p2ph:o:source-omitted",
+        "familyUid": "family:source-omitted",
+        "split": "train",
+        "action": "action:selected",
+        "probabilities": [
+          {
+            "actionUid": "action:full",
+            "probability": 0.5
+          },
+          {
+            "actionUid": "action:selected",
+            "probability": 0.5
+          }
+        ],
+        "success": true,
+        "tokens": 160,
+        "latencyMs": 2835.209784000006,
+        "actual": "[\"OBSERVATION\",\"OBSERVED\",\"SECONDARY_AI\",\"REJECTED\"]",
+        "expected": "[\"OBSERVATION\",\"OBSERVED\",\"SECONDARY_AI\",\"REJECTED\"]"
+      },
+      {
+        "uid": "urn:hswm:run:5e243c30-f278-416c-9454-7c7f6934334d:attempt:23",
+        "subjectUid": "omcr:p2ph:rel:check-source-omitted",
+        "familyUid": "family:source-omitted",
+        "split": "train",
+        "action": "action:full",
+        "probabilities": [
+          {
+            "actionUid": "action:full",
+            "probability": 0.5
+          },
+          {
+            "actionUid": "action:selected",
+            "probability": 0.5
+          }
+        ],
+        "success": true,
+        "tokens": 2527,
+        "latencyMs": 3706.551462000003,
+        "actual": "[\"RELATION\",\"PROPOSED\",\"SECONDARY_AI\",null]",
+        "expected": "[\"RELATION\",\"PROPOSED\",\"SECONDARY_AI\",null]"
+      },
+      {
+        "uid": "urn:hswm:run:5e243c30-f278-416c-9454-7c7f6934334d:attempt:24",
+        "subjectUid": "omcr:p2ph:o:journal-envelope-mutated",
+        "familyUid": "family:journal-envelope-mutated",
+        "split": "holdout",
+        "action": "action:selected",
+        "probabilities": [
+          {
+            "actionUid": "action:full",
+            "probability": 0.5
+          },
+          {
+            "actionUid": "action:selected",
+            "probability": 0.5
+          }
+        ],
+        "success": true,
+        "tokens": 163,
+        "latencyMs": 2839.264672999998,
+        "actual": "[\"OBSERVATION\",\"OBSERVED\",\"SECONDARY_AI\",\"REJECTED\"]",
+        "expected": "[\"OBSERVATION\",\"OBSERVED\",\"SECONDARY_AI\",\"REJECTED\"]"
+      },
+      {
+        "uid": "urn:hswm:run:5e243c30-f278-416c-9454-7c7f6934334d:attempt:25",
+        "subjectUid": "omcr:p2ph:rel:check-journal-envelope-mutated",
+        "familyUid": "family:journal-envelope-mutated",
+        "split": "holdout",
+        "action": "action:selected",
+        "probabilities": [
+          {
+            "actionUid": "action:full",
+            "probability": 0.5
+          },
+          {
+            "actionUid": "action:selected",
+            "probability": 0.5
+          }
+        ],
+        "success": true,
+        "tokens": 164,
+        "latencyMs": 2478.362724999999,
+        "actual": "[\"RELATION\",\"PROPOSED\",\"SECONDARY_AI\",null]",
+        "expected": "[\"RELATION\",\"PROPOSED\",\"SECONDARY_AI\",null]"
+      },
+      {
+        "uid": "urn:hswm:run:5e243c30-f278-416c-9454-7c7f6934334d:attempt:26",
+        "subjectUid": "omcr:p2ph:o:ai-authority-promoted",
+        "familyUid": "family:ai-authority-promoted",
+        "split": "train",
+        "action": "action:selected",
+        "probabilities": [
+          {
+            "actionUid": "action:full",
+            "probability": 0.5
+          },
+          {
+            "actionUid": "action:selected",
+            "probability": 0.5
+          }
+        ],
+        "success": true,
+        "tokens": 163,
+        "latencyMs": 2835.416824999993,
+        "actual": "[\"OBSERVATION\",\"OBSERVED\",\"SECONDARY_AI\",\"REJECTED\"]",
+        "expected": "[\"OBSERVATION\",\"OBSERVED\",\"SECONDARY_AI\",\"REJECTED\"]"
+      },
+      {
+        "uid": "urn:hswm:run:5e243c30-f278-416c-9454-7c7f6934334d:attempt:27",
+        "subjectUid": "omcr:p2ph:rel:check-ai-authority-promoted",
+        "familyUid": "family:ai-authority-promoted",
+        "split": "train",
+        "action": "action:selected",
+        "probabilities": [
+          {
+            "actionUid": "action:full",
+            "probability": 0.5
+          },
+          {
+            "actionUid": "action:selected",
+            "probability": 0.5
+          }
+        ],
+        "success": true,
+        "tokens": 164,
+        "latencyMs": 2478.8874329999962,
+        "actual": "[\"RELATION\",\"PROPOSED\",\"SECONDARY_AI\",null]",
+        "expected": "[\"RELATION\",\"PROPOSED\",\"SECONDARY_AI\",null]"
+      },
+      {
+        "uid": "urn:hswm:run:5e243c30-f278-416c-9454-7c7f6934334d:attempt:28",
+        "subjectUid": "omcr:p2ph:o:relation-roles-swapped",
+        "familyUid": "family:relation-roles-swapped",
+        "split": "train",
+        "action": "action:selected",
+        "probabilities": [
+          {
+            "actionUid": "action:full",
+            "probability": 0.5
+          },
+          {
+            "actionUid": "action:selected",
+            "probability": 0.5
+          }
+        ],
+        "success": true,
+        "tokens": 163,
+        "latencyMs": 2861.3135159999947,
+        "actual": "[\"OBSERVATION\",\"OBSERVED\",\"SECONDARY_AI\",\"REJECTED\"]",
+        "expected": "[\"OBSERVATION\",\"OBSERVED\",\"SECONDARY_AI\",\"REJECTED\"]"
+      },
+      {
+        "uid": "urn:hswm:run:5e243c30-f278-416c-9454-7c7f6934334d:attempt:29",
+        "subjectUid": "omcr:p2ph:rel:check-relation-roles-swapped",
+        "familyUid": "family:relation-roles-swapped",
+        "split": "train",
+        "action": "action:selected",
+        "probabilities": [
+          {
+            "actionUid": "action:full",
+            "probability": 0.5
+          },
+          {
+            "actionUid": "action:selected",
+            "probability": 0.5
+          }
+        ],
+        "success": true,
+        "tokens": 164,
+        "latencyMs": 2501.6427450000047,
+        "actual": "[\"RELATION\",\"PROPOSED\",\"SECONDARY_AI\",null]",
+        "expected": "[\"RELATION\",\"PROPOSED\",\"SECONDARY_AI\",null]"
+      },
+      {
+        "uid": "urn:hswm:run:5e243c30-f278-416c-9454-7c7f6934334d:attempt:30",
+        "subjectUid": "omcr:p2ph:o:unselected-model",
+        "familyUid": "family:unselected-model",
+        "split": "holdout",
+        "action": "action:selected",
+        "probabilities": [
+          {
+            "actionUid": "action:full",
+            "probability": 0.5
+          },
+          {
+            "actionUid": "action:selected",
+            "probability": 0.5
+          }
+        ],
+        "success": true,
+        "tokens": 157,
+        "latencyMs": 3070.718934000004,
+        "actual": "[\"OBSERVATION\",\"OBSERVED\",\"SECONDARY_AI\",\"REJECTED\"]",
+        "expected": "[\"OBSERVATION\",\"OBSERVED\",\"SECONDARY_AI\",\"REJECTED\"]"
+      },
+      {
+        "uid": "urn:hswm:run:5e243c30-f278-416c-9454-7c7f6934334d:attempt:31",
+        "subjectUid": "omcr:p2ph:rel:check-unselected-model",
+        "familyUid": "family:unselected-model",
+        "split": "holdout",
+        "action": "action:selected",
+        "probabilities": [
+          {
+            "actionUid": "action:full",
+            "probability": 0.5
+          },
+          {
+            "actionUid": "action:selected",
+            "probability": 0.5
+          }
+        ],
+        "success": true,
+        "tokens": 158,
+        "latencyMs": 2599.338690999997,
+        "actual": "[\"RELATION\",\"PROPOSED\",\"SECONDARY_AI\",null]",
+        "expected": "[\"RELATION\",\"PROPOSED\",\"SECONDARY_AI\",null]"
+      }
+    ],
+    "tokenReductionDescriptive": 0.9391143563328994,
+    "sourceIO": "Both arms deliver the entire 11322-byte native view to the adapter; only model context differs.",
+    "assumptions": "Fixed 1:1 random logging; distinct atom tasks, related family kept within split. Shared corpus and authored lookup questions limit independent-family generalization."
+  },
+  "learning": {
+    "scope": "FINITE_CONTEXT_COALITION_W_NOT_HSWM_LONG_TERM_LEARNING",
+    "evaluation": {
+      "uid": "urn:hswm:evaluation:a7f8cc71de930d00332591d5",
+      "contextUid": "context:lookup",
+      "policyUid": "urn:hswm:policy:53c2a26e495982490b47bb6a",
+      "status": "MORE_EVIDENCE_OR_REJECT",
+      "utilityDelta": {
+        "value": 0.5052001953124999,
+        "interval": [
+          -0.9750069919882983,
+          1.9854073826132983
+        ],
+        "n": 16,
+        "effectiveSampleSize": 16,
+        "maxImportanceWeight": 2,
+        "reason": null
+      },
+      "successDelta": {
+        "value": 0,
+        "interval": [
+          -0.5037446682216015,
+          0.6503315702543476
+        ],
+        "n": 16,
+        "effectiveSampleSize": null,
+        "maxImportanceWeight": null,
+        "reason": null
+      },
+      "tokenEstimate": {
+        "value": 189.25,
+        "interval": [
+          -24062.46455673628,
+          24440.96455673628
+        ],
+        "n": 16,
+        "effectiveSampleSize": 10,
+        "maxImportanceWeight": 2,
+        "reason": null
+      },
+      "baselineTokenEstimate": {
+        "value": 1893.25,
+        "interval": [
+          -22358.46455673628,
+          26144.96455673628
+        ],
+        "n": 16,
+        "effectiveSampleSize": 6,
+        "maxImportanceWeight": 2,
+        "reason": null
+      },
+      "observedHoldoutEpisodes": 16,
+      "requiredCoverageViolations": 0,
+      "baselineActivation": {
+        "actionUid": "action:full",
+        "ruleUids": [
+          "rule:native-view",
+          "rule:full"
+        ],
+        "activeRuleCount": 2,
+        "roleParticipationCount": 2,
+        "fullSourceBytes": 11386,
+        "observedConditionalP95LatencyMs": 3890.1286569999975,
+        "latencySampleCount": 6,
+        "latencyMeaning": "descriptive chosen-arm latency, no causal interval"
+      },
+      "candidateActivation": {
+        "actionUid": "action:selected",
+        "ruleUids": [
+          "rule:native-view",
+          "rule:selected"
+        ],
+        "activeRuleCount": 2,
+        "roleParticipationCount": 2,
+        "fullSourceBytes": 11417,
+        "observedConditionalP95LatencyMs": 3070.718934000004,
+        "latencySampleCount": 10,
+        "latencyMeaning": "descriptive chosen-arm latency, no causal interval"
+      },
+      "scopedDeactivationCandidates": [
+        "rule:full"
+      ],
+      "deactivationMeaning": "Only this context's proposal; not proof of global redundancy, irrelevance or retirement",
+      "intervalMethod": "utility: IPS fixed-horizon Hoeffding; success: randomized conditional arm means, bounded Bernoulli Hoeffding; Bonferroni across contexts × gates and within success arms; not an anytime confidence sequence",
+      "recommendation": "Keep placement; obtain independent supported episodes or revise the train-only candidate. Do not tune against this holdout.",
+      "revisit": "New independent predeclared holdout, changed source/context/environment revision, or changed utility contract"
+    },
+    "replay": {
+      "scope": "INDEPENDENT_LOCAL_COPIES",
+      "replays": [],
+      "held": [
+        {
+          "uid": "urn:hswm:proposal:aac2b1d6570c36f3b097e88b",
+          "status": "MORE_EVIDENCE_OR_REJECT"
+        }
+      ]
+    },
+    "decision": "KEEP_BASELINE_NO_LIVE_APPLY"
+  },
+  "artifacts": [
+    {
+      "path": ".local/p2p-hswm-measure/ssh-transfer.json",
+      "sha256": "58be49a1f6208433c8b956d7762f311ad2b9fcbbbc6f72ec0528a65afc840d24",
+      "bytes": 8870
+    },
+    {
+      "path": ".local/p2p-hswm-measure/benchmark.json",
+      "sha256": "6331cfd60fbb896ad6d82554382005fb233b19c4a5bfacd7bca558c7b82a14f1",
+      "bytes": 4331
+    },
+    {
+      "path": ".local/p2p-hswm-measure/memory-benchmark.json",
+      "sha256": "2eebb0de5d452067467fe2b7e2a37a3d7b5df5773ae00d41c4ad9a438c2ad0b1",
+      "bytes": 4273
+    },
+    {
+      "path": ".local/p2p-hswm-measure/pilot-v1/protocol.txt",
+      "sha256": "57f9273be35020b6f7826e9d114ac28d280e2bd3419b19e2d41991148fb70b4e",
+      "bytes": 2172
+    },
+    {
+      "path": ".local/p2p-hswm-measure/pilot-v1/plan.json",
+      "sha256": "f456c4dc718bcd5a844cfc6d503fcf06b270fda9c048f96e5dabac7356d61d7d",
+      "bytes": 16836
+    },
+    {
+      "path": ".local/p2p-hswm-measure/pilot-v1/native-concurrency.json",
+      "sha256": "bd682c0bb2c5779374f00cffc71d961311019f3885d8598ae3151d21c0c02825",
+      "bytes": 1348
+    },
+    {
+      "path": ".local/p2p-hswm-measure/pilot-v1/run/raw.json",
+      "sha256": "a1b4595ce877c7a8566bcd0b9cabcbe917ed20341ad78e7b570d225e214ae661",
+      "bytes": 179802
+    },
+    {
+      "path": ".local/p2p-hswm-measure/pilot-v1/run/learning-input.json",
+      "sha256": "85da67d0194b2162ec2f8c1874c5fe69e2ebb2561fedf073fbafd1482b62f4f2",
+      "bytes": 60073
+    },
+    {
+      "path": ".local/p2p-hswm-measure/pilot-v1/run/w-report.json",
+      "sha256": "81f1a976b2d1724156079cb961bcd88dfc07835df0b7cf735f54cdfdbf259f7b",
+      "bytes": 50384
+    },
+    {
+      "path": ".local/p2p-hswm-measure/pilot-v1/run/w-replay.json",
+      "sha256": "3892fc2ccbbfd51a96db83e3b23935132ba205373c3fa6aa2ce9f5f0497c12c9",
+      "bytes": 189
+    }
+  ],
+  "remaining": [
+    {
+      "id": "wan-nat",
+      "status": "BLOCKED_MISSING_EXTERNAL_TEST_NODE_AND_NAT_TRANSPORT"
+    },
+    {
+      "id": "multiwriter-convergence",
+      "status": "NOT_IMPLEMENTED_IN_OMC_SNAPSHOT_PATH"
+    },
+    {
+      "id": "live-revocation",
+      "status": "NOT_IMPLEMENTED; RESTART_ALLOWLIST_AND_CACHE_BEHAVIOR_MEASURED"
+    },
+    {
+      "id": "learning-efficacy",
+      "status": "INCONCLUSIVE_FIXED_LOOKUP_PILOT; LONG_TERM_DISPOSITIONS_NOT_MEASURED"
+    }
+  ]
+}

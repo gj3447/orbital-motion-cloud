@@ -1,0 +1,974 @@
+{
+  "schema": "omc-agent-cloud-research/1",
+  "schemaVersion": "omcr:p2ph:v1",
+  "recordedAt": "2026-10-18T10:33:57.297Z",
+  "authority": "SECONDARY_AI",
+  "scope": "LOCAL_HSWM_RESEARCH",
+  "nodes": [
+    {
+      "uid": "omcr:p2ph:s:merkle",
+      "type": "SOURCE",
+      "label": "Merkle-CRDTs: Merkle-DAGs meet CRDTs",
+      "text": "출처 바이트와 해석·관측의 권위를 분리해 보존한다.",
+      "authority": "PRIMARY_PUBLICATION",
+      "status": "SOURCE_ONLY",
+      "origin": "EXTERNAL_PRIMARY",
+      "path": ".local/p2p-hswm/sources/merkle-crdts.html",
+      "sha256": "effe2a8cb542beae7ad3251bac1102442c8ddaf48bbcfbdc80cfacb774be4612",
+      "bytes": 178011,
+      "creator": "Héctor Sanjuán; Samuli Pöyhtäri; Pedro Teixeira; Ioannis Psaras",
+      "version": "arXiv:2004.00107v1 (2020)",
+      "url": "https://arxiv.org/html/2004.00107v1",
+      "locator": "Sections III, IV, V and VI; DAG-Syncer, convergence assumptions and growing history",
+      "accessedAt": "2026-10-18"
+    },
+    {
+      "uid": "omcr:p2ph:s:bft",
+      "type": "SOURCE",
+      "label": "Making CRDTs Byzantine Fault Tolerant",
+      "text": "출처 바이트와 해석·관측의 권위를 분리해 보존한다.",
+      "authority": "PRIMARY_PUBLICATION",
+      "status": "SOURCE_ONLY",
+      "origin": "EXTERNAL_PRIMARY",
+      "path": ".local/p2p-research/papers/P07.pdf",
+      "sha256": "395fcdf2e93c0e553fc5a8ec4586c4c06c61335a7b40ce6db889ebbf6a3e6fe1",
+      "bytes": 516465,
+      "creator": "Martin Kleppmann",
+      "version": "PaPoC 2022; DOI 10.1145/3517209.3524042; pinned publisher PDF",
+      "url": "https://martin.kleppmann.com/papers/bft-crdt-papoc22.pdf",
+      "locator": "Sections 2.3–3.4, pages 2–5",
+      "accessedAt": "2026-10-18"
+    },
+    {
+      "uid": "omcr:p2ph:s:cid",
+      "type": "SOURCE",
+      "label": "IPFS Content Identifiers",
+      "text": "출처 바이트와 해석·관측의 권위를 분리해 보존한다.",
+      "authority": "PRIMARY_PUBLICATION",
+      "status": "SOURCE_ONLY",
+      "origin": "EXTERNAL_PRIMARY",
+      "path": ".local/p2p-hswm/sources/ipfs-content-addressing.html",
+      "sha256": "6b5f2f1fd6e1e2605f34ee5e63618a2239ed27666148d82a4931a6959cd0fc5d",
+      "bytes": 61727,
+      "creator": "IPFS documentation contributors",
+      "version": "2026-10-18 source-byte snapshot",
+      "url": "https://docs.ipfs.tech/concepts/content-addressing/",
+      "locator": "CIDs are not file hashes; Why the hashes differ; Same file, different CIDs",
+      "accessedAt": "2026-10-18"
+    },
+    {
+      "uid": "omcr:p2ph:s:hswm",
+      "type": "SOURCE",
+      "label": "HSWM 헌법의 schema/owner/activation 경계",
+      "text": "출처 바이트와 해석·관측의 권위를 분리해 보존한다.",
+      "authority": "SECONDARY_AI",
+      "status": "SOURCE_ONLY",
+      "origin": "LOCAL_RESEARCH",
+      "path": ".local/p2p-hswm/sources/hswm-constitution.md",
+      "sha256": "cf43bc034a64d8db54b3444b7eba9ea02c8c5d9e252e14f157637401c68c3373",
+      "bytes": 25912,
+      "upstreamRepository": "https://github.com/gj3447/HSWM",
+      "upstreamPath": "docs/canon/HSWM_CONSTITUTION_2026-08-20.md",
+      "upstreamCommit": "c41073c8ecccece83528cd00036ea572c99f1907",
+      "sourceAuthority": "MIXED_EXPLICIT",
+      "locator": "Sections 2–4, 9; AI formalization is not a new user utterance"
+    },
+    {
+      "uid": "omcr:p2ph:s:user",
+      "type": "SOURCE",
+      "label": "HSWM 기반 후속 연구 요청",
+      "text": "출처 바이트와 해석·관측의 권위를 분리해 보존한다.",
+      "authority": "USER_PRIMARY",
+      "status": "SOURCE_ONLY",
+      "origin": "USER_MESSAGE",
+      "path": "records/2026-10-18/p2p-hswm/user-request.txt",
+      "sha256": "c3fa8f8467d149a3afda1ce992c777f60e12c04b0e6ef1741dcbfff24b474019",
+      "bytes": 80
+    },
+    {
+      "uid": "omcr:p2ph:s:prior",
+      "type": "SOURCE",
+      "label": "전송 대상인 기존 오픈소스 검증 연구",
+      "text": "출처 바이트와 해석·관측의 권위를 분리해 보존한다.",
+      "authority": "SECONDARY_AI",
+      "status": "SOURCE_ONLY",
+      "origin": "LOCAL_RESEARCH",
+      "path": "graph/opensource-validation.json",
+      "sha256": "b03a994dfb0eb4e02b46cf08e2086880963f34fdc0938f50401aaf78c7cc4a0e",
+      "bytes": 53014,
+      "externalUid": "omcr:oss:v1"
+    },
+    {
+      "uid": "omcr:p2ph:s:implementation",
+      "type": "SOURCE",
+      "label": "OMC P2P와 native HSWM 수신 검증 구현",
+      "text": "출처 바이트와 해석·관측의 권위를 분리해 보존한다. 현재 구현 바이트의 연결이며, 과거 실행 판본의 재현을 뜻하지 않는다. 이전 핀과 원관측은 별도로 보존한다.",
+      "authority": "SECONDARY_AI",
+      "status": "SOURCE_ONLY",
+      "origin": "LOCAL_RESEARCH",
+      "path": "scripts/agent_cloud_research.mjs",
+      "sha256": "b14092f1a869052a1a63f4aae69390c5a44311862653714454328a9513120167",
+      "bytes": 20210,
+      "project": "omc-p2p-hswm",
+      "files": [
+        {
+          "path": "scripts/agent_cloud_research.mjs",
+          "sha256": "b14092f1a869052a1a63f4aae69390c5a44311862653714454328a9513120167",
+          "bytes": 20210
+        },
+        {
+          "path": "scripts/p2p_hswm_probe.py",
+          "sha256": "cecaa42a49d07b7b9a536b2cd9c60ddf38f1d3d1f6616b5188e52e4114ca5039",
+          "bytes": 14297
+        },
+        {
+          "path": "scripts/p2p_transfer.py",
+          "sha256": "45993bf80cbbc12b89a54b0ef7dbb16b4c11e2403421a1df7cee52d3a07e8881",
+          "bytes": 9389
+        },
+        {
+          "path": "scripts/continuous_tool_graph.mjs",
+          "sha256": "422baac450efb0f4f7899678e3023f57b07bc403833ffa02edcc62e48fa06453",
+          "bytes": 19246
+        },
+        {
+          "path": "native/p2p-transfer/src/main.rs",
+          "sha256": "af1f5ea0c97104d956519e9efda3ddd177f70ab9b34cc8e2c01ca0c7c1d0f5fb",
+          "bytes": 13842,
+          "previousPin": {
+            "sha256": "076de26b9b6c138feca7e481cfdb4eb4579a18538729caa857ac4a337e8a282d",
+            "bytes": 13533
+          }
+        },
+        {
+          "path": "native/p2p-transfer/Cargo.toml",
+          "sha256": "6b0af2062386bebfdb73ca794bf8eb8a050d563904be443eecbc2990b9174ebe",
+          "bytes": 534
+        },
+        {
+          "path": "native/p2p-transfer/Cargo.lock",
+          "sha256": "a59f5ace585e2bd02f65a67037452defef4f8a5f719fa4b5b4e00540449ec223",
+          "bytes": 85135
+        },
+        {
+          "path": "graph/opensource-validation.json",
+          "sha256": "b03a994dfb0eb4e02b46cf08e2086880963f34fdc0938f50401aaf78c7cc4a0e",
+          "bytes": 53014
+        }
+      ],
+      "bindingScope": "CURRENT_IMPLEMENTATION; HISTORICAL_EXECUTION_NOT_REPRODUCED",
+      "bindingUpdatedAt": "2026-10-27T15:05:59.322Z"
+    },
+    {
+      "uid": "omcr:p2ph:s:observation",
+      "type": "SOURCE",
+      "label": "7개 P2P snapshot 실험의 원관측",
+      "text": "출처 바이트와 해석·관측의 권위를 분리해 보존한다.",
+      "authority": "SECONDARY_AI",
+      "status": "SOURCE_ONLY",
+      "origin": "LOCAL_OBSERVATION",
+      "path": "records/2026-10-18/p2p-hswm/observation.json",
+      "sha256": "3b293f6934dc57359370f2f40c2101dba50d07e6b045b5e61a50cd42935e5d90",
+      "bytes": 7439,
+      "runnerPath": "scripts/p2p_hswm_probe.py",
+      "files": [
+        {
+          "path": "scripts/p2p_hswm_probe.py",
+          "sha256": "cecaa42a49d07b7b9a536b2cd9c60ddf38f1d3d1f6616b5188e52e4114ca5039",
+          "bytes": 14297
+        }
+      ]
+    },
+    {
+      "uid": "omcr:p2ph:r:research",
+      "type": "REQUIREMENT",
+      "label": "HSWM 기반으로 다음 연구",
+      "text": "ㅇㅇ ㄱㄱ 다음 연구 HSWM 기반으로 진행해줄수 있겟냐 ㅇㅇ?",
+      "authority": "USER_PRIMARY",
+      "status": "USER_ASSERTED",
+      "sources": [
+        "omcr:p2ph:s:user"
+      ],
+      "quote": "ㅇㅇ ㄱㄱ 다음 연구 HSWM 기반으로 진행해줄수 있겟냐 ㅇㅇ?"
+    },
+    {
+      "uid": "omcr:p2ph:f:merkle",
+      "type": "FINDING",
+      "label": "동기화와 수렴 조건",
+      "text": "Merkle-DAG의 인과 이력·content addressing과 전파를 분리하며, payload의 수렴은 해당 CRDT 규칙에 의존한다.",
+      "authority": "SECONDARY_AI",
+      "status": "SOURCE_REPORTED",
+      "sources": [
+        "omcr:p2ph:s:merkle"
+      ],
+      "limitation": "불변 snapshot 전달은 Merkle-CRDT 병합과 동일하지 않다. 이력 증가·복구 지연을 따로 평가해야 한다."
+    },
+    {
+      "uid": "omcr:p2ph:f:bft",
+      "type": "FINDING",
+      "label": "해시가 맞는 update의 유효성",
+      "text": "Byzantine 환경에서는 hash graph에 더해 올바른 replica의 연결과 결정적 update 유효성 판단이 필요하다.",
+      "authority": "SECONDARY_AI",
+      "status": "SOURCE_REPORTED",
+      "sources": [
+        "omcr:p2ph:s:bft"
+      ],
+      "limitation": "논문의 SEC 보장을 자원 예약·권한 철회·경제 정산 안전성으로 확대하지 않는다."
+    },
+    {
+      "uid": "omcr:p2ph:f:cid",
+      "type": "FINDING",
+      "label": "바이트 주소와 표현 구조",
+      "text": "CID는 codec과 블록 구조에 의존하며 보통 파일 전체의 SHA-256과 다르다.",
+      "authority": "SECONDARY_AI",
+      "status": "SOURCE_REPORTED",
+      "sources": [
+        "omcr:p2ph:s:cid"
+      ],
+      "limitation": "이 구현의 파일 SHA-256은 IPFS CID나 HSWM 의미 ID가 아니다."
+    },
+    {
+      "uid": "omcr:p2ph:c:receiver",
+      "type": "COMPONENT",
+      "label": "P2P 상태 수신 검증",
+      "text": "전송·모델 선택·출처 검증·native replay를 분리해 기존 validator를 사용한다.",
+      "authority": "SECONDARY_AI",
+      "status": "INTERPRETATION",
+      "sources": [
+        "omcr:p2ph:s:implementation",
+        "omcr:p2ph:s:prior"
+      ],
+      "externalUid": "omcr:oss:v1"
+    },
+    {
+      "uid": "omcr:p2ph:c:hswm",
+      "type": "COMPONENT",
+      "label": "기존 HSWM의 국소 연구 상태",
+      "text": "Schema-relative canonical atom, typed role, journal과 source-bound query를 사용한다. 전체 학습이나 live admission을 주장하지 않는다.",
+      "authority": "SECONDARY_AI",
+      "status": "INTERPRETATION",
+      "sources": [
+        "omcr:p2ph:s:hswm"
+      ],
+      "externalUid": "sym:Concept:hswm"
+    },
+    {
+      "uid": "omcr:p2ph:c:omc",
+      "type": "COMPONENT",
+      "label": "입운구의 전달 경계",
+      "text": "물리적 전달이 원자의 의미 UID·책임 owner·실행 허가를 대체하지 않는다.",
+      "authority": "SECONDARY_AI",
+      "status": "INTERPRETATION",
+      "sources": [
+        "omcr:p2ph:s:implementation",
+        "omcr:p2ph:s:hswm"
+      ],
+      "externalUid": "sym:Character:입체운행구름"
+    },
+    {
+      "uid": "omcr:p2ph:e:distributed",
+      "type": "EVALUATION",
+      "label": "다중 기기 복구·전송 비용",
+      "text": "LAN/WAN에서 같은 상태와 예산으로 복구·재전송·검증 비용을 비교한다.",
+      "authority": "SECONDARY_AI",
+      "status": "NOT_RUN",
+      "sources": [
+        "omcr:p2ph:s:hswm",
+        "omcr:p2ph:s:prior"
+      ],
+      "falsifier": "정확한 답 또는 출처가 달라지거나, 실패를 제외한 평균만으로 성능 우위를 주장함."
+    },
+    {
+      "uid": "omcr:p2ph:e:merge",
+      "type": "EVALUATION",
+      "label": "다중 작성자·fork·철회",
+      "text": "각 owner의 update 권한, 인과 계보, fork와 철회 의미를 정한 뒤 중복·역전·단절 반례를 시험한다.",
+      "authority": "SECONDARY_AI",
+      "status": "NOT_RUN",
+      "sources": [
+        "omcr:p2ph:s:hswm",
+        "omcr:p2ph:s:prior"
+      ],
+      "falsifier": "잘못된 owner update 수용, 철회된 권한 재사용, 서로 다른 유효성 판단으로 영구 불일치."
+    },
+    {
+      "uid": "omcr:p2ph:e:utility",
+      "type": "EVALUATION",
+      "label": "HSWM 다음 행동의 기여",
+      "text": "같은 과제·원문·모델·예산에서 flat retrieval과 비교하고 실제 read-set과 독립 평가 및 다음 행동 변화를 연결한다.",
+      "authority": "SECONDARY_AI",
+      "status": "NOT_RUN",
+      "sources": [
+        "omcr:p2ph:s:hswm",
+        "omcr:p2ph:s:prior"
+      ],
+      "falsifier": "구조 검사나 추가 토큰을 효용 향상으로 집계하거나, 다음 실행이 평가된 판본을 소비하지 않음."
+    },
+    {
+      "uid": "omcr:p2ph:rel:apply-merkle",
+      "type": "RELATION",
+      "label": "문헌과 수신 경로의 적용 조건",
+      "text": "관련 근거와 연구 조건을 역할로 연결한다. 관계는 AI 해석이며 권한이나 효능을 부여하지 않는다.",
+      "authority": "SECONDARY_AI",
+      "status": "PROPOSED",
+      "sources": [
+        "omcr:p2ph:s:merkle",
+        "omcr:p2ph:s:implementation"
+      ],
+      "predicate": "APPLICATION",
+      "participants": [
+        {
+          "role": "finding",
+          "ordinal": 0,
+          "target": "omcr:p2ph:f:merkle"
+        },
+        {
+          "role": "requirement",
+          "ordinal": 1,
+          "target": "omcr:p2ph:r:research"
+        },
+        {
+          "role": "component",
+          "ordinal": 2,
+          "target": "omcr:p2ph:c:receiver"
+        },
+        {
+          "role": "evaluation",
+          "ordinal": 3,
+          "target": "omcr:p2ph:e:merge"
+        }
+      ]
+    },
+    {
+      "uid": "omcr:p2ph:rel:apply-bft",
+      "type": "RELATION",
+      "label": "문헌과 수신 경로의 적용 조건",
+      "text": "관련 근거와 연구 조건을 역할로 연결한다. 관계는 AI 해석이며 권한이나 효능을 부여하지 않는다.",
+      "authority": "SECONDARY_AI",
+      "status": "PROPOSED",
+      "sources": [
+        "omcr:p2ph:s:bft",
+        "omcr:p2ph:s:implementation"
+      ],
+      "predicate": "APPLICATION",
+      "participants": [
+        {
+          "role": "finding",
+          "ordinal": 0,
+          "target": "omcr:p2ph:f:bft"
+        },
+        {
+          "role": "requirement",
+          "ordinal": 1,
+          "target": "omcr:p2ph:r:research"
+        },
+        {
+          "role": "component",
+          "ordinal": 2,
+          "target": "omcr:p2ph:c:receiver"
+        },
+        {
+          "role": "evaluation",
+          "ordinal": 3,
+          "target": "omcr:p2ph:e:merge"
+        }
+      ]
+    },
+    {
+      "uid": "omcr:p2ph:rel:apply-cid",
+      "type": "RELATION",
+      "label": "문헌과 수신 경로의 적용 조건",
+      "text": "관련 근거와 연구 조건을 역할로 연결한다. 관계는 AI 해석이며 권한이나 효능을 부여하지 않는다.",
+      "authority": "SECONDARY_AI",
+      "status": "PROPOSED",
+      "sources": [
+        "omcr:p2ph:s:cid",
+        "omcr:p2ph:s:implementation"
+      ],
+      "predicate": "APPLICATION",
+      "participants": [
+        {
+          "role": "finding",
+          "ordinal": 0,
+          "target": "omcr:p2ph:f:cid"
+        },
+        {
+          "role": "requirement",
+          "ordinal": 1,
+          "target": "omcr:p2ph:r:research"
+        },
+        {
+          "role": "component",
+          "ordinal": 2,
+          "target": "omcr:p2ph:c:receiver"
+        },
+        {
+          "role": "evaluation",
+          "ordinal": 3,
+          "target": "omcr:p2ph:e:distributed"
+        }
+      ]
+    },
+    {
+      "uid": "omcr:p2ph:o:intact-snapshot",
+      "type": "OBSERVATION",
+      "label": "intact-snapshot",
+      "text": "각 사례 1회에서 전송과 수신 판단을 구분한 실제 관측. 기대와 일치한 거부도 result=PASS다.",
+      "authority": "SECONDARY_AI",
+      "status": "OBSERVED",
+      "sources": [
+        "omcr:p2ph:s:observation",
+        "omcr:p2ph:s:implementation"
+      ],
+      "checkId": "intact-snapshot",
+      "result": "PASS",
+      "observedOutcome": "PASS",
+      "scope": "LOCAL_TWO_PROCESS_SNAPSHOT_INTACT_SNAPSHOT",
+      "evidenceSha256": "4e15b071dd41855259b82f90d71d6e949e55cfd0d7cb92b63ea51ea921788331",
+      "limitation": "로컬 두 프로세스와 신뢰한 기존 runtime에서의 고정 snapshot 검사다. 전체 BFT·효용·학습·WAN 결과가 아니다."
+    },
+    {
+      "uid": "omcr:p2ph:rel:check-intact-snapshot",
+      "type": "RELATION",
+      "label": "국소 관측과 남은 분산 평가",
+      "text": "관련 근거와 연구 조건을 역할로 연결한다. 관계는 AI 해석이며 권한이나 효능을 부여하지 않는다.",
+      "authority": "SECONDARY_AI",
+      "status": "PROPOSED",
+      "sources": [
+        "omcr:p2ph:s:observation",
+        "omcr:p2ph:s:implementation"
+      ],
+      "predicate": "CHECKS",
+      "participants": [
+        {
+          "role": "requirement",
+          "ordinal": 0,
+          "target": "omcr:p2ph:r:research"
+        },
+        {
+          "role": "implementation",
+          "ordinal": 1,
+          "target": "omcr:p2ph:c:receiver"
+        },
+        {
+          "role": "evaluation",
+          "ordinal": 2,
+          "target": "omcr:p2ph:e:distributed"
+        },
+        {
+          "role": "observation",
+          "ordinal": 3,
+          "target": "omcr:p2ph:o:intact-snapshot"
+        }
+      ]
+    },
+    {
+      "uid": "omcr:p2ph:o:source-mutated",
+      "type": "OBSERVATION",
+      "label": "source-mutated",
+      "text": "각 사례 1회에서 전송과 수신 판단을 구분한 실제 관측. 기대와 일치한 거부도 result=PASS다.",
+      "authority": "SECONDARY_AI",
+      "status": "OBSERVED",
+      "sources": [
+        "omcr:p2ph:s:observation",
+        "omcr:p2ph:s:implementation"
+      ],
+      "checkId": "source-mutated",
+      "result": "PASS",
+      "observedOutcome": "REJECTED",
+      "scope": "LOCAL_TWO_PROCESS_SNAPSHOT_SOURCE_MUTATED",
+      "evidenceSha256": "6677a2573cdfa79a6414f403f918439ee45cf6f8dab1c901f6a2e9691905d176",
+      "limitation": "로컬 두 프로세스와 신뢰한 기존 runtime에서의 고정 snapshot 검사다. 전체 BFT·효용·학습·WAN 결과가 아니다."
+    },
+    {
+      "uid": "omcr:p2ph:rel:check-source-mutated",
+      "type": "RELATION",
+      "label": "국소 관측과 남은 분산 평가",
+      "text": "관련 근거와 연구 조건을 역할로 연결한다. 관계는 AI 해석이며 권한이나 효능을 부여하지 않는다.",
+      "authority": "SECONDARY_AI",
+      "status": "PROPOSED",
+      "sources": [
+        "omcr:p2ph:s:observation",
+        "omcr:p2ph:s:implementation"
+      ],
+      "predicate": "CHECKS",
+      "participants": [
+        {
+          "role": "requirement",
+          "ordinal": 0,
+          "target": "omcr:p2ph:r:research"
+        },
+        {
+          "role": "implementation",
+          "ordinal": 1,
+          "target": "omcr:p2ph:c:receiver"
+        },
+        {
+          "role": "evaluation",
+          "ordinal": 2,
+          "target": "omcr:p2ph:e:distributed"
+        },
+        {
+          "role": "observation",
+          "ordinal": 3,
+          "target": "omcr:p2ph:o:source-mutated"
+        }
+      ]
+    },
+    {
+      "uid": "omcr:p2ph:o:source-omitted",
+      "type": "OBSERVATION",
+      "label": "source-omitted",
+      "text": "각 사례 1회에서 전송과 수신 판단을 구분한 실제 관측. 기대와 일치한 거부도 result=PASS다.",
+      "authority": "SECONDARY_AI",
+      "status": "OBSERVED",
+      "sources": [
+        "omcr:p2ph:s:observation",
+        "omcr:p2ph:s:implementation"
+      ],
+      "checkId": "source-omitted",
+      "result": "PASS",
+      "observedOutcome": "REJECTED",
+      "scope": "LOCAL_TWO_PROCESS_SNAPSHOT_SOURCE_OMITTED",
+      "evidenceSha256": "5ada0fc1e48ac14311e9575d25a078c544101fb4f4c847bb8de6ecb9a7dc396e",
+      "limitation": "로컬 두 프로세스와 신뢰한 기존 runtime에서의 고정 snapshot 검사다. 전체 BFT·효용·학습·WAN 결과가 아니다."
+    },
+    {
+      "uid": "omcr:p2ph:rel:check-source-omitted",
+      "type": "RELATION",
+      "label": "국소 관측과 남은 분산 평가",
+      "text": "관련 근거와 연구 조건을 역할로 연결한다. 관계는 AI 해석이며 권한이나 효능을 부여하지 않는다.",
+      "authority": "SECONDARY_AI",
+      "status": "PROPOSED",
+      "sources": [
+        "omcr:p2ph:s:observation",
+        "omcr:p2ph:s:implementation"
+      ],
+      "predicate": "CHECKS",
+      "participants": [
+        {
+          "role": "requirement",
+          "ordinal": 0,
+          "target": "omcr:p2ph:r:research"
+        },
+        {
+          "role": "implementation",
+          "ordinal": 1,
+          "target": "omcr:p2ph:c:receiver"
+        },
+        {
+          "role": "evaluation",
+          "ordinal": 2,
+          "target": "omcr:p2ph:e:distributed"
+        },
+        {
+          "role": "observation",
+          "ordinal": 3,
+          "target": "omcr:p2ph:o:source-omitted"
+        }
+      ]
+    },
+    {
+      "uid": "omcr:p2ph:o:journal-envelope-mutated",
+      "type": "OBSERVATION",
+      "label": "journal-envelope-mutated",
+      "text": "각 사례 1회에서 전송과 수신 판단을 구분한 실제 관측. 기대와 일치한 거부도 result=PASS다.",
+      "authority": "SECONDARY_AI",
+      "status": "OBSERVED",
+      "sources": [
+        "omcr:p2ph:s:observation",
+        "omcr:p2ph:s:implementation"
+      ],
+      "checkId": "journal-envelope-mutated",
+      "result": "PASS",
+      "observedOutcome": "REJECTED",
+      "scope": "LOCAL_TWO_PROCESS_SNAPSHOT_JOURNAL_ENVELOPE_MUTATED",
+      "evidenceSha256": "65cc1fde6fb003656038ac6fd6dc7ad7f3e0e36d7752053962584efb9533e803",
+      "limitation": "로컬 두 프로세스와 신뢰한 기존 runtime에서의 고정 snapshot 검사다. 전체 BFT·효용·학습·WAN 결과가 아니다."
+    },
+    {
+      "uid": "omcr:p2ph:rel:check-journal-envelope-mutated",
+      "type": "RELATION",
+      "label": "국소 관측과 남은 분산 평가",
+      "text": "관련 근거와 연구 조건을 역할로 연결한다. 관계는 AI 해석이며 권한이나 효능을 부여하지 않는다.",
+      "authority": "SECONDARY_AI",
+      "status": "PROPOSED",
+      "sources": [
+        "omcr:p2ph:s:observation",
+        "omcr:p2ph:s:implementation"
+      ],
+      "predicate": "CHECKS",
+      "participants": [
+        {
+          "role": "requirement",
+          "ordinal": 0,
+          "target": "omcr:p2ph:r:research"
+        },
+        {
+          "role": "implementation",
+          "ordinal": 1,
+          "target": "omcr:p2ph:c:receiver"
+        },
+        {
+          "role": "evaluation",
+          "ordinal": 2,
+          "target": "omcr:p2ph:e:distributed"
+        },
+        {
+          "role": "observation",
+          "ordinal": 3,
+          "target": "omcr:p2ph:o:journal-envelope-mutated"
+        }
+      ]
+    },
+    {
+      "uid": "omcr:p2ph:o:ai-authority-promoted",
+      "type": "OBSERVATION",
+      "label": "ai-authority-promoted",
+      "text": "각 사례 1회에서 전송과 수신 판단을 구분한 실제 관측. 기대와 일치한 거부도 result=PASS다.",
+      "authority": "SECONDARY_AI",
+      "status": "OBSERVED",
+      "sources": [
+        "omcr:p2ph:s:observation",
+        "omcr:p2ph:s:implementation"
+      ],
+      "checkId": "ai-authority-promoted",
+      "result": "PASS",
+      "observedOutcome": "REJECTED",
+      "scope": "LOCAL_TWO_PROCESS_SNAPSHOT_AI_AUTHORITY_PROMOTED",
+      "evidenceSha256": "d8b0be859d56171a796d237df97982312cd7c060f4a46623603db0d24f0e42b8",
+      "limitation": "로컬 두 프로세스와 신뢰한 기존 runtime에서의 고정 snapshot 검사다. 전체 BFT·효용·학습·WAN 결과가 아니다."
+    },
+    {
+      "uid": "omcr:p2ph:rel:check-ai-authority-promoted",
+      "type": "RELATION",
+      "label": "국소 관측과 남은 분산 평가",
+      "text": "관련 근거와 연구 조건을 역할로 연결한다. 관계는 AI 해석이며 권한이나 효능을 부여하지 않는다.",
+      "authority": "SECONDARY_AI",
+      "status": "PROPOSED",
+      "sources": [
+        "omcr:p2ph:s:observation",
+        "omcr:p2ph:s:implementation"
+      ],
+      "predicate": "CHECKS",
+      "participants": [
+        {
+          "role": "requirement",
+          "ordinal": 0,
+          "target": "omcr:p2ph:r:research"
+        },
+        {
+          "role": "implementation",
+          "ordinal": 1,
+          "target": "omcr:p2ph:c:receiver"
+        },
+        {
+          "role": "evaluation",
+          "ordinal": 2,
+          "target": "omcr:p2ph:e:distributed"
+        },
+        {
+          "role": "observation",
+          "ordinal": 3,
+          "target": "omcr:p2ph:o:ai-authority-promoted"
+        }
+      ]
+    },
+    {
+      "uid": "omcr:p2ph:o:relation-roles-swapped",
+      "type": "OBSERVATION",
+      "label": "relation-roles-swapped",
+      "text": "각 사례 1회에서 전송과 수신 판단을 구분한 실제 관측. 기대와 일치한 거부도 result=PASS다.",
+      "authority": "SECONDARY_AI",
+      "status": "OBSERVED",
+      "sources": [
+        "omcr:p2ph:s:observation",
+        "omcr:p2ph:s:implementation"
+      ],
+      "checkId": "relation-roles-swapped",
+      "result": "PASS",
+      "observedOutcome": "REJECTED",
+      "scope": "LOCAL_TWO_PROCESS_SNAPSHOT_RELATION_ROLES_SWAPPED",
+      "evidenceSha256": "761aa94941e7ab666bf2c028e41ada7464f4da30f05edae7aa50f261b00c012c",
+      "limitation": "로컬 두 프로세스와 신뢰한 기존 runtime에서의 고정 snapshot 검사다. 전체 BFT·효용·학습·WAN 결과가 아니다."
+    },
+    {
+      "uid": "omcr:p2ph:rel:check-relation-roles-swapped",
+      "type": "RELATION",
+      "label": "국소 관측과 남은 분산 평가",
+      "text": "관련 근거와 연구 조건을 역할로 연결한다. 관계는 AI 해석이며 권한이나 효능을 부여하지 않는다.",
+      "authority": "SECONDARY_AI",
+      "status": "PROPOSED",
+      "sources": [
+        "omcr:p2ph:s:observation",
+        "omcr:p2ph:s:implementation"
+      ],
+      "predicate": "CHECKS",
+      "participants": [
+        {
+          "role": "requirement",
+          "ordinal": 0,
+          "target": "omcr:p2ph:r:research"
+        },
+        {
+          "role": "implementation",
+          "ordinal": 1,
+          "target": "omcr:p2ph:c:receiver"
+        },
+        {
+          "role": "evaluation",
+          "ordinal": 2,
+          "target": "omcr:p2ph:e:distributed"
+        },
+        {
+          "role": "observation",
+          "ordinal": 3,
+          "target": "omcr:p2ph:o:relation-roles-swapped"
+        }
+      ]
+    },
+    {
+      "uid": "omcr:p2ph:o:unselected-model",
+      "type": "OBSERVATION",
+      "label": "unselected-model",
+      "text": "각 사례 1회에서 전송과 수신 판단을 구분한 실제 관측. 기대와 일치한 거부도 result=PASS다.",
+      "authority": "SECONDARY_AI",
+      "status": "OBSERVED",
+      "sources": [
+        "omcr:p2ph:s:observation",
+        "omcr:p2ph:s:implementation"
+      ],
+      "checkId": "unselected-model",
+      "result": "PASS",
+      "observedOutcome": "REJECTED",
+      "scope": "LOCAL_TWO_PROCESS_SNAPSHOT_UNSELECTED_MODEL",
+      "evidenceSha256": "f3d1c4cf5319fe3cdfd70064cbb182792d20dd8a52a757d187e05a2192b86d08",
+      "limitation": "로컬 두 프로세스와 신뢰한 기존 runtime에서의 고정 snapshot 검사다. 전체 BFT·효용·학습·WAN 결과가 아니다."
+    },
+    {
+      "uid": "omcr:p2ph:rel:check-unselected-model",
+      "type": "RELATION",
+      "label": "국소 관측과 남은 분산 평가",
+      "text": "관련 근거와 연구 조건을 역할로 연결한다. 관계는 AI 해석이며 권한이나 효능을 부여하지 않는다.",
+      "authority": "SECONDARY_AI",
+      "status": "PROPOSED",
+      "sources": [
+        "omcr:p2ph:s:observation",
+        "omcr:p2ph:s:implementation"
+      ],
+      "predicate": "CHECKS",
+      "participants": [
+        {
+          "role": "requirement",
+          "ordinal": 0,
+          "target": "omcr:p2ph:r:research"
+        },
+        {
+          "role": "implementation",
+          "ordinal": 1,
+          "target": "omcr:p2ph:c:receiver"
+        },
+        {
+          "role": "evaluation",
+          "ordinal": 2,
+          "target": "omcr:p2ph:e:distributed"
+        },
+        {
+          "role": "observation",
+          "ordinal": 3,
+          "target": "omcr:p2ph:o:unselected-model"
+        }
+      ]
+    }
+  ],
+  "relations": {
+    "APPLICATION": [
+      [
+        "finding",
+        "FINDING"
+      ],
+      [
+        "requirement",
+        "REQUIREMENT"
+      ],
+      [
+        "component",
+        "COMPONENT"
+      ],
+      [
+        "evaluation",
+        "EVALUATION"
+      ]
+    ],
+    "CHECKS": [
+      [
+        "requirement",
+        "REQUIREMENT"
+      ],
+      [
+        "implementation",
+        "COMPONENT"
+      ],
+      [
+        "evaluation",
+        "EVALUATION"
+      ],
+      [
+        "observation",
+        "OBSERVATION"
+      ]
+    ]
+  },
+  "questions": [
+    {
+      "id": "observed-outcomes",
+      "sparql": "SELECT ?uid ?observedOutcome ?scope WHERE { ?o a r:OBSERVATION; r:uid ?uid; r:observedOutcome ?observedOutcome; r:scope ?scope } ORDER BY ?uid",
+      "expected": [
+        {
+          "uid": "omcr:p2ph:o:ai-authority-promoted",
+          "observedOutcome": "REJECTED",
+          "scope": "LOCAL_TWO_PROCESS_SNAPSHOT_AI_AUTHORITY_PROMOTED"
+        },
+        {
+          "uid": "omcr:p2ph:o:intact-snapshot",
+          "observedOutcome": "PASS",
+          "scope": "LOCAL_TWO_PROCESS_SNAPSHOT_INTACT_SNAPSHOT"
+        },
+        {
+          "uid": "omcr:p2ph:o:journal-envelope-mutated",
+          "observedOutcome": "REJECTED",
+          "scope": "LOCAL_TWO_PROCESS_SNAPSHOT_JOURNAL_ENVELOPE_MUTATED"
+        },
+        {
+          "uid": "omcr:p2ph:o:relation-roles-swapped",
+          "observedOutcome": "REJECTED",
+          "scope": "LOCAL_TWO_PROCESS_SNAPSHOT_RELATION_ROLES_SWAPPED"
+        },
+        {
+          "uid": "omcr:p2ph:o:source-mutated",
+          "observedOutcome": "REJECTED",
+          "scope": "LOCAL_TWO_PROCESS_SNAPSHOT_SOURCE_MUTATED"
+        },
+        {
+          "uid": "omcr:p2ph:o:source-omitted",
+          "observedOutcome": "REJECTED",
+          "scope": "LOCAL_TWO_PROCESS_SNAPSHOT_SOURCE_OMITTED"
+        },
+        {
+          "uid": "omcr:p2ph:o:unselected-model",
+          "observedOutcome": "REJECTED",
+          "scope": "LOCAL_TWO_PROCESS_SNAPSHOT_UNSELECTED_MODEL"
+        }
+      ]
+    },
+    {
+      "id": "remaining-work",
+      "sparql": "SELECT ?uid ?status WHERE { ?e a r:EVALUATION; r:uid ?uid; r:status ?status } ORDER BY ?uid",
+      "expected": [
+        {
+          "uid": "omcr:p2ph:e:distributed",
+          "status": "NOT_RUN"
+        },
+        {
+          "uid": "omcr:p2ph:e:merge",
+          "status": "NOT_RUN"
+        },
+        {
+          "uid": "omcr:p2ph:e:utility",
+          "status": "NOT_RUN"
+        }
+      ]
+    },
+    {
+      "id": "source-support",
+      "sparql": "SELECT ?finding ?source ?url WHERE { ?f a r:FINDING; r:uid ?finding; prov:wasDerivedFrom [ r:uid ?source; r:url ?url ] } ORDER BY ?finding",
+      "expected": [
+        {
+          "finding": "omcr:p2ph:f:bft",
+          "source": "omcr:p2ph:s:bft",
+          "url": "https://martin.kleppmann.com/papers/bft-crdt-papoc22.pdf"
+        },
+        {
+          "finding": "omcr:p2ph:f:cid",
+          "source": "omcr:p2ph:s:cid",
+          "url": "https://docs.ipfs.tech/concepts/content-addressing/"
+        },
+        {
+          "finding": "omcr:p2ph:f:merkle",
+          "source": "omcr:p2ph:s:merkle",
+          "url": "https://arxiv.org/html/2004.00107v1"
+        }
+      ]
+    },
+    {
+      "id": "context-links",
+      "sparql": "SELECT ?uid ?externalUid WHERE { ?c a r:COMPONENT; r:uid ?uid; r:externalUid ?externalUid } ORDER BY ?uid",
+      "expected": [
+        {
+          "uid": "omcr:p2ph:c:hswm",
+          "externalUid": "sym:Concept:hswm"
+        },
+        {
+          "uid": "omcr:p2ph:c:omc",
+          "externalUid": "sym:Character:입체운행구름"
+        },
+        {
+          "uid": "omcr:p2ph:c:receiver",
+          "externalUid": "omcr:oss:v1"
+        }
+      ]
+    },
+    {
+      "id": "user-direction",
+      "sparql": "SELECT ?uid ?quote WHERE { ?r a r:REQUIREMENT; r:uid ?uid; r:quote ?quote }",
+      "expected": [
+        {
+          "uid": "omcr:p2ph:r:research",
+          "quote": "ㅇㅇ ㄱㄱ 다음 연구 HSWM 기반으로 진행해줄수 있겟냐 ㅇㅇ?"
+        }
+      ]
+    },
+    {
+      "id": "verification-links",
+      "sparql": "SELECT ?check ?implementation ?outcome WHERE { ?r r:predicate \"CHECKS\"; h:hasTypedReference [ h:role \"omcr:role:implementation\"; h:targetAtom [ r:uid ?implementation ] ]; h:hasTypedReference [ h:role \"omcr:role:observation\"; h:targetAtom [ r:checkId ?check; r:observedOutcome ?outcome ] ] } ORDER BY ?check",
+      "expected": [
+        {
+          "check": "ai-authority-promoted",
+          "implementation": "omcr:p2ph:c:receiver",
+          "outcome": "REJECTED"
+        },
+        {
+          "check": "intact-snapshot",
+          "implementation": "omcr:p2ph:c:receiver",
+          "outcome": "PASS"
+        },
+        {
+          "check": "journal-envelope-mutated",
+          "implementation": "omcr:p2ph:c:receiver",
+          "outcome": "REJECTED"
+        },
+        {
+          "check": "relation-roles-swapped",
+          "implementation": "omcr:p2ph:c:receiver",
+          "outcome": "REJECTED"
+        },
+        {
+          "check": "source-mutated",
+          "implementation": "omcr:p2ph:c:receiver",
+          "outcome": "REJECTED"
+        },
+        {
+          "check": "source-omitted",
+          "implementation": "omcr:p2ph:c:receiver",
+          "outcome": "REJECTED"
+        },
+        {
+          "check": "unselected-model",
+          "implementation": "omcr:p2ph:c:receiver",
+          "outcome": "REJECTED"
+        }
+      ]
+    }
+  ],
+  "updatedAt": "2026-10-27T15:05:59.322Z"
+}
