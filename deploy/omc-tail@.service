@@ -1,0 +1,27 @@
+[Unit]
+Description=Compatibility Tailscale identity for migrated %i services
+After=network-online.target omc-consolidated-network.service
+Requires=omc-consolidated-network.service
+StartLimitIntervalSec=300
+StartLimitBurst=3
+
+[Service]
+User=omctail-%i
+Group=omctail-%i
+StateDirectory=omc-tail-%i
+StateDirectoryMode=0700
+RuntimeDirectory=omc-tail-%i
+RuntimeDirectoryMode=0700
+ExecStart=/usr/sbin/tailscaled --tun=userspace-networking --state=/var/lib/omc-tail-%i/tailscaled.state --statedir=/var/lib/omc-tail-%i --socket=/run/omc-tail-%i/tailscaled.sock
+Restart=on-failure
+RestartSec=10
+MemoryMax=256M
+MemorySwapMax=0
+TasksMax=64
+NoNewPrivileges=true
+ProtectSystem=strict
+ProtectHome=true
+PrivateTmp=true
+
+[Install]
+WantedBy=multi-user.target
