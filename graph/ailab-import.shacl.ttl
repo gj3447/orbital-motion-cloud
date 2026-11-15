@@ -1,0 +1,108 @@
+@prefix ai: <https://github.com/gj3447/orbital_motion_cloud/ns/ailab-import#> .
+@prefix sh: <http://www.w3.org/ns/shacl#> .
+@prefix xsd: <http://www.w3.org/2001/XMLSchema#> .
+@prefix prov: <http://www.w3.org/ns/prov#> .
+@prefix dcat: <http://www.w3.org/ns/dcat#> .
+@prefix dct: <http://purl.org/dc/terms/> .
+
+ai:RepositoryShape a sh:NodeShape ; sh:targetClass ai:Repository ;
+  sh:nodeKind sh:IRI ;
+  sh:property [ sh:path dct:identifier ; sh:datatype xsd:integer ; sh:minCount 1 ; sh:maxCount 1 ] ;
+  sh:property [ sh:path ai:fullName ; sh:datatype xsd:string ; sh:pattern "^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$" ; sh:minCount 1 ; sh:maxCount 1 ] ;
+  sh:property [ sh:path ai:authority ; sh:hasValue "SOURCE_DOCUMENT" ; sh:maxCount 1 ] ;
+  sh:property [ sh:path dct:publisher ; sh:class prov:Organization ; sh:minCount 1 ; sh:maxCount 1 ] ;
+  sh:property [ sh:path [ sh:inversePath ai:observes ] ; sh:minCount 5 ; sh:maxCount 5 ] .
+
+ai:ObservationShape a sh:NodeShape ; sh:targetClass ai:Observation ;
+  sh:property [ sh:path ai:observes ; sh:class ai:Repository ; sh:minCount 1 ; sh:maxCount 1 ] ;
+  sh:property [ sh:path ai:component ; sh:in ("source" "metadata" "history" "extras" "assets") ; sh:minCount 1 ; sh:maxCount 1 ] ;
+  sh:property [ sh:path ai:status ; sh:in ("NOT_COLLECTED" "VERIFIED" "PARTIAL" "FAILED" "REFRESH_FAILED_PREVIOUS_AVAILABLE" "EMPTY") ; sh:minCount 1 ; sh:maxCount 1 ] ;
+  sh:property [ sh:path ai:authority ; sh:hasValue "SYSTEM_OBSERVATION" ; sh:maxCount 1 ] ;
+  sh:property [ sh:path prov:generatedAtTime ; sh:datatype xsd:dateTime ; sh:minCount 1 ; sh:maxCount 1 ] .
+
+ai:SnapshotShape a sh:NodeShape ; sh:targetClass ai:Snapshot ;
+  sh:property [ sh:path dcat:inSeries ; sh:class ai:Repository ; sh:minCount 1 ; sh:maxCount 1 ] ;
+  sh:property [ sh:path ai:commit ; sh:datatype xsd:string ; sh:pattern "^[0-9a-f]{40}$" ; sh:minCount 1 ; sh:maxCount 1 ] ;
+  sh:property [ sh:path ai:authority ; sh:hasValue "SOURCE_DOCUMENT" ; sh:maxCount 1 ] ;
+  sh:property [ sh:path dcat:distribution ; sh:class dcat:Distribution ; sh:minCount 1 ; sh:maxCount 1 ] ;
+  sh:property [ sh:path dct:source ; sh:nodeKind sh:IRI ; sh:minCount 1 ; sh:maxCount 1 ] ;
+  sh:property [ sh:path prov:wasGeneratedBy ; sh:class prov:Activity ; sh:minCount 1 ; sh:maxCount 1 ] .
+
+ai:DistributionShape a sh:NodeShape ; sh:targetClass dcat:Distribution ;
+  sh:property [ sh:path ai:sha256 ; sh:datatype xsd:string ; sh:pattern "^[0-9a-f]{64}$" ; sh:minCount 1 ; sh:maxCount 1 ] ;
+  sh:property [ sh:path ai:fileCount ; sh:datatype xsd:integer ; sh:minInclusive 0 ; sh:minCount 1 ; sh:maxCount 1 ] ;
+  sh:property [ sh:path dcat:byteSize ; sh:datatype xsd:integer ; sh:minInclusive 0 ; sh:minCount 1 ; sh:maxCount 1 ] ;
+  sh:property [ sh:path dcat:downloadURL ; sh:nodeKind sh:IRI ; sh:minCount 1 ; sh:maxCount 1 ] .
+
+ai:AcquisitionShape a sh:NodeShape ; sh:targetClass prov:Activity ;
+  sh:property [ sh:path prov:used ; sh:class ai:Repository ; sh:minCount 1 ; sh:maxCount 1 ] ;
+  sh:property [ sh:path prov:wasAssociatedWith ; sh:class prov:SoftwareAgent ; sh:minCount 1 ; sh:maxCount 1 ] ;
+  sh:property [ sh:path prov:endedAtTime ; sh:datatype xsd:dateTime ; sh:minCount 1 ; sh:maxCount 1 ] .
+
+ai:LocatorShape a sh:NodeShape ; sh:targetClass ai:DataLocator ;
+  sh:property [ sh:path prov:wasDerivedFrom ; sh:or ( [ sh:class ai:Snapshot ] [ sh:class ai:GitSnapshot ] ) ; sh:minCount 1 ; sh:maxCount 1 ] ;
+  sh:property [ sh:path ai:sha256 ; sh:datatype xsd:string ; sh:pattern "^[0-9a-f]{64}$" ; sh:minCount 1 ; sh:maxCount 1 ] ;
+  sh:property [ sh:path ai:sourcePath ; sh:datatype xsd:string ; sh:minCount 1 ; sh:maxCount 1 ] ;
+  sh:property [ sh:path ai:status ; sh:hasValue "LOCATOR_DISCOVERED" ; sh:maxCount 1 ] .
+
+ai:CatalogRelationShape a sh:NodeShape ; sh:targetClass ai:CatalogRelation ;
+  sh:property [ sh:path ai:subject ; sh:class ai:Repository ; sh:minCount 1 ; sh:maxCount 1 ] ;
+  sh:property [ sh:path ai:object ; sh:class ai:Repository ; sh:maxCount 1 ] ;
+  sh:property [ sh:path ai:predicateName ; sh:datatype xsd:string ; sh:minCount 1 ; sh:maxCount 1 ] ;
+  sh:property [ sh:path ai:targetName ; sh:datatype xsd:string ; sh:minCount 1 ; sh:maxCount 1 ] ;
+  sh:property [ sh:path ai:sourceReview ; sh:datatype xsd:string ; sh:minCount 1 ; sh:maxCount 1 ] ;
+  sh:property [ sh:path ai:sourceConfidence ; sh:datatype xsd:string ; sh:minCount 1 ; sh:maxCount 1 ] ;
+  sh:property [ sh:path ai:sourceRevision ; sh:datatype xsd:string ; sh:pattern "^[0-9a-f]{40}$" ; sh:minCount 1 ; sh:maxCount 1 ] ;
+  sh:property [ sh:path ai:authority ; sh:hasValue "SOURCE_REPORTED" ; sh:maxCount 1 ] .
+
+ai:GitCaptureShape a sh:NodeShape ; sh:targetClass ai:GitCapture ;
+  sh:property [ sh:path ai:repository ; sh:class ai:Repository ; sh:minCount 1 ; sh:maxCount 1 ] ;
+  sh:property [ sh:path ai:authority ; sh:hasValue "SOURCE_DOCUMENT" ; sh:maxCount 1 ] ;
+  sh:property [ sh:path ai:sha256 ; sh:datatype xsd:string ; sh:pattern "^[0-9a-f]{64}$" ; sh:minCount 1 ; sh:maxCount 1 ] ;
+  sh:property [ sh:path dct:source ; sh:nodeKind sh:IRI ; sh:minCount 1 ; sh:maxCount 1 ] ;
+  sh:property [ sh:path ai:gitDirectory ; sh:nodeKind sh:IRI ; sh:minCount 1 ; sh:maxCount 1 ] ;
+  sh:property [ sh:path prov:generatedAtTime ; sh:datatype xsd:dateTime ; sh:minCount 1 ; sh:maxCount 1 ] .
+
+ai:GitReferenceShape a sh:NodeShape ; sh:targetClass ai:GitReference ;
+  sh:property [ sh:path ai:capture ; sh:class ai:GitCapture ; sh:minCount 1 ; sh:maxCount 1 ] ;
+  sh:property [ sh:path ai:refName ; sh:datatype xsd:string ; sh:pattern "^refs/(heads|tags)/" ; sh:minCount 1 ; sh:maxCount 1 ] ;
+  sh:property [ sh:path ai:objectId ; sh:datatype xsd:string ; sh:pattern "^[0-9a-f]{40}$" ; sh:minCount 1 ; sh:maxCount 1 ] .
+
+ai:GitSnapshotShape a sh:NodeShape ; sh:targetClass ai:GitSnapshot ;
+  sh:property [ sh:path dcat:inSeries ; sh:class ai:Repository ; sh:minCount 1 ; sh:maxCount 1 ] ;
+  sh:property [ sh:path ai:commit ; sh:datatype xsd:string ; sh:pattern "^[0-9a-f]{40}$" ; sh:minCount 1 ; sh:maxCount 1 ] ;
+  sh:property [ sh:path prov:wasDerivedFrom ; sh:class ai:GitCapture ; sh:minCount 1 ; sh:maxCount 1 ] ;
+  sh:property [ sh:path ai:authority ; sh:hasValue "SOURCE_DOCUMENT" ; sh:maxCount 1 ] .
+
+ai:LfsObjectShape a sh:NodeShape ; sh:targetClass ai:LfsObject ;
+  sh:property [ sh:path ai:sha256 ; sh:datatype xsd:string ; sh:pattern "^[0-9a-f]{64}$" ; sh:minCount 1 ; sh:maxCount 1 ] ;
+  sh:property [ sh:path ai:status ; sh:in ("VERIFIED" "PENDING" "UNAVAILABLE") ; sh:minCount 1 ; sh:maxCount 1 ] ;
+  sh:property [ sh:path ai:expectedByteSize ; sh:datatype xsd:integer ; sh:minInclusive 0 ; sh:minCount 1 ; sh:maxCount 1 ] .
+
+ai:LfsBindingShape a sh:NodeShape ; sh:targetClass ai:LfsBinding ;
+  sh:property [ sh:path ai:repository ; sh:class ai:Repository ; sh:minCount 1 ; sh:maxCount 1 ] ;
+  sh:property [ sh:path ai:object ; sh:class ai:LfsObject ; sh:minCount 1 ; sh:maxCount 1 ] ;
+  sh:property [ sh:path ai:gitCaptureVersion ; sh:datatype xsd:string ; sh:pattern "^[0-9a-f]{64}$" ; sh:minCount 1 ; sh:maxCount 1 ] ;
+  sh:property [ sh:path ai:sourcePath ; sh:datatype xsd:string ; sh:minCount 1 ; sh:maxCount 1 ] .
+
+ai:CurrentCaptureShape a sh:NodeShape ; sh:targetClass ai:CurrentCapture ;
+  sh:property [ sh:path ai:repository ; sh:class ai:Repository ; sh:minCount 1 ; sh:maxCount 1 ] ;
+  sh:property [ sh:path ai:declaredSha256 ; sh:datatype xsd:string ; sh:pattern "^[0-9a-f]{64}$" ; sh:minCount 1 ; sh:maxCount 1 ] ;
+  sh:property [ sh:path ai:comparison ; sh:in ("MATCH" "DIFFERENT_FROM_DECLARATION") ; sh:minCount 1 ; sh:maxCount 1 ] ;
+  sh:property [ sh:path ai:verification ; sh:in ("SQLITE_ONLINE_BACKUP_AND_QUICK_CHECK" "SOURCE_SHA256_BEFORE_COPY_AFTER") ; sh:minCount 1 ; sh:maxCount 1 ] ;
+  sh:property [ sh:path ai:authority ; sh:hasValue "SYSTEM_OBSERVATION" ; sh:maxCount 1 ] ;
+  sh:property [ sh:path prov:generatedAtTime ; sh:datatype xsd:dateTime ; sh:minCount 1 ; sh:maxCount 1 ] .
+
+ai:DependencyCaptureShape a sh:NodeShape ; sh:targetClass ai:DependencyCapture ;
+  sh:property [ sh:path ai:parentRepository ; sh:datatype xsd:string ; sh:minCount 1 ; sh:maxCount 1 ] ;
+  sh:property [ sh:path ai:parentCommit ; sh:datatype xsd:string ; sh:pattern "^[0-9a-f]{40}$" ; sh:minCount 1 ; sh:maxCount 1 ] ;
+  sh:property [ sh:path ai:commit ; sh:datatype xsd:string ; sh:pattern "^[0-9a-f]{40}$" ; sh:minCount 1 ; sh:maxCount 1 ] ;
+  sh:property [ sh:path ai:sourcePath ; sh:datatype xsd:string ; sh:minCount 1 ; sh:maxCount 1 ] ;
+  sh:property [ sh:path ai:status ; sh:in ("VERIFIED" "PENDING" "UNAVAILABLE" "ORIGIN_UNRESOLVED" "LIMIT_EXCEEDED") ; sh:minCount 1 ; sh:maxCount 1 ] .
+
+ai:LocalCaptureShape a sh:NodeShape ; sh:targetClass ai:LocalCapture ;
+  sh:property [ sh:path ai:component ; sh:in ("worktree" "database") ; sh:minCount 1 ; sh:maxCount 1 ] ;
+  sh:property [ sh:path ai:sourcePath ; sh:datatype xsd:string ; sh:minCount 1 ; sh:maxCount 1 ] ;
+  sh:property [ sh:path ai:status ; sh:in ("VERIFIED" "FAILED") ; sh:minCount 1 ; sh:maxCount 1 ] ;
+  sh:property [ sh:path ai:authority ; sh:hasValue "SYSTEM_OBSERVATION" ; sh:maxCount 1 ] ;
+  sh:property [ sh:path prov:generatedAtTime ; sh:datatype xsd:dateTime ; sh:minCount 1 ; sh:maxCount 1 ] .
