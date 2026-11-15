@@ -1,0 +1,21 @@
+@prefix sh: <http://www.w3.org/ns/shacl#> .
+@prefix r: <https://gj3447.github.io/orbital_motion_cloud/agents/v1/> .
+@prefix xsd: <http://www.w3.org/2001/XMLSchema#> .
+
+r:NodeShape a sh:NodeShape ; sh:targetSubjectsOf r:uid ;
+ sh:property [ sh:path r:uid ; sh:minCount 1 ; sh:maxCount 1 ; sh:datatype xsd:string ] ;
+ sh:property [ sh:path r:authority ; sh:minCount 1 ; sh:maxCount 1 ; sh:in ("SECONDARY_AI" "LOCAL_OBSERVATION" "LOCAL_SOURCE_BYTES") ] .
+r:MessageShape a sh:NodeShape ; sh:targetClass r:MESSAGE ;
+ sh:property [ sh:path r:message_id ; sh:minCount 1 ; sh:maxCount 1 ] ;
+ sh:property [ sh:path r:task_id ; sh:minCount 1 ; sh:maxCount 1 ] ;
+ sh:property [ sh:path r:context_id ; sh:minCount 1 ; sh:maxCount 1 ] ;
+ sh:property [ sh:path r:SENT_BY ; sh:minCount 1 ; sh:maxCount 1 ; sh:class r:AGENT ] ;
+ sh:property [ sh:path r:SENT_TO ; sh:minCount 1 ; sh:maxCount 1 ; sh:class r:AGENT ] ;
+ sh:property [ sh:path r:IN_RUN ; sh:minCount 1 ; sh:maxCount 1 ; sh:class r:RUN ] .
+r:InvocationShape a sh:NodeShape ; sh:targetClass r:INVOCATION ;
+ sh:property [ sh:path r:USES_TOOL ; sh:minCount 1 ; sh:maxCount 1 ; sh:class r:TOOL ] ;
+ sh:property [ sh:path r:PERFORMED_BY ; sh:minCount 1 ; sh:maxCount 1 ; sh:class r:AGENT ] ;
+ sh:property [ sh:path r:PRODUCED ; sh:minCount 1 ; sh:maxCount 1 ; sh:class r:RESULT ] .
+r:ObservationShape a sh:NodeShape ; sh:targetClass r:OBSERVATION ;
+ sh:property [ sh:path r:observed_at ; sh:minCount 1 ; sh:maxCount 1 ] ;
+ sh:property [ sh:path r:OBSERVES_TOOL ; sh:minCount 1 ; sh:maxCount 1 ; sh:class r:TOOL ] .

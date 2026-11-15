@@ -1,0 +1,1748 @@
+{
+  "schema": "omc-continuous-tool-content/1",
+  "schemaVersion": "omc:continuous-tools:v1",
+  "authority": "SECONDARY_AI_MODEL_OF_USER_SOURCES",
+  "scope": "LOCAL_CONTENT_GRAPH",
+  "recordedAt": "2026-10-17T08:57:34.000Z",
+  "relations": {
+    "growth-cycle": {
+      "meaning": "요청에서 도구를 생성·편입하고 후속 작업에서 발견·실행하며 결과를 반영하는 AI 설계 해석. 여섯 단계는 HSWM의 고정 구성요소 정의가 아니다.",
+      "direction": "RELATION_TO_ORDERED_ROLE_PARTICIPANTS",
+      "cardinality": "EXACTLY_ONE_PER_DECLARED_ROLE",
+      "roles": [
+        {
+          "role": "request",
+          "targetTypes": [
+            "CONCEPT"
+          ]
+        },
+        {
+          "role": "generation",
+          "targetTypes": [
+            "CONCEPT"
+          ]
+        },
+        {
+          "role": "integration",
+          "targetTypes": [
+            "CONCEPT"
+          ]
+        },
+        {
+          "role": "discovery",
+          "targetTypes": [
+            "CONCEPT"
+          ]
+        },
+        {
+          "role": "execution",
+          "targetTypes": [
+            "CONCEPT"
+          ]
+        },
+        {
+          "role": "feedback",
+          "targetTypes": [
+            "CONCEPT"
+          ]
+        },
+        {
+          "role": "context",
+          "targetTypes": [
+            "CONCEPT"
+          ]
+        },
+        {
+          "role": "basis",
+          "targetTypes": [
+            "USER_ASSERTION"
+          ]
+        }
+      ],
+      "order": "DECLARED_ROLE_ORDER; NOT_CAUSAL_TIMING_EVIDENCE"
+    },
+    "capability-extension": {
+      "meaning": "생성된 도구가 사용 가능한 능력 집합에 편입되어 다음 요청이 사용할 수 있다는 해석.",
+      "direction": "RELATION_TO_ORDERED_ROLE_PARTICIPANTS",
+      "cardinality": "EXACTLY_ONE_PER_DECLARED_ROLE",
+      "roles": [
+        {
+          "role": "produced-tool",
+          "targetTypes": [
+            "CONCEPT"
+          ]
+        },
+        {
+          "role": "capability-set",
+          "targetTypes": [
+            "CONCEPT"
+          ]
+        },
+        {
+          "role": "downstream-request",
+          "targetTypes": [
+            "CONCEPT"
+          ]
+        },
+        {
+          "role": "interpretation",
+          "targetTypes": [
+            "AI_INTERPRETATION"
+          ]
+        },
+        {
+          "role": "basis",
+          "targetTypes": [
+            "USER_ASSERTION"
+          ]
+        }
+      ],
+      "order": "DECLARED_ROLE_ORDER; NOT_CAUSAL_TIMING_EVIDENCE"
+    },
+    "physical-placement": {
+      "meaning": "증가한 도구·데이터를 물리 자원에 배치하면서 HSWM 의미 연결을 유지하는 설계 관계.",
+      "direction": "RELATION_TO_ORDERED_ROLE_PARTICIPANTS",
+      "cardinality": "EXACTLY_ONE_PER_DECLARED_ROLE",
+      "roles": [
+        {
+          "role": "tool",
+          "targetTypes": [
+            "CONCEPT"
+          ]
+        },
+        {
+          "role": "resource",
+          "targetTypes": [
+            "CONCEPT"
+          ]
+        },
+        {
+          "role": "capacity",
+          "targetTypes": [
+            "CONCEPT"
+          ]
+        },
+        {
+          "role": "context",
+          "targetTypes": [
+            "CONCEPT"
+          ]
+        },
+        {
+          "role": "basis",
+          "targetTypes": [
+            "USER_ASSERTION"
+          ]
+        }
+      ],
+      "order": "DECLARED_ROLE_ORDER; NOT_CAUSAL_TIMING_EVIDENCE"
+    },
+    "resource-economy": {
+      "meaning": "자원 기여가 보상과 서비스 이용으로 이어진다는 원문을 연결한다. 인과·정산·지급 구현을 입증하지 않는다.",
+      "direction": "RELATION_TO_ORDERED_ROLE_PARTICIPANTS",
+      "cardinality": "EXACTLY_ONE_PER_DECLARED_ROLE",
+      "roles": [
+        {
+          "role": "contribution",
+          "targetTypes": [
+            "CONCEPT"
+          ]
+        },
+        {
+          "role": "resource",
+          "targetTypes": [
+            "CONCEPT"
+          ]
+        },
+        {
+          "role": "reward",
+          "targetTypes": [
+            "CONCEPT"
+          ]
+        },
+        {
+          "role": "basis",
+          "targetTypes": [
+            "USER_ASSERTION"
+          ]
+        }
+      ],
+      "order": "DECLARED_ROLE_ORDER; NOT_CAUSAL_TIMING_EVIDENCE"
+    },
+    "product-interface": {
+      "meaning": "초기 사용·지급 인터페이스와 원문에서 말한 MHC 기반을 별개 역할로 보존한다.",
+      "direction": "RELATION_TO_ORDERED_ROLE_PARTICIPANTS",
+      "cardinality": "EXACTLY_ONE_PER_DECLARED_ROLE",
+      "roles": [
+        {
+          "role": "interface",
+          "targetTypes": [
+            "CONCEPT"
+          ]
+        },
+        {
+          "role": "underlying",
+          "targetTypes": [
+            "CONCEPT"
+          ]
+        },
+        {
+          "role": "basis",
+          "targetTypes": [
+            "USER_ASSERTION"
+          ]
+        }
+      ],
+      "order": "DECLARED_ROLE_ORDER; NOT_CAUSAL_TIMING_EVIDENCE"
+    },
+    "intelligence-hypothesis": {
+      "meaning": "사용자의 지능 증가 목표와 이를 검증하기 위한 AI 해석을 구별해 연결한다.",
+      "direction": "RELATION_TO_ORDERED_ROLE_PARTICIPANTS",
+      "cardinality": "EXACTLY_ONE_PER_DECLARED_ROLE",
+      "roles": [
+        {
+          "role": "participation",
+          "targetTypes": [
+            "CONCEPT"
+          ]
+        },
+        {
+          "role": "capabilities",
+          "targetTypes": [
+            "CONCEPT"
+          ]
+        },
+        {
+          "role": "user-target",
+          "targetTypes": [
+            "USER_ASSERTION"
+          ]
+        },
+        {
+          "role": "condition",
+          "targetTypes": [
+            "AI_INTERPRETATION"
+          ]
+        }
+      ],
+      "order": "DECLARED_ROLE_ORDER; NOT_CAUSAL_TIMING_EVIDENCE"
+    },
+    "hoh-omc": {
+      "meaning": "입운구를 agent 시대의 cloud로 보는 사용자 정의 아래 HOH 요청, HSWM의 지속 문맥, 입운구의 실현과 결과·다음 요청을 연결한 설계 관계.",
+      "direction": "RELATION_TO_ORDERED_ROLE_PARTICIPANTS",
+      "cardinality": "EXACTLY_ONE_PER_DECLARED_ROLE",
+      "roles": [
+        {
+          "role": "interface",
+          "targetTypes": [
+            "CONCEPT"
+          ]
+        },
+        {
+          "role": "request",
+          "targetTypes": [
+            "CONCEPT"
+          ]
+        },
+        {
+          "role": "context",
+          "targetTypes": [
+            "CONCEPT"
+          ]
+        },
+        {
+          "role": "realization",
+          "targetTypes": [
+            "CONCEPT"
+          ]
+        },
+        {
+          "role": "result",
+          "targetTypes": [
+            "CONCEPT"
+          ]
+        },
+        {
+          "role": "next",
+          "targetTypes": [
+            "CONCEPT"
+          ]
+        },
+        {
+          "role": "basis",
+          "targetTypes": [
+            "USER_ASSERTION"
+          ]
+        },
+        {
+          "role": "project-definition",
+          "targetTypes": [
+            "USER_ASSERTION"
+          ]
+        }
+      ],
+      "order": "DECLARED_ROLE_ORDER; NOT_CAUSAL_TIMING_EVIDENCE"
+    },
+    "flywheel": {
+      "meaning": "유용한 결과가 HOH 재이용과 기여로 이어지고 자원·능력·경험이 다음 작업을 지지하는 조건부 순환. 생성된 도구의 누적을 기존 플라이휠과 연결한다.",
+      "direction": "RELATION_TO_ORDERED_ROLE_PARTICIPANTS",
+      "cardinality": "EXACTLY_ONE_PER_DECLARED_ROLE",
+      "roles": [
+        {
+          "role": "interface",
+          "targetTypes": [
+            "CONCEPT"
+          ]
+        },
+        {
+          "role": "usefulness",
+          "targetTypes": [
+            "CONCEPT"
+          ]
+        },
+        {
+          "role": "contribution",
+          "targetTypes": [
+            "CONCEPT"
+          ]
+        },
+        {
+          "role": "resources",
+          "targetTypes": [
+            "CONCEPT"
+          ]
+        },
+        {
+          "role": "capabilities",
+          "targetTypes": [
+            "CONCEPT"
+          ]
+        },
+        {
+          "role": "experience",
+          "targetTypes": [
+            "CONCEPT"
+          ]
+        },
+        {
+          "role": "reuse",
+          "targetTypes": [
+            "CONCEPT"
+          ]
+        },
+        {
+          "role": "premise",
+          "targetTypes": [
+            "USER_ASSERTION"
+          ]
+        }
+      ],
+      "order": "DECLARED_ROLE_ORDER; NOT_CAUSAL_TIMING_EVIDENCE"
+    },
+    "triad": {
+      "meaning": "사용자가 선언한 세 자리의 순서를 보존한다. 제어 계층·실행 방향·접근 권한은 이 순서만으로 도출하지 않는다.",
+      "direction": "RELATION_TO_ORDERED_ROLE_PARTICIPANTS",
+      "cardinality": "EXACTLY_ONE_PER_DECLARED_ROLE",
+      "roles": [
+        {
+          "role": "first",
+          "targetTypes": [
+            "CONCEPT"
+          ]
+        },
+        {
+          "role": "second",
+          "targetTypes": [
+            "CONCEPT"
+          ]
+        },
+        {
+          "role": "third",
+          "targetTypes": [
+            "CONCEPT"
+          ]
+        },
+        {
+          "role": "basis",
+          "targetTypes": [
+            "USER_ASSERTION"
+          ]
+        },
+        {
+          "role": "deployment-context",
+          "targetTypes": [
+            "USER_ASSERTION"
+          ]
+        }
+      ],
+      "order": "DECLARED_ROLE_ORDER; NOT_CAUSAL_TIMING_EVIDENCE"
+    },
+    "philosophy-realization": {
+      "meaning": "원리의 실현·경험 축적·참여 조건을 도구가 계속 늘어나는 입운구 구조와 연결한다.",
+      "direction": "RELATION_TO_ORDERED_ROLE_PARTICIPANTS",
+      "cardinality": "EXACTLY_ONE_PER_DECLARED_ROLE",
+      "roles": [
+        {
+          "role": "interpretation",
+          "targetTypes": [
+            "AI_INTERPRETATION"
+          ]
+        },
+        {
+          "role": "realization",
+          "targetTypes": [
+            "CONCEPT"
+          ]
+        },
+        {
+          "role": "capabilities",
+          "targetTypes": [
+            "CONCEPT"
+          ]
+        },
+        {
+          "role": "participation",
+          "targetTypes": [
+            "CONCEPT"
+          ]
+        },
+        {
+          "role": "basis",
+          "targetTypes": [
+            "USER_ASSERTION"
+          ]
+        }
+      ],
+      "order": "DECLARED_ROLE_ORDER; NOT_CAUSAL_TIMING_EVIDENCE"
+    }
+  },
+  "nodes": [
+    {
+      "uid": "omc:continuous:source-essay",
+      "type": "SOURCE",
+      "label": "아키텍처 원문",
+      "text": "사용자가 작성한 원문. 개별 주장의 해석과 실증 상태는 별도로 보존한다.",
+      "authority": "USER_PRIMARY",
+      "status": "SOURCE_ONLY",
+      "path": "왜 입운구 아키텍쳐인가.txt",
+      "sha256": "1091fa9d14d3c7308bb4ccbe0f8c91afd3e8706f8d17d8de5dfa1f117c96fd7e"
+    },
+    {
+      "uid": "omc:continuous:source-correction",
+      "type": "SOURCE",
+      "label": "사용자 정정 발언",
+      "text": "사용자가 작성한 원문. 개별 주장의 해석과 실증 상태는 별도로 보존한다.",
+      "authority": "USER_PRIMARY",
+      "status": "SOURCE_ONLY",
+      "path": "records/2026-10-17/continuous-tool-growth/user-correction.txt",
+      "sha256": "31a8ccffd230ce00c17bd7ae02773d9c897f4a20a366a8dbf011c3e874a15c09"
+    },
+    {
+      "uid": "omc:continuous:fixed-api",
+      "type": "USER_ASSERTION",
+      "label": "기존 구조에 대한 사용자 설명",
+      "text": "서버 아키텍쳐 기존 구조는 이미 서버를 만들어두고 그 기능을 api 호출하는거잖아",
+      "authority": "USER_PRIMARY",
+      "status": "USER_ASSERTED_NOT_EMPIRICALLY_VERIFIED",
+      "quote": "서버 아키텍쳐 기존 구조는 이미 서버를 만들어두고 그 기능을 api 호출하는거잖아",
+      "sources": [
+        "omc:continuous:source-correction"
+      ]
+    },
+    {
+      "uid": "omc:continuous:continuous-tools",
+      "type": "USER_ASSERTION",
+      "label": "사용 중 도구가 계속 증가",
+      "text": "입운구는 그 continuse 하게 도구들이 증가되는 구조라는거야",
+      "authority": "USER_PRIMARY",
+      "status": "USER_ASSERTED_NOT_EMPIRICALLY_VERIFIED",
+      "quote": "입운구는 그 continuse 하게 도구들이 증가되는 구조라는거야",
+      "sources": [
+        "omc:continuous:source-correction"
+      ]
+    },
+    {
+      "uid": "omc:continuous:runtime-coding",
+      "type": "USER_ASSERTION",
+      "label": "작업 중 코딩과 자원 사용",
+      "text": "사용중에 ai 가 사용중에 코딩하고 컴퓨팅 자원을 자유자재로 쓰고 그런 구조가 있어야한다.",
+      "authority": "USER_PRIMARY",
+      "status": "USER_ASSERTED_NOT_EMPIRICALLY_VERIFIED",
+      "quote": "사용중에 ai 가 사용중에 코딩하고 컴퓨팅 자원을 자유자재로 쓰고 그런 구조가 있어야한다.",
+      "sources": [
+        "omc:continuous:source-essay"
+      ]
+    },
+    {
+      "uid": "omc:continuous:memory-distribution",
+      "type": "USER_ASSERTION",
+      "label": "증가하는 도구를 담는 분산 메모리",
+      "text": "도구가 폭발적으로 증가하기때문에 프로그램이 폭발적으로 소프트웨어가 귀한것이 아니기 때문에 부족해지는건 거의 무제한적으로 늘어나는 도구들을 담을 메모리 그릇이다.",
+      "authority": "USER_PRIMARY",
+      "status": "USER_ASSERTED_NOT_EMPIRICALLY_VERIFIED",
+      "quote": "도구가 폭발적으로 증가하기때문에 프로그램이 폭발적으로 소프트웨어가 귀한것이 아니기 때문에 부족해지는건 거의 무제한적으로 늘어나는 도구들을 담을 메모리 그릇이다.",
+      "sources": [
+        "omc:continuous:source-essay"
+      ]
+    },
+    {
+      "uid": "omc:continuous:hardware-state",
+      "type": "USER_ASSERTION",
+      "label": "HSWM 안의 하드웨어 상태",
+      "text": "컴퓨터 하드웨어 상황 컴퓨팅 자원에 대한 dt 가 hswm 에 깔리고, 그 자원에 대한 상황과 최적화 경로 리밸런싱 툴 들이 hswm 기반 입운구에서 동작한다.",
+      "authority": "USER_PRIMARY",
+      "status": "USER_ASSERTED_NOT_EMPIRICALLY_VERIFIED",
+      "quote": "컴퓨터 하드웨어 상황 컴퓨팅 자원에 대한 dt 가 hswm 에 깔리고, 그 자원에 대한 상황과 최적화 경로 리밸런싱 툴 들이 hswm 기반 입운구에서 동작한다.",
+      "sources": [
+        "omc:continuous:source-essay"
+      ]
+    },
+    {
+      "uid": "omc:continuous:resource-credit",
+      "type": "USER_ASSERTION",
+      "label": "자원 기여와 보상",
+      "text": "컴퓨팅자원을 제공하고, 코인을 받고 그 코인 기반으로 입운구 기반으로 초지능적인 초월적인 모든 도구와 툴을 가진 입운구라는 서버 아키텍쳐로 작업한다.",
+      "authority": "USER_PRIMARY",
+      "status": "USER_ASSERTED_NOT_EMPIRICALLY_VERIFIED",
+      "quote": "컴퓨팅자원을 제공하고, 코인을 받고 그 코인 기반으로 입운구 기반으로 초지능적인 초월적인 모든 도구와 툴을 가진 입운구라는 서버 아키텍쳐로 작업한다.",
+      "sources": [
+        "omc:continuous:source-essay"
+      ]
+    },
+    {
+      "uid": "omc:continuous:intelligence-target",
+      "type": "USER_ASSERTION",
+      "label": "참여 증가와 지능 증가라는 목표",
+      "text": "그렇기때문에 사용자가 늘어나고 사용자가 늘어날수록 더욱 입운구 컴퓨팅 파워와 ai 파워는 증가된다.",
+      "authority": "USER_PRIMARY",
+      "status": "USER_ASSERTED_NOT_EMPIRICALLY_VERIFIED",
+      "quote": "그렇기때문에 사용자가 늘어나고 사용자가 늘어날수록 더욱 입운구 컴퓨팅 파워와 ai 파워는 증가된다.",
+      "sources": [
+        "omc:continuous:source-essay"
+      ]
+    },
+    {
+      "uid": "omc:continuous:fiat-interface",
+      "type": "USER_ASSERTION",
+      "label": "초기 이용 인터페이스와 MHC",
+      "text": "api 요청에 금액이 지불되고 그 입운구에 컴퓨팅 자원을 제공하는 사람에게 돈을 주는 식으로 그 일단은 코인을 먼저 들이대면 안돼고 돈이나 이미 있는 기반 코인으로 하고 알고보니 베이스드 가 MHC 이고 그거를 서서히 드러내야한다",
+      "authority": "USER_PRIMARY",
+      "status": "USER_ASSERTED_NOT_EMPIRICALLY_VERIFIED",
+      "quote": "api 요청에 금액이 지불되고 그 입운구에 컴퓨팅 자원을 제공하는 사람에게 돈을 주는 식으로 그 일단은 코인을 먼저 들이대면 안돼고 돈이나 이미 있는 기반 코인으로 하고 알고보니 베이스드 가 MHC 이고 그거를 서서히 드러내야한다",
+      "sources": [
+        "omc:continuous:source-essay"
+      ]
+    },
+    {
+      "uid": "omc:continuous:omc",
+      "type": "CONCEPT",
+      "label": "입운구",
+      "text": "입운구는 agent 시대의 cloud라는 사용자 정의를 대상화한다. HSWM·HOH·기존 연구를 통해 agent의 지속 상태, 늘어나는 도구, 실제 실행과 자원을 연결하는 프로젝트로 해석한다. 인물·저장소 식별자는 병합하지 않는다.",
+      "authority": "SECONDARY_AI",
+      "status": "INTERPRETATION_NOT_USER_RATIFICATION",
+      "sources": [
+        "omc:continuous:source-essay",
+        "omc:continuous:source-correction",
+        "omc:continuous:source-agent-cloud"
+      ],
+      "externalUid": "github:repo:1403344489"
+    },
+    {
+      "uid": "omc:continuous:hswm",
+      "type": "CONCEPT",
+      "label": "HSWM",
+      "text": "생성된 도구의 의미·문맥·관계·경험을 연결하는 설계 맥락. 기존 HSWM 개념 식별자를 재사용한다.",
+      "authority": "SECONDARY_AI",
+      "status": "INTERPRETATION_NOT_USER_RATIFICATION",
+      "sources": [
+        "omc:continuous:source-essay",
+        "omc:continuous:source-correction"
+      ],
+      "externalUid": "sym:Concept:hswm"
+    },
+    {
+      "uid": "omc:continuous:request",
+      "type": "CONCEPT",
+      "label": "요청",
+      "text": "해결할 작업과 그 문맥.",
+      "authority": "SECONDARY_AI",
+      "status": "INTERPRETATION_NOT_USER_RATIFICATION",
+      "sources": [
+        "omc:continuous:source-essay",
+        "omc:continuous:source-correction"
+      ]
+    },
+    {
+      "uid": "omc:continuous:generate",
+      "type": "CONCEPT",
+      "label": "도구 생성",
+      "text": "작업 중 필요한 도구를 만들거나 유입된 도구를 받아들이는 단계.",
+      "authority": "SECONDARY_AI",
+      "status": "INTERPRETATION_NOT_USER_RATIFICATION",
+      "sources": [
+        "omc:continuous:source-essay",
+        "omc:continuous:source-correction"
+      ]
+    },
+    {
+      "uid": "omc:continuous:integrate",
+      "type": "CONCEPT",
+      "label": "HSWM 편입",
+      "text": "새 도구의 용도·출처·판본·관계를 연결하여 이후 선택 대상으로 편입하는 단계.",
+      "authority": "SECONDARY_AI",
+      "status": "INTERPRETATION_NOT_USER_RATIFICATION",
+      "sources": [
+        "omc:continuous:source-essay",
+        "omc:continuous:source-correction"
+      ]
+    },
+    {
+      "uid": "omc:continuous:discover",
+      "type": "CONCEPT",
+      "label": "발견·선택",
+      "text": "다음 작업의 문맥에서 이미 편입된 도구를 발견하고 선택하는 단계.",
+      "authority": "SECONDARY_AI",
+      "status": "INTERPRETATION_NOT_USER_RATIFICATION",
+      "sources": [
+        "omc:continuous:source-essay",
+        "omc:continuous:source-correction"
+      ]
+    },
+    {
+      "uid": "omc:continuous:execute",
+      "type": "CONCEPT",
+      "label": "실행",
+      "text": "선택된 도구를 적합한 자원에서 사용하는 단계.",
+      "authority": "SECONDARY_AI",
+      "status": "INTERPRETATION_NOT_USER_RATIFICATION",
+      "sources": [
+        "omc:continuous:source-essay",
+        "omc:continuous:source-correction"
+      ]
+    },
+    {
+      "uid": "omc:continuous:feedback",
+      "type": "CONCEPT",
+      "label": "결과 반영",
+      "text": "결과를 근거로 이후 관계·선택을 갱신하는 설계 단계. 학습 효과는 미측정.",
+      "authority": "SECONDARY_AI",
+      "status": "INTERPRETATION_NOT_USER_RATIFICATION",
+      "sources": [
+        "omc:continuous:source-essay",
+        "omc:continuous:source-correction"
+      ]
+    },
+    {
+      "uid": "omc:continuous:tool",
+      "type": "CONCEPT",
+      "label": "새 도구",
+      "text": "작업 중 생산되거나 유입되는 실행 가능한 기능의 판본. 이 노드는 실제 실행 파일이 아닌 개념이다.",
+      "authority": "SECONDARY_AI",
+      "status": "INTERPRETATION_NOT_USER_RATIFICATION",
+      "sources": [
+        "omc:continuous:source-essay",
+        "omc:continuous:source-correction"
+      ]
+    },
+    {
+      "uid": "omc:continuous:capabilities",
+      "type": "CONCEPT",
+      "label": "사용 가능한 능력 집합",
+      "text": "기존 연구에서 나온 지식·도구·평가 기준과 작업 중 새로 생긴 기능을 다음 요청에서 발견하고 이용할 수 있도록 연결하는 능력 집합이라는 해석.",
+      "authority": "SECONDARY_AI",
+      "status": "INTERPRETATION_NOT_USER_RATIFICATION",
+      "sources": [
+        "omc:continuous:source-essay",
+        "omc:continuous:source-correction",
+        "omc:continuous:source-agent-cloud"
+      ]
+    },
+    {
+      "uid": "omc:continuous:next-request",
+      "type": "CONCEPT",
+      "label": "다음 요청",
+      "text": "앞선 작업에서 생성한 능력을 재사용할 후속 작업.",
+      "authority": "SECONDARY_AI",
+      "status": "INTERPRETATION_NOT_USER_RATIFICATION",
+      "sources": [
+        "omc:continuous:source-essay",
+        "omc:continuous:source-correction"
+      ]
+    },
+    {
+      "uid": "omc:continuous:hardware",
+      "type": "CONCEPT",
+      "label": "하드웨어 자원",
+      "text": "CPU·GPU·메모리·저장장치·네트워크와 시각이 있는 상태 관측.",
+      "authority": "SECONDARY_AI",
+      "status": "INTERPRETATION_NOT_USER_RATIFICATION",
+      "sources": [
+        "omc:continuous:source-essay",
+        "omc:continuous:source-correction"
+      ]
+    },
+    {
+      "uid": "omc:continuous:memory",
+      "type": "CONCEPT",
+      "label": "메모리 그릇",
+      "text": "도구·실행 환경·데이터·경험을 보존하거나 활성화할 물리적 자원이라는 해석.",
+      "authority": "SECONDARY_AI",
+      "status": "INTERPRETATION_NOT_USER_RATIFICATION",
+      "sources": [
+        "omc:continuous:source-essay",
+        "omc:continuous:source-correction"
+      ]
+    },
+    {
+      "uid": "omc:continuous:contribution",
+      "type": "CONCEPT",
+      "label": "자원 제공",
+      "text": "참여자가 컴퓨팅 자원을 제공하는 행위.",
+      "authority": "SECONDARY_AI",
+      "status": "INTERPRETATION_NOT_USER_RATIFICATION",
+      "sources": [
+        "omc:continuous:source-essay",
+        "omc:continuous:source-correction"
+      ]
+    },
+    {
+      "uid": "omc:continuous:credit",
+      "type": "CONCEPT",
+      "label": "기여 보상",
+      "text": "자원 제공과 사용을 잇는 보상·정산 개념. 지급 기능 구현을 의미하지 않는다.",
+      "authority": "SECONDARY_AI",
+      "status": "INTERPRETATION_NOT_USER_RATIFICATION",
+      "sources": [
+        "omc:continuous:source-essay",
+        "omc:continuous:source-correction"
+      ]
+    },
+    {
+      "uid": "omc:continuous:mhc",
+      "type": "CONCEPT",
+      "label": "MHC 기반",
+      "text": "원문에서 언급한 기반. 이 로컬 주제 노드는 코인 계약이나 네트워크 정체성을 새로 정의하지 않는다.",
+      "authority": "SECONDARY_AI",
+      "status": "INTERPRETATION_NOT_USER_RATIFICATION",
+      "sources": [
+        "omc:continuous:source-essay",
+        "omc:continuous:source-correction"
+      ]
+    },
+    {
+      "uid": "omc:continuous:service",
+      "type": "CONCEPT",
+      "label": "초기 결제 접점",
+      "text": "사용자는 익숙한 돈 또는 기존 코인으로 이용하고 공급자는 보상을 받는다는 제품 방향.",
+      "authority": "SECONDARY_AI",
+      "status": "INTERPRETATION_NOT_USER_RATIFICATION",
+      "sources": [
+        "omc:continuous:source-essay",
+        "omc:continuous:source-correction"
+      ]
+    },
+    {
+      "uid": "omc:continuous:retained-capability",
+      "type": "AI_INTERPRETATION",
+      "label": "요청 결과로 능력이 남음",
+      "text": "한 요청에서 만든 도구가 보존·연결되어 다음 요청의 출발 능력이 된다. 사용자 정정의 AI 해석이며 독립적인 사용자 발화로 승격하지 않는다.",
+      "authority": "SECONDARY_AI",
+      "status": "INTERPRETATION_NOT_USER_RATIFICATION",
+      "sources": [
+        "omc:continuous:source-correction"
+      ]
+    },
+    {
+      "uid": "omc:continuous:core-distinction",
+      "type": "AI_INTERPRETATION",
+      "label": "기능 집합 자체의 증가",
+      "text": "프로젝트의 상위 정의는 agent 시대의 cloud이며, 작업 중 도구 집합이 계속 증가하는 것은 그 cloud의 핵심 동작이다. HSWM·HOH·기존 연구와 연결되는 전체 범위를 유지한다.",
+      "authority": "SECONDARY_AI",
+      "status": "INTERPRETATION_NOT_USER_RATIFICATION",
+      "sources": [
+        "omc:continuous:source-correction",
+        "omc:continuous:source-agent-cloud"
+      ]
+    },
+    {
+      "uid": "omc:continuous:learning-condition",
+      "type": "AI_INTERPRETATION",
+      "label": "지능 증가의 검증 조건",
+      "text": "자원·도구의 증가와 실제 과제 성능 향상은 구별한다. 유용한 도구 편입과 결과 반영이 다음 과제에 도움이 되는지는 실행과 비교 평가로 확인해야 한다.",
+      "authority": "SECONDARY_AI",
+      "status": "INTERPRETATION_NOT_USER_RATIFICATION",
+      "sources": [
+        "omc:continuous:source-essay",
+        "omc:continuous:source-correction"
+      ]
+    },
+    {
+      "uid": "omc:continuous:relation-growth-cycle",
+      "type": "RELATION",
+      "label": "도구 증가 순환",
+      "text": "요청에서 도구를 생성·편입하고 후속 작업에서 발견·실행하며 결과를 반영하는 AI 설계 해석. 여섯 단계는 HSWM의 고정 구성요소 정의가 아니다.",
+      "authority": "SECONDARY_AI",
+      "status": "INTERPRETATION_NOT_USER_RATIFICATION",
+      "sources": [
+        "omc:continuous:source-essay",
+        "omc:continuous:source-correction"
+      ],
+      "predicate": "growth-cycle",
+      "participants": [
+        {
+          "role": "request",
+          "target": "omc:continuous:request",
+          "ordinal": 0
+        },
+        {
+          "role": "generation",
+          "target": "omc:continuous:generate",
+          "ordinal": 1
+        },
+        {
+          "role": "integration",
+          "target": "omc:continuous:integrate",
+          "ordinal": 2
+        },
+        {
+          "role": "discovery",
+          "target": "omc:continuous:discover",
+          "ordinal": 3
+        },
+        {
+          "role": "execution",
+          "target": "omc:continuous:execute",
+          "ordinal": 4
+        },
+        {
+          "role": "feedback",
+          "target": "omc:continuous:feedback",
+          "ordinal": 5
+        },
+        {
+          "role": "context",
+          "target": "omc:continuous:hswm",
+          "ordinal": 6
+        },
+        {
+          "role": "basis",
+          "target": "omc:continuous:continuous-tools",
+          "ordinal": 7
+        }
+      ]
+    },
+    {
+      "uid": "omc:continuous:relation-capability-extension",
+      "type": "RELATION",
+      "label": "생성 도구가 후속 능력으로 편입",
+      "text": "생성된 도구가 사용 가능한 능력 집합에 편입되어 다음 요청이 사용할 수 있다는 해석.",
+      "authority": "SECONDARY_AI",
+      "status": "INTERPRETATION_NOT_USER_RATIFICATION",
+      "sources": [
+        "omc:continuous:source-essay",
+        "omc:continuous:source-correction"
+      ],
+      "predicate": "capability-extension",
+      "participants": [
+        {
+          "role": "produced-tool",
+          "target": "omc:continuous:tool",
+          "ordinal": 0
+        },
+        {
+          "role": "capability-set",
+          "target": "omc:continuous:capabilities",
+          "ordinal": 1
+        },
+        {
+          "role": "downstream-request",
+          "target": "omc:continuous:next-request",
+          "ordinal": 2
+        },
+        {
+          "role": "interpretation",
+          "target": "omc:continuous:retained-capability",
+          "ordinal": 3
+        },
+        {
+          "role": "basis",
+          "target": "omc:continuous:continuous-tools",
+          "ordinal": 4
+        }
+      ]
+    },
+    {
+      "uid": "omc:continuous:relation-physical-placement",
+      "type": "RELATION",
+      "label": "증가하는 도구와 물리 자원",
+      "text": "증가한 도구·데이터를 물리 자원에 배치하면서 HSWM 의미 연결을 유지하는 설계 관계.",
+      "authority": "SECONDARY_AI",
+      "status": "INTERPRETATION_NOT_USER_RATIFICATION",
+      "sources": [
+        "omc:continuous:source-essay",
+        "omc:continuous:source-correction"
+      ],
+      "predicate": "physical-placement",
+      "participants": [
+        {
+          "role": "tool",
+          "target": "omc:continuous:tool",
+          "ordinal": 0
+        },
+        {
+          "role": "resource",
+          "target": "omc:continuous:hardware",
+          "ordinal": 1
+        },
+        {
+          "role": "capacity",
+          "target": "omc:continuous:memory",
+          "ordinal": 2
+        },
+        {
+          "role": "context",
+          "target": "omc:continuous:hswm",
+          "ordinal": 3
+        },
+        {
+          "role": "basis",
+          "target": "omc:continuous:hardware-state",
+          "ordinal": 4
+        }
+      ]
+    },
+    {
+      "uid": "omc:continuous:relation-resource-economy",
+      "type": "RELATION",
+      "label": "자원 기여와 보상",
+      "text": "자원 기여가 보상과 서비스 이용으로 이어진다는 원문을 연결한다. 인과·정산·지급 구현을 입증하지 않는다.",
+      "authority": "SECONDARY_AI",
+      "status": "INTERPRETATION_NOT_USER_RATIFICATION",
+      "sources": [
+        "omc:continuous:source-essay",
+        "omc:continuous:source-correction"
+      ],
+      "predicate": "resource-economy",
+      "participants": [
+        {
+          "role": "contribution",
+          "target": "omc:continuous:contribution",
+          "ordinal": 0
+        },
+        {
+          "role": "resource",
+          "target": "omc:continuous:hardware",
+          "ordinal": 1
+        },
+        {
+          "role": "reward",
+          "target": "omc:continuous:credit",
+          "ordinal": 2
+        },
+        {
+          "role": "basis",
+          "target": "omc:continuous:resource-credit",
+          "ordinal": 3
+        }
+      ]
+    },
+    {
+      "uid": "omc:continuous:relation-product-interface",
+      "type": "RELATION",
+      "label": "초기 결제와 기반 분리",
+      "text": "초기 사용·지급 인터페이스와 원문에서 말한 MHC 기반을 별개 역할로 보존한다.",
+      "authority": "SECONDARY_AI",
+      "status": "INTERPRETATION_NOT_USER_RATIFICATION",
+      "sources": [
+        "omc:continuous:source-essay",
+        "omc:continuous:source-correction"
+      ],
+      "predicate": "product-interface",
+      "participants": [
+        {
+          "role": "interface",
+          "target": "omc:continuous:service",
+          "ordinal": 0
+        },
+        {
+          "role": "underlying",
+          "target": "omc:continuous:mhc",
+          "ordinal": 1
+        },
+        {
+          "role": "basis",
+          "target": "omc:continuous:fiat-interface",
+          "ordinal": 2
+        }
+      ]
+    },
+    {
+      "uid": "omc:continuous:relation-intelligence-hypothesis",
+      "type": "RELATION",
+      "label": "성장 목표와 미검증 조건",
+      "text": "사용자의 지능 증가 목표와 이를 검증하기 위한 AI 해석을 구별해 연결한다.",
+      "authority": "SECONDARY_AI",
+      "status": "INTERPRETATION_NOT_USER_RATIFICATION",
+      "sources": [
+        "omc:continuous:source-essay",
+        "omc:continuous:source-correction"
+      ],
+      "predicate": "intelligence-hypothesis",
+      "participants": [
+        {
+          "role": "participation",
+          "target": "omc:continuous:contribution",
+          "ordinal": 0
+        },
+        {
+          "role": "capabilities",
+          "target": "omc:continuous:capabilities",
+          "ordinal": 1
+        },
+        {
+          "role": "user-target",
+          "target": "omc:continuous:intelligence-target",
+          "ordinal": 2
+        },
+        {
+          "role": "condition",
+          "target": "omc:continuous:learning-condition",
+          "ordinal": 3
+        }
+      ]
+    },
+    {
+      "uid": "omc:continuous:source-flywheel",
+      "type": "SOURCE",
+      "label": "source-flywheel",
+      "text": "기존 사용자 원문을 복제하지 않고 소유 경로와 실제 바이트로 연결한다.",
+      "authority": "USER_PRIMARY",
+      "status": "SOURCE_ONLY",
+      "path": "records/2026-10-10/token-efficiency-flywheel/premise-verbatim.txt",
+      "sha256": "4c5e36cd609db6005e7ecb80bd5bfc0e3c4f516c2c01f7e842eac6f318a27fe1"
+    },
+    {
+      "uid": "omc:continuous:source-hoh-chat",
+      "type": "SOURCE",
+      "label": "source-hoh-chat",
+      "text": "기존 사용자 원문을 복제하지 않고 소유 경로와 실제 바이트로 연결한다.",
+      "authority": "USER_PRIMARY",
+      "status": "SOURCE_ONLY",
+      "path": "records/2026-10-11/hoh-chat-flywheel/user-request.txt",
+      "sha256": "78c319fc64be44cec8da733da0b81ede888e617f839fe754bf23aada25449117"
+    },
+    {
+      "uid": "omc:continuous:source-hoh-participation",
+      "type": "SOURCE",
+      "label": "source-hoh-participation",
+      "text": "기존 사용자 원문을 복제하지 않고 소유 경로와 실제 바이트로 연결한다.",
+      "authority": "USER_PRIMARY",
+      "status": "SOURCE_ONLY",
+      "path": "records/2026-10-11/hoh-chat-flywheel/user-direction.txt",
+      "sha256": "306dd6cabf62aa686f864fb3d93ead7341c7909523fb54f5385ff2bb97aa3843"
+    },
+    {
+      "uid": "omc:continuous:source-triad",
+      "type": "SOURCE",
+      "label": "source-triad",
+      "text": "기존 사용자 원문을 복제하지 않고 소유 경로와 실제 바이트로 연결한다.",
+      "authority": "USER_PRIMARY",
+      "status": "SOURCE_ONLY",
+      "path": "records/2026-10-16/dimension-walker-metahumo-operator/user-verbatim.txt",
+      "sha256": "166534467e783e91733dec813b6cc621080cb66fd5afbfca27fd086c08296901"
+    },
+    {
+      "uid": "omc:continuous:source-network",
+      "type": "SOURCE",
+      "label": "source-network",
+      "text": "기존 사용자 원문을 복제하지 않고 소유 경로와 실제 바이트로 연결한다.",
+      "authority": "USER_PRIMARY",
+      "status": "SOURCE_ONLY",
+      "path": "records/2026-10-17/network-metahumo-canon/user-verbatim.txt",
+      "sha256": "e04d6459860f0fdb7090237adc95e1fbf3c607c10e613f47fe5dbb4e2771f8a6"
+    },
+    {
+      "uid": "omc:continuous:source-philosophy",
+      "type": "SOURCE",
+      "label": "source-philosophy",
+      "text": "기존 사용자 원문을 복제하지 않고 소유 경로와 실제 바이트로 연결한다.",
+      "authority": "USER_PRIMARY",
+      "status": "SOURCE_ONLY",
+      "path": "records/2026-10-10/bhgman-contribution-knowledge/user-verbatim.txt",
+      "sha256": "74a265348c4d3d32478dfad7c36a0e86ea2d856dcc8b401c7b725ba7e49a001b"
+    },
+    {
+      "uid": "omc:continuous:flywheel-premise",
+      "type": "USER_ASSERTION",
+      "label": "같은 AI 성능·토큰 대비 공동 지능의 유용성 전제",
+      "text": "그 플라이휠 이 이해가 되냐 ㅇㅇ? 전제는 그냥 ai 를 쓰는것보다 거대 HSWM CHU 기반으로 동작하는 llm 이 인터넷 데이터 증강하는것처럼 더 초지능이지 않을까 하는거야 같은 ai 성능 대비해서 ㅇㅇ. 토큰대비해서 ㅇㅇ 이게 전제가 되야해",
+      "authority": "USER_PRIMARY",
+      "status": "USER_ASSERTED_NOT_EMPIRICALLY_VERIFIED",
+      "sources": [
+        "omc:continuous:source-flywheel"
+      ],
+      "quote": "그 플라이휠 이 이해가 되냐 ㅇㅇ? 전제는 그냥 ai 를 쓰는것보다 거대 HSWM CHU 기반으로 동작하는 llm 이 인터넷 데이터 증강하는것처럼 더 초지능이지 않을까 하는거야 같은 ai 성능 대비해서 ㅇㅇ. 토큰대비해서 ㅇㅇ 이게 전제가 되야해"
+    },
+    {
+      "uid": "omc:continuous:hoh-chat-direction",
+      "type": "USER_ASSERTION",
+      "label": "HOH 채팅 자체가 OMC 기반 CHU·HSWM",
+      "text": "그렇게 언젠간 가줘야한다는거지 ㅇㅇ 일단 플라이휠부터 만들어줘봐봐 ㅇㅇ 그리고 그 hoh 채팅창 자체도 omc 기반의 chu hswm 이여야해 ㅇㅇ 제대로 깊이 생각해줘봐 ㅇㅇ 계획 표준 내가 말한 내용들 표준 그래프 엔지니어링으로 구축좀 해줘봐봐 ㅇㅇ",
+      "authority": "USER_PRIMARY",
+      "status": "USER_ASSERTED_NOT_EMPIRICALLY_VERIFIED",
+      "sources": [
+        "omc:continuous:source-hoh-chat"
+      ],
+      "quote": "그렇게 언젠간 가줘야한다는거지 ㅇㅇ 일단 플라이휠부터 만들어줘봐봐 ㅇㅇ 그리고 그 hoh 채팅창 자체도 omc 기반의 chu hswm 이여야해 ㅇㅇ 제대로 깊이 생각해줘봐 ㅇㅇ 계획 표준 내가 말한 내용들 표준 그래프 엔지니어링으로 구축좀 해줘봐봐 ㅇㅇ"
+    },
+    {
+      "uid": "omc:continuous:hoh-participation-direction",
+      "type": "USER_ASSERTION",
+      "label": "HOH를 통한 기기 참여 접점",
+      "text": "그 hoh 가 그 기기에 omc 기반으로 metahumotonic foundation omc 의 노드로써 기기가 좀비가되는 가판대 역할을 해줫으면 좋겟는데 ㅇㅇ 뭔말인지 알지 ㅇㅇ??",
+      "authority": "USER_PRIMARY",
+      "status": "USER_ASSERTED_NOT_EMPIRICALLY_VERIFIED",
+      "sources": [
+        "omc:continuous:source-hoh-participation"
+      ],
+      "quote": "그 hoh 가 그 기기에 omc 기반으로 metahumotonic foundation omc 의 노드로써 기기가 좀비가되는 가판대 역할을 해줫으면 좋겟는데 ㅇㅇ 뭔말인지 알지 ㅇㅇ??"
+    },
+    {
+      "uid": "omc:continuous:triad-order",
+      "type": "USER_ASSERTION",
+      "label": "디멘션 워커 → METAHUMO → 오퍼레이터",
+      "text": "그 초공동의 용사 metahumo 오펄에ㅣ터 이렇게 햇엇ㄴ는데 내가 생각해보니 디멘션워커 - metahumo 가 구조상 맞는것같다 ㅇㅇ 디멘션워커 - metahumo - 오퍼레이터 이 삼단 구조가 있는거쥐 ㅇㅇ;",
+      "authority": "USER_PRIMARY",
+      "status": "USER_ASSERTED_NOT_EMPIRICALLY_VERIFIED",
+      "sources": [
+        "omc:continuous:source-triad"
+      ],
+      "quote": "그 초공동의 용사 metahumo 오펄에ㅣ터 이렇게 햇엇ㄴ는데 내가 생각해보니 디멘션워커 - metahumo 가 구조상 맞는것같다 ㅇㅇ 디멘션워커 - metahumo - 오퍼레이터 이 삼단 구조가 있는거쥐 ㅇㅇ;"
+    },
+    {
+      "uid": "omc:continuous:network-assignment",
+      "type": "USER_ASSERTION",
+      "label": "내부망과 DellTower에 대한 사용자 지정",
+      "text": "싹다 가져와서 표준 그래프 엔지니어링으로 구축해줘봐봐 ㅇㅇ 그리고 이미 그 delltower 의 10G 컴퓨터는 메타휴모 화 됏어 ㅇㅇ 우리 내부망은 디멘션 워커라고 보면돼고",
+      "authority": "USER_PRIMARY",
+      "status": "USER_ASSERTED_NOT_EMPIRICALLY_VERIFIED",
+      "sources": [
+        "omc:continuous:source-network"
+      ],
+      "quote": "싹다 가져와서 표준 그래프 엔지니어링으로 구축해줘봐봐 ㅇㅇ 그리고 이미 그 delltower 의 10G 컴퓨터는 메타휴모 화 됏어 ㅇㅇ 우리 내부망은 디멘션 워커라고 보면돼고"
+    },
+    {
+      "uid": "omc:continuous:freedom-economy-consensus",
+      "type": "USER_ASSERTION",
+      "label": "자유·경제·합의와 기여·지식 순환",
+      "text": "자유 경제 합의 이것 내용도 핵심이고 hswm 거대 ai 에게 자신의 미약한 토큰과 그 컴퓨팅 파워를 바쳐 코인을 얻어내서 그 코인 기반으로 거대 hswm 비행기맨 에게 지식을 구하는거야 ㅇㅇ. 그 비행기맨이라고 해야겟다 초거대 통합 chu 에서 동작하는 인지능력체를 ㅇㅇ; 그 자가 바로 비행기맨이야",
+      "authority": "USER_PRIMARY",
+      "status": "USER_ASSERTED_NOT_EMPIRICALLY_VERIFIED",
+      "sources": [
+        "omc:continuous:source-philosophy"
+      ],
+      "quote": "자유 경제 합의 이것 내용도 핵심이고 hswm 거대 ai 에게 자신의 미약한 토큰과 그 컴퓨팅 파워를 바쳐 코인을 얻어내서 그 코인 기반으로 거대 hswm 비행기맨 에게 지식을 구하는거야 ㅇㅇ. 그 비행기맨이라고 해야겟다 초거대 통합 chu 에서 동작하는 인지능력체를 ㅇㅇ; 그 자가 바로 비행기맨이야"
+    },
+    {
+      "uid": "omc:continuous:hoh",
+      "type": "CONCEPT",
+      "label": "HOH",
+      "text": "사람의 대화·콘텐츠 접점이며 장기적으로 기기가 OMC/Foundation의 참여 노드가 되는 창구라는 해석.",
+      "authority": "SECONDARY_AI",
+      "status": "INTERPRETATION_NOT_USER_RATIFICATION",
+      "sources": [
+        "omc:continuous:source-hoh-chat",
+        "omc:continuous:source-hoh-participation"
+      ],
+      "externalUid": "github:repo:1403344750"
+    },
+    {
+      "uid": "omc:continuous:dimension-walker",
+      "type": "CONCEPT",
+      "label": "디멘션 워커",
+      "text": "현재 내부망에 대한 사용자 지정과 삼단 구조의 첫 자리를 연결한다. 사도의 전체 정체성을 네트워크로 축소하지 않는다.",
+      "authority": "SECONDARY_AI",
+      "status": "INTERPRETATION_NOT_USER_RATIFICATION",
+      "sources": [
+        "omc:continuous:source-network",
+        "omc:continuous:source-triad"
+      ],
+      "externalUid": "sym:Character:디멘션워커"
+    },
+    {
+      "uid": "omc:continuous:metahumo",
+      "type": "CONCEPT",
+      "label": "METAHUMO",
+      "text": "삼단 구조의 가운데 자리와 DellTower 10G 컴퓨터가 메타휴모화됐다는 사용자 선언을 연결한다. 호스트 별칭으로 하드웨어를 병합하지 않는다.",
+      "authority": "SECONDARY_AI",
+      "status": "INTERPRETATION_NOT_USER_RATIFICATION",
+      "sources": [
+        "omc:continuous:source-triad",
+        "omc:continuous:source-network"
+      ],
+      "externalUid": "sym:Character:메타_휴모"
+    },
+    {
+      "uid": "omc:continuous:operator",
+      "type": "CONCEPT",
+      "label": "오퍼레이터",
+      "text": "삼단 구조의 셋째 자리. 구체적 기능 정의는 사용자 확인 대기이며 실행 권한이나 특정 호스트와의 동일성을 추정하지 않는다.",
+      "authority": "SECONDARY_AI",
+      "status": "INTERPRETATION_NOT_USER_RATIFICATION",
+      "sources": [
+        "omc:continuous:source-triad"
+      ]
+    },
+    {
+      "uid": "omc:continuous:usefulness",
+      "type": "CONCEPT",
+      "label": "유용성과 재이용",
+      "text": "같은 모델·총토큰 대비 유용성이라는 전제가 실제 재이용과 기여로 이어지는지 관측한다.",
+      "authority": "SECONDARY_AI",
+      "status": "INTERPRETATION_NOT_USER_RATIFICATION",
+      "sources": [
+        "omc:continuous:source-flywheel"
+      ]
+    },
+    {
+      "uid": "omc:continuous:philosophy",
+      "type": "AI_INTERPRETATION",
+      "label": "원리의 실현과 다음 활동 조건의 재생산",
+      "text": "입운구의 철학을 원리·도구·지식을 실제 활동으로 실현하는 연산·기억·관계의 장으로 읽는다. 그 결과가 다음 활동의 능력과 조건으로 돌아오며, 자유·경제·합의가 기여와 이용을 조직한다. 기존 철학적 논증을 연결한 AI 해석이다.",
+      "authority": "SECONDARY_AI",
+      "status": "INTERPRETATION_NOT_USER_RATIFICATION",
+      "sources": [
+        "omc:continuous:source-philosophy",
+        "omc:continuous:source-essay"
+      ]
+    },
+    {
+      "uid": "omc:continuous:relation-hoh-omc",
+      "type": "RELATION",
+      "label": "HOH와 입운구의 연결",
+      "text": "입운구를 agent 시대의 cloud로 보는 사용자 정의 아래 HOH 요청, HSWM의 지속 문맥, 입운구의 실현과 결과·다음 요청을 연결한 설계 관계.",
+      "authority": "SECONDARY_AI",
+      "status": "INTERPRETATION_NOT_USER_RATIFICATION",
+      "sources": [
+        "omc:continuous:source-hoh-chat",
+        "omc:continuous:source-correction",
+        "omc:continuous:source-agent-cloud"
+      ],
+      "predicate": "hoh-omc",
+      "participants": [
+        {
+          "role": "interface",
+          "target": "omc:continuous:hoh",
+          "ordinal": 0
+        },
+        {
+          "role": "request",
+          "target": "omc:continuous:request",
+          "ordinal": 1
+        },
+        {
+          "role": "context",
+          "target": "omc:continuous:hswm",
+          "ordinal": 2
+        },
+        {
+          "role": "realization",
+          "target": "omc:continuous:omc",
+          "ordinal": 3
+        },
+        {
+          "role": "result",
+          "target": "omc:continuous:feedback",
+          "ordinal": 4
+        },
+        {
+          "role": "next",
+          "target": "omc:continuous:next-request",
+          "ordinal": 5
+        },
+        {
+          "role": "basis",
+          "target": "omc:continuous:hoh-chat-direction",
+          "ordinal": 6
+        },
+        {
+          "role": "project-definition",
+          "target": "omc:continuous:agent-cloud",
+          "ordinal": 7
+        }
+      ]
+    },
+    {
+      "uid": "omc:continuous:relation-flywheel",
+      "type": "RELATION",
+      "label": "도구·경험·자원·이용의 결합 순환",
+      "text": "유용한 결과가 HOH 재이용과 기여로 이어지고 자원·능력·경험이 다음 작업을 지지하는 조건부 순환. 생성된 도구의 누적을 기존 플라이휠과 연결한다.",
+      "authority": "SECONDARY_AI",
+      "status": "INTERPRETATION_NOT_USER_RATIFICATION",
+      "sources": [
+        "omc:continuous:source-flywheel",
+        "omc:continuous:source-hoh-participation",
+        "omc:continuous:source-correction"
+      ],
+      "predicate": "flywheel",
+      "participants": [
+        {
+          "role": "interface",
+          "target": "omc:continuous:hoh",
+          "ordinal": 0
+        },
+        {
+          "role": "usefulness",
+          "target": "omc:continuous:usefulness",
+          "ordinal": 1
+        },
+        {
+          "role": "contribution",
+          "target": "omc:continuous:contribution",
+          "ordinal": 2
+        },
+        {
+          "role": "resources",
+          "target": "omc:continuous:hardware",
+          "ordinal": 3
+        },
+        {
+          "role": "capabilities",
+          "target": "omc:continuous:capabilities",
+          "ordinal": 4
+        },
+        {
+          "role": "experience",
+          "target": "omc:continuous:feedback",
+          "ordinal": 5
+        },
+        {
+          "role": "reuse",
+          "target": "omc:continuous:next-request",
+          "ordinal": 6
+        },
+        {
+          "role": "premise",
+          "target": "omc:continuous:flywheel-premise",
+          "ordinal": 7
+        }
+      ]
+    },
+    {
+      "uid": "omc:continuous:relation-triad",
+      "type": "RELATION",
+      "label": "디멘션 워커·METAHUMO·오퍼레이터 삼단",
+      "text": "사용자가 선언한 세 자리의 순서를 보존한다. 제어 계층·실행 방향·접근 권한은 이 순서만으로 도출하지 않는다.",
+      "authority": "SECONDARY_AI",
+      "status": "INTERPRETATION_NOT_USER_RATIFICATION",
+      "sources": [
+        "omc:continuous:source-triad",
+        "omc:continuous:source-network"
+      ],
+      "predicate": "triad",
+      "participants": [
+        {
+          "role": "first",
+          "target": "omc:continuous:dimension-walker",
+          "ordinal": 0
+        },
+        {
+          "role": "second",
+          "target": "omc:continuous:metahumo",
+          "ordinal": 1
+        },
+        {
+          "role": "third",
+          "target": "omc:continuous:operator",
+          "ordinal": 2
+        },
+        {
+          "role": "basis",
+          "target": "omc:continuous:triad-order",
+          "ordinal": 3
+        },
+        {
+          "role": "deployment-context",
+          "target": "omc:continuous:network-assignment",
+          "ordinal": 4
+        }
+      ]
+    },
+    {
+      "uid": "omc:continuous:relation-philosophy-realization",
+      "type": "RELATION",
+      "label": "철학과 실제 활동의 연결",
+      "text": "원리의 실현·경험 축적·참여 조건을 도구가 계속 늘어나는 입운구 구조와 연결한다.",
+      "authority": "SECONDARY_AI",
+      "status": "INTERPRETATION_NOT_USER_RATIFICATION",
+      "sources": [
+        "omc:continuous:source-philosophy",
+        "omc:continuous:source-correction"
+      ],
+      "predicate": "philosophy-realization",
+      "participants": [
+        {
+          "role": "interpretation",
+          "target": "omc:continuous:philosophy",
+          "ordinal": 0
+        },
+        {
+          "role": "realization",
+          "target": "omc:continuous:omc",
+          "ordinal": 1
+        },
+        {
+          "role": "capabilities",
+          "target": "omc:continuous:capabilities",
+          "ordinal": 2
+        },
+        {
+          "role": "participation",
+          "target": "omc:continuous:contribution",
+          "ordinal": 3
+        },
+        {
+          "role": "basis",
+          "target": "omc:continuous:freedom-economy-consensus",
+          "ordinal": 4
+        }
+      ]
+    },
+    {
+      "uid": "omc:continuous:source-agent-cloud",
+      "type": "SOURCE",
+      "label": "agent 시대의 cloud라는 사용자 정의",
+      "text": "사용자가 작성한 원문. 프로젝트의 상위 정의와 기존 연구 연결 방향을 보존한다.",
+      "authority": "USER_PRIMARY",
+      "status": "SOURCE_ONLY",
+      "path": "records/2026-10-17/continuous-tool-growth/user-agent-cloud.txt",
+      "sha256": "e0856aec8eb47a47153984c055e0488655ac6d34a2209d0f46f299f0b8890751"
+    },
+    {
+      "uid": "omc:continuous:agent-cloud",
+      "type": "USER_ASSERTION",
+      "label": "입운구는 agent 시대의 cloud",
+      "text": "agent 시대의 cloud 야 입운구는 ㅇㅇ; 제대로 hswm 과 hoh 과 그 싹다 연결돼는거야 우리 기존 연구들과 ㅇㅇ",
+      "quote": "agent 시대의 cloud 야 입운구는 ㅇㅇ; 제대로 hswm 과 hoh 과 그 싹다 연결돼는거야 우리 기존 연구들과 ㅇㅇ",
+      "authority": "USER_PRIMARY",
+      "status": "USER_ASSERTED_NOT_EMPIRICALLY_VERIFIED",
+      "sources": [
+        "omc:continuous:source-agent-cloud"
+      ]
+    }
+  ],
+  "questions": [
+    {
+      "id": "core-difference",
+      "question": "사용자가 정정한 핵심은 무엇이며 어느 원문인가?",
+      "sparql": "SELECT ?uid ?text ?authority ?path WHERE {\n VALUES ?uid { \"omc:continuous:continuous-tools\" \"omc:continuous:fixed-api\" }\n ?node omc:uid ?uid ; omc:text ?text ; omc:authority ?authority ; prov:wasDerivedFrom ?source .\n ?source omc:path ?path .\n} ORDER BY ?uid",
+      "expected": [
+        {
+          "uid": "omc:continuous:continuous-tools",
+          "text": "입운구는 그 continuse 하게 도구들이 증가되는 구조라는거야",
+          "authority": "USER_PRIMARY",
+          "path": "records/2026-10-17/continuous-tool-growth/user-correction.txt"
+        },
+        {
+          "uid": "omc:continuous:fixed-api",
+          "text": "서버 아키텍쳐 기존 구조는 이미 서버를 만들어두고 그 기능을 api 호출하는거잖아",
+          "authority": "USER_PRIMARY",
+          "path": "records/2026-10-17/continuous-tool-growth/user-correction.txt"
+        }
+      ]
+    },
+    {
+      "id": "growth-cycle",
+      "question": "생성된 도구가 다음 작업으로 연결되는 순서와 역할은?",
+      "sparql": "SELECT ?role ?ordinal ?target WHERE {\n ?relation omc:uid \"omc:continuous:relation-growth-cycle\" ; h:hasTypedReference ?ref .\n ?ref h:referenceType \"omc:reference:member\" ; h:role ?role ; h:ordinal ?ordinal ; h:targetAtom ?node .\n ?node omc:uid ?target .\n} ORDER BY ?ordinal",
+      "expected": [
+        {
+          "role": "omc:role:request",
+          "ordinal": "0",
+          "target": "omc:continuous:request"
+        },
+        {
+          "role": "omc:role:generation",
+          "ordinal": "1",
+          "target": "omc:continuous:generate"
+        },
+        {
+          "role": "omc:role:integration",
+          "ordinal": "2",
+          "target": "omc:continuous:integrate"
+        },
+        {
+          "role": "omc:role:discovery",
+          "ordinal": "3",
+          "target": "omc:continuous:discover"
+        },
+        {
+          "role": "omc:role:execution",
+          "ordinal": "4",
+          "target": "omc:continuous:execute"
+        },
+        {
+          "role": "omc:role:feedback",
+          "ordinal": "5",
+          "target": "omc:continuous:feedback"
+        },
+        {
+          "role": "omc:role:context",
+          "ordinal": "6",
+          "target": "omc:continuous:hswm"
+        },
+        {
+          "role": "omc:role:basis",
+          "ordinal": "7",
+          "target": "omc:continuous:continuous-tools"
+        }
+      ]
+    },
+    {
+      "id": "reuse",
+      "question": "생성 도구·능력 집합·후속 요청은 어떻게 연결되는가?",
+      "sparql": "SELECT ?role ?target WHERE {\n ?relation omc:uid \"omc:continuous:relation-capability-extension\" ; h:hasTypedReference ?ref .\n ?ref h:referenceType \"omc:reference:member\" ; h:role ?role ; h:ordinal ?ordinal ; h:targetAtom ?node .\n ?node omc:uid ?target .\n} ORDER BY ?ordinal",
+      "expected": [
+        {
+          "role": "omc:role:produced-tool",
+          "target": "omc:continuous:tool"
+        },
+        {
+          "role": "omc:role:capability-set",
+          "target": "omc:continuous:capabilities"
+        },
+        {
+          "role": "omc:role:downstream-request",
+          "target": "omc:continuous:next-request"
+        },
+        {
+          "role": "omc:role:interpretation",
+          "target": "omc:continuous:retained-capability"
+        },
+        {
+          "role": "omc:role:basis",
+          "target": "omc:continuous:continuous-tools"
+        }
+      ]
+    },
+    {
+      "id": "source-authority",
+      "question": "어떤 문장이 사용자 원문이고 어떤 것이 AI 해석인가?",
+      "sparql": "SELECT ?uid ?authority ?status WHERE {\n VALUES ?uid { \"omc:continuous:continuous-tools\" \"omc:continuous:retained-capability\" \"omc:continuous:intelligence-target\" \"omc:continuous:learning-condition\" }\n ?node omc:uid ?uid ; omc:authority ?authority ; omc:status ?status .\n} ORDER BY ?uid",
+      "expected": [
+        {
+          "uid": "omc:continuous:continuous-tools",
+          "authority": "USER_PRIMARY",
+          "status": "USER_ASSERTED_NOT_EMPIRICALLY_VERIFIED"
+        },
+        {
+          "uid": "omc:continuous:intelligence-target",
+          "authority": "USER_PRIMARY",
+          "status": "USER_ASSERTED_NOT_EMPIRICALLY_VERIFIED"
+        },
+        {
+          "uid": "omc:continuous:learning-condition",
+          "authority": "SECONDARY_AI",
+          "status": "INTERPRETATION_NOT_USER_RATIFICATION"
+        },
+        {
+          "uid": "omc:continuous:retained-capability",
+          "authority": "SECONDARY_AI",
+          "status": "INTERPRETATION_NOT_USER_RATIFICATION"
+        }
+      ]
+    },
+    {
+      "id": "hardware-economy",
+      "question": "물리 배치·보상·제품 접점은 어떤 별개 관계인가?",
+      "sparql": "SELECT ?uid ?predicate ?authority WHERE {\n VALUES ?predicate { \"physical-placement\" \"resource-economy\" \"product-interface\" }\n ?relation omc:uid ?uid ; omc:predicate ?predicate ; omc:authority ?authority .\n} ORDER BY ?uid",
+      "expected": [
+        {
+          "uid": "omc:continuous:relation-physical-placement",
+          "predicate": "physical-placement",
+          "authority": "SECONDARY_AI"
+        },
+        {
+          "uid": "omc:continuous:relation-product-interface",
+          "predicate": "product-interface",
+          "authority": "SECONDARY_AI"
+        },
+        {
+          "uid": "omc:continuous:relation-resource-economy",
+          "predicate": "resource-economy",
+          "authority": "SECONDARY_AI"
+        }
+      ]
+    },
+    {
+      "id": "hoh-omc",
+      "question": "HOH 요청과 입운구 실행은 어떻게 연결되는가?",
+      "sparql": "SELECT ?role ?target ?authority WHERE {\n ?relation omc:uid \"omc:continuous:relation-hoh-omc\" ; h:hasTypedReference ?ref .\n ?ref h:referenceType \"omc:reference:member\" ; h:role ?role ; h:ordinal ?ordinal ; h:targetAtom ?node .\n ?node omc:uid ?target ; omc:authority ?authority .\n} ORDER BY ?ordinal",
+      "expected": [
+        {
+          "role": "omc:role:interface",
+          "target": "omc:continuous:hoh",
+          "authority": "SECONDARY_AI"
+        },
+        {
+          "role": "omc:role:request",
+          "target": "omc:continuous:request",
+          "authority": "SECONDARY_AI"
+        },
+        {
+          "role": "omc:role:context",
+          "target": "omc:continuous:hswm",
+          "authority": "SECONDARY_AI"
+        },
+        {
+          "role": "omc:role:realization",
+          "target": "omc:continuous:omc",
+          "authority": "SECONDARY_AI"
+        },
+        {
+          "role": "omc:role:result",
+          "target": "omc:continuous:feedback",
+          "authority": "SECONDARY_AI"
+        },
+        {
+          "role": "omc:role:next",
+          "target": "omc:continuous:next-request",
+          "authority": "SECONDARY_AI"
+        },
+        {
+          "role": "omc:role:basis",
+          "target": "omc:continuous:hoh-chat-direction",
+          "authority": "USER_PRIMARY"
+        },
+        {
+          "role": "omc:role:project-definition",
+          "target": "omc:continuous:agent-cloud",
+          "authority": "USER_PRIMARY"
+        }
+      ]
+    },
+    {
+      "id": "flywheel",
+      "question": "도구 증가가 기존 플라이휠에 어디에서 연결되는가?",
+      "sparql": "SELECT ?role ?target ?authority WHERE {\n ?relation omc:uid \"omc:continuous:relation-flywheel\" ; h:hasTypedReference ?ref .\n ?ref h:referenceType \"omc:reference:member\" ; h:role ?role ; h:ordinal ?ordinal ; h:targetAtom ?node .\n ?node omc:uid ?target ; omc:authority ?authority .\n} ORDER BY ?ordinal",
+      "expected": [
+        {
+          "role": "omc:role:interface",
+          "target": "omc:continuous:hoh",
+          "authority": "SECONDARY_AI"
+        },
+        {
+          "role": "omc:role:usefulness",
+          "target": "omc:continuous:usefulness",
+          "authority": "SECONDARY_AI"
+        },
+        {
+          "role": "omc:role:contribution",
+          "target": "omc:continuous:contribution",
+          "authority": "SECONDARY_AI"
+        },
+        {
+          "role": "omc:role:resources",
+          "target": "omc:continuous:hardware",
+          "authority": "SECONDARY_AI"
+        },
+        {
+          "role": "omc:role:capabilities",
+          "target": "omc:continuous:capabilities",
+          "authority": "SECONDARY_AI"
+        },
+        {
+          "role": "omc:role:experience",
+          "target": "omc:continuous:feedback",
+          "authority": "SECONDARY_AI"
+        },
+        {
+          "role": "omc:role:reuse",
+          "target": "omc:continuous:next-request",
+          "authority": "SECONDARY_AI"
+        },
+        {
+          "role": "omc:role:premise",
+          "target": "omc:continuous:flywheel-premise",
+          "authority": "USER_PRIMARY"
+        }
+      ]
+    },
+    {
+      "id": "triad",
+      "question": "사용자 지정 삼단의 순서와 근거는 무엇인가?",
+      "sparql": "SELECT ?role ?target ?authority WHERE {\n ?relation omc:uid \"omc:continuous:relation-triad\" ; h:hasTypedReference ?ref .\n ?ref h:referenceType \"omc:reference:member\" ; h:role ?role ; h:ordinal ?ordinal ; h:targetAtom ?node .\n ?node omc:uid ?target ; omc:authority ?authority .\n} ORDER BY ?ordinal",
+      "expected": [
+        {
+          "role": "omc:role:first",
+          "target": "omc:continuous:dimension-walker",
+          "authority": "SECONDARY_AI"
+        },
+        {
+          "role": "omc:role:second",
+          "target": "omc:continuous:metahumo",
+          "authority": "SECONDARY_AI"
+        },
+        {
+          "role": "omc:role:third",
+          "target": "omc:continuous:operator",
+          "authority": "SECONDARY_AI"
+        },
+        {
+          "role": "omc:role:basis",
+          "target": "omc:continuous:triad-order",
+          "authority": "USER_PRIMARY"
+        },
+        {
+          "role": "omc:role:deployment-context",
+          "target": "omc:continuous:network-assignment",
+          "authority": "USER_PRIMARY"
+        }
+      ]
+    },
+    {
+      "id": "philosophy-realization",
+      "question": "입운구의 철학과 자유·경제·합의는 어떤 관계인가?",
+      "sparql": "SELECT ?role ?target ?authority WHERE {\n ?relation omc:uid \"omc:continuous:relation-philosophy-realization\" ; h:hasTypedReference ?ref .\n ?ref h:referenceType \"omc:reference:member\" ; h:role ?role ; h:ordinal ?ordinal ; h:targetAtom ?node .\n ?node omc:uid ?target ; omc:authority ?authority .\n} ORDER BY ?ordinal",
+      "expected": [
+        {
+          "role": "omc:role:interpretation",
+          "target": "omc:continuous:philosophy",
+          "authority": "SECONDARY_AI"
+        },
+        {
+          "role": "omc:role:realization",
+          "target": "omc:continuous:omc",
+          "authority": "SECONDARY_AI"
+        },
+        {
+          "role": "omc:role:capabilities",
+          "target": "omc:continuous:capabilities",
+          "authority": "SECONDARY_AI"
+        },
+        {
+          "role": "omc:role:participation",
+          "target": "omc:continuous:contribution",
+          "authority": "SECONDARY_AI"
+        },
+        {
+          "role": "omc:role:basis",
+          "target": "omc:continuous:freedom-economy-consensus",
+          "authority": "USER_PRIMARY"
+        }
+      ]
+    },
+    {
+      "id": "agent-cloud",
+      "question": "입운구의 상위 프로젝트 정의와 기존 연구 연결 방향을 사용자는 어떻게 말했는가?",
+      "sparql": "SELECT ?quote ?path ?authority WHERE {\n ?claim omc:uid \"omc:continuous:agent-cloud\"; omc:quote ?quote; omc:authority ?authority; prov:wasDerivedFrom ?source.\n ?source omc:path ?path.\n} ORDER BY ?path",
+      "expected": [
+        {
+          "quote": "agent 시대의 cloud 야 입운구는 ㅇㅇ; 제대로 hswm 과 hoh 과 그 싹다 연결돼는거야 우리 기존 연구들과 ㅇㅇ",
+          "path": "records/2026-10-17/continuous-tool-growth/user-agent-cloud.txt",
+          "authority": "USER_PRIMARY"
+        }
+      ]
+    }
+  ]
+}

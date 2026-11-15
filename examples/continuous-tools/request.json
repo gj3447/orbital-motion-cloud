@@ -1,0 +1,6 @@
+{
+  "requestId": "triad-request-one",
+  "toolId": "triad-roles",
+  "message": "디멘션 워커, 메타휴모, 오퍼레이터 순서를 원문대로 확인해줘.",
+  "origin": "LOCAL_CLI"
+}

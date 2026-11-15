@@ -1,0 +1,259 @@
+{
+  "schema": "omc-opensource-probe/1",
+  "observedAt": "2026-10-17T13:24:01.672527+00:00",
+  "runnerSha256": "2376bf6b12db54af7dd6d116735c7026f45285bf233636ddacc0727dc7b2add9",
+  "environment": {
+    "python": "3.13.5 (main, Jul 15 2026, 20:25:40) [GCC 14.2.0]",
+    "platform": "Linux-7.0.14-5-pve-x86_64-with-glibc2.41",
+    "packages": [
+      {
+        "name": "annotated-types",
+        "version": "0.8.0"
+      },
+      {
+        "name": "anyio",
+        "version": "4.15.1"
+      },
+      {
+        "name": "attrs",
+        "version": "26.1.0"
+      },
+      {
+        "name": "autograd",
+        "version": "1.8.0"
+      },
+      {
+        "name": "certifi",
+        "version": "2026.7.22"
+      },
+      {
+        "name": "cffi",
+        "version": "2.1.1"
+      },
+      {
+        "name": "click",
+        "version": "8.5.0"
+      },
+      {
+        "name": "cryptography",
+        "version": "50.0.2"
+      },
+      {
+        "name": "h11",
+        "version": "0.16.0"
+      },
+      {
+        "name": "httpcore",
+        "version": "1.0.9"
+      },
+      {
+        "name": "httpx",
+        "version": "0.28.1"
+      },
+      {
+        "name": "httpx-sse",
+        "version": "0.4.3"
+      },
+      {
+        "name": "idna",
+        "version": "3.20"
+      },
+      {
+        "name": "jsonschema",
+        "version": "4.26.0"
+      },
+      {
+        "name": "jsonschema-specifications",
+        "version": "2025.9.1"
+      },
+      {
+        "name": "mcp",
+        "version": "1.26.0"
+      },
+      {
+        "name": "numpy",
+        "version": "2.2.6"
+      },
+      {
+        "name": "pycparser",
+        "version": "3.11"
+      },
+      {
+        "name": "pydantic",
+        "version": "2.14.1"
+      },
+      {
+        "name": "pydantic-settings",
+        "version": "2.16.0"
+      },
+      {
+        "name": "pydantic_core",
+        "version": "2.50.1"
+      },
+      {
+        "name": "PyJWT",
+        "version": "2.15.1"
+      },
+      {
+        "name": "python-dotenv",
+        "version": "1.2.4"
+      },
+      {
+        "name": "python-multipart",
+        "version": "0.0.32"
+      },
+      {
+        "name": "referencing",
+        "version": "0.37.0"
+      },
+      {
+        "name": "rpds-py",
+        "version": "2026.9.1"
+      },
+      {
+        "name": "scipy",
+        "version": "1.16.1"
+      },
+      {
+        "name": "sse-starlette",
+        "version": "3.5.0"
+      },
+      {
+        "name": "starlette",
+        "version": "1.8.0"
+      },
+      {
+        "name": "typing-inspection",
+        "version": "0.4.4"
+      },
+      {
+        "name": "typing_extensions",
+        "version": "4.16.0"
+      },
+      {
+        "name": "uvicorn",
+        "version": "0.54.0"
+      }
+    ]
+  },
+  "checks": [
+    {
+      "id": "pollux-goodput",
+      "result": "PASS",
+      "scope": "SYNTHETIC_GOODPUT_MODEL_ONLY",
+      "source": {
+        "project": "adaptdl",
+        "commit": "c793c7089bd307462686339d29707925c461f9a9",
+        "file": ".local/opensource-validation/adaptdl/adaptdl/adaptdl/goodput.py",
+        "sha256": "4a876a84a802177f80aae3783419dfa187b0d2a1b54c7ed3c2b90c4b81768e9d"
+      },
+      "input": {
+        "perfParams": [
+          0.05,
+          0.002,
+          0.1,
+          0.03,
+          0.02,
+          0.01,
+          1.5
+        ],
+        "gradParams": [
+          1.0,
+          64.0
+        ],
+        "initialBatch": 16,
+        "maxBatch": 256,
+        "atomicRange": [
+          1,
+          64
+        ],
+        "accumulation": true
+      },
+      "rows": [
+        {
+          "nodes": 1,
+          "replicas": 1,
+          "atomicBatch": 62,
+          "accumulationSteps": 1,
+          "predictedGoodput": 322.8002723362163,
+          "fixedAtomic16Goodput": 195.1219512139724,
+          "finiteOracleGoodput": 343.6880370095069,
+          "oracleConfigurations": 539
+        },
+        {
+          "nodes": 1,
+          "replicas": 2,
+          "atomicBatch": 62,
+          "accumulationSteps": 0,
+          "predictedGoodput": 629.3546545424169,
+          "fixedAtomic16Goodput": 356.2673130619398,
+          "finiteOracleGoodput": 633.3832944730742,
+          "oracleConfigurations": 347
+        },
+        {
+          "nodes": 1,
+          "replicas": 4,
+          "atomicBatch": 64,
+          "accumulationSteps": 0,
+          "predictedGoodput": 1092.2833256159768,
+          "fixedAtomic16Goodput": 613.597132692944,
+          "finiteOracleGoodput": 1092.2833256159768,
+          "oracleConfigurations": 206
+        },
+        {
+          "nodes": 2,
+          "replicas": 4,
+          "atomicBatch": 64,
+          "accumulationSteps": 0,
+          "predictedGoodput": 774.7867000331136,
+          "fixedAtomic16Goodput": 310.4377370173466,
+          "finiteOracleGoodput": 774.7867000331136,
+          "oracleConfigurations": 206
+        }
+      ],
+      "performanceMeasuredOnGpu": false
+    },
+    {
+      "id": "pollux-numpy-compatibility",
+      "result": "COMPATIBILITY_FAILURE",
+      "scope": "MODERN_NUMPY_NO_ACCUMULATION_BRANCH",
+      "source": {
+        "project": "adaptdl",
+        "commit": "c793c7089bd307462686339d29707925c461f9a9",
+        "file": ".local/opensource-validation/adaptdl/adaptdl/adaptdl/goodput.py",
+        "sha256": "4a876a84a802177f80aae3783419dfa187b0d2a1b54c7ed3c2b90c4b81768e9d"
+      },
+      "errorType": "AttributeError",
+      "error": "module 'numpy' has no attribute 'int'.\n`np.int` was a deprecated alias for the builtin `int`. To avoid this error in existing code, use `int` by itself. Doing this will not modify any behavior and is safe. When replacing `np.int`, you may wish to use e.g. `np.int64` or `np.int32` to specify the precision. If you wish to review your current use, check the release note link for additional information.\nThe aliases was originally deprecated in NumPy 1.20; for more details and guidance see the original release note at:\n    https://numpy.org/devdocs/release/1.20.0-notes.html#deprecations"
+    },
+    {
+      "id": "mcp-discovery",
+      "result": "PASS",
+      "scope": "IN_MEMORY_PROTOCOL_ONLY",
+      "source": {
+        "project": "mcp",
+        "commit": "3d9d34552a9ab8988acf8d06e4a705bd799fc32b",
+        "file": ".local/opensource-validation/mcp/src/mcp/shared/memory.py",
+        "sha256": "0ed3c56df6a5075e0d9b98594b9cd92c0c2b224ab064555c054c05701014d533"
+      },
+      "transport": "anyio memory streams",
+      "catalogBefore": [
+        "install_square"
+      ],
+      "catalogAfter": [
+        "install_square",
+        "square"
+      ],
+      "notifications": [
+        "notifications/tools/list_changed"
+      ],
+      "callOutput": "16",
+      "unknownToolRejected": true,
+      "invalidArgumentRejected": true,
+      "llmGeneratedTool": false,
+      "serverRestarted": false,
+      "externalNetworkUsed": false
+    }
+  ],
+  "cloudEfficacy": "NOT_EVALUATED"
+}

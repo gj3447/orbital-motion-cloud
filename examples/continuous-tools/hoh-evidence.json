@@ -1,0 +1,21 @@
+{
+  "id": "hoh-evidence",
+  "label": "HOH와 입운구 관계의 사용자 원문",
+  "description": "HOH 채팅을 OMC 기반 CHU·HSWM으로 구축하라는 발언과 출처를 돌려준다.",
+  "tags": [
+    "hoh",
+    "architecture"
+  ],
+  "sparql": "SELECT ?quote ?path WHERE {\n  ?claim omc:uid \"omc:continuous:hoh-chat-direction\"; omc:quote ?quote; prov:wasDerivedFrom ?source.\n  ?source omc:path ?path.\n} ORDER BY ?path",
+  "expected": [
+    {
+      "quote": "그렇게 언젠간 가줘야한다는거지 ㅇㅇ 일단 플라이휠부터 만들어줘봐봐 ㅇㅇ 그리고 그 hoh 채팅창 자체도 omc 기반의 chu hswm 이여야해 ㅇㅇ 제대로 깊이 생각해줘봐 ㅇㅇ 계획 표준 내가 말한 내용들 표준 그래프 엔지니어링으로 구축좀 해줘봐봐 ㅇㅇ",
+      "path": "records/2026-10-11/hoh-chat-flywheel/user-request.txt"
+    }
+  ],
+  "origin": {
+    "authority": "AI_AUTHORED",
+    "sourcePath": "records/2026-10-11/hoh-chat-flywheel/user-request.txt",
+    "sourceSha256": "78c319fc64be44cec8da733da0b81ede888e617f839fe754bf23aada25449117"
+  }
+}

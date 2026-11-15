@@ -1,0 +1,22 @@
+{
+  "schema": "omc-agent-graph-contract/1",
+  "schemaVersion": "omca:schema:runtime-v1",
+  "owner": "omca:owner:gateway",
+  "authority": "SECONDARY_AI",
+  "scope": "LOCAL_OPERATIONAL_EVIDENCE",
+  "types": ["SOURCE", "TOOL", "OBSERVATION", "AGENT", "RUN", "MESSAGE", "INVOCATION", "RESULT"],
+  "relations": {
+    "OBSERVES_TOOL": {"domain": "OBSERVATION", "range": "TOOL", "outgoing": "1", "meaning": "Time-scoped acquisition observation, separate from tool identity and service readiness."},
+    "USES_TOOL": {"domain": "INVOCATION", "range": "TOOL", "outgoing": "1", "meaning": "A recorded invocation uses this registered CLI adapter."},
+    "PERFORMED_BY": {"domain": "INVOCATION", "range": "AGENT", "outgoing": "1", "meaning": "The local runtime records this agent as invocation performer."},
+    "PRODUCED": {"domain": "INVOCATION", "range": "RESULT", "outgoing": "1", "meaning": "Invocation produced this result, without asserting its semantic correctness."},
+    "SENT_BY": {"domain": "MESSAGE", "range": "AGENT", "outgoing": "1", "meaning": "Sender of an A2A request or response observed by this gateway."},
+    "SENT_TO": {"domain": "MESSAGE", "range": "AGENT", "outgoing": "1", "meaning": "Registered recipient of the observed A2A message."},
+    "IN_RUN": {"domain": "MESSAGE", "range": "RUN", "outgoing": "1", "meaning": "Message belongs to this bounded workflow run."},
+    "RESULT_IN_RUN": {"domain": "RESULT", "range": "RUN", "outgoing": "1", "meaning": "Result was observed during this run."},
+    "REPLIES_TO": {"domain": "MESSAGE", "range": "MESSAGE", "outgoing": "0..1", "meaning": "Response refers to an earlier request; only this relation must be acyclic."},
+    "CARRIES": {"domain": "MESSAGE", "range": "RESULT", "outgoing": "0..1", "meaning": "Response includes this result by content digest."},
+    "BASED_ON": {"domain": "RESULT", "range": "RESULT", "outgoing": "0..1", "meaning": "Review consumed this observation; this is provenance, not proof of causality or truth."}
+  },
+  "questions": ["Which tools are acquired and which adapters are executable?", "Who sent each request and who replied?", "Which CLI invocation produced the observation?", "Which observation and model did the review consume?", "Can this native journal be replayed without writing live HSWM?"]
+}

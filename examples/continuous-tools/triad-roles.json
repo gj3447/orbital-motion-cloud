@@ -1,0 +1,29 @@
+{
+  "id": "triad-roles",
+  "label": "삼단 구조의 순서와 이름",
+  "description": "삼단 관계의 first/second/third 참여자만 순서대로 읽는다. 세부 권한이나 역할을 추론하지 않는다.",
+  "tags": [
+    "triad",
+    "architecture"
+  ],
+  "sparql": "SELECT ?role ?label WHERE {\n  ?r omc:uid \"omc:continuous:relation-triad\"; h:hasTypedReference ?ref.\n  ?ref h:role ?role; h:ordinal ?order; h:targetAtom ?target.\n  ?target omc:label ?label. FILTER(?order < 3)\n} ORDER BY ?order",
+  "expected": [
+    {
+      "role": "omc:role:first",
+      "label": "디멘션 워커"
+    },
+    {
+      "role": "omc:role:second",
+      "label": "METAHUMO"
+    },
+    {
+      "role": "omc:role:third",
+      "label": "오퍼레이터"
+    }
+  ],
+  "origin": {
+    "authority": "AI_AUTHORED",
+    "sourcePath": "records/2026-10-16/dimension-walker-metahumo-operator/user-verbatim.txt",
+    "sourceSha256": "166534467e783e91733dec813b6cc621080cb66fd5afbfca27fd086c08296901"
+  }
+}

@@ -1,0 +1,54 @@
+@prefix sh: <http://www.w3.org/ns/shacl#> .
+@prefix xsd: <http://www.w3.org/2001/XMLSchema#> .
+@prefix prov: <http://www.w3.org/ns/prov#> .
+@prefix omc: <https://gj3447.github.io/orbital_motion_cloud/continuous-tools/v1/> .
+@prefix h: <https://hswm.invalid/canonical-atom-v2/rdf/v1/vocab/> .
+
+# The content view is hash-bound to native HSWM atom payloads. The data graph
+# here is the explicitly selected union of its named graphs, never a write view.
+omc:ContentShape a sh:NodeShape ;
+    sh:targetSubjectsOf omc:uid ;
+    sh:property [ sh:path omc:uid ; sh:minCount 1 ; sh:maxCount 1 ; sh:datatype xsd:string ] ;
+    sh:property [ sh:path omc:label ; sh:minCount 1 ; sh:maxCount 1 ; sh:minLength 1 ] ;
+    sh:property [ sh:path omc:text ; sh:minCount 1 ; sh:maxCount 1 ; sh:minLength 1 ] ;
+    sh:property [ sh:path omc:authority ; sh:minCount 1 ; sh:maxCount 1 ; sh:in ( "USER_PRIMARY" "SECONDARY_AI" ) ] ;
+    sh:property [ sh:path omc:status ; sh:minCount 1 ; sh:maxCount 1 ] ;
+    sh:property [ sh:path h:contentSha256 ; sh:minCount 1 ; sh:maxCount 1 ; sh:pattern "^[0-9a-f]{64}$" ] ;
+    sh:property [ sh:path h:responsibilityOwner ; sh:minCount 1 ; sh:maxCount 1 ; sh:hasValue "omc:owner:continuous-tool-content" ] ;
+    sh:property [ sh:path prov:wasAttributedTo ; sh:minCount 1 ; sh:maxCount 1 ; sh:nodeKind sh:IRI ] .
+
+omc:SourceShape a sh:NodeShape ; sh:targetClass omc:SOURCE ;
+    sh:property [ sh:path omc:authority ; sh:hasValue "USER_PRIMARY" ] ;
+    sh:property [ sh:path omc:status ; sh:hasValue "SOURCE_ONLY" ] ;
+    sh:property [ sh:path omc:path ; sh:minCount 1 ; sh:maxCount 1 ; sh:datatype xsd:string ] ;
+    sh:property [ sh:path omc:sha256 ; sh:minCount 1 ; sh:maxCount 1 ; sh:pattern "^[0-9a-f]{64}$" ] .
+
+omc:UserAssertionShape a sh:NodeShape ; sh:targetClass omc:USER_ASSERTION ;
+    sh:property [ sh:path h:provenanceSource ; sh:minCount 1 ; sh:maxCount 1 ; sh:class omc:SOURCE ] ;
+    sh:property [ sh:path omc:authority ; sh:hasValue "USER_PRIMARY" ] ;
+    sh:property [ sh:path omc:status ; sh:hasValue "USER_ASSERTED_NOT_EMPIRICALLY_VERIFIED" ] ;
+    sh:property [ sh:path omc:quote ; sh:minCount 1 ; sh:maxCount 1 ; sh:equals omc:text ] ;
+    sh:property [ sh:path prov:wasDerivedFrom ; sh:minCount 1 ; sh:maxCount 1 ; sh:class omc:SOURCE ] .
+
+omc:InterpretationShape a sh:NodeShape ;
+    sh:targetClass omc:AI_INTERPRETATION, omc:CONCEPT, omc:RELATION ;
+    sh:property [ sh:path h:provenanceSource ; sh:minCount 1 ; sh:maxCount 1 ; sh:class omc:SOURCE ] ;
+    sh:property [ sh:path omc:authority ; sh:hasValue "SECONDARY_AI" ] ;
+    sh:property [ sh:path omc:status ; sh:hasValue "INTERPRETATION_NOT_USER_RATIFICATION" ] ;
+    sh:property [ sh:path prov:wasDerivedFrom ; sh:minCount 1 ; sh:class omc:SOURCE ] .
+
+omc:RelationShape a sh:NodeShape ; sh:targetClass omc:RELATION ;
+    sh:class h:ReifiedRelationAtomVersion ;
+    sh:property [ sh:path omc:predicate ; sh:minCount 1 ; sh:maxCount 1 ;
+        sh:in ( "growth-cycle" "capability-extension" "physical-placement" "resource-economy" "product-interface" "intelligence-hypothesis" "hoh-omc" "flywheel" "triad" "philosophy-realization" ) ] ;
+    sh:property [ sh:path h:hasTypedReference ; sh:minCount 4 ; sh:class h:TypedReference ] .
+
+omc:ReferenceShape a sh:NodeShape ; sh:targetClass h:TypedReference ;
+    sh:property [ sh:path h:sourceAtom ; sh:minCount 1 ; sh:maxCount 1 ; sh:nodeKind sh:IRI ;
+        sh:node [ sh:property [ sh:path omc:uid ; sh:minCount 1 ] ] ] ;
+    sh:property [ sh:path h:targetAtom ; sh:minCount 1 ; sh:maxCount 1 ; sh:nodeKind sh:IRI ;
+        sh:node [ sh:property [ sh:path omc:uid ; sh:minCount 1 ] ] ] ;
+    sh:property [ sh:path h:referenceType ; sh:minCount 1 ; sh:maxCount 1 ;
+        sh:in ( "omc:reference:member" "omc:reference:source" ) ] ;
+    sh:property [ sh:path h:role ; sh:minCount 1 ; sh:maxCount 1 ; sh:datatype xsd:string ] ;
+    sh:property [ sh:path h:ordinal ; sh:minCount 1 ; sh:maxCount 1 ; sh:datatype xsd:nonNegativeInteger ] .

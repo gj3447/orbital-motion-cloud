@@ -1,0 +1,1286 @@
+{
+  "schema": "omc-agent-cloud-research/1",
+  "schemaVersion": "omcr:v1",
+  "recordedAt": "2026-10-17T12:34:54.370Z",
+  "authority": "SECONDARY_AI",
+  "scope": "LOCAL_HSWM_RESEARCH",
+  "nodes": [
+    {
+      "uid": "omcr:s:voyager",
+      "type": "SOURCE",
+      "label": "Voyager: An Open-Ended Embodied Agent with Large Language Models",
+      "text": "외부 1차 원문. 문헌 주장과 OMC 적용 주장은 별도 원자에 기록한다.",
+      "authority": "PRIMARY_PUBLICATION",
+      "status": "SOURCE_ONLY",
+      "origin": "EXTERNAL_PRIMARY",
+      "creator": "Guanzhi Wang et al.",
+      "version": "arXiv:2305.16291v2 (2023-10-19)",
+      "url": "https://arxiv.org/html/2305.16291v2",
+      "locator": "§2.2–2.3; §4",
+      "path": ".local/agent-cloud-research/sources/voyager.html",
+      "sha256": "99535ed7540b1ddd2db5521bd471cd56dabdd59bc912681de3f85457e59007bc",
+      "bytes": 1361269,
+      "mediaType": "text/html",
+      "resolvedUrl": "https://arxiv.org/html/2305.16291v2",
+      "accessedAt": "2026-10-17T12:34:43.849484+00:00"
+    },
+    {
+      "uid": "omcr:f:voyager",
+      "type": "FINDING",
+      "label": "voyager",
+      "text": "성공을 확인한 실행 프로그램을 skill library에 추가하고, 다음 과제에서 검색·조합한다. 환경 피드백·실행 오류·자기 검증을 코드 수정에 사용한다.",
+      "limitation": "Minecraft 실험이며 검증기 오류와 실행 불가능한 과제 생성이 보고된다. 범용 클라우드의 자동 도구 품질을 입증하지 않는다.",
+      "authority": "SECONDARY_AI",
+      "status": "SOURCE_REPORTED",
+      "sources": [
+        "omcr:s:voyager"
+      ]
+    },
+    {
+      "uid": "omcr:s:pollux",
+      "type": "SOURCE",
+      "label": "Pollux: Co-adaptive Cluster Scheduling for Goodput-Optimized Deep Learning",
+      "text": "외부 1차 원문. 문헌 주장과 OMC 적용 주장은 별도 원자에 기록한다.",
+      "authority": "PRIMARY_PUBLICATION",
+      "status": "SOURCE_ONLY",
+      "origin": "EXTERNAL_PRIMARY",
+      "creator": "Aurick Qiao et al.",
+      "version": "OSDI 2021, pp. 1–18",
+      "url": "https://www.usenix.org/system/files/osdi21-qiao.pdf",
+      "locator": "§3 Definition 3.1; §4.1–4.2; p.3 footnote 1",
+      "path": ".local/agent-cloud-research/sources/pollux.pdf",
+      "sha256": "5d19b61a0c5dcb010b71ee0e395f9bffbdae1f50112f685ae12b2fdc0f9a20ad",
+      "bytes": 2892126,
+      "mediaType": "application/pdf",
+      "resolvedUrl": "https://www.usenix.org/system/files/osdi21-qiao.pdf",
+      "accessedAt": "2026-10-17T12:34:45.071793+00:00"
+    },
+    {
+      "uid": "omcr:f:pollux",
+      "type": "FINDING",
+      "label": "pollux",
+      "text": "학습 처리량과 통계적 효율을 곱한 goodput을 모델링해 GPU 할당과 batch/gradient accumulation을 함께 조정한다. 재할당 지연과 자원 공정성을 고려한다.",
+      "limitation": "DL 학습용 목적함수다. 당시 throughput model은 accelerator heterogeneity를 다루지 않는다. 일반 에이전트 효용이나 이기종 성능 보장이 아니다.",
+      "authority": "SECONDARY_AI",
+      "status": "SOURCE_REPORTED",
+      "sources": [
+        "omcr:s:pollux"
+      ]
+    },
+    {
+      "uid": "omcr:s:ray",
+      "type": "SOURCE",
+      "label": "Ray: A Distributed Framework for Emerging AI Applications",
+      "text": "외부 1차 원문. 문헌 주장과 OMC 적용 주장은 별도 원자에 기록한다.",
+      "authority": "PRIMARY_PUBLICATION",
+      "status": "SOURCE_ONLY",
+      "origin": "EXTERNAL_PRIMARY",
+      "creator": "Philipp Moritz et al.",
+      "version": "OSDI 2018, pp. 561–577",
+      "url": "https://www.usenix.org/system/files/osdi18-moritz.pdf",
+      "locator": "§3; §4.2.1–4.2.2; §7",
+      "path": ".local/agent-cloud-research/sources/ray.pdf",
+      "sha256": "066fecee9604ca232b5fbaeaa7dd260c88149a1be6dd4357ef16705986b99290",
+      "bytes": 5486963,
+      "mediaType": "application/pdf",
+      "resolvedUrl": "https://www.usenix.org/system/files/osdi18-moritz.pdf",
+      "accessedAt": "2026-10-17T12:34:46.908373+00:00"
+    },
+    {
+      "uid": "omcr:f:ray",
+      "type": "FINDING",
+      "label": "ray",
+      "text": "동적 task/actor 계산을 지원하고 제어 상태·lineage를 공유한다. scheduler는 자원 제약, 대기 시간과 입력 데이터 전송 시간을 고려한다.",
+      "limitation": "2018 논문의 구조를 현재 Ray 구현의 계약으로 취급하지 않는다. 계산 replay가 임의 외부 부작용의 정확히 한 번 실행을 보장하지 않는다.",
+      "authority": "SECONDARY_AI",
+      "status": "SOURCE_REPORTED",
+      "sources": [
+        "omcr:s:ray"
+      ]
+    },
+    {
+      "uid": "omcr:s:drf",
+      "type": "SOURCE",
+      "label": "Dominant Resource Fairness: Fair Allocation of Multiple Resource Types",
+      "text": "외부 1차 원문. 문헌 주장과 OMC 적용 주장은 별도 원자에 기록한다.",
+      "authority": "PRIMARY_PUBLICATION",
+      "status": "SOURCE_ONLY",
+      "origin": "EXTERNAL_PRIMARY",
+      "creator": "Ali Ghodsi et al.",
+      "version": "NSDI 2011",
+      "url": "https://www.usenix.org/events/nsdi11/tech/full_papers/Ghodsi.pdf",
+      "locator": "§3–4; §6",
+      "path": ".local/agent-cloud-research/sources/drf.pdf",
+      "sha256": "902dd5ab638e675220634fc38ff97e0ee8a661d487a01ccfdfd39e9e116280f8",
+      "bytes": 634335,
+      "mediaType": "application/pdf",
+      "resolvedUrl": "https://www.usenix.org/legacy/events/nsdi11/tech/full_papers/Ghodsi.pdf",
+      "accessedAt": "2026-10-17T12:34:48.371044+00:00"
+    },
+    {
+      "uid": "omcr:f:drf",
+      "type": "FINDING",
+      "label": "drf",
+      "text": "사용자별 자원 점유율 중 최대값인 dominant share에 max-min 공정성을 적용한다. 여러 자원을 동시에 요구하는 작업을 대상으로 공정성 성질을 분석한다.",
+      "limitation": "성질은 논문의 자원 수요·효용 가정에 의존한다. 이기종 GPU 속도, 네트워크 위치, 가격과 장기 기여 보상을 자동 해결하지 않는다.",
+      "authority": "SECONDARY_AI",
+      "status": "SOURCE_REPORTED",
+      "sources": [
+        "omcr:s:drf"
+      ]
+    },
+    {
+      "uid": "omcr:s:tvm",
+      "type": "SOURCE",
+      "label": "TVM: An Automated End-to-End Optimizing Compiler for Deep Learning",
+      "text": "외부 1차 원문. 문헌 주장과 OMC 적용 주장은 별도 원자에 기록한다.",
+      "authority": "PRIMARY_PUBLICATION",
+      "status": "SOURCE_ONLY",
+      "origin": "EXTERNAL_PRIMARY",
+      "creator": "Tianqi Chen et al.",
+      "version": "OSDI 2018, pp. 579–594",
+      "url": "https://www.usenix.org/system/files/osdi18-chen.pdf",
+      "locator": "§2–5; Fig. 3, Fig. 5",
+      "path": ".local/agent-cloud-research/sources/tvm.pdf",
+      "sha256": "0ddc28deb2d66ce460d019588ea326ce59bb08290dad09bc2f6ca372b64333c6",
+      "bytes": 1292153,
+      "mediaType": "application/pdf",
+      "resolvedUrl": "https://www.usenix.org/system/files/osdi18-chen.pdf",
+      "accessedAt": "2026-10-17T12:34:49.933506+00:00"
+    },
+    {
+      "uid": "omcr:f:tvm",
+      "type": "FINDING",
+      "label": "tvm",
+      "text": "고수준 그래프 최적화와 하드웨어별 tensor 연산 코드 생성을 결합한다. 여러 schedule 후보를 비용 모델과 측정으로 탐색한다.",
+      "limitation": "지원되는 tensor 연산과 target backend의 최적화다. 임의 생성 도구의 의미적 동일성이나 모든 기기에서의 우위를 보장하지 않는다.",
+      "authority": "SECONDARY_AI",
+      "status": "SOURCE_REPORTED",
+      "sources": [
+        "omcr:s:tvm"
+      ]
+    },
+    {
+      "uid": "omcr:s:distserve",
+      "type": "SOURCE",
+      "label": "DistServe: Disaggregating Prefill and Decoding for Goodput-optimized Large Language Model Serving",
+      "text": "외부 1차 원문. 문헌 주장과 OMC 적용 주장은 별도 원자에 기록한다.",
+      "authority": "PRIMARY_PUBLICATION",
+      "status": "SOURCE_ONLY",
+      "origin": "EXTERNAL_PRIMARY",
+      "creator": "Yinmin Zhong et al.",
+      "version": "OSDI 2024, pp. 193–210",
+      "url": "https://www.usenix.org/system/files/osdi24-zhong-yinmin.pdf",
+      "locator": "§3.3; §4.1–4.3; §6.1, §6.4",
+      "path": ".local/agent-cloud-research/sources/distserve.pdf",
+      "sha256": "bb03e59d6ec6550015901f3f78d7e68f5a07cad8ccacb12f72835a8b667341c1",
+      "bytes": 832045,
+      "mediaType": "application/pdf",
+      "resolvedUrl": "https://www.usenix.org/system/files/osdi24-zhong-yinmin.pdf",
+      "accessedAt": "2026-10-17T12:34:50.923721+00:00"
+    },
+    {
+      "uid": "omcr:f:distserve",
+      "type": "FINDING",
+      "label": "distserve",
+      "text": "prefill과 decode의 간섭·병렬화 요구를 구분하고 TTFT·TPOT 목표를 만족하는 goodput을 최적화한다. KV 전달 대역폭에 따라 배치 제약을 다르게 둔다.",
+      "limitation": "KV 전달 비용과 workload/SLO 조건을 만족해야 한다. 논문의 A100·NVLINK 실험을 Dell 10G·DGX 환경으로 직접 옮길 수 없다.",
+      "authority": "SECONDARY_AI",
+      "status": "SOURCE_REPORTED",
+      "sources": [
+        "omcr:s:distserve"
+      ]
+    },
+    {
+      "uid": "omcr:s:taichi",
+      "type": "SOURCE",
+      "label": "Prefill-Decode Aggregation or Disaggregation? Unifying Both for Goodput-Optimized LLM Serving",
+      "text": "외부 1차 원문. 문헌 주장과 OMC 적용 주장은 별도 원자에 기록한다.",
+      "authority": "PRIMARY_PUBLICATION",
+      "status": "SOURCE_ONLY",
+      "origin": "EXTERNAL_PRIMARY",
+      "creator": "Chao Wang et al.",
+      "version": "arXiv:2508.01989v1 (2025-08-04), preprint",
+      "url": "https://arxiv.org/html/2508.01989v1",
+      "locator": "§1; §2.5; §3.1–3.4",
+      "path": ".local/agent-cloud-research/sources/taichi.html",
+      "sha256": "4ea383b808b458498e1101a434e572296c01e1e8c0bd4b4c752c5aa290444d3a",
+      "bytes": 235789,
+      "mediaType": "text/html",
+      "resolvedUrl": "https://arxiv.org/html/2508.01989v1",
+      "accessedAt": "2026-10-17T12:34:50.992502+00:00"
+    },
+    {
+      "uid": "omcr:f:taichi",
+      "type": "FINDING",
+      "label": "taichi",
+      "text": "SLO 조합에 따라 aggregation과 disaggregation의 장점이 달라지는 사례를 제시한다. chunk size와 instance 비율, 요청 스케줄링으로 hybrid 구성을 제안한다.",
+      "limitation": "고정한 v1 preprint의 주장이다. 모든 workload에서의 최적성을 독립 검증한 것이 아니며, 구성 탐색과 전환 비용이 있다.",
+      "authority": "SECONDARY_AI",
+      "status": "SOURCE_REPORTED",
+      "sources": [
+        "omcr:s:taichi"
+      ]
+    },
+    {
+      "uid": "omcr:s:memgpt",
+      "type": "SOURCE",
+      "label": "MemGPT: Towards LLMs as Operating Systems",
+      "text": "외부 1차 원문. 문헌 주장과 OMC 적용 주장은 별도 원자에 기록한다.",
+      "authority": "PRIMARY_PUBLICATION",
+      "status": "SOURCE_ONLY",
+      "origin": "EXTERNAL_PRIMARY",
+      "creator": "Charles Packer et al.",
+      "version": "arXiv:2310.08560v2 (2024-02-12)",
+      "url": "https://arxiv.org/html/2310.08560v2",
+      "locator": "§2.1–2.4; §3",
+      "path": ".local/agent-cloud-research/sources/memgpt.html",
+      "sha256": "030ddb6f967d94b17b8fbce6ab2ad1c0ba619a326bc7af636a3798e04e266522",
+      "bytes": 134657,
+      "mediaType": "text/html",
+      "resolvedUrl": "https://arxiv.org/html/2310.08560v2",
+      "accessedAt": "2026-10-17T12:34:51.047937+00:00"
+    },
+    {
+      "uid": "omcr:f:memgpt",
+      "type": "FINDING",
+      "label": "memgpt",
+      "text": "고정된 prompt context와 외부 저장을 구분하고 함수 호출로 정보의 이동·검색·편집을 수행한다. 문맥 압력 알림과 pagination으로 넘침을 다룬다.",
+      "limitation": "외부 정보는 현재 문맥에 불러와야 LLM 입력이 된다. 저장 용량·검색 정확도·추론 비용의 무한성을 뜻하지 않는다.",
+      "authority": "SECONDARY_AI",
+      "status": "SOURCE_REPORTED",
+      "sources": [
+        "omcr:s:memgpt"
+      ]
+    },
+    {
+      "uid": "omcr:s:mcp",
+      "type": "SOURCE",
+      "label": "Model Context Protocol — Tools",
+      "text": "외부 1차 원문. 문헌 주장과 OMC 적용 주장은 별도 원자에 기록한다.",
+      "authority": "PRIMARY_PUBLICATION",
+      "status": "SOURCE_ONLY",
+      "origin": "EXTERNAL_PRIMARY",
+      "creator": "Model Context Protocol maintainers",
+      "version": "Specification 2025-11-25 (version-pinned)",
+      "url": "https://modelcontextprotocol.io/specification/2025-11-25/server/tools",
+      "locator": "Capabilities; Listing Tools; List Changed Notification; Output Schema",
+      "path": ".local/agent-cloud-research/sources/mcp.html",
+      "sha256": "25f6fe780629b80f2c21f3ccad8a465332cd3dd39da6045e7624b7f42619185e",
+      "bytes": 691624,
+      "mediaType": "text/html",
+      "resolvedUrl": "https://modelcontextprotocol.io/specification/2025-11-25/server/tools",
+      "accessedAt": "2026-10-17T12:34:51.235350+00:00"
+    },
+    {
+      "uid": "omcr:f:mcp",
+      "type": "FINDING",
+      "label": "mcp",
+      "text": "tools/list로 도구와 schema를 발견하고 tools/call로 실행한다. listChanged capability가 있는 서버는 목록 변경 알림을 제공한다.",
+      "limitation": "이 계약은 도구 발견·호출·목록 갱신을 정의한다. 도구 생성·검증·배치·학습 자체를 구현하지 않는다. draft의 변경과 혼용하지 않는다.",
+      "authority": "SECONDARY_AI",
+      "status": "SOURCE_REPORTED",
+      "sources": [
+        "omcr:s:mcp"
+      ]
+    },
+    {
+      "uid": "omcr:s:petals",
+      "type": "SOURCE",
+      "label": "Petals: Collaborative Inference and Fine-tuning of Large Models",
+      "text": "외부 1차 원문. 문헌 주장과 OMC 적용 주장은 별도 원자에 기록한다.",
+      "authority": "PRIMARY_PUBLICATION",
+      "status": "SOURCE_ONLY",
+      "origin": "EXTERNAL_PRIMARY",
+      "creator": "Alexander Borzunov et al.",
+      "version": "ACL 2023 System Demonstrations, pp. 558–568",
+      "url": "https://aclanthology.org/2023.acl-demo.54.pdf",
+      "locator": "§2.1; §3.2–3.3; Appendix A",
+      "path": ".local/agent-cloud-research/sources/petals.pdf",
+      "sha256": "8b744bd242b993f496e7c51fb37d19201c8eb80d72afb0f1f85965e0b1199a00",
+      "bytes": 635250,
+      "mediaType": "application/pdf",
+      "resolvedUrl": "https://aclanthology.org/2023.acl-demo.54.pdf",
+      "accessedAt": "2026-10-17T12:34:53.209186+00:00"
+    },
+    {
+      "uid": "omcr:f:petals",
+      "type": "FINDING",
+      "label": "petals",
+      "text": "참여 노드가 모델 블록을 나눠 보관한다. DHT 기반 위치 정보와 측정 throughput으로 부족한 블록을 배치하고 이탈 시 재배치·경로 복구를 수행한다.",
+      "limitation": "모델 블록 inference/fine-tuning 범위이며 일반 도구 cloud나 정산망과 동일하지 않다. 공개망의 지연·이탈·신뢰 문제가 남는다.",
+      "authority": "SECONDARY_AI",
+      "status": "SOURCE_REPORTED",
+      "sources": [
+        "omcr:s:petals"
+      ]
+    },
+    {
+      "uid": "omcr:s:bitcoin",
+      "type": "SOURCE",
+      "label": "Bitcoin: A Peer-to-Peer Electronic Cash System",
+      "text": "외부 1차 원문. 문헌 주장과 OMC 적용 주장은 별도 원자에 기록한다.",
+      "authority": "PRIMARY_PUBLICATION",
+      "status": "SOURCE_ONLY",
+      "origin": "EXTERNAL_PRIMARY",
+      "creator": "Satoshi Nakamoto",
+      "version": "2008 whitepaper",
+      "url": "https://bitcoin.org/bitcoin.pdf",
+      "locator": "§2–6",
+      "path": ".local/agent-cloud-research/sources/bitcoin.pdf",
+      "sha256": "b1674191a88ec5cdd733e4240a81803105dc412d6c6708d53ab94fc248f4f553",
+      "bytes": 184292,
+      "mediaType": "application/pdf",
+      "resolvedUrl": "https://bitcoin.org/bitcoin.pdf",
+      "accessedAt": "2026-10-17T12:34:54.370182+00:00"
+    },
+    {
+      "uid": "omcr:f:bitcoin",
+      "type": "FINDING",
+      "label": "bitcoin",
+      "text": "서명된 거래, timestamp chain과 hash proof-of-work로 이중 지불과 거래 순서 합의를 다룬다. 합의와 유인에 관한 전제를 명시한다.",
+      "limitation": "문서의 검증 대상은 거래·hash 작업이다. 임의 AI 계산 결과나 실제 GPU 제공량을 검증하는 증명은 이 문서에서 제시하지 않는다.",
+      "authority": "SECONDARY_AI",
+      "status": "SOURCE_REPORTED",
+      "sources": [
+        "omcr:s:bitcoin"
+      ]
+    },
+    {
+      "uid": "omcr:s:essay",
+      "type": "SOURCE",
+      "label": "essay",
+      "text": "기존 소유 원문을 바이트 해시로 참조한다.",
+      "authority": "USER_PRIMARY",
+      "status": "SOURCE_ONLY",
+      "origin": "USER_MESSAGE",
+      "path": "왜 입운구 아키텍쳐인가.txt",
+      "sha256": "1091fa9d14d3c7308bb4ccbe0f8c91afd3e8706f8d17d8de5dfa1f117c96fd7e",
+      "bytes": 3054
+    },
+    {
+      "uid": "omcr:s:growth",
+      "type": "SOURCE",
+      "label": "growth",
+      "text": "기존 소유 원문을 바이트 해시로 참조한다.",
+      "authority": "USER_PRIMARY",
+      "status": "SOURCE_ONLY",
+      "origin": "USER_MESSAGE",
+      "path": "records/2026-10-17/continuous-tool-growth/user-correction.txt",
+      "sha256": "31a8ccffd230ce00c17bd7ae02773d9c897f4a20a366a8dbf011c3e874a15c09",
+      "bytes": 229
+    },
+    {
+      "uid": "omcr:s:cloud",
+      "type": "SOURCE",
+      "label": "cloud",
+      "text": "기존 소유 원문을 바이트 해시로 참조한다.",
+      "authority": "USER_PRIMARY",
+      "status": "SOURCE_ONLY",
+      "origin": "USER_MESSAGE",
+      "path": "records/2026-10-17/continuous-tool-growth/user-agent-cloud.txt",
+      "sha256": "e0856aec8eb47a47153984c055e0488655ac6d34a2209d0f46f299f0b8890751",
+      "bytes": 138
+    },
+    {
+      "uid": "omcr:s:rebalance",
+      "type": "SOURCE",
+      "label": "rebalance",
+      "text": "기존 소유 원문을 바이트 해시로 참조한다.",
+      "authority": "USER_PRIMARY",
+      "status": "SOURCE_ONLY",
+      "origin": "USER_MESSAGE",
+      "path": "records/2026-10-17/agent-cloud-research/user-rebalancing.txt",
+      "sha256": "1d841fbb7fec8d01e9c5df0d1a41c9597eac3f477c9987c7f401c6ded50ac8f0",
+      "bytes": 56
+    },
+    {
+      "uid": "omcr:s:hswm",
+      "type": "SOURCE",
+      "label": "hswm",
+      "text": "기존 소유 원문을 바이트 해시로 참조한다.",
+      "authority": "SECONDARY_AI",
+      "status": "SOURCE_ONLY",
+      "origin": "LOCAL_RESEARCH",
+      "path": "docs/HSWM_GRAPH_CHU_OS_BOUNDARY.md",
+      "sha256": "59cb1f28b1d8a9b89cf8480acc9f5e4b0abadd896c74753307b0b2a01400e8bd",
+      "bytes": 7754
+    },
+    {
+      "uid": "omcr:s:existing",
+      "type": "SOURCE",
+      "label": "existing",
+      "text": "기존 소유 원문을 바이트 해시로 참조한다.",
+      "authority": "SECONDARY_AI",
+      "status": "SOURCE_ONLY",
+      "origin": "LOCAL_RESEARCH",
+      "path": "graph/continuous-tool-growth.json",
+      "sha256": "d14f04475e1f67ae84e01649160408c057c1864b0b71cd3701fae7ed5de86cee",
+      "bytes": 63891
+    },
+    {
+      "uid": "omcr:s:flywheel",
+      "type": "SOURCE",
+      "label": "flywheel",
+      "text": "기존 소유 원문을 바이트 해시로 참조한다.",
+      "authority": "SECONDARY_AI",
+      "status": "SOURCE_ONLY",
+      "origin": "LOCAL_RESEARCH",
+      "path": "docs/FLYWHEEL.md",
+      "sha256": "ea57b22b018a47e8a81277dec18b5c2014a9620ea512e883ad03516601104685",
+      "bytes": 8869
+    },
+    {
+      "uid": "omcr:r:cloud",
+      "type": "REQUIREMENT",
+      "label": "agent 시대의 cloud",
+      "text": "agent 시대의 cloud 야 입운구는 ㅇㅇ; 제대로 hswm 과 hoh 과 그 싹다 연결돼는거야 우리 기존 연구들과 ㅇㅇ",
+      "quote": "agent 시대의 cloud 야 입운구는 ㅇㅇ; 제대로 hswm 과 hoh 과 그 싹다 연결돼는거야 우리 기존 연구들과 ㅇㅇ",
+      "authority": "USER_PRIMARY",
+      "status": "USER_ASSERTED",
+      "sources": [
+        "omcr:s:cloud"
+      ]
+    },
+    {
+      "uid": "omcr:r:growth",
+      "type": "REQUIREMENT",
+      "label": "사용 중 도구의 지속 증가",
+      "text": "아니 서버 아키텍쳐 기존 구조는 이미 서버를 만들어두고 그 기능을 api 호출하는거잖아 입운구는 그 continuse 하게 도구들이 증가되는 구조라는거야 잘좀 생각해줘봐봐 ㅇㅇ",
+      "quote": "아니 서버 아키텍쳐 기존 구조는 이미 서버를 만들어두고 그 기능을 api 호출하는거잖아 입운구는 그 continuse 하게 도구들이 증가되는 구조라는거야 잘좀 생각해줘봐봐 ㅇㅇ",
+      "authority": "USER_PRIMARY",
+      "status": "USER_ASSERTED",
+      "sources": [
+        "omcr:s:growth"
+      ]
+    },
+    {
+      "uid": "omcr:r:rebalance",
+      "type": "REQUIREMENT",
+      "label": "최적화 리밸런싱도 핵심 동작",
+      "text": "리밸런싱도 핵심 동작임 최적화 리밸런싱",
+      "quote": "리밸런싱도 핵심 동작임 최적화 리밸런싱",
+      "authority": "USER_PRIMARY",
+      "status": "USER_ASSERTED",
+      "sources": [
+        "omcr:s:rebalance"
+      ]
+    },
+    {
+      "uid": "omcr:r:participation",
+      "type": "REQUIREMENT",
+      "label": "자원 기여와 이용 순환",
+      "text": "컴퓨팅자원을 제공하고, 코인을 받고 그 코인 기반으로 입운구 기반으로 초지능적인 초월적인 모든 도구와 툴을 가진 입운구라는 서버 아키텍쳐로 작업한다.",
+      "quote": "컴퓨팅자원을 제공하고, 코인을 받고 그 코인 기반으로 입운구 기반으로 초지능적인 초월적인 모든 도구와 툴을 가진 입운구라는 서버 아키텍쳐로 작업한다.",
+      "authority": "USER_PRIMARY",
+      "status": "USER_ASSERTED",
+      "sources": [
+        "omcr:s:essay"
+      ]
+    },
+    {
+      "uid": "omcr:c:omc",
+      "type": "COMPONENT",
+      "label": "입운구",
+      "text": "agent 시대의 cloud. 생성·재사용하는 프로그램과 실제 하드웨어 조건에 따른 최적화·리밸런싱을 함께 다룬다.",
+      "externalUid": "github:repo:1403344489",
+      "authority": "SECONDARY_AI",
+      "status": "INTERPRETATION",
+      "sources": [
+        "omcr:s:cloud"
+      ]
+    },
+    {
+      "uid": "omcr:c:hswm",
+      "type": "COMPONENT",
+      "label": "HSWM",
+      "text": "지속적 living harness·world model의 원자·역할·관계·전이·경험을 보존한다. 이번 결과는 그 native kernel에 수용한 연구 내용이며 전체 LLM 실행·학습을 대체하지 않는다.",
+      "externalUid": "sym:Concept:hswm",
+      "authority": "SECONDARY_AI",
+      "status": "INTERPRETATION",
+      "sources": [
+        "omcr:s:hswm"
+      ]
+    },
+    {
+      "uid": "omcr:c:hoh",
+      "type": "COMPONENT",
+      "label": "HOH",
+      "text": "사람과 기기의 참여 접점. 요청·실행·결과·명시적 평가를 OMC/HSWM과 잇는 기존 방향이다.",
+      "externalUid": "omc:continuous:relation-hoh-omc",
+      "authority": "SECONDARY_AI",
+      "status": "INTERPRETATION",
+      "sources": [
+        "omcr:s:existing"
+      ]
+    },
+    {
+      "uid": "omcr:c:triad",
+      "type": "COMPONENT",
+      "label": "디멘션 워커 → METAHUMO → 오퍼레이터",
+      "text": "사용자가 선언한 순서와 내부망·DellTower 관련 기존 원문을 참조한다. 오퍼레이터의 구체적 책임은 UNKNOWN이며 논문에서 추정하지 않는다.",
+      "externalUid": "omc:continuous:relation-triad",
+      "authority": "SECONDARY_AI",
+      "status": "INTERPRETATION",
+      "sources": [
+        "omcr:s:existing"
+      ]
+    },
+    {
+      "uid": "omcr:c:flywheel",
+      "type": "COMPONENT",
+      "label": "플라이휠",
+      "text": "같은 모델·총토큰 예산에서의 효용, 이용 수요, 검증된 자원 기여, 가용성, 다음 조직 개선의 조건부 순환이다.",
+      "externalUid": "omc:continuous:relation-flywheel",
+      "authority": "SECONDARY_AI",
+      "status": "INTERPRETATION",
+      "sources": [
+        "omcr:s:flywheel"
+      ]
+    },
+    {
+      "uid": "omcr:e:tools",
+      "type": "EVALUATION",
+      "label": "도구 성장의 효과",
+      "text": "고정 도구 / 신규 도구 생성·축적 / 재사용 제거를 동일 모델·총토큰 상한으로 비교. 숨긴 신규 과제에서 성공률, 실제 재사용률, 도구 선택 비용, 오류 전파를 측정한다.",
+      "falsifier": "도구 수가 늘어도 성공률이 오르지 않거나 선택 비용과 퇴행이 커지면 성장 효과를 인정하지 않는다.",
+      "authority": "SECONDARY_AI",
+      "status": "NOT_RUN",
+      "sources": [
+        "omcr:s:growth"
+      ]
+    },
+    {
+      "uid": "omcr:e:resources",
+      "type": "EVALUATION",
+      "label": "리밸런싱 순이득",
+      "text": "고정 배치 / 배치만 조정 / 실행 변형과 배치를 함께 조정. 같은 workload와 예산에서 p95 지연, SLO 충족 성공 작업/s, GPU·CPU 시간, bytes, 이동·재검증·탐색 비용, 공정성을 비교한다.",
+      "falsifier": "이동 비용을 포함하면 이득이 사라지는 경우, stale 관측, 과도한 반복 이동, 자원 제약 위반을 실패로 기록한다.",
+      "authority": "SECONDARY_AI",
+      "status": "NOT_RUN",
+      "sources": [
+        "omcr:s:rebalance"
+      ]
+    },
+    {
+      "uid": "omcr:e:memory",
+      "type": "EVALUATION",
+      "label": "지속 상태의 효용",
+      "text": "같은 자료·모델·총토큰 상한의 일반 검색과 HSWM 조직을 비교. 소비한 read-set/판본, retrieval·요약·실패 토큰과 다음 과제 효용을 기록한다.",
+      "falsifier": "정답 유출, 원문과 요약 불일치, 근거 없는 판본 혼합, 추가 토큰만으로 설명되는 개선은 효과 근거로 제외한다.",
+      "authority": "SECONDARY_AI",
+      "status": "NOT_RUN",
+      "sources": [
+        "omcr:s:hswm"
+      ]
+    },
+    {
+      "uid": "omcr:e:interface",
+      "type": "EVALUATION",
+      "label": "HOH-도구 연결",
+      "text": "요청 ID → 도구 판본 → 실행 → 결과 → 평가 ID를 잇고 새 도구 추가 뒤 재발견을 검사한다. 중복 요청과 지연·다른 실행의 평가를 함께 넣는다.",
+      "falsifier": "목록 알림만 발생하고 새 도구를 실제 발견하지 못하거나 평가가 다른 실행에 귀속되면 실패다.",
+      "authority": "SECONDARY_AI",
+      "status": "NOT_RUN",
+      "sources": [
+        "omcr:s:existing"
+      ]
+    },
+    {
+      "uid": "omcr:e:economy",
+      "type": "EVALUATION",
+      "label": "참여 플라이휠",
+      "text": "검증된 자원 제공·소비량과 가용성, 노드 이탈·복구, 재이용, 비용을 기록한다. 허위 기여·중복 receipt와 완료되지 않은 작업을 정산 입력에 넣어 거절 여부를 본다.",
+      "falsifier": "참가자 수·코인 발행량·단순 hash 일치만으로 유효 자원이나 과제 효용 증가를 인정하지 않는다.",
+      "authority": "SECONDARY_AI",
+      "status": "NOT_RUN",
+      "sources": [
+        "omcr:s:flywheel"
+      ]
+    },
+    {
+      "uid": "omcr:a:voyager",
+      "type": "RELATION",
+      "predicate": "APPLICATION",
+      "label": "voyager의 OMC 적용 제안",
+      "text": "검증된 도구 판본·실행 결과·실패 조건을 함께 보존하고 재사용 후보로 연결한다. 등록 수와 실제 재사용 성공을 구분한다.",
+      "authority": "SECONDARY_AI",
+      "status": "PROPOSED",
+      "sources": [
+        "omcr:s:voyager"
+      ],
+      "participants": [
+        {
+          "role": "finding",
+          "target": "omcr:f:voyager",
+          "ordinal": 0
+        },
+        {
+          "role": "requirement",
+          "target": "omcr:r:growth",
+          "ordinal": 1
+        },
+        {
+          "role": "component",
+          "target": "omcr:c:omc",
+          "ordinal": 2
+        },
+        {
+          "role": "evaluation",
+          "target": "omcr:e:tools",
+          "ordinal": 3
+        }
+      ]
+    },
+    {
+      "uid": "omcr:a:pollux",
+      "type": "RELATION",
+      "predicate": "APPLICATION",
+      "label": "pollux의 OMC 적용 제안",
+      "text": "도구 실행 구성과 자원 배치를 함께 탐색하고 이동·재시작·재검증 비용을 순이득에서 차감한다. OMC 과제별 효용은 별도로 정의한다.",
+      "authority": "SECONDARY_AI",
+      "status": "PROPOSED",
+      "sources": [
+        "omcr:s:pollux"
+      ],
+      "participants": [
+        {
+          "role": "finding",
+          "target": "omcr:f:pollux",
+          "ordinal": 0
+        },
+        {
+          "role": "requirement",
+          "target": "omcr:r:rebalance",
+          "ordinal": 1
+        },
+        {
+          "role": "component",
+          "target": "omcr:c:omc",
+          "ordinal": 2
+        },
+        {
+          "role": "evaluation",
+          "target": "omcr:e:resources",
+          "ordinal": 3
+        }
+      ]
+    },
+    {
+      "uid": "omcr:a:ray",
+      "type": "RELATION",
+      "predicate": "APPLICATION",
+      "label": "ray의 OMC 적용 제안",
+      "text": "프로그램·데이터 판본, 의존 관계, 입력 위치와 실행 결과를 연결한다. 재시도 시 실제 효과의 중복 여부를 별도 기록한다.",
+      "authority": "SECONDARY_AI",
+      "status": "PROPOSED",
+      "sources": [
+        "omcr:s:ray"
+      ],
+      "participants": [
+        {
+          "role": "finding",
+          "target": "omcr:f:ray",
+          "ordinal": 0
+        },
+        {
+          "role": "requirement",
+          "target": "omcr:r:cloud",
+          "ordinal": 1
+        },
+        {
+          "role": "component",
+          "target": "omcr:c:hswm",
+          "ordinal": 2
+        },
+        {
+          "role": "evaluation",
+          "target": "omcr:e:resources",
+          "ordinal": 3
+        }
+      ]
+    },
+    {
+      "uid": "omcr:a:drf",
+      "type": "RELATION",
+      "predicate": "APPLICATION",
+      "label": "drf의 OMC 적용 제안",
+      "text": "CPU·RAM·GPU·대역폭의 물리 단위를 보존하고 자원별 용량으로 정규화한다. 공정성 제약과 과제 효용·경제 보상을 별도 필드로 둔다.",
+      "authority": "SECONDARY_AI",
+      "status": "PROPOSED",
+      "sources": [
+        "omcr:s:drf"
+      ],
+      "participants": [
+        {
+          "role": "finding",
+          "target": "omcr:f:drf",
+          "ordinal": 0
+        },
+        {
+          "role": "requirement",
+          "target": "omcr:r:rebalance",
+          "ordinal": 1
+        },
+        {
+          "role": "component",
+          "target": "omcr:c:omc",
+          "ordinal": 2
+        },
+        {
+          "role": "evaluation",
+          "target": "omcr:e:resources",
+          "ordinal": 3
+        }
+      ]
+    },
+    {
+      "uid": "omcr:a:tvm",
+      "type": "RELATION",
+      "predicate": "APPLICATION",
+      "label": "tvm의 OMC 적용 제안",
+      "text": "동일 도구의 하드웨어별 실행 변형을 판본으로 연결한다. 정답 동등성을 검사한 뒤 profiling·컴파일 비용까지 포함해 배치를 선택한다.",
+      "authority": "SECONDARY_AI",
+      "status": "PROPOSED",
+      "sources": [
+        "omcr:s:tvm"
+      ],
+      "participants": [
+        {
+          "role": "finding",
+          "target": "omcr:f:tvm",
+          "ordinal": 0
+        },
+        {
+          "role": "requirement",
+          "target": "omcr:r:rebalance",
+          "ordinal": 1
+        },
+        {
+          "role": "component",
+          "target": "omcr:c:omc",
+          "ordinal": 2
+        },
+        {
+          "role": "evaluation",
+          "target": "omcr:e:resources",
+          "ordinal": 3
+        }
+      ]
+    },
+    {
+      "uid": "omcr:a:distserve",
+      "type": "RELATION",
+      "predicate": "APPLICATION",
+      "label": "distserve의 OMC 적용 제안",
+      "text": "분리·동거·복제 후보를 모두 남기고 실제 link throughput, KV 크기, 대기열, TTFT/TPOT 목표로 비교한다. 대역폭 미관측은 UNKNOWN이다.",
+      "authority": "SECONDARY_AI",
+      "status": "PROPOSED",
+      "sources": [
+        "omcr:s:distserve"
+      ],
+      "participants": [
+        {
+          "role": "finding",
+          "target": "omcr:f:distserve",
+          "ordinal": 0
+        },
+        {
+          "role": "requirement",
+          "target": "omcr:r:rebalance",
+          "ordinal": 1
+        },
+        {
+          "role": "component",
+          "target": "omcr:c:omc",
+          "ordinal": 2
+        },
+        {
+          "role": "evaluation",
+          "target": "omcr:e:resources",
+          "ordinal": 3
+        }
+      ]
+    },
+    {
+      "uid": "omcr:a:taichi",
+      "type": "RELATION",
+      "predicate": "APPLICATION",
+      "label": "taichi의 OMC 적용 제안",
+      "text": "분산을 고정 목표로 삼지 않고 관측된 목표·환경에 맞게 실행 구성을 리밸런싱한다. 큰 workload 변화와 비용 회수 조건을 전환 트리거로 평가한다.",
+      "authority": "SECONDARY_AI",
+      "status": "PROPOSED",
+      "sources": [
+        "omcr:s:taichi"
+      ],
+      "participants": [
+        {
+          "role": "finding",
+          "target": "omcr:f:taichi",
+          "ordinal": 0
+        },
+        {
+          "role": "requirement",
+          "target": "omcr:r:rebalance",
+          "ordinal": 1
+        },
+        {
+          "role": "component",
+          "target": "omcr:c:omc",
+          "ordinal": 2
+        },
+        {
+          "role": "evaluation",
+          "target": "omcr:e:resources",
+          "ordinal": 3
+        }
+      ]
+    },
+    {
+      "uid": "omcr:a:memgpt",
+      "type": "RELATION",
+      "predicate": "APPLICATION",
+      "label": "memgpt의 OMC 적용 제안",
+      "text": "HSWM 전체 상태와 매번 소비된 국소 read-set을 구분하고 출처 판본·retrieval·요약 비용을 남긴다. HSWM의 관계·전이·학습은 별도 계약을 유지한다.",
+      "authority": "SECONDARY_AI",
+      "status": "PROPOSED",
+      "sources": [
+        "omcr:s:memgpt"
+      ],
+      "participants": [
+        {
+          "role": "finding",
+          "target": "omcr:f:memgpt",
+          "ordinal": 0
+        },
+        {
+          "role": "requirement",
+          "target": "omcr:r:cloud",
+          "ordinal": 1
+        },
+        {
+          "role": "component",
+          "target": "omcr:c:hswm",
+          "ordinal": 2
+        },
+        {
+          "role": "evaluation",
+          "target": "omcr:e:memory",
+          "ordinal": 3
+        }
+      ]
+    },
+    {
+      "uid": "omcr:a:mcp",
+      "type": "RELATION",
+      "predicate": "APPLICATION",
+      "label": "mcp의 OMC 적용 제안",
+      "text": "HOH와 agent가 검증 후 추가된 도구를 다시 발견하도록 판본과 목록 갱신을 연결한다. UI 요청·실행·평가의 상관 ID는 별도 보존한다.",
+      "authority": "SECONDARY_AI",
+      "status": "PROPOSED",
+      "sources": [
+        "omcr:s:mcp"
+      ],
+      "participants": [
+        {
+          "role": "finding",
+          "target": "omcr:f:mcp",
+          "ordinal": 0
+        },
+        {
+          "role": "requirement",
+          "target": "omcr:r:growth",
+          "ordinal": 1
+        },
+        {
+          "role": "component",
+          "target": "omcr:c:hoh",
+          "ordinal": 2
+        },
+        {
+          "role": "evaluation",
+          "target": "omcr:e:interface",
+          "ordinal": 3
+        }
+      ]
+    },
+    {
+      "uid": "omcr:a:petals",
+      "type": "RELATION",
+      "predicate": "APPLICATION",
+      "label": "petals의 OMC 적용 제안",
+      "text": "자원 기여를 관측된 용량·위치·가용성·이탈 이력과 연결하고 실제로 사용 가능한 작업 경로를 평가한다. 참가자 수 자체를 성능으로 세지 않는다.",
+      "authority": "SECONDARY_AI",
+      "status": "PROPOSED",
+      "sources": [
+        "omcr:s:petals"
+      ],
+      "participants": [
+        {
+          "role": "finding",
+          "target": "omcr:f:petals",
+          "ordinal": 0
+        },
+        {
+          "role": "requirement",
+          "target": "omcr:r:participation",
+          "ordinal": 1
+        },
+        {
+          "role": "component",
+          "target": "omcr:c:flywheel",
+          "ordinal": 2
+        },
+        {
+          "role": "evaluation",
+          "target": "omcr:e:economy",
+          "ordinal": 3
+        }
+      ]
+    },
+    {
+      "uid": "omcr:a:bitcoin",
+      "type": "RELATION",
+      "predicate": "APPLICATION",
+      "label": "bitcoin의 OMC 적용 제안",
+      "text": "실행·기여 검증과 정산 기록을 분리한다. 검증된 receipt를 정산 입력으로 연결하되 blockchain 기록만으로 작업 성공을 인정하지 않는다. MHC 방식은 미정이다.",
+      "authority": "SECONDARY_AI",
+      "status": "PROPOSED",
+      "sources": [
+        "omcr:s:bitcoin"
+      ],
+      "participants": [
+        {
+          "role": "finding",
+          "target": "omcr:f:bitcoin",
+          "ordinal": 0
+        },
+        {
+          "role": "requirement",
+          "target": "omcr:r:participation",
+          "ordinal": 1
+        },
+        {
+          "role": "component",
+          "target": "omcr:c:flywheel",
+          "ordinal": 2
+        },
+        {
+          "role": "evaluation",
+          "target": "omcr:e:economy",
+          "ordinal": 3
+        }
+      ]
+    },
+    {
+      "uid": "omcr:a:loop",
+      "type": "RELATION",
+      "predicate": "COEVOLUTION",
+      "label": "도구 성장·최적화 리밸런싱·경험의 연결",
+      "text": "HOH 요청 → HSWM 국소 상태 → 도구 선택·생성·검증 → 프로그램/데이터/자원 공동 배치 → 실행·독립 평가 → 다음 도구·배치·관계 개선. 기여·정산은 검증된 결과를 입력으로 받는다. 이 연결의 효용은 미실험이다.",
+      "authority": "SECONDARY_AI",
+      "status": "PROPOSED",
+      "sources": [
+        "omcr:s:essay",
+        "omcr:s:rebalance"
+      ],
+      "participants": [
+        {
+          "role": "growth",
+          "target": "omcr:r:growth",
+          "ordinal": 0
+        },
+        {
+          "role": "rebalance",
+          "target": "omcr:r:rebalance",
+          "ordinal": 1
+        },
+        {
+          "role": "world",
+          "target": "omcr:c:hswm",
+          "ordinal": 2
+        },
+        {
+          "role": "interface",
+          "target": "omcr:c:hoh",
+          "ordinal": 3
+        },
+        {
+          "role": "community",
+          "target": "omcr:c:flywheel",
+          "ordinal": 4
+        },
+        {
+          "role": "evaluation",
+          "target": "omcr:e:resources",
+          "ordinal": 5
+        }
+      ]
+    },
+    {
+      "uid": "omcr:a:qualifies",
+      "type": "RELATION",
+      "predicate": "QUALIFIES",
+      "label": "분리 배치의 적용 조건 비교",
+      "text": "TaiChi의 조건별 비교를 DistServe의 적용 범위를 검토하는 근거로 연결한다. 논문 간 우열의 독립 재현이나 직접 반증으로 승격하지 않는다.",
+      "authority": "SECONDARY_AI",
+      "status": "PROPOSED",
+      "sources": [
+        "omcr:s:distserve",
+        "omcr:s:taichi"
+      ],
+      "participants": [
+        {
+          "role": "earlier",
+          "target": "omcr:f:distserve",
+          "ordinal": 0
+        },
+        {
+          "role": "comparison",
+          "target": "omcr:f:taichi",
+          "ordinal": 1
+        },
+        {
+          "role": "requirement",
+          "target": "omcr:r:rebalance",
+          "ordinal": 2
+        },
+        {
+          "role": "evaluation",
+          "target": "omcr:e:resources",
+          "ordinal": 3
+        }
+      ]
+    }
+  ],
+  "relations": {
+    "APPLICATION": [
+      [
+        "finding",
+        "FINDING"
+      ],
+      [
+        "requirement",
+        "REQUIREMENT"
+      ],
+      [
+        "component",
+        "COMPONENT"
+      ],
+      [
+        "evaluation",
+        "EVALUATION"
+      ]
+    ],
+    "COEVOLUTION": [
+      [
+        "growth",
+        "REQUIREMENT"
+      ],
+      [
+        "rebalance",
+        "REQUIREMENT"
+      ],
+      [
+        "world",
+        "COMPONENT"
+      ],
+      [
+        "interface",
+        "COMPONENT"
+      ],
+      [
+        "community",
+        "COMPONENT"
+      ],
+      [
+        "evaluation",
+        "EVALUATION"
+      ]
+    ],
+    "QUALIFIES": [
+      [
+        "earlier",
+        "FINDING"
+      ],
+      [
+        "comparison",
+        "FINDING"
+      ],
+      [
+        "requirement",
+        "REQUIREMENT"
+      ],
+      [
+        "evaluation",
+        "EVALUATION"
+      ]
+    ]
+  },
+  "questions": [
+    {
+      "id": "user-core",
+      "sparql": "SELECT ?uid ?quote WHERE { ?s a r:REQUIREMENT; r:uid ?uid; r:quote ?quote } ORDER BY ?uid",
+      "expected": [
+        {
+          "uid": "omcr:r:cloud",
+          "quote": "agent 시대의 cloud 야 입운구는 ㅇㅇ; 제대로 hswm 과 hoh 과 그 싹다 연결돼는거야 우리 기존 연구들과 ㅇㅇ"
+        },
+        {
+          "uid": "omcr:r:growth",
+          "quote": "아니 서버 아키텍쳐 기존 구조는 이미 서버를 만들어두고 그 기능을 api 호출하는거잖아 입운구는 그 continuse 하게 도구들이 증가되는 구조라는거야 잘좀 생각해줘봐봐 ㅇㅇ"
+        },
+        {
+          "uid": "omcr:r:participation",
+          "quote": "컴퓨팅자원을 제공하고, 코인을 받고 그 코인 기반으로 입운구 기반으로 초지능적인 초월적인 모든 도구와 툴을 가진 입운구라는 서버 아키텍쳐로 작업한다."
+        },
+        {
+          "uid": "omcr:r:rebalance",
+          "quote": "리밸런싱도 핵심 동작임 최적화 리밸런싱"
+        }
+      ]
+    },
+    {
+      "id": "growth-evidence",
+      "sparql": "SELECT ?paper ?url WHERE { ?a r:predicate \"APPLICATION\"; h:hasTypedReference [ h:role \"omcr:role:requirement\"; h:targetAtom [ r:uid \"omcr:r:growth\" ] ]; h:hasTypedReference [ h:role \"omcr:role:finding\"; h:targetAtom [ prov:wasDerivedFrom ?source ] ]. ?source r:label ?paper; r:url ?url } ORDER BY ?paper",
+      "expected": [
+        {
+          "paper": "Model Context Protocol — Tools",
+          "url": "https://modelcontextprotocol.io/specification/2025-11-25/server/tools"
+        },
+        {
+          "paper": "Voyager: An Open-Ended Embodied Agent with Large Language Models",
+          "url": "https://arxiv.org/html/2305.16291v2"
+        }
+      ]
+    },
+    {
+      "id": "rebalance-evidence",
+      "sparql": "SELECT ?paper ?url WHERE { ?a r:predicate \"APPLICATION\"; h:hasTypedReference [ h:role \"omcr:role:requirement\"; h:targetAtom [ r:uid \"omcr:r:rebalance\" ] ]; h:hasTypedReference [ h:role \"omcr:role:finding\"; h:targetAtom [ prov:wasDerivedFrom ?source ] ]. ?source r:label ?paper; r:url ?url } ORDER BY ?paper",
+      "expected": [
+        {
+          "paper": "DistServe: Disaggregating Prefill and Decoding for Goodput-optimized Large Language Model Serving",
+          "url": "https://www.usenix.org/system/files/osdi24-zhong-yinmin.pdf"
+        },
+        {
+          "paper": "Dominant Resource Fairness: Fair Allocation of Multiple Resource Types",
+          "url": "https://www.usenix.org/events/nsdi11/tech/full_papers/Ghodsi.pdf"
+        },
+        {
+          "paper": "Pollux: Co-adaptive Cluster Scheduling for Goodput-Optimized Deep Learning",
+          "url": "https://www.usenix.org/system/files/osdi21-qiao.pdf"
+        },
+        {
+          "paper": "Prefill-Decode Aggregation or Disaggregation? Unifying Both for Goodput-Optimized LLM Serving",
+          "url": "https://arxiv.org/html/2508.01989v1"
+        },
+        {
+          "paper": "TVM: An Automated End-to-End Optimizing Compiler for Deep Learning",
+          "url": "https://www.usenix.org/system/files/osdi18-chen.pdf"
+        }
+      ]
+    },
+    {
+      "id": "limits",
+      "sparql": "SELECT ?uid ?limitation WHERE { ?s a r:FINDING; r:uid ?uid; r:limitation ?limitation } ORDER BY ?uid",
+      "expected": [
+        {
+          "uid": "omcr:f:bitcoin",
+          "limitation": "문서의 검증 대상은 거래·hash 작업이다. 임의 AI 계산 결과나 실제 GPU 제공량을 검증하는 증명은 이 문서에서 제시하지 않는다."
+        },
+        {
+          "uid": "omcr:f:distserve",
+          "limitation": "KV 전달 비용과 workload/SLO 조건을 만족해야 한다. 논문의 A100·NVLINK 실험을 Dell 10G·DGX 환경으로 직접 옮길 수 없다."
+        },
+        {
+          "uid": "omcr:f:drf",
+          "limitation": "성질은 논문의 자원 수요·효용 가정에 의존한다. 이기종 GPU 속도, 네트워크 위치, 가격과 장기 기여 보상을 자동 해결하지 않는다."
+        },
+        {
+          "uid": "omcr:f:mcp",
+          "limitation": "이 계약은 도구 발견·호출·목록 갱신을 정의한다. 도구 생성·검증·배치·학습 자체를 구현하지 않는다. draft의 변경과 혼용하지 않는다."
+        },
+        {
+          "uid": "omcr:f:memgpt",
+          "limitation": "외부 정보는 현재 문맥에 불러와야 LLM 입력이 된다. 저장 용량·검색 정확도·추론 비용의 무한성을 뜻하지 않는다."
+        },
+        {
+          "uid": "omcr:f:petals",
+          "limitation": "모델 블록 inference/fine-tuning 범위이며 일반 도구 cloud나 정산망과 동일하지 않다. 공개망의 지연·이탈·신뢰 문제가 남는다."
+        },
+        {
+          "uid": "omcr:f:pollux",
+          "limitation": "DL 학습용 목적함수다. 당시 throughput model은 accelerator heterogeneity를 다루지 않는다. 일반 에이전트 효용이나 이기종 성능 보장이 아니다."
+        },
+        {
+          "uid": "omcr:f:ray",
+          "limitation": "2018 논문의 구조를 현재 Ray 구현의 계약으로 취급하지 않는다. 계산 replay가 임의 외부 부작용의 정확히 한 번 실행을 보장하지 않는다."
+        },
+        {
+          "uid": "omcr:f:taichi",
+          "limitation": "고정한 v1 preprint의 주장이다. 모든 workload에서의 최적성을 독립 검증한 것이 아니며, 구성 탐색과 전환 비용이 있다."
+        },
+        {
+          "uid": "omcr:f:tvm",
+          "limitation": "지원되는 tensor 연산과 target backend의 최적화다. 임의 생성 도구의 의미적 동일성이나 모든 기기에서의 우위를 보장하지 않는다."
+        },
+        {
+          "uid": "omcr:f:voyager",
+          "limitation": "Minecraft 실험이며 검증기 오류와 실행 불가능한 과제 생성이 보고된다. 범용 클라우드의 자동 도구 품질을 입증하지 않는다."
+        }
+      ]
+    },
+    {
+      "id": "unrun-evaluations",
+      "sparql": "SELECT ?uid ?status WHERE { ?s a r:EVALUATION; r:uid ?uid; r:status ?status } ORDER BY ?uid",
+      "expected": [
+        {
+          "uid": "omcr:e:economy",
+          "status": "NOT_RUN"
+        },
+        {
+          "uid": "omcr:e:interface",
+          "status": "NOT_RUN"
+        },
+        {
+          "uid": "omcr:e:memory",
+          "status": "NOT_RUN"
+        },
+        {
+          "uid": "omcr:e:resources",
+          "status": "NOT_RUN"
+        },
+        {
+          "uid": "omcr:e:tools",
+          "status": "NOT_RUN"
+        }
+      ]
+    },
+    {
+      "id": "research-links",
+      "sparql": "SELECT ?uid ?externalUid WHERE { ?s a r:COMPONENT; r:uid ?uid; r:externalUid ?externalUid } ORDER BY ?uid",
+      "expected": [
+        {
+          "uid": "omcr:c:flywheel",
+          "externalUid": "omc:continuous:relation-flywheel"
+        },
+        {
+          "uid": "omcr:c:hoh",
+          "externalUid": "omc:continuous:relation-hoh-omc"
+        },
+        {
+          "uid": "omcr:c:hswm",
+          "externalUid": "sym:Concept:hswm"
+        },
+        {
+          "uid": "omcr:c:omc",
+          "externalUid": "github:repo:1403344489"
+        },
+        {
+          "uid": "omcr:c:triad",
+          "externalUid": "omc:continuous:relation-triad"
+        }
+      ]
+    }
+  ]
+}

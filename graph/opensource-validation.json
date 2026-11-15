@@ -1,0 +1,1319 @@
+{
+  "schema": "omc-agent-cloud-research/1",
+  "schemaVersion": "omcr:oss:v1",
+  "recordedAt": "2026-10-17T13:11:42.394Z",
+  "authority": "SECONDARY_AI",
+  "scope": "LOCAL_HSWM_RESEARCH",
+  "nodes": [
+    {
+      "uid": "omcr:oss:s:voyager",
+      "type": "SOURCE",
+      "label": "MineDojo/Voyager",
+      "text": "공식 저장소의 고정 commit 원문과 코드. 정적 분석과 실행 관측은 별도 원자다.",
+      "authority": "PRIMARY_PUBLICATION",
+      "status": "SOURCE_ONLY",
+      "origin": "EXTERNAL_PRIMARY",
+      "project": "voyager",
+      "creator": "MineDojo",
+      "version": "main@55e45a880755d0c8c66ca7fb5fe7962ac8974f89",
+      "commit": "55e45a880755d0c8c66ca7fb5fe7962ac8974f89",
+      "commitTime": "2023-07-27T07:35:42Z",
+      "url": "https://raw.githubusercontent.com/MineDojo/Voyager/55e45a880755d0c8c66ca7fb5fe7962ac8974f89/README.md",
+      "locator": "README 및 files에 명시한 코드/의존성/라이선스",
+      "path": ".local/opensource-validation/voyager/README.md",
+      "sha256": "36fd5653c731f5b20189013f8552e77fefc182093f664288d6ce836e3efc111a",
+      "bytes": 6737,
+      "accessedAt": "2026-10-17T13:04:08.816649+00:00",
+      "files": [
+        {
+          "path": ".local/opensource-validation/voyager/README.md",
+          "upstreamPath": "README.md",
+          "url": "https://raw.githubusercontent.com/MineDojo/Voyager/55e45a880755d0c8c66ca7fb5fe7962ac8974f89/README.md",
+          "sha256": "36fd5653c731f5b20189013f8552e77fefc182093f664288d6ce836e3efc111a",
+          "bytes": 6737
+        },
+        {
+          "path": ".local/opensource-validation/voyager/LICENSE",
+          "upstreamPath": "LICENSE",
+          "url": "https://raw.githubusercontent.com/MineDojo/Voyager/55e45a880755d0c8c66ca7fb5fe7962ac8974f89/LICENSE",
+          "sha256": "2319d24336f653a0438af96fb57ccbabbfc9b8a0dd9ddbbfb9854701376adc01",
+          "bytes": 1070
+        },
+        {
+          "path": ".local/opensource-validation/voyager/voyager/agents/skill.py",
+          "upstreamPath": "voyager/agents/skill.py",
+          "url": "https://raw.githubusercontent.com/MineDojo/Voyager/55e45a880755d0c8c66ca7fb5fe7962ac8974f89/voyager/agents/skill.py",
+          "sha256": "1029c13a2857f55b66ca677a52bc8c60bcfe115c7a860c51acc7d8eab40e31bc",
+          "bytes": 4990
+        },
+        {
+          "path": ".local/opensource-validation/voyager/requirements.txt",
+          "upstreamPath": "requirements.txt",
+          "url": "https://raw.githubusercontent.com/MineDojo/Voyager/55e45a880755d0c8c66ca7fb5fe7962ac8974f89/requirements.txt",
+          "sha256": "2e4f3f03821271248ca1d66e2c92240482b523e432013bc537a58ffdee098b33",
+          "bytes": 147
+        }
+      ]
+    },
+    {
+      "uid": "omcr:oss:s:adaptdl",
+      "type": "SOURCE",
+      "label": "petuum/adaptdl",
+      "text": "공식 저장소의 고정 commit 원문과 코드. 정적 분석과 실행 관측은 별도 원자다.",
+      "authority": "PRIMARY_PUBLICATION",
+      "status": "SOURCE_ONLY",
+      "origin": "EXTERNAL_PRIMARY",
+      "project": "adaptdl",
+      "creator": "petuum",
+      "version": "osdi21-artifact@c793c7089bd307462686339d29707925c461f9a9",
+      "commit": "c793c7089bd307462686339d29707925c461f9a9",
+      "commitTime": "2021-08-23T17:08:47Z",
+      "url": "https://raw.githubusercontent.com/petuum/adaptdl/c793c7089bd307462686339d29707925c461f9a9/README.md",
+      "locator": "README 및 files에 명시한 코드/의존성/라이선스",
+      "path": ".local/opensource-validation/adaptdl/README.md",
+      "sha256": "e0113e79e8ff8269bc202883a1779557ddad24191c84c8b5b33934831ee5b9c3",
+      "bytes": 2099,
+      "accessedAt": "2026-10-17T13:04:09.719994+00:00",
+      "files": [
+        {
+          "path": ".local/opensource-validation/adaptdl/README.md",
+          "upstreamPath": "README.md",
+          "url": "https://raw.githubusercontent.com/petuum/adaptdl/c793c7089bd307462686339d29707925c461f9a9/README.md",
+          "sha256": "e0113e79e8ff8269bc202883a1779557ddad24191c84c8b5b33934831ee5b9c3",
+          "bytes": 2099
+        },
+        {
+          "path": ".local/opensource-validation/adaptdl/adaptdl/adaptdl/goodput.py",
+          "upstreamPath": "adaptdl/adaptdl/goodput.py",
+          "url": "https://raw.githubusercontent.com/petuum/adaptdl/c793c7089bd307462686339d29707925c461f9a9/adaptdl/adaptdl/goodput.py",
+          "sha256": "4a876a84a802177f80aae3783419dfa187b0d2a1b54c7ed3c2b90c4b81768e9d",
+          "bytes": 12828
+        },
+        {
+          "path": ".local/opensource-validation/adaptdl/adaptdl/adaptdl/goodput_test.py",
+          "upstreamPath": "adaptdl/adaptdl/goodput_test.py",
+          "url": "https://raw.githubusercontent.com/petuum/adaptdl/c793c7089bd307462686339d29707925c461f9a9/adaptdl/adaptdl/goodput_test.py",
+          "sha256": "112b025c6c442eaabb7478e7ae8804e4d8da2fc07718e755f4f4d4d5777fde0a",
+          "bytes": 11304
+        },
+        {
+          "path": ".local/opensource-validation/adaptdl/simulator/README.md",
+          "upstreamPath": "simulator/README.md",
+          "url": "https://raw.githubusercontent.com/petuum/adaptdl/c793c7089bd307462686339d29707925c461f9a9/simulator/README.md",
+          "sha256": "765280b92a8dcf91e97c1b619c23723c4e17595ada9790a9dedf40ab48dc93c3",
+          "bytes": 7350
+        },
+        {
+          "path": ".local/opensource-validation/adaptdl/simulator/requirements.txt",
+          "upstreamPath": "simulator/requirements.txt",
+          "url": "https://raw.githubusercontent.com/petuum/adaptdl/c793c7089bd307462686339d29707925c461f9a9/simulator/requirements.txt",
+          "sha256": "e29f628c453e0172dc50ae8c4e545a0ad28b63add9851d9e077b98a33561a0ef",
+          "bytes": 72
+        }
+      ]
+    },
+    {
+      "uid": "omcr:oss:s:gavel",
+      "type": "SOURCE",
+      "label": "stanford-futuredata/gavel",
+      "text": "공식 저장소의 고정 commit 원문과 코드. 정적 분석과 실행 관측은 별도 원자다.",
+      "authority": "PRIMARY_PUBLICATION",
+      "status": "SOURCE_ONLY",
+      "origin": "EXTERNAL_PRIMARY",
+      "project": "gavel",
+      "creator": "stanford-futuredata",
+      "version": "master@c4fa40097339e9608ab71fd64c8bdea96a5e4a4c",
+      "commit": "c4fa40097339e9608ab71fd64c8bdea96a5e4a4c",
+      "commitTime": "2022-01-15T21:11:48Z",
+      "url": "https://raw.githubusercontent.com/stanford-futuredata/gavel/c4fa40097339e9608ab71fd64c8bdea96a5e4a4c/README.md",
+      "locator": "README 및 files에 명시한 코드/의존성/라이선스",
+      "path": ".local/opensource-validation/gavel/README.md",
+      "sha256": "20534ebd5f89f4b907cf25c5b4a5f2a6fa49e9bc9f1a69412aabe70f302dda9a",
+      "bytes": 6925,
+      "accessedAt": "2026-10-17T13:04:10.626217+00:00",
+      "files": [
+        {
+          "path": ".local/opensource-validation/gavel/README.md",
+          "upstreamPath": "README.md",
+          "url": "https://raw.githubusercontent.com/stanford-futuredata/gavel/c4fa40097339e9608ab71fd64c8bdea96a5e4a4c/README.md",
+          "sha256": "20534ebd5f89f4b907cf25c5b4a5f2a6fa49e9bc9f1a69412aabe70f302dda9a",
+          "bytes": 6925
+        },
+        {
+          "path": ".local/opensource-validation/gavel/LICENSE",
+          "upstreamPath": "LICENSE",
+          "url": "https://raw.githubusercontent.com/stanford-futuredata/gavel/c4fa40097339e9608ab71fd64c8bdea96a5e4a4c/LICENSE",
+          "sha256": "436e0eaa343c3d2c0be22bb1ecb2fd4c8b3add8cae8679c780385f7d3b0f41ef",
+          "bytes": 1085
+        },
+        {
+          "path": ".local/opensource-validation/gavel/scheduler/policies/max_min_fairness.py",
+          "upstreamPath": "scheduler/policies/max_min_fairness.py",
+          "url": "https://raw.githubusercontent.com/stanford-futuredata/gavel/c4fa40097339e9608ab71fd64c8bdea96a5e4a4c/scheduler/policies/max_min_fairness.py",
+          "sha256": "0b678139eb90465646efbecc50e249578b6f393cb6ee049d3bcb068c72a30f4f",
+          "bytes": 15923
+        },
+        {
+          "path": ".local/opensource-validation/gavel/scheduler/policies/policy.py",
+          "upstreamPath": "scheduler/policies/policy.py",
+          "url": "https://raw.githubusercontent.com/stanford-futuredata/gavel/c4fa40097339e9608ab71fd64c8bdea96a5e4a4c/scheduler/policies/policy.py",
+          "sha256": "8ebc6de06687610d87ea2793592ae30199d6df0e7b99be8d9e785be927115768",
+          "bytes": 10163
+        },
+        {
+          "path": ".local/opensource-validation/gavel/scheduler/requirements.txt",
+          "upstreamPath": "scheduler/requirements.txt",
+          "url": "https://raw.githubusercontent.com/stanford-futuredata/gavel/c4fa40097339e9608ab71fd64c8bdea96a5e4a4c/scheduler/requirements.txt",
+          "sha256": "2ce648b2e926ad6e8600653bb8092310146118b4ef573fc4b1d1ae6df01fa901",
+          "bytes": 223
+        }
+      ]
+    },
+    {
+      "uid": "omcr:oss:s:mcp",
+      "type": "SOURCE",
+      "label": "modelcontextprotocol/python-sdk",
+      "text": "공식 저장소의 고정 commit 원문과 코드. 정적 분석과 실행 관측은 별도 원자다.",
+      "authority": "PRIMARY_PUBLICATION",
+      "status": "SOURCE_ONLY",
+      "origin": "EXTERNAL_PRIMARY",
+      "project": "mcp",
+      "creator": "modelcontextprotocol",
+      "version": "v1.26.0@3d9d34552a9ab8988acf8d06e4a705bd799fc32b",
+      "commit": "3d9d34552a9ab8988acf8d06e4a705bd799fc32b",
+      "commitTime": "2026-01-24T19:09:14Z",
+      "url": "https://raw.githubusercontent.com/modelcontextprotocol/python-sdk/3d9d34552a9ab8988acf8d06e4a705bd799fc32b/README.md",
+      "locator": "README 및 files에 명시한 코드/의존성/라이선스",
+      "path": ".local/opensource-validation/mcp/README.md",
+      "sha256": "8efc559ebcacf3b6febc3f5ece48384c6c5618b54d68b8a5dce2ba41c3bbf145",
+      "bytes": 87753,
+      "accessedAt": "2026-10-17T13:04:11.454419+00:00",
+      "files": [
+        {
+          "path": ".local/opensource-validation/mcp/README.md",
+          "upstreamPath": "README.md",
+          "url": "https://raw.githubusercontent.com/modelcontextprotocol/python-sdk/3d9d34552a9ab8988acf8d06e4a705bd799fc32b/README.md",
+          "sha256": "8efc559ebcacf3b6febc3f5ece48384c6c5618b54d68b8a5dce2ba41c3bbf145",
+          "bytes": 87753
+        },
+        {
+          "path": ".local/opensource-validation/mcp/LICENSE",
+          "upstreamPath": "LICENSE",
+          "url": "https://raw.githubusercontent.com/modelcontextprotocol/python-sdk/3d9d34552a9ab8988acf8d06e4a705bd799fc32b/LICENSE",
+          "sha256": "5e13dbbc1d120fc2a03cecde7c91424ae2d7de11b63d58ded2f4431e261ee50d",
+          "bytes": 1071
+        },
+        {
+          "path": ".local/opensource-validation/mcp/pyproject.toml",
+          "upstreamPath": "pyproject.toml",
+          "url": "https://raw.githubusercontent.com/modelcontextprotocol/python-sdk/3d9d34552a9ab8988acf8d06e4a705bd799fc32b/pyproject.toml",
+          "sha256": "0e702eba443776e56a813ed85698676325e45fb3be06b9ba9a1bd6207044b7b9",
+          "bytes": 6149
+        },
+        {
+          "path": ".local/opensource-validation/mcp/src/mcp/shared/memory.py",
+          "upstreamPath": "src/mcp/shared/memory.py",
+          "url": "https://raw.githubusercontent.com/modelcontextprotocol/python-sdk/3d9d34552a9ab8988acf8d06e4a705bd799fc32b/src/mcp/shared/memory.py",
+          "sha256": "0ed3c56df6a5075e0d9b98594b9cd92c0c2b224ab064555c054c05701014d533",
+          "bytes": 3951
+        },
+        {
+          "path": ".local/opensource-validation/mcp/tests/shared/test_memory.py",
+          "upstreamPath": "tests/shared/test_memory.py",
+          "url": "https://raw.githubusercontent.com/modelcontextprotocol/python-sdk/3d9d34552a9ab8988acf8d06e4a705bd799fc32b/tests/shared/test_memory.py",
+          "sha256": "df26b40c70d02af5bc1b41b7f1a4cea414709951dc591594d74934e29ea2a86e",
+          "bytes": 1212
+        },
+        {
+          "path": ".local/opensource-validation/mcp/tests/server/test_session.py",
+          "upstreamPath": "tests/server/test_session.py",
+          "url": "https://raw.githubusercontent.com/modelcontextprotocol/python-sdk/3d9d34552a9ab8988acf8d06e4a705bd799fc32b/tests/server/test_session.py",
+          "sha256": "e1304b36ba4c13749c475ce7bd10e9fb1aae1bde75d84e8a92d084eccb288a0b",
+          "bytes": 20872
+        }
+      ]
+    },
+    {
+      "uid": "omcr:oss:s:petals",
+      "type": "SOURCE",
+      "label": "bigscience-workshop/petals",
+      "text": "공식 저장소의 고정 commit 원문과 코드. 정적 분석과 실행 관측은 별도 원자다.",
+      "authority": "PRIMARY_PUBLICATION",
+      "status": "SOURCE_ONLY",
+      "origin": "EXTERNAL_PRIMARY",
+      "project": "petals",
+      "creator": "bigscience-workshop",
+      "version": "main@22afba627a7eb4fcfe9418c49472c6a51334b8ac",
+      "commit": "22afba627a7eb4fcfe9418c49472c6a51334b8ac",
+      "commitTime": "2024-08-25T08:12:19Z",
+      "url": "https://raw.githubusercontent.com/bigscience-workshop/petals/22afba627a7eb4fcfe9418c49472c6a51334b8ac/README.md",
+      "locator": "README 및 files에 명시한 코드/의존성/라이선스",
+      "path": ".local/opensource-validation/petals/README.md",
+      "sha256": "39a1351269bd2b4520de124f1b52a43dba3f9177b1456822b51e903e769589c7",
+      "bytes": 9161,
+      "accessedAt": "2026-10-17T13:04:12.339682+00:00",
+      "files": [
+        {
+          "path": ".local/opensource-validation/petals/README.md",
+          "upstreamPath": "README.md",
+          "url": "https://raw.githubusercontent.com/bigscience-workshop/petals/22afba627a7eb4fcfe9418c49472c6a51334b8ac/README.md",
+          "sha256": "39a1351269bd2b4520de124f1b52a43dba3f9177b1456822b51e903e769589c7",
+          "bytes": 9161
+        },
+        {
+          "path": ".local/opensource-validation/petals/LICENSE",
+          "upstreamPath": "LICENSE",
+          "url": "https://raw.githubusercontent.com/bigscience-workshop/petals/22afba627a7eb4fcfe9418c49472c6a51334b8ac/LICENSE",
+          "sha256": "9acb1f6549d869a99f0df38533c8ab317f2879127c5ccfb87141b177014cabd3",
+          "bytes": 1089
+        },
+        {
+          "path": ".local/opensource-validation/petals/src/petals/server/block_selection.py",
+          "upstreamPath": "src/petals/server/block_selection.py",
+          "url": "https://raw.githubusercontent.com/bigscience-workshop/petals/22afba627a7eb4fcfe9418c49472c6a51334b8ac/src/petals/server/block_selection.py",
+          "sha256": "80a14a6e7a875ae5d1b5c1bdc5e8c497af106a4789c709d79e5f65cfc75f17b1",
+          "bytes": 3936
+        }
+      ]
+    },
+    {
+      "uid": "omcr:s:essay",
+      "type": "SOURCE",
+      "label": "essay",
+      "text": "기존 소유 원문을 바이트 해시로 참조한다.",
+      "authority": "USER_PRIMARY",
+      "status": "SOURCE_ONLY",
+      "origin": "USER_MESSAGE",
+      "path": "왜 입운구 아키텍쳐인가.txt",
+      "sha256": "1091fa9d14d3c7308bb4ccbe0f8c91afd3e8706f8d17d8de5dfa1f117c96fd7e",
+      "bytes": 3054
+    },
+    {
+      "uid": "omcr:s:growth",
+      "type": "SOURCE",
+      "label": "growth",
+      "text": "기존 소유 원문을 바이트 해시로 참조한다.",
+      "authority": "USER_PRIMARY",
+      "status": "SOURCE_ONLY",
+      "origin": "USER_MESSAGE",
+      "path": "records/2026-10-17/continuous-tool-growth/user-correction.txt",
+      "sha256": "31a8ccffd230ce00c17bd7ae02773d9c897f4a20a366a8dbf011c3e874a15c09",
+      "bytes": 229
+    },
+    {
+      "uid": "omcr:s:cloud",
+      "type": "SOURCE",
+      "label": "cloud",
+      "text": "기존 소유 원문을 바이트 해시로 참조한다.",
+      "authority": "USER_PRIMARY",
+      "status": "SOURCE_ONLY",
+      "origin": "USER_MESSAGE",
+      "path": "records/2026-10-17/continuous-tool-growth/user-agent-cloud.txt",
+      "sha256": "e0856aec8eb47a47153984c055e0488655ac6d34a2209d0f46f299f0b8890751",
+      "bytes": 138
+    },
+    {
+      "uid": "omcr:s:rebalance",
+      "type": "SOURCE",
+      "label": "rebalance",
+      "text": "기존 소유 원문을 바이트 해시로 참조한다.",
+      "authority": "USER_PRIMARY",
+      "status": "SOURCE_ONLY",
+      "origin": "USER_MESSAGE",
+      "path": "records/2026-10-17/agent-cloud-research/user-rebalancing.txt",
+      "sha256": "1d841fbb7fec8d01e9c5df0d1a41c9597eac3f477c9987c7f401c6ded50ac8f0",
+      "bytes": 56
+    },
+    {
+      "uid": "omcr:r:cloud",
+      "type": "REQUIREMENT",
+      "label": "agent 시대의 cloud",
+      "text": "agent 시대의 cloud 야 입운구는 ㅇㅇ; 제대로 hswm 과 hoh 과 그 싹다 연결돼는거야 우리 기존 연구들과 ㅇㅇ",
+      "quote": "agent 시대의 cloud 야 입운구는 ㅇㅇ; 제대로 hswm 과 hoh 과 그 싹다 연결돼는거야 우리 기존 연구들과 ㅇㅇ",
+      "authority": "USER_PRIMARY",
+      "status": "USER_ASSERTED",
+      "sources": [
+        "omcr:s:cloud"
+      ]
+    },
+    {
+      "uid": "omcr:r:growth",
+      "type": "REQUIREMENT",
+      "label": "사용 중 도구의 지속 증가",
+      "text": "아니 서버 아키텍쳐 기존 구조는 이미 서버를 만들어두고 그 기능을 api 호출하는거잖아 입운구는 그 continuse 하게 도구들이 증가되는 구조라는거야 잘좀 생각해줘봐봐 ㅇㅇ",
+      "quote": "아니 서버 아키텍쳐 기존 구조는 이미 서버를 만들어두고 그 기능을 api 호출하는거잖아 입운구는 그 continuse 하게 도구들이 증가되는 구조라는거야 잘좀 생각해줘봐봐 ㅇㅇ",
+      "authority": "USER_PRIMARY",
+      "status": "USER_ASSERTED",
+      "sources": [
+        "omcr:s:growth"
+      ]
+    },
+    {
+      "uid": "omcr:r:rebalance",
+      "type": "REQUIREMENT",
+      "label": "최적화 리밸런싱도 핵심 동작",
+      "text": "리밸런싱도 핵심 동작임 최적화 리밸런싱",
+      "quote": "리밸런싱도 핵심 동작임 최적화 리밸런싱",
+      "authority": "USER_PRIMARY",
+      "status": "USER_ASSERTED",
+      "sources": [
+        "omcr:s:rebalance"
+      ]
+    },
+    {
+      "uid": "omcr:r:participation",
+      "type": "REQUIREMENT",
+      "label": "자원 기여와 이용 순환",
+      "text": "컴퓨팅자원을 제공하고, 코인을 받고 그 코인 기반으로 입운구 기반으로 초지능적인 초월적인 모든 도구와 툴을 가진 입운구라는 서버 아키텍쳐로 작업한다.",
+      "quote": "컴퓨팅자원을 제공하고, 코인을 받고 그 코인 기반으로 입운구 기반으로 초지능적인 초월적인 모든 도구와 툴을 가진 입운구라는 서버 아키텍쳐로 작업한다.",
+      "authority": "USER_PRIMARY",
+      "status": "USER_ASSERTED",
+      "sources": [
+        "omcr:s:essay"
+      ]
+    },
+    {
+      "uid": "omcr:oss:s:prior",
+      "type": "SOURCE",
+      "label": "기존 56원자 agent cloud 연구",
+      "text": "기존 사용자 요구·HSWM·HOH·삼단 구조·플라이휠과 미실행 평가를 이어받는다.",
+      "authority": "SECONDARY_AI",
+      "status": "SOURCE_ONLY",
+      "origin": "LOCAL_RESEARCH",
+      "path": "graph/agent-cloud-research.json",
+      "bytes": 48584,
+      "sha256": "c48417eb731754bd188e86a3232f7dd77a89ac1ac12be2fe6d30706a3e29f7de"
+    },
+    {
+      "uid": "omcr:oss:f:voyager",
+      "type": "FINDING",
+      "label": "voyager 코드 분석",
+      "text": "SkillManager가 코드·설명·벡터 저장소를 갱신하고 다음 과제에서 실행 프로그램을 검색한다. 같은 이름의 변경도 코드 판본으로 보존한다.",
+      "authority": "SECONDARY_AI",
+      "status": "SOURCE_REPORTED",
+      "sources": [
+        "omcr:oss:s:voyager"
+      ],
+      "limitation": "Minecraft, Node/Fabric, 모델 API와 임베딩 환경에 의존한다. 클라우드 일반 도구의 효용이나 자원 배치 효과를 입증하지 않는다."
+    },
+    {
+      "uid": "omcr:oss:f:adaptdl",
+      "type": "FINDING",
+      "label": "adaptdl 코드 분석",
+      "text": "GoodputFunction은 할당 노드·복제 수에 따른 처리량과 통계적 효율을 계산하고 atomic batch와 accumulation을 탐색한다. artifact에는 Pollux/Optimus/Tiresias CPU 시뮬레이터와 workload가 있다.",
+      "authority": "SECONDARY_AI",
+      "status": "SOURCE_REPORTED",
+      "sources": [
+        "omcr:oss:s:adaptdl"
+      ],
+      "limitation": "학습용 모델이다. 합성 파라미터 계산은 실제 GPU 성능도 전체 Pollux scheduler 재현도 아니다. artifact는 Python 3.8과 NumPy 1.19 계열 환경을 안내한다."
+    },
+    {
+      "uid": "omcr:oss:f:gavel",
+      "type": "FINDING",
+      "label": "gavel 코드 분석",
+      "text": "MaxMinFairnessPolicyWithPerf는 작업별·GPU 유형별 처리량, scale factor, priority, cluster capacity로 정규화 max-min 배분을 계산한다. 성능을 모두 1로 바꾸는 비인지 대조 정책도 있다.",
+      "authority": "SECONDARY_AI",
+      "status": "SOURCE_REPORTED",
+      "sources": [
+        "omcr:oss:s:gavel"
+      ],
+      "limitation": "일반 에이전트 성공률이나 기여 정산을 최적화하지 않는다. 과거 Python/CVXPY 환경과 solver 재현 조건을 맞춰야 한다."
+    },
+    {
+      "uid": "omcr:oss:f:mcp",
+      "type": "FINDING",
+      "label": "mcp 코드 분석",
+      "text": "Python SDK v1.26.0은 low-level Server/ClientSession과 in-memory 연결을 제공한다. 도구 목록 변경 알림 후 클라이언트가 새 목록을 조회할 수 있다.",
+      "authority": "SECONDARY_AI",
+      "status": "SOURCE_REPORTED",
+      "sources": [
+        "omcr:oss:s:mcp"
+      ],
+      "limitation": "프로토콜은 새 코드의 생성·유용성·격리·학습을 보장하지 않는다. SDK v2/main과 v1.26.0 인터페이스를 혼용하지 않는다."
+    },
+    {
+      "uid": "omcr:oss:f:petals",
+      "type": "FINDING",
+      "label": "petals 코드 분석",
+      "text": "서버는 블록별 처리량을 집계해 약한 구간에 블록을 배치한다. should_choose_other_blocks는 swarm 단절 방지와 balance quality를 고려한다.",
+      "authority": "SECONDARY_AI",
+      "status": "SOURCE_REPORTED",
+      "sources": [
+        "omcr:oss:s:petals"
+      ],
+      "limitation": "분산 LLM 블록 서빙 구현이며 임의 도구 실행이나 토큰 경제 검증이 아니다. 공개 swarm 참여 없이 별도 통제 swarm에서 검증한다."
+    },
+    {
+      "uid": "omcr:oss:c:voyager",
+      "type": "COMPONENT",
+      "label": "voyager",
+      "text": "지속 도구 축적 비교체",
+      "authority": "SECONDARY_AI",
+      "status": "INTERPRETATION",
+      "sources": [
+        "omcr:oss:s:voyager",
+        "omcr:oss:s:prior"
+      ],
+      "license": "MIT",
+      "resources": "Minecraft + Java/Fabric + Node >=16.13 + Python >=3.9 + 모델/임베딩 API; 전체 실행 미실시",
+      "externalUid": "https://github.com/MineDojo/Voyager/tree/55e45a880755d0c8c66ca7fb5fe7962ac8974f89"
+    },
+    {
+      "uid": "omcr:oss:c:adaptdl",
+      "type": "COMPONENT",
+      "label": "adaptdl",
+      "text": "소프트웨어 설정과 할당 공동 최적화 비교체",
+      "authority": "SECONDARY_AI",
+      "status": "INTERPRETATION",
+      "sources": [
+        "omcr:oss:s:adaptdl",
+        "omcr:oss:s:prior"
+      ],
+      "license": "Apache-2.0 (goodput.py header; 전체 저장소 공통 LICENSE 미확인)",
+      "resources": "작은 GoodputFunction 검사는 CPU; 전체 simulator는 별도 Python 3.8 고정 환경, 1 workload도 최대 약 30분 안내",
+      "externalUid": "https://github.com/petuum/adaptdl/tree/c793c7089bd307462686339d29707925c461f9a9"
+    },
+    {
+      "uid": "omcr:oss:c:gavel",
+      "type": "COMPONENT",
+      "label": "gavel",
+      "text": "이기종 성능 인지 공정 배분 비교체",
+      "authority": "SECONDARY_AI",
+      "status": "INTERPRETATION",
+      "sources": [
+        "omcr:oss:s:gavel",
+        "omcr:oss:s:prior"
+      ],
+      "license": "MIT",
+      "resources": "CPU simulator + CVXPY solver; 실제 이기종 성능 검증은 유형별 GPU profile 필요",
+      "externalUid": "https://github.com/stanford-futuredata/gavel/tree/c4fa40097339e9608ab71fd64c8bdea96a5e4a4c"
+    },
+    {
+      "uid": "omcr:oss:c:mcp",
+      "type": "COMPONENT",
+      "label": "mcp",
+      "text": "성장한 도구의 발견과 호출 접점",
+      "authority": "SECONDARY_AI",
+      "status": "INTERPRETATION",
+      "sources": [
+        "omcr:oss:s:mcp",
+        "omcr:oss:s:prior"
+      ],
+      "license": "MIT",
+      "resources": "Python >=3.10; 로컬 메모리 스트림, API key/GPU/상주 daemon 불필요",
+      "externalUid": "https://github.com/modelcontextprotocol/python-sdk/tree/3d9d34552a9ab8988acf8d06e4a705bd799fc32b"
+    },
+    {
+      "uid": "omcr:oss:c:petals",
+      "type": "COMPONENT",
+      "label": "petals",
+      "text": "참여 노드와 모델 블록 재배치 비교체",
+      "authority": "SECONDARY_AI",
+      "status": "INTERPRETATION",
+      "sources": [
+        "omcr:oss:s:petals",
+        "omcr:oss:s:prior"
+      ],
+      "license": "MIT",
+      "resources": "PyTorch + 모델 weight + 참여 노드; 통제 swarm의 최소 블록 VRAM·RAM·전송량을 모델별 산정",
+      "externalUid": "https://github.com/bigscience-workshop/petals/tree/22afba627a7eb4fcfe9418c49472c6a51334b8ac"
+    },
+    {
+      "uid": "omcr:oss:c:hswm",
+      "type": "COMPONENT",
+      "label": "hswm",
+      "text": "기존 HSWM에서 판본별 도구·실행·평가·read-set을 연결한다. 이 연구 번들 admission과 장기 효용은 다른 검증 대상이다.",
+      "authority": "SECONDARY_AI",
+      "status": "INTERPRETATION",
+      "sources": [
+        "omcr:oss:s:prior"
+      ],
+      "externalUid": "sym:Concept:hswm"
+    },
+    {
+      "uid": "omcr:oss:c:hoh",
+      "type": "COMPONENT",
+      "label": "hoh",
+      "text": "HOH 요청부터 도구 판본·실행 결과·독립 평가·다음 선택까지 동일 실행 식별자를 추적한다.",
+      "authority": "SECONDARY_AI",
+      "status": "INTERPRETATION",
+      "sources": [
+        "omcr:oss:s:prior"
+      ],
+      "externalUid": "omc:continuous:relation-hoh-omc"
+    },
+    {
+      "uid": "omcr:oss:c:community",
+      "type": "COMPONENT",
+      "label": "community",
+      "text": "Dimension Walker → METAHUMO → Operator 순서와 기존 정체성을 유지한다. Operator 역할은 UNKNOWN이며 scheduler/worker/admin으로 치환하지 않는다. 검증된 기여·재이용과 가용 자원의 선순환은 실증 과제다.",
+      "authority": "SECONDARY_AI",
+      "status": "INTERPRETATION",
+      "sources": [
+        "omcr:oss:s:prior"
+      ],
+      "externalUid": "omc:continuous:relation-flywheel"
+    },
+    {
+      "uid": "omcr:oss:e:growth",
+      "type": "EVALUATION",
+      "label": "유용한 도구 성장",
+      "text": "Voyager 방식의 생성·검증·저장·검색을 OMC 과제에 적용한다. 고정 도구/성장/재사용 제거를 같은 모델·총토큰·시간 예산과 숨긴 과제에 비교한다. 정답 누출 없이 task success, retained useful skills, retrieval 및 검증 비용과 퇴행률을 측정한다.",
+      "authority": "SECONDARY_AI",
+      "status": "NOT_RUN",
+      "sources": [
+        "omcr:oss:s:voyager",
+        "omcr:oss:s:prior"
+      ],
+      "falsifier": "독립 holdout 성공률 개선이 없거나 도구 수만 증가, 비용 포함 개선 소멸."
+    },
+    {
+      "uid": "omcr:oss:e:rebalance",
+      "type": "EVALUATION",
+      "label": "순이득이 있는 공동 최적화",
+      "text": "1단계 Pollux artifact workload-6를 pollux/optimus/tiresias로 고정 seed와 같은 trace에서 비교; 저자 보고 JCT는 별도 참고값. 2단계 OMC 실제 workload에서 keep/배치만/실행변형+배치를 비교하고 quality·SLO 충족 성공작업/초, job completion time, 이동·warmup·컴파일·탐색 비용을 측정한다.",
+      "authority": "SECONDARY_AI",
+      "status": "NOT_RUN",
+      "sources": [
+        "omcr:oss:s:adaptdl",
+        "omcr:oss:s:prior"
+      ],
+      "falsifier": "이동·검증·탐색 비용 포함 후 사전 지정한 실용 개선폭과 통계 기준을 넘지 못하거나 SLO/품질 제약 위반."
+    },
+    {
+      "uid": "omcr:oss:e:fairness",
+      "type": "EVALUATION",
+      "label": "이기종 인지 배분의 효과",
+      "text": "동일 job/GPU throughput matrix에 Gavel max_min_fairness와 max_min_fairness_perf를 적용한다. simulator의 평균·p95 JCT, normalized service의 최솟값과 starvation을 함께 비교한다. 실제 장비 재측정 matrix로 별도 외적 타당성을 검사한다.",
+      "authority": "SECONDARY_AI",
+      "status": "NOT_RUN",
+      "sources": [
+        "omcr:oss:s:gavel",
+        "omcr:oss:s:prior"
+      ],
+      "falsifier": "평균 개선이 starvation/최소 서비스 악화로 얻어지거나 관측되지 않은 profile을 실제 성능으로 사용."
+    },
+    {
+      "uid": "omcr:oss:e:protocol",
+      "type": "EVALUATION",
+      "label": "새 도구의 발견과 의미 있는 재사용",
+      "text": "MCP 목록 변경→재발견→schema에 맞는 호출을 확인한 뒤, HOH/OMC 실제 카탈로그와 연결해 요청→도구 digest→실행→독립 평가→다음 요청의 채택 경로를 추적한다. stale 목록·실패 도구·중복 평가를 주입한다.",
+      "authority": "SECONDARY_AI",
+      "status": "NOT_RUN",
+      "sources": [
+        "omcr:oss:s:mcp",
+        "omcr:oss:s:prior"
+      ],
+      "falsifier": "알림만 있고 새 도구 발견/호출 실패, 잘못된 판본 선택, 다른 실행에 평가 귀속."
+    },
+    {
+      "uid": "omcr:oss:e:swarm",
+      "type": "EVALUATION",
+      "label": "노드 변화에 대한 재배치",
+      "text": "통제 Petals swarm에서 동일 모델·block 분할·입력·seed를 고정하고 노드 join/leave와 link slowdown을 주입한다. rebalancing enabled/disabled를 비교하고 성공률, recovery time, p95 latency, 로딩·전송 비용을 기록한다.",
+      "authority": "SECONDARY_AI",
+      "status": "NOT_RUN",
+      "sources": [
+        "omcr:oss:s:petals",
+        "omcr:oss:s:prior"
+      ],
+      "falsifier": "재배치가 swarm을 끊거나 이동비용 포함 처리량/복구가 고정 배치보다 나쁘다."
+    },
+    {
+      "uid": "omcr:oss:e:factorial",
+      "type": "EVALUATION",
+      "label": "도구 성장과 리밸런싱의 결합 효과",
+      "text": "2×2: A 고정도구·고정배치, B 성장도구·고정배치, C 고정도구·리밸런싱, D 성장도구·리밸런싱. 도구/메모리 snapshot을 실험 arm별 격리하고 같은 trace/holdout/모델/총예산으로 seed를 짝짓는다. 사전 선언 효용 U에서 interaction=(D-C)-(B-A), 주효과와 Pareto 비용을 함께 보고한다. pilot variance로 표본 수와 실용 임계값을 사전 결정하고 paired bootstrap CI로 평가한다.",
+      "authority": "SECONDARY_AI",
+      "status": "NOT_RUN",
+      "sources": [
+        "omcr:oss:s:prior"
+      ],
+      "falsifier": "D가 사전 정의한 성공·비용 기준을 만족하지 않음. interaction CI가 0을 포함하면 상승적 결합을 주장하지 않는다. 비용을 늘려 얻은 성공을 동일 예산 개선으로 세지 않는다."
+    },
+    {
+      "uid": "omcr:oss:e:memory",
+      "type": "EVALUATION",
+      "label": "HSWM 상태 조직의 추가 기여",
+      "text": "2×2의 동일 조건에서 HSWM 조직/동일 원문과 도구를 가진 flat retrieval 대조를 추가한다. 실제 read-set과 source version, 재사용 성공률, 오래된 기억 선택, 검색·라우팅·생성·검증·실패 토큰을 기록한다. cold 구축비와 warm 비용, 재사용 횟수별 상각을 분리한다.",
+      "authority": "SECONDARY_AI",
+      "status": "NOT_RUN",
+      "sources": [
+        "omcr:oss:s:prior"
+      ],
+      "falsifier": "HSWM에만 정답 또는 추가 자료·토큰을 제공, 판본 누출·오염, 재사용 이득 없음."
+    },
+    {
+      "uid": "omcr:oss:e:economy",
+      "type": "EVALUATION",
+      "label": "기여와 이용의 플라이휠",
+      "text": "HOH 요청·유효 실행·독립 평가·자원 기여·재이용을 실제 참여자 코호트에서 연결한다. 중복/허위 receipt 거절, 유효 자원시간, retention, 재사용당 성공비용, 이탈·복구를 기간별 측정한다.",
+      "authority": "SECONDARY_AI",
+      "status": "NOT_RUN",
+      "sources": [
+        "omcr:oss:s:prior"
+      ],
+      "falsifier": "등록 노드·코인 발행량·해시 일치만 증가하고 유효 실행·재이용·가용 자원이 늘지 않음. OSS 부분기능 결과를 경제성 증명으로 확대."
+    },
+    {
+      "uid": "omcr:oss:rel:voyager",
+      "type": "RELATION",
+      "label": "voyager 검증 경로",
+      "text": "코드 분석·사용자 요구·구현 후보·미실행 효과 평가의 역할 관계.",
+      "authority": "SECONDARY_AI",
+      "status": "PROPOSED",
+      "sources": [
+        "omcr:oss:s:voyager",
+        "omcr:oss:s:prior"
+      ],
+      "predicate": "APPLICATION",
+      "participants": [
+        {
+          "role": "finding",
+          "ordinal": 0,
+          "target": "omcr:oss:f:voyager"
+        },
+        {
+          "role": "requirement",
+          "ordinal": 1,
+          "target": "omcr:r:growth"
+        },
+        {
+          "role": "component",
+          "ordinal": 2,
+          "target": "omcr:oss:c:voyager"
+        },
+        {
+          "role": "evaluation",
+          "ordinal": 3,
+          "target": "omcr:oss:e:growth"
+        }
+      ]
+    },
+    {
+      "uid": "omcr:oss:rel:adaptdl",
+      "type": "RELATION",
+      "label": "adaptdl 검증 경로",
+      "text": "코드 분석·사용자 요구·구현 후보·미실행 효과 평가의 역할 관계.",
+      "authority": "SECONDARY_AI",
+      "status": "PROPOSED",
+      "sources": [
+        "omcr:oss:s:adaptdl",
+        "omcr:oss:s:prior"
+      ],
+      "predicate": "APPLICATION",
+      "participants": [
+        {
+          "role": "finding",
+          "ordinal": 0,
+          "target": "omcr:oss:f:adaptdl"
+        },
+        {
+          "role": "requirement",
+          "ordinal": 1,
+          "target": "omcr:r:rebalance"
+        },
+        {
+          "role": "component",
+          "ordinal": 2,
+          "target": "omcr:oss:c:adaptdl"
+        },
+        {
+          "role": "evaluation",
+          "ordinal": 3,
+          "target": "omcr:oss:e:rebalance"
+        }
+      ]
+    },
+    {
+      "uid": "omcr:oss:rel:gavel",
+      "type": "RELATION",
+      "label": "gavel 검증 경로",
+      "text": "코드 분석·사용자 요구·구현 후보·미실행 효과 평가의 역할 관계.",
+      "authority": "SECONDARY_AI",
+      "status": "PROPOSED",
+      "sources": [
+        "omcr:oss:s:gavel",
+        "omcr:oss:s:prior"
+      ],
+      "predicate": "APPLICATION",
+      "participants": [
+        {
+          "role": "finding",
+          "ordinal": 0,
+          "target": "omcr:oss:f:gavel"
+        },
+        {
+          "role": "requirement",
+          "ordinal": 1,
+          "target": "omcr:r:rebalance"
+        },
+        {
+          "role": "component",
+          "ordinal": 2,
+          "target": "omcr:oss:c:gavel"
+        },
+        {
+          "role": "evaluation",
+          "ordinal": 3,
+          "target": "omcr:oss:e:fairness"
+        }
+      ]
+    },
+    {
+      "uid": "omcr:oss:rel:mcp",
+      "type": "RELATION",
+      "label": "mcp 검증 경로",
+      "text": "코드 분석·사용자 요구·구현 후보·미실행 효과 평가의 역할 관계.",
+      "authority": "SECONDARY_AI",
+      "status": "PROPOSED",
+      "sources": [
+        "omcr:oss:s:mcp",
+        "omcr:oss:s:prior"
+      ],
+      "predicate": "APPLICATION",
+      "participants": [
+        {
+          "role": "finding",
+          "ordinal": 0,
+          "target": "omcr:oss:f:mcp"
+        },
+        {
+          "role": "requirement",
+          "ordinal": 1,
+          "target": "omcr:r:growth"
+        },
+        {
+          "role": "component",
+          "ordinal": 2,
+          "target": "omcr:oss:c:mcp"
+        },
+        {
+          "role": "evaluation",
+          "ordinal": 3,
+          "target": "omcr:oss:e:protocol"
+        }
+      ]
+    },
+    {
+      "uid": "omcr:oss:rel:petals",
+      "type": "RELATION",
+      "label": "petals 검증 경로",
+      "text": "코드 분석·사용자 요구·구현 후보·미실행 효과 평가의 역할 관계.",
+      "authority": "SECONDARY_AI",
+      "status": "PROPOSED",
+      "sources": [
+        "omcr:oss:s:petals",
+        "omcr:oss:s:prior"
+      ],
+      "predicate": "APPLICATION",
+      "participants": [
+        {
+          "role": "finding",
+          "ordinal": 0,
+          "target": "omcr:oss:f:petals"
+        },
+        {
+          "role": "requirement",
+          "ordinal": 1,
+          "target": "omcr:r:rebalance"
+        },
+        {
+          "role": "component",
+          "ordinal": 2,
+          "target": "omcr:oss:c:petals"
+        },
+        {
+          "role": "evaluation",
+          "ordinal": 3,
+          "target": "omcr:oss:e:swarm"
+        }
+      ]
+    },
+    {
+      "uid": "omcr:oss:rel:coev",
+      "type": "RELATION",
+      "label": "성장과 최적화의 결합 검증",
+      "text": "기존 HSWM·HOH·참여 구조를 유지하며 2×2 실험의 상호작용을 평가한다.",
+      "authority": "SECONDARY_AI",
+      "status": "PROPOSED",
+      "sources": [
+        "omcr:oss:s:prior"
+      ],
+      "predicate": "COEVOLUTION",
+      "participants": [
+        {
+          "role": "growth",
+          "ordinal": 0,
+          "target": "omcr:r:growth"
+        },
+        {
+          "role": "rebalance",
+          "ordinal": 1,
+          "target": "omcr:r:rebalance"
+        },
+        {
+          "role": "world",
+          "ordinal": 2,
+          "target": "omcr:oss:c:hswm"
+        },
+        {
+          "role": "interface",
+          "ordinal": 3,
+          "target": "omcr:oss:c:hoh"
+        },
+        {
+          "role": "community",
+          "ordinal": 4,
+          "target": "omcr:oss:c:community"
+        },
+        {
+          "role": "evaluation",
+          "ordinal": 5,
+          "target": "omcr:oss:e:factorial"
+        }
+      ]
+    },
+    {
+      "uid": "omcr:oss:s:observation",
+      "type": "SOURCE",
+      "label": "실제 CPU 및 MCP 관측",
+      "text": "실행 환경·입력·출력·원문 코드 hash를 기록한 실제 부분 검사. cloud efficacy는 NOT_EVALUATED다.",
+      "authority": "SECONDARY_AI",
+      "status": "SOURCE_ONLY",
+      "origin": "LOCAL_OBSERVATION",
+      "path": "records/2026-10-17/opensource-validation/observation.json",
+      "sha256": "90574bab80fc71a419aeec04037f1e239955d069183cbc0829a586e3903e434a",
+      "bytes": 6840,
+      "runnerPath": "scripts/opensource_probe.py",
+      "files": [
+        {
+          "path": "scripts/opensource_probe.py",
+          "sha256": "2376bf6b12db54af7dd6d116735c7026f45285bf233636ddacc0727dc7b2add9",
+          "bytes": 8617
+        },
+        {
+          "path": "scripts/run_opensource_probe.sh",
+          "sha256": "7fce50f688d4876b3ab9c99d3c2d7e21bcdddce011b066ffcab6bd2afccca0e0",
+          "bytes": 803
+        },
+        {
+          "path": "records/2026-10-17/opensource-validation/probe.lock",
+          "sha256": "63c46e9690f0b0fcafef28dc3f440c76092f6e4c07f4122c290e59fac82cd459",
+          "bytes": 50390
+        }
+      ]
+    },
+    {
+      "uid": "omcr:oss:o:pollux-goodput",
+      "type": "OBSERVATION",
+      "label": "4개 배치 조건의 goodput 계산",
+      "text": "고정 원문의 accumulation=True 최적화가 합성 입력 네 조건에서 제약을 만족하고 고정 batch 기준 이상을 반환했다. 유한 격자 열거 결과를 넘지 않았다.",
+      "authority": "SECONDARY_AI",
+      "status": "OBSERVED",
+      "sources": [
+        "omcr:oss:s:observation",
+        "omcr:oss:s:adaptdl"
+      ],
+      "checkId": "pollux-goodput",
+      "result": "PASS",
+      "scope": "SYNTHETIC_GOODPUT_MODEL_ONLY",
+      "evidenceSha256": "2e6bb2a3b3139807fa9b6e2c53a0c8515082a8492edc03857df3d811dea631cc",
+      "limitation": "합성 파라미터 계산이며 실제 GPU 성능·학습 품질·전체 Pollux scheduler 및 OMC 리밸런싱 성능을 측정하지 않았다."
+    },
+    {
+      "uid": "omcr:oss:rel:check-pollux-goodput",
+      "type": "RELATION",
+      "label": "4개 배치 조건의 goodput 계산의 검증 범위",
+      "text": "부분 관측은 이 평가를 위한 메커니즘 확인이다. 전체 효과 평가의 상태를 성공으로 바꾸지 않는다.",
+      "authority": "SECONDARY_AI",
+      "status": "PROPOSED",
+      "sources": [
+        "omcr:oss:s:observation",
+        "omcr:oss:s:adaptdl"
+      ],
+      "predicate": "CHECKS",
+      "participants": [
+        {
+          "role": "requirement",
+          "ordinal": 0,
+          "target": "omcr:r:rebalance"
+        },
+        {
+          "role": "implementation",
+          "ordinal": 1,
+          "target": "omcr:oss:c:adaptdl"
+        },
+        {
+          "role": "evaluation",
+          "ordinal": 2,
+          "target": "omcr:oss:e:rebalance"
+        },
+        {
+          "role": "observation",
+          "ordinal": 3,
+          "target": "omcr:oss:o:pollux-goodput"
+        }
+      ]
+    },
+    {
+      "uid": "omcr:oss:o:pollux-numpy-compatibility",
+      "type": "OBSERVATION",
+      "label": "최신 NumPy의 legacy 경로 실패",
+      "text": "NumPy 2.2.6에서 accumulation=False 경로가 제거된 np.int를 사용해 AttributeError를 냈다. 원문 코드를 수정하거나 monkey patch하지 않았다.",
+      "authority": "SECONDARY_AI",
+      "status": "OBSERVED",
+      "sources": [
+        "omcr:oss:s:observation",
+        "omcr:oss:s:adaptdl"
+      ],
+      "checkId": "pollux-numpy-compatibility",
+      "result": "COMPATIBILITY_FAILURE",
+      "scope": "MODERN_NUMPY_NO_ACCUMULATION_BRANCH",
+      "evidenceSha256": "138a1c6735c1db277680024174c74e932b2b441e28194325a7de1280e465a218",
+      "limitation": "원문 artifact 권장 환경의 실패로 일반화하지 않는다. 호환되는 accumulation=True 경로 검사와 구별한다."
+    },
+    {
+      "uid": "omcr:oss:rel:check-pollux-numpy-compatibility",
+      "type": "RELATION",
+      "label": "최신 NumPy의 legacy 경로 실패의 검증 범위",
+      "text": "부분 관측은 이 평가를 위한 메커니즘 확인이다. 전체 효과 평가의 상태를 성공으로 바꾸지 않는다.",
+      "authority": "SECONDARY_AI",
+      "status": "PROPOSED",
+      "sources": [
+        "omcr:oss:s:observation",
+        "omcr:oss:s:adaptdl"
+      ],
+      "predicate": "CHECKS",
+      "participants": [
+        {
+          "role": "requirement",
+          "ordinal": 0,
+          "target": "omcr:r:rebalance"
+        },
+        {
+          "role": "implementation",
+          "ordinal": 1,
+          "target": "omcr:oss:c:adaptdl"
+        },
+        {
+          "role": "evaluation",
+          "ordinal": 2,
+          "target": "omcr:oss:e:rebalance"
+        },
+        {
+          "role": "observation",
+          "ordinal": 3,
+          "target": "omcr:oss:o:pollux-numpy-compatibility"
+        }
+      ]
+    },
+    {
+      "uid": "omcr:oss:o:mcp-discovery",
+      "type": "OBSERVATION",
+      "label": "실행 중 새 도구 발견과 호출",
+      "text": "동일 메모리 스트림 세션에서 목록이 1개에서 2개로 늘고 tools/list_changed 뒤 square(4)가 16을 반환했다. 미등록 도구와 잘못된 인자를 거절했다.",
+      "authority": "SECONDARY_AI",
+      "status": "OBSERVED",
+      "sources": [
+        "omcr:oss:s:observation",
+        "omcr:oss:s:mcp"
+      ],
+      "checkId": "mcp-discovery",
+      "result": "PASS",
+      "scope": "IN_MEMORY_PROTOCOL_ONLY",
+      "evidenceSha256": "fe6fb3b675d8fc03f939928040285d2d45337498820c2fb726c65e15967c6331",
+      "limitation": "시험 코드가 준비한 함수를 등록했다. 자율 LLM 코드 생성, 일반 도구 품질, HOH live 연결이나 지속 학습 효과의 검증이 아니다."
+    },
+    {
+      "uid": "omcr:oss:rel:check-mcp-discovery",
+      "type": "RELATION",
+      "label": "실행 중 새 도구 발견과 호출의 검증 범위",
+      "text": "부분 관측은 이 평가를 위한 메커니즘 확인이다. 전체 효과 평가의 상태를 성공으로 바꾸지 않는다.",
+      "authority": "SECONDARY_AI",
+      "status": "PROPOSED",
+      "sources": [
+        "omcr:oss:s:observation",
+        "omcr:oss:s:mcp"
+      ],
+      "predicate": "CHECKS",
+      "participants": [
+        {
+          "role": "requirement",
+          "ordinal": 0,
+          "target": "omcr:r:growth"
+        },
+        {
+          "role": "implementation",
+          "ordinal": 1,
+          "target": "omcr:oss:c:mcp"
+        },
+        {
+          "role": "evaluation",
+          "ordinal": 2,
+          "target": "omcr:oss:e:protocol"
+        },
+        {
+          "role": "observation",
+          "ordinal": 3,
+          "target": "omcr:oss:o:mcp-discovery"
+        }
+      ]
+    }
+  ],
+  "relations": {
+    "APPLICATION": [
+      [
+        "finding",
+        "FINDING"
+      ],
+      [
+        "requirement",
+        "REQUIREMENT"
+      ],
+      [
+        "component",
+        "COMPONENT"
+      ],
+      [
+        "evaluation",
+        "EVALUATION"
+      ]
+    ],
+    "COEVOLUTION": [
+      [
+        "growth",
+        "REQUIREMENT"
+      ],
+      [
+        "rebalance",
+        "REQUIREMENT"
+      ],
+      [
+        "world",
+        "COMPONENT"
+      ],
+      [
+        "interface",
+        "COMPONENT"
+      ],
+      [
+        "community",
+        "COMPONENT"
+      ],
+      [
+        "evaluation",
+        "EVALUATION"
+      ]
+    ],
+    "CHECKS": [
+      [
+        "requirement",
+        "REQUIREMENT"
+      ],
+      [
+        "implementation",
+        "COMPONENT"
+      ],
+      [
+        "evaluation",
+        "EVALUATION"
+      ],
+      [
+        "observation",
+        "OBSERVATION"
+      ]
+    ]
+  },
+  "questions": [
+    {
+      "id": "verification-paths",
+      "sparql": "SELECT ?project ?requirement ?evaluation WHERE { ?a r:predicate \"APPLICATION\"; h:hasTypedReference [ h:role \"omcr:role:finding\"; h:targetAtom [ prov:wasDerivedFrom [ r:project ?project ] ] ]; h:hasTypedReference [ h:role \"omcr:role:requirement\"; h:targetAtom [ r:uid ?requirement ] ]; h:hasTypedReference [ h:role \"omcr:role:evaluation\"; h:targetAtom [ r:uid ?evaluation ] ] } ORDER BY ?project",
+      "expected": [
+        {
+          "project": "adaptdl",
+          "requirement": "omcr:r:rebalance",
+          "evaluation": "omcr:oss:e:rebalance"
+        },
+        {
+          "project": "gavel",
+          "requirement": "omcr:r:rebalance",
+          "evaluation": "omcr:oss:e:fairness"
+        },
+        {
+          "project": "mcp",
+          "requirement": "omcr:r:growth",
+          "evaluation": "omcr:oss:e:protocol"
+        },
+        {
+          "project": "petals",
+          "requirement": "omcr:r:rebalance",
+          "evaluation": "omcr:oss:e:swarm"
+        },
+        {
+          "project": "voyager",
+          "requirement": "omcr:r:growth",
+          "evaluation": "omcr:oss:e:growth"
+        }
+      ]
+    },
+    {
+      "id": "source-pins",
+      "sparql": "SELECT ?project ?commit ?license WHERE { ?source a r:SOURCE; r:project ?project; r:commit ?commit . ?component a r:COMPONENT; r:license ?license; prov:wasDerivedFrom ?source } ORDER BY ?project",
+      "expected": [
+        {
+          "project": "adaptdl",
+          "commit": "c793c7089bd307462686339d29707925c461f9a9",
+          "license": "Apache-2.0 (goodput.py header; 전체 저장소 공통 LICENSE 미확인)"
+        },
+        {
+          "project": "gavel",
+          "commit": "c4fa40097339e9608ab71fd64c8bdea96a5e4a4c",
+          "license": "MIT"
+        },
+        {
+          "project": "mcp",
+          "commit": "3d9d34552a9ab8988acf8d06e4a705bd799fc32b",
+          "license": "MIT"
+        },
+        {
+          "project": "petals",
+          "commit": "22afba627a7eb4fcfe9418c49472c6a51334b8ac",
+          "license": "MIT"
+        },
+        {
+          "project": "voyager",
+          "commit": "55e45a880755d0c8c66ca7fb5fe7962ac8974f89",
+          "license": "MIT"
+        }
+      ]
+    },
+    {
+      "id": "actual-observations",
+      "sparql": "SELECT ?checkId ?result ?scope WHERE { ?o a r:OBSERVATION; r:checkId ?checkId; r:result ?result; r:scope ?scope } ORDER BY ?checkId",
+      "expected": [
+        {
+          "checkId": "mcp-discovery",
+          "result": "PASS",
+          "scope": "IN_MEMORY_PROTOCOL_ONLY"
+        },
+        {
+          "checkId": "pollux-goodput",
+          "result": "PASS",
+          "scope": "SYNTHETIC_GOODPUT_MODEL_ONLY"
+        },
+        {
+          "checkId": "pollux-numpy-compatibility",
+          "result": "COMPATIBILITY_FAILURE",
+          "scope": "MODERN_NUMPY_NO_ACCUMULATION_BRANCH"
+        }
+      ]
+    },
+    {
+      "id": "unrun-evaluations",
+      "sparql": "SELECT ?uid ?status WHERE { ?e a r:EVALUATION; r:uid ?uid; r:status ?status } ORDER BY ?uid",
+      "expected": [
+        {
+          "uid": "omcr:oss:e:economy",
+          "status": "NOT_RUN"
+        },
+        {
+          "uid": "omcr:oss:e:factorial",
+          "status": "NOT_RUN"
+        },
+        {
+          "uid": "omcr:oss:e:fairness",
+          "status": "NOT_RUN"
+        },
+        {
+          "uid": "omcr:oss:e:growth",
+          "status": "NOT_RUN"
+        },
+        {
+          "uid": "omcr:oss:e:memory",
+          "status": "NOT_RUN"
+        },
+        {
+          "uid": "omcr:oss:e:protocol",
+          "status": "NOT_RUN"
+        },
+        {
+          "uid": "omcr:oss:e:rebalance",
+          "status": "NOT_RUN"
+        },
+        {
+          "uid": "omcr:oss:e:swarm",
+          "status": "NOT_RUN"
+        }
+      ]
+    },
+    {
+      "id": "system-links",
+      "sparql": "SELECT ?uid ?externalUid WHERE { ?c a r:COMPONENT; r:uid ?uid; r:externalUid ?externalUid FILTER(!STRSTARTS(?externalUid,\"https://\")) } ORDER BY ?uid",
+      "expected": [
+        {
+          "uid": "omcr:oss:c:community",
+          "externalUid": "omc:continuous:relation-flywheel"
+        },
+        {
+          "uid": "omcr:oss:c:hoh",
+          "externalUid": "omc:continuous:relation-hoh-omc"
+        },
+        {
+          "uid": "omcr:oss:c:hswm",
+          "externalUid": "sym:Concept:hswm"
+        }
+      ]
+    },
+    {
+      "id": "falsifiers",
+      "sparql": "SELECT ?uid ?falsifier WHERE { ?e a r:EVALUATION; r:uid ?uid; r:falsifier ?falsifier } ORDER BY ?uid",
+      "expected": [
+        {
+          "uid": "omcr:oss:e:economy",
+          "falsifier": "등록 노드·코인 발행량·해시 일치만 증가하고 유효 실행·재이용·가용 자원이 늘지 않음. OSS 부분기능 결과를 경제성 증명으로 확대."
+        },
+        {
+          "uid": "omcr:oss:e:factorial",
+          "falsifier": "D가 사전 정의한 성공·비용 기준을 만족하지 않음. interaction CI가 0을 포함하면 상승적 결합을 주장하지 않는다. 비용을 늘려 얻은 성공을 동일 예산 개선으로 세지 않는다."
+        },
+        {
+          "uid": "omcr:oss:e:fairness",
+          "falsifier": "평균 개선이 starvation/최소 서비스 악화로 얻어지거나 관측되지 않은 profile을 실제 성능으로 사용."
+        },
+        {
+          "uid": "omcr:oss:e:growth",
+          "falsifier": "독립 holdout 성공률 개선이 없거나 도구 수만 증가, 비용 포함 개선 소멸."
+        },
+        {
+          "uid": "omcr:oss:e:memory",
+          "falsifier": "HSWM에만 정답 또는 추가 자료·토큰을 제공, 판본 누출·오염, 재사용 이득 없음."
+        },
+        {
+          "uid": "omcr:oss:e:protocol",
+          "falsifier": "알림만 있고 새 도구 발견/호출 실패, 잘못된 판본 선택, 다른 실행에 평가 귀속."
+        },
+        {
+          "uid": "omcr:oss:e:rebalance",
+          "falsifier": "이동·검증·탐색 비용 포함 후 사전 지정한 실용 개선폭과 통계 기준을 넘지 못하거나 SLO/품질 제약 위반."
+        },
+        {
+          "uid": "omcr:oss:e:swarm",
+          "falsifier": "재배치가 swarm을 끊거나 이동비용 포함 처리량/복구가 고정 배치보다 나쁘다."
+        }
+      ]
+    },
+    {
+      "id": "coupled-core",
+      "sparql": "SELECT ?growth ?rebalance ?evaluation WHERE { ?a r:predicate \"COEVOLUTION\"; h:hasTypedReference [ h:role \"omcr:role:growth\"; h:targetAtom [ r:uid ?growth ] ]; h:hasTypedReference [ h:role \"omcr:role:rebalance\"; h:targetAtom [ r:uid ?rebalance ] ]; h:hasTypedReference [ h:role \"omcr:role:evaluation\"; h:targetAtom [ r:uid ?evaluation ] ] }",
+      "expected": [
+        {
+          "growth": "omcr:r:growth",
+          "rebalance": "omcr:r:rebalance",
+          "evaluation": "omcr:oss:e:factorial"
+        }
+      ]
+    }
+  ]
+}

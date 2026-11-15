@@ -1,0 +1,66 @@
+@prefix sh: <http://www.w3.org/ns/shacl#> .
+@prefix xsd: <http://www.w3.org/2001/XMLSchema#> .
+@prefix prov: <http://www.w3.org/ns/prov#> .
+@prefix r: <https://gj3447.github.io/orbital_motion_cloud/research/v1/> .
+@prefix h: <https://hswm.invalid/canonical-atom-v2/rdf/v1/vocab/> .
+
+r:Content a sh:NodeShape ; sh:targetSubjectsOf r:uid ;
+    sh:property [ sh:path r:uid ; sh:minCount 1 ; sh:maxCount 1 ; sh:datatype xsd:string ] ;
+    sh:property [ sh:path r:label ; sh:minCount 1 ; sh:maxCount 1 ; sh:minLength 1 ] ;
+    sh:property [ sh:path r:text ; sh:minCount 1 ; sh:maxCount 1 ; sh:minLength 1 ] ;
+    sh:property [ sh:path r:authority ; sh:minCount 1 ; sh:maxCount 1 ; sh:in ( "USER_PRIMARY" "SECONDARY_AI" "PRIMARY_PUBLICATION" ) ] ;
+    sh:property [ sh:path r:status ; sh:minCount 1 ; sh:maxCount 1 ] ;
+    sh:property [ sh:path h:contentSha256 ; sh:minCount 1 ; sh:maxCount 1 ; sh:pattern "^[0-9a-f]{64}$" ] ;
+    sh:property [ sh:path h:responsibilityOwner ; sh:minCount 1 ; sh:maxCount 1 ; sh:hasValue "omcr:owner:research" ] ;
+    sh:property [ sh:path prov:wasAttributedTo ; sh:minCount 1 ; sh:maxCount 1 ; sh:nodeKind sh:IRI ] .
+
+r:Source a sh:NodeShape ; sh:targetClass r:SOURCE ;
+    sh:property [ sh:path r:status ; sh:hasValue "SOURCE_ONLY" ] ;
+    sh:property [ sh:path r:path ; sh:minCount 1 ; sh:maxCount 1 ] ;
+    sh:property [ sh:path r:sha256 ; sh:minCount 1 ; sh:maxCount 1 ; sh:pattern "^[0-9a-f]{64}$" ] ;
+    sh:or (
+      [ sh:property [ sh:path r:origin ; sh:hasValue "USER_MESSAGE" ] ; sh:property [ sh:path r:authority ; sh:hasValue "USER_PRIMARY" ] ]
+      [ sh:property [ sh:path r:origin ; sh:hasValue "LOCAL_RESEARCH" ] ; sh:property [ sh:path r:authority ; sh:hasValue "SECONDARY_AI" ] ]
+      [ sh:property [ sh:path r:origin ; sh:hasValue "LOCAL_OBSERVATION" ] ; sh:property [ sh:path r:authority ; sh:hasValue "SECONDARY_AI" ] ]
+      [ sh:property [ sh:path r:origin ; sh:hasValue "EXTERNAL_PRIMARY" ] ; sh:property [ sh:path r:authority ; sh:hasValue "PRIMARY_PUBLICATION" ] ;
+        sh:property [ sh:path r:url ; sh:minCount 1 ; sh:maxCount 1 ; sh:pattern "^https://" ] ;
+        sh:property [ sh:path r:version ; sh:minCount 1 ; sh:maxCount 1 ] ;
+        sh:property [ sh:path r:locator ; sh:minCount 1 ; sh:maxCount 1 ] ]
+    ) .
+
+r:Derived a sh:NodeShape ; sh:targetClass r:REQUIREMENT, r:FINDING, r:COMPONENT, r:EVALUATION, r:OBSERVATION, r:RELATION ;
+    sh:property [ sh:path h:provenanceSource ; sh:minCount 1 ; sh:maxCount 1 ; sh:class r:SOURCE ] ;
+    sh:property [ sh:path prov:wasDerivedFrom ; sh:minCount 1 ; sh:class r:SOURCE ] .
+r:Requirement a sh:NodeShape ; sh:targetClass r:REQUIREMENT ;
+    sh:property [ sh:path r:authority ; sh:hasValue "USER_PRIMARY" ] ;
+    sh:property [ sh:path r:status ; sh:hasValue "USER_ASSERTED" ] ;
+    sh:property [ sh:path r:quote ; sh:minCount 1 ; sh:maxCount 1 ; sh:equals r:text ] ;
+    sh:property [ sh:path prov:wasDerivedFrom ; sh:maxCount 1 ; sh:node [ sh:property [ sh:path r:authority ; sh:hasValue "USER_PRIMARY" ] ] ] .
+r:Interpretation a sh:NodeShape ; sh:targetClass r:FINDING, r:COMPONENT, r:EVALUATION, r:OBSERVATION, r:RELATION ;
+    sh:property [ sh:path r:authority ; sh:hasValue "SECONDARY_AI" ] .
+r:Finding a sh:NodeShape ; sh:targetClass r:FINDING ;
+    sh:property [ sh:path r:status ; sh:hasValue "SOURCE_REPORTED" ] ;
+    sh:property [ sh:path r:limitation ; sh:minCount 1 ; sh:maxCount 1 ; sh:minLength 1 ] ;
+    sh:property [ sh:path prov:wasDerivedFrom ; sh:node [ sh:property [ sh:path r:origin ; sh:hasValue "EXTERNAL_PRIMARY" ] ] ] .
+r:Component a sh:NodeShape ; sh:targetClass r:COMPONENT ;
+    sh:property [ sh:path r:status ; sh:hasValue "INTERPRETATION" ] .
+r:Evaluation a sh:NodeShape ; sh:targetClass r:EVALUATION ;
+    sh:property [ sh:path r:status ; sh:hasValue "NOT_RUN" ] ;
+    sh:property [ sh:path r:falsifier ; sh:minCount 1 ; sh:maxCount 1 ] .
+r:Observation a sh:NodeShape ; sh:targetClass r:OBSERVATION ;
+    sh:property [ sh:path r:status ; sh:hasValue "OBSERVED" ] ;
+    sh:property [ sh:path r:result ; sh:minCount 1 ; sh:maxCount 1 ; sh:in ( "PASS" "COMPATIBILITY_FAILURE" ) ] ;
+    sh:property [ sh:path r:checkId ; sh:minCount 1 ; sh:maxCount 1 ] ;
+    sh:property [ sh:path r:evidenceSha256 ; sh:minCount 1 ; sh:maxCount 1 ; sh:pattern "^[0-9a-f]{64}$" ] ;
+    sh:property [ sh:path r:scope ; sh:minCount 1 ; sh:maxCount 1 ] ;
+    sh:property [ sh:path r:limitation ; sh:minCount 1 ; sh:maxCount 1 ; sh:minLength 1 ] .
+r:Relation a sh:NodeShape ; sh:targetClass r:RELATION ; sh:class h:ReifiedRelationAtomVersion ;
+    sh:property [ sh:path r:status ; sh:hasValue "PROPOSED" ] ;
+    sh:property [ sh:path r:predicate ; sh:minCount 1 ; sh:maxCount 1 ; sh:in ( "APPLICATION" "COEVOLUTION" "QUALIFIES" "CHECKS" ) ] ;
+    sh:property [ sh:path h:hasTypedReference ; sh:minCount 4 ; sh:class h:TypedReference ] .
+r:Reference a sh:NodeShape ; sh:targetClass h:TypedReference ;
+    sh:property [ sh:path h:sourceAtom ; sh:minCount 1 ; sh:maxCount 1 ; sh:node [ sh:property [ sh:path r:uid ; sh:minCount 1 ] ] ] ;
+    sh:property [ sh:path h:targetAtom ; sh:minCount 1 ; sh:maxCount 1 ; sh:node [ sh:property [ sh:path r:uid ; sh:minCount 1 ] ] ] ;
+    sh:property [ sh:path h:referenceType ; sh:minCount 1 ; sh:maxCount 1 ; sh:in ( "omcr:ref:member" "omcr:ref:evidence" ) ] ;
+    sh:property [ sh:path h:role ; sh:minCount 1 ; sh:maxCount 1 ; sh:datatype xsd:string ] ;
+    sh:property [ sh:path h:ordinal ; sh:minCount 1 ; sh:maxCount 1 ; sh:datatype xsd:nonNegativeInteger ] .
