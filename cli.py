@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Read apostle identity and validate local declarations; no agent runtime."""
+"""Read module declarations and invoke bounded OMC tools."""
 import hashlib
 import json
 from pathlib import Path
@@ -63,17 +63,75 @@ def errors(data):
 
 
 def main():
+    if len(sys.argv) >= 2 and sys.argv[1] == "private":
+        from scripts import dw_private
+        try:
+            return dw_private.main(sys.argv[2:])
+        except (ValueError, OSError) as error:
+            print("private: " + str(error)[:600], file=sys.stderr)
+            return 1
+    if len(sys.argv) >= 2 and sys.argv[1] == "market":
+        import os
+        if len(sys.argv) >= 3 and sys.argv[2] in {"hswm", "readiness"}:
+            script = "hswm_market.py" if sys.argv[2] == "hswm" else "market_readiness.py"
+            os.execv(sys.executable, [sys.executable, str(ROOT.parent / "metahumocoin/tools" / script), *sys.argv[3:]])
+        os.execv(sys.executable, [sys.executable, str(ROOT.parent / "metahumocoin/tools/market_service.py"), *sys.argv[2:]])
+    if len(sys.argv) >= 2 and sys.argv[1] == "architecture":
+        import os
+        os.execvp("node", ["node", str(ROOT / "scripts/architecture_graph.mjs"), *sys.argv[2:]])
+    if len(sys.argv) >= 2 and sys.argv[1] == "import":
+        from scripts import ailab_import
+        return ailab_import.main(sys.argv[2:])
+    if len(sys.argv) >= 2 and sys.argv[1] == "run":
+        from scripts import program_launch
+        return program_launch.main(["exec", *sys.argv[2:]])
+    if len(sys.argv) >= 2 and sys.argv[1] == "launch":
+        from scripts import program_launch
+        return program_launch.main(sys.argv[2:])
+    if len(sys.argv) >= 2 and sys.argv[1] == "nodes":
+        from scripts import fleet_nodes
+        return fleet_nodes.main(sys.argv[2:])
+    if len(sys.argv) >= 2 and sys.argv[1] == "philosophy":
+        from scripts import omc_presentation
+        return omc_presentation.main(sys.argv[2:])
+    if len(sys.argv) >= 2 and sys.argv[1] == "agents":
+        from scripts import agents
+        return agents.main(sys.argv[2:])
+    if len(sys.argv) >= 2 and sys.argv[1] == "ops":
+        from scripts import ops
+        return ops.main(sys.argv[2:])
+    if len(sys.argv) >= 2 and sys.argv[1] == "request":
+        import os
+        os.execvp("node", ["node", str(ROOT / "scripts/request_hoh.mjs"), *sys.argv[2:]])
+    if len(sys.argv) >= 2 and sys.argv[1] == "snapshot":
+        from scripts import p2p_hswm_receiver
+        return p2p_hswm_receiver.main(sys.argv[2:])
+    if len(sys.argv) >= 2 and sys.argv[1] == "p2p":
+        from scripts import p2p_transfer
+        return p2p_transfer.main(sys.argv[2:])
+    if len(sys.argv) >= 2 and sys.argv[1] == "canonical":
+        from scripts import rebalance_canonical
+        return rebalance_canonical.main(sys.argv[2:])
+    if len(sys.argv) >= 2 and sys.argv[1] == "rebalance":
+        from scripts import rebalance_cycle
+        return rebalance_cycle.main(sys.argv[2:])
+    if len(sys.argv) >= 2 and sys.argv[1] == "knowledge":
+        from scripts import rebalance_knowledge
+        return rebalance_knowledge.main(sys.argv[2:])
     command = sys.argv[1] if len(sys.argv) == 2 else ""
     if command not in {"identity", "show", "check"}:
-        raise SystemExit("usage: cli.py identity|show|check")
+        raise SystemExit("usage: cli.py private status|run|show|revoke|recover | market offers|init|upgrade|buy|advance|show|cancel|status|graph|demo | architecture check|questions|query|why|show|export | nodes refresh|status|graph | launch list|graph|check|register|plan|run|show|reconcile|cancel|retire|connect | identity|show|check | philosophy hydrate|check|query|show | agents catalog|inspect|run|show|task|cancel|graph | ops catalog|inspect|query|native|memory|route-plan|route-apply|cycle|loop|serve-metrics | request init|admit|submit|inspect|batch|revoke | p2p keygen|peer-id|serve|fetch|stage|run | snapshot select|revoke|read | knowledge check|query|project|proposer-context | rebalance init|step|show | canonical connect|check")
     try:
         raw = (ROOT / "APOSTLE_MODULE.json").read_bytes()
         data = json.loads(raw)
         if command == "check":
             problems = errors(data) + ["Missing file: " + path for path in REQUIRED if not (ROOT / path).is_file()]
+            from scripts.graph_checks import check_all
+            graph_checks = check_all(ROOT)
+            problems += ["Local graph/content check failed: " + name for name in graph_checks["errors"]]
             value = {"ok": not problems, "errors": problems, "schema": data.get("schema"),
                      "identity": data.get("identity"), "manifest_sha256": hashlib.sha256(raw).hexdigest(),
-                     "pin_verification": "PIN_METADATA_ONLY"}
+                     "pin_verification": "PIN_METADATA_ONLY", "graph_checks": graph_checks}
         else:
             value = data["identity"] if command == "identity" else data
     except (OSError, ValueError, TypeError, KeyError, AttributeError) as exc:

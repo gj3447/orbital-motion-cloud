@@ -139,6 +139,84 @@ def inventory():
     return result
 
 
+def cpuset_count(text):
+    """Count Linux CPU-list syntax without turning malformed input into capacity."""
+    try:
+        total = 0
+        for item in text.strip().split(","):
+            if not item:
+                raise ValueError
+            bounds = item.split("-", 1)
+            start, end = int(bounds[0]), int(bounds[-1])
+            if start < 0 or end < start:
+                raise ValueError
+            total += end - start + 1
+        return total or None
+    except ValueError:
+        return None
+
+
+def collector_cpu_topology(cpuinfo_path="/proc/cpuinfo", online_path="/sys/devices/system/cpu/online",
+                           cgroup_root="/sys/fs/cgroup", cgroup_file="/proc/self/cgroup"):
+    """Report host/collector scope separately; neither is an owner allocation lease."""
+    values = {"host_logical_cpu_count": os.cpu_count(), "online_logical_cpu_count": None,
+              "physical_core_count": None, "socket_count": None,
+              "collector_affinity_cpu_count": None, "collector_cpuset_cpu_count": None,
+              "collector_cgroup_quota_millicores": None,
+              "scope": "HOST_PROC_AND_COLLECTOR_CGROUP_TELEMETRY_NOT_OWNER_ALLOCATION"}
+    try:
+        values["online_logical_cpu_count"] = cpuset_count(Path(online_path).read_text())
+    except OSError:
+        pass
+    try:
+        values["collector_affinity_cpu_count"] = len(os.sched_getaffinity(0)) or None
+    except (AttributeError, OSError):
+        pass
+    try:
+        relative = next(line[3:].strip() for line in Path(cgroup_file).read_text().splitlines()
+                        if line.startswith("0::"))
+        root = Path(cgroup_root).resolve()
+        leaf = (root / relative.lstrip("/")).resolve()
+        if not leaf.is_relative_to(root):
+            raise ValueError("cgroup escaped root")
+        quotas, cpus = [], []
+        for directory in (leaf, *leaf.parents):
+            if directory != root and root not in directory.parents:
+                break
+            try:
+                quota, period = (directory / "cpu.max").read_text().split()
+                if quota != "max":
+                    quotas.append(int(quota) * 1000 // int(period))
+            except (OSError, ValueError):
+                pass
+            for name in ("cpuset.cpus.effective", "cpuset.cpus"):
+                try:
+                    count = cpuset_count((directory / name).read_text())
+                    if count is not None:
+                        cpus.append(count)
+                        break
+                except OSError:
+                    pass
+            if directory == root:
+                break
+        values["collector_cgroup_quota_millicores"] = min(quotas) if quotas else None
+        values["collector_cpuset_cpu_count"] = min(cpus) if cpus else None
+    except (OSError, StopIteration, ValueError):
+        pass
+    try:
+        records = []
+        for block in Path(cpuinfo_path).read_text().strip().split("\n\n"):
+            fields = dict(line.split(":", 1) for line in block.splitlines() if ":" in line)
+            if {"processor", "physical id", "core id"} <= set(fields):
+                records.append((fields["physical id"].strip(), fields["core id"].strip()))
+        if records and len(records) == (values["host_logical_cpu_count"] or len(records)):
+            values["physical_core_count"] = len(set(records))
+            values["socket_count"] = len({socket for socket, _ in records})
+    except OSError:
+        pass
+    return values
+
+
 def hardware():
     mem = {line.split(":")[0]: int(line.split()[1]) * 1024 for line in Path("/proc/meminfo").read_text().splitlines()}
     def cpu():
@@ -155,6 +233,7 @@ def hardware():
         "memory_unavailable_bytes": mem["MemTotal"] - mem["MemAvailable"],
         "swap_total_bytes": mem["SwapTotal"], "swap_free_bytes": mem["SwapFree"],
         "cpu_percent": cpu_percent, "cpu_sample_seconds": 0.2,
+        "cpu_topology": collector_cpu_topology(),
         "disk_total_bytes": disk.total, "disk_available_bytes": disk.free,
         "memory_pressure": Path("/proc/pressure/memory").read_text().strip(),
         "memory_accounting": "Host MemAvailable; container memory overlaps host; GPU memory is not added.",

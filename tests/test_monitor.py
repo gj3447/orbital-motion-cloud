@@ -35,6 +35,14 @@ class MonitorTests(unittest.TestCase):
         self.assertEqual(m.parse_metrics("vllm:generation_tokens_total NaN"), {})
         self.assertEqual(m.number("0"), 0)
 
+    def test_cpu_topology_keeps_collector_limits_separate_from_host_inventory(self):
+        self.assertEqual(m.cpuset_count("0-2,5"), 4)
+        self.assertIsNone(m.cpuset_count("3-1"))
+        topology = m.collector_cpu_topology(cpuinfo_path="/missing", online_path="/missing",
+                                            cgroup_root="/missing", cgroup_file="/missing")
+        self.assertEqual(topology["scope"], "HOST_PROC_AND_COLLECTOR_CGROUP_TELEMETRY_NOT_OWNER_ALLOCATION")
+        self.assertIn("collector_cgroup_quota_millicores", topology)
+
     def test_aliases_are_one_loaded_root(self):
         groups = m.model_groups({"data": [{"id": x, "root": "Qwen/new", "max_model_len": 65536} for x in ["new", "Qwen/new", "old-alias"]]})
         self.assertEqual(len(groups), 1)
