@@ -49,10 +49,10 @@
       "authority": "SECONDARY_AI",
       "state": "RECORDED",
       "path": "graph/placement.json",
-      "sha256": "476072dbfacaefc866052cb77c3ccecc2eaeb45c97c77c20d2407646620c4291",
+      "sha256": "19269ad3251d189648e8bc1dd02d4c49f0d784c7992ca6a14772c7a321a57494",
       "bytes": 13973,
-      "revision": "34923418424e40705cee2256695497007f7c423b",
-      "recorded_at": "2026-10-10T17:41:36.678978+00:00",
+      "revision": null,
+      "recorded_at": "2026-11-09T07:24:51.638765+00:00",
       "event_time": null
     },
     {
@@ -62,10 +62,10 @@
       "authority": "SECONDARY_AI",
       "state": "RECORDED",
       "path": "scripts/placement.py",
-      "sha256": "1b006b8abd50d5913fbc13e68a5f5ce0d4f4948d3f7f22f47ee0184398e6a1d0",
-      "bytes": 32332,
-      "revision": "34923418424e40705cee2256695497007f7c423b",
-      "recorded_at": "2026-10-10T17:41:36.678978+00:00",
+      "sha256": "cef027efc1ba574c8023e18231151b22b872e8f4a33ce5e37ca12bbc9d421609",
+      "bytes": 39490,
+      "revision": "fcaee5241af448f13df878732c3417daf0a3ffef",
+      "recorded_at": "2026-11-09T07:24:51.638765+00:00",
       "event_time": null
     },
     {

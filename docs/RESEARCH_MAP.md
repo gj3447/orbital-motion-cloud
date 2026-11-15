@@ -45,6 +45,42 @@
 토큰 회계, 미실행 평가를 연결한다. 후속 발전 방향과 실험 설계이므로 HOW_TO로 기록한다.
 기존 `infrastructure-orchestration` 연구 쌍과 OMC 소유를 유지하며 이전 WHAT_IS 기록을 덮어쓰지 않는다.
 
-## Known limits
+## 2026-10-18 P2P와 블록체인 기술 조사
 
-The archive records reports and prior claims. It does not contain a current deployment receipt for a browser mesh, a rerun benchmark, or an authorization to allocate shared CPU/RAM.
+[P2P·블록체인 조사](P2P_BLOCKCHAIN_RESEARCH.md)는 논문 15편과 공개 저장소 26개를
+연결·전파·저장·동기화·연산·검증·정산으로 비교한다. 원문 PDF와 고정 커밋의 README 및
+선택 소스의 위치·해시는 [카탈로그](../records/2026-10-18/p2p-blockchain/catalog.json)에 있다.
+기존 기술 분석은 WHAT_IS이며, [입운구 통합안](P2P_OMC_INTEGRATION.md)의 단계별 비교와
+실패 조건은 HOW_TO 제안이다. 기존 333 연구의 무전역합의 결론은 그 전제를 유지해 읽으며,
+새 조사 자체는 런타임 성능·정산 안전성의 실험 결과가 아니다.
+
+## 2026-10-18 HSWM 상태의 P2P 전달과 수신 검증
+
+[후속 연구](P2P_HSWM_RESEARCH.md)는 기존 48원자 연구 상태와 원문 32파일을 실제 libp2p로
+전달하고 수신 디렉터리에서 native journal·출처·권위·역할·질의 결과를 검증한다.
+[HSWM 연구 그래프](../graph/p2p-hswm-research.json)는 문헌 근거와 사용자 요청, 실제 관측,
+분산 병합·효용의 미실행 평가를 연결한다. 바이트 전달 성공을 학습·정산·live 권한으로 승격하지 않는다.
+
+## 2026-11-10 물리 자원·신뢰도·MHC 공동 최적화
+
+[구현 연구](PHYSICAL_RESOURCE_MHC_RESEARCH.md)는 논문·기술보고서 11편, 오픈소스 15개 고정 판본과
+공식 문서를 바탕으로 물리 topology·전송 비용·기기 신뢰도·AI 토큰 계량·MHC 정산을 연결한다.
+기존 infrastructure-orchestration의 HOW_TO 홈을 재사용한다. 기존 실행·전송·예약·시험 원장을
+이어 쓰는 설계와 비교 실험 제안이며 새 성능 실측·실정산·런타임 배포는 수행하지 않았다.
+
+## 2026-11-11 브라우저 회수·작업 RAM 예약 자동화
+
+[후속 HOW_TO 연구](../../THE_GREAT_FLOW/data/research-organization/omc-memory-lifecycle-20261111/HOW_TO.md)는
+기존 infrastructure-orchestration 연구 홈에서 Borg·Autopilot 논문, 고정 Crawlee·Playwright·VPA 소스와
+현재 owner 코드를 비교한다. 이미 있는 model cleanup 경로를 재사용하고 회수 실패·실제 target 소멸을
+검증하는 설계, 기존 native admission lock/lease에 RAM 예약을 연결하는 설계와 반례를 정리했다.
+새 자동화의 배포·효과 검증은 미실행이며, DW 격리 17개 PASS와 별개다.
+
+## 기존 실측과 한계
+
+2026-10-18 [후속 실측](P2P_HSWM_MEASUREMENTS.md)은 두 파일시스템의 전송·해제·native replay 반복,
+개인망 SSH, native 분기 충돌, peer 교체, 실제 모델 32회와 W 보류 평가를 연결한다.
+측정값과 해석은 [새 16원자 판본](../graph/p2p-hswm-measurement.json)에 두고 이전 연구 상태를 보존한다.
+W 정책은 기준선 유지이며 WAN/NAT·자동 병합·live 철회·장기 학습 효능은 남아 있다.
+
+The historical archive records reports and prior claims; current bounded measurements are linked above. These do not establish a deployed browser mesh or authorize shared CPU/RAM allocation.

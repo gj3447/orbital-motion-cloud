@@ -1,0 +1,133 @@
+@prefix ag: <urn:omc:architecture:vocab:> .
+@prefix sh: <http://www.w3.org/ns/shacl#> .
+@prefix rdf: <http://www.w3.org/1999/02/22-rdf-syntax-ns#> .
+@prefix rdfs: <http://www.w3.org/2000/01/rdf-schema#> .
+@prefix xsd: <http://www.w3.org/2001/XMLSchema#> .
+@prefix prov: <http://www.w3.org/ns/prov#> .
+
+# Local vocabulary, not a new HSWM canonical schema or a standards certification.
+ag:SourceArtifact rdfs:subClassOf prov:Entity .
+ag:ExistingClaim rdfs:subClassOf prov:Entity .
+ag:Statement rdfs:subClassOf prov:Entity .
+ag:Agent rdfs:subClassOf prov:Agent .
+ag:quotedFrom rdfs:domain ag:Statement ; rdfs:range ag:SourceArtifact .
+ag:projectionOf rdfs:domain ag:ExistingClaim ; rdfs:range ag:SourceArtifact .
+ag:needs rdfs:domain ag:Motivation ; rdfs:range ag:Capability .
+ag:from rdfs:domain ag:Interaction ; rdfs:range ag:Capability .
+ag:to rdfs:domain ag:Interaction ; rdfs:range ag:Capability .
+ag:guard rdfs:domain ag:Interaction ; rdfs:range ag:Invariant .
+
+ag:CommonShape a sh:NodeShape ;
+ sh:targetClass ag:Architecture, ag:Agent, ag:Owner, ag:SourceArtifact, ag:Statement,
+  ag:ExistingClaim, ag:Motivation, ag:Component, ag:Capability, ag:RoleBinding,
+  ag:Interaction, ag:Invariant, ag:Evaluation, ag:Gap, ag:DesignDecision, ag:CompetencyQuestion ;
+ sh:nodeKind sh:IRI ;
+ sh:property [ sh:path rdfs:label ; sh:datatype xsd:string ; sh:minLength 1 ; sh:minCount 1 ; sh:maxCount 1 ] ;
+ sh:property [ sh:path ag:authority ; sh:in ("USER_PRIMARY" "SOURCE_DOCUMENT" "SECONDARY_AI") ; sh:minCount 1 ; sh:maxCount 1 ] ;
+ sh:property [ sh:path prov:wasDerivedFrom ; sh:class ag:SourceArtifact ] ;
+ sh:property [ sh:path prov:wasAttributedTo ; sh:class ag:Agent ] .
+
+ag:InterpretationShape a sh:NodeShape ;
+ sh:targetClass ag:Architecture, ag:Agent, ag:Owner, ag:ExistingClaim, ag:Motivation,
+  ag:Component, ag:Capability, ag:RoleBinding, ag:Interaction, ag:Invariant,
+  ag:Evaluation, ag:Gap, ag:DesignDecision, ag:CompetencyQuestion ;
+ sh:property [ sh:path ag:authority ; sh:hasValue "SECONDARY_AI" ; sh:maxCount 1 ] .
+
+ag:ArchitectureShape a sh:NodeShape ; sh:targetClass ag:Architecture ;
+ sh:property [ sh:path ag:version ; sh:hasValue "1.0.0" ; sh:maxCount 1 ] ;
+ sh:property [ sh:path ag:scope ; sh:hasValue "OWNER_LOCAL_DESIGN" ; sh:maxCount 1 ] ;
+ sh:property [ sh:path ag:executionAuthorized ; sh:hasValue false ; sh:maxCount 1 ] ;
+ sh:property [ sh:path ag:runtimeIntegrated ; sh:hasValue false ; sh:maxCount 1 ] ;
+ sh:property [ sh:path ag:effectValidated ; sh:hasValue false ; sh:maxCount 1 ] ;
+ sh:property [ sh:path ag:liveKgPublished ; sh:hasValue false ; sh:maxCount 1 ] ;
+ sh:property [ sh:path ag:recordedAt ; sh:datatype xsd:dateTime ; sh:minCount 1 ; sh:maxCount 1 ] .
+
+ag:OwnerShape a sh:NodeShape ; sh:targetClass ag:Owner ;
+ sh:property [ sh:path ag:ownerKey ; sh:in ("OMC" "HSWM" "MHC" "THE_GREAT_FLOW" "333") ; sh:minCount 1 ; sh:maxCount 1 ] ;
+ sh:property [ sh:path ag:repository ; sh:datatype xsd:string ; sh:pattern "^https://github.com/" ; sh:minCount 1 ; sh:maxCount 1 ] .
+
+ag:SourceShape a sh:NodeShape ; sh:targetClass ag:SourceArtifact ;
+ sh:property [ sh:path ag:storedBy ; sh:class ag:Owner ; sh:minCount 1 ; sh:maxCount 1 ] ;
+ sh:property [ sh:path ag:path ; sh:datatype xsd:string ; sh:minLength 1 ; sh:minCount 1 ; sh:maxCount 1 ] ;
+ sh:property [ sh:path ag:sha256 ; sh:pattern "^[a-f0-9]{64}$" ; sh:minCount 1 ; sh:maxCount 1 ] ;
+ sh:property [ sh:path ag:bytes ; sh:datatype xsd:integer ; sh:minExclusive 0 ; sh:maxInclusive 4194304 ; sh:minCount 1 ; sh:maxCount 1 ] ;
+ sh:property [ sh:path ag:status ; sh:hasValue "PINNED_BYTES" ; sh:maxCount 1 ] ;
+ sh:property [ sh:path ag:artifactKind ; sh:in ("USER_MESSAGE" "SOURCE_TEXT" "AI_DOCUMENT" "CODE" "GRAPH" "RESEARCH") ; sh:minCount 1 ; sh:maxCount 1 ] .
+
+ag:StatementShape a sh:NodeShape ; sh:targetClass ag:Statement ;
+ sh:property [ sh:path ag:quotedFrom ; sh:class ag:SourceArtifact ; sh:minCount 1 ; sh:maxCount 1 ] ;
+ sh:property [ sh:path ag:quote ; sh:datatype xsd:string ; sh:minLength 1 ; sh:minCount 1 ; sh:maxCount 1 ] ;
+ sh:property [ sh:path ag:status ; sh:hasValue "SOURCE_ASSERTED" ; sh:maxCount 1 ] .
+
+ag:PriorShape a sh:NodeShape ; sh:targetClass ag:ExistingClaim ;
+ sh:property [ sh:path ag:projectionOf ; sh:class ag:SourceArtifact ; sh:minCount 1 ; sh:maxCount 1 ] ;
+ sh:property [ sh:path ag:originalType ; sh:hasValue "Claim" ; sh:maxCount 1 ] ;
+ sh:property [ sh:path ag:status ; sh:in ("HYPOTHESIS" "PROPOSED_ANALYSIS") ; sh:minCount 1 ; sh:maxCount 1 ] ;
+ sh:property [ sh:path ag:qualification ; sh:datatype xsd:string ; sh:minLength 1 ; sh:minCount 1 ; sh:maxCount 1 ] .
+
+ag:EvidenceShape a sh:NodeShape ;
+ sh:targetClass ag:Motivation, ag:RoleBinding, ag:Interaction, ag:DesignDecision ;
+ sh:property [ sh:path ag:basedOn ; sh:minCount 1 ; sh:or (
+  [ sh:class ag:SourceArtifact ] [ sh:class ag:Statement ] [ sh:class ag:ExistingClaim ] ) ] .
+
+ag:MotivationShape a sh:NodeShape ; sh:targetClass ag:Motivation ;
+ sh:property [ sh:path ag:status ; sh:hasValue "HYPOTHESIS" ; sh:maxCount 1 ] ;
+ sh:property [ sh:path ag:audience ; sh:datatype xsd:string ; sh:minLength 1 ; sh:minCount 1 ; sh:maxCount 1 ] ;
+ sh:property [ sh:path ag:benefit ; sh:datatype xsd:string ; sh:minLength 1 ; sh:minCount 1 ; sh:maxCount 1 ] ;
+ sh:property [ sh:path ag:condition ; sh:datatype xsd:string ; sh:minLength 1 ; sh:minCount 1 ; sh:maxCount 1 ] ;
+ sh:property [ sh:path ag:alternative ; sh:datatype xsd:string ; sh:minLength 1 ; sh:minCount 1 ; sh:maxCount 1 ] ;
+ sh:property [ sh:path ag:needs ; sh:class ag:Capability ; sh:minCount 1 ] ;
+ sh:property [ sh:path ag:evaluatedBy ; sh:class ag:Evaluation ; sh:minCount 1 ] .
+
+ag:ComponentShape a sh:NodeShape ; sh:targetClass ag:Component ;
+ sh:property [ sh:path ag:externalUid ; sh:datatype xsd:string ; sh:minCount 1 ; sh:maxCount 1 ] ;
+ sh:property [ sh:path ag:selection ; sh:in ("CORE" "BASELINE" "CANDIDATE" "REFERENCE_ONLY") ; sh:minCount 1 ; sh:maxCount 1 ] .
+
+ag:CodeShape a sh:NodeShape ; sh:class ag:SourceArtifact ;
+ sh:property [ sh:path ag:artifactKind ; sh:hasValue "CODE" ; sh:maxCount 1 ] .
+ag:CapabilityShape a sh:NodeShape ; sh:targetClass ag:Capability ;
+ sh:or (
+  [ sh:property [ sh:path ag:status ; sh:hasValue "PLANNED" ] ; sh:property [ sh:path ag:realizedBy ; sh:maxCount 0 ] ]
+  [ sh:property [ sh:path ag:status ; sh:in ("EXISTING_CODE" "PARTIAL_CODE") ] ; sh:property [ sh:path ag:realizedBy ; sh:minCount 1 ] ]
+ ) ;
+ sh:property [ sh:path ag:status ; sh:in ("EXISTING_CODE" "PARTIAL_CODE" "PLANNED") ; sh:minCount 1 ; sh:maxCount 1 ] ;
+ sh:property [ sh:path ag:integrationState ; sh:hasValue "NOT_VERIFIED" ; sh:maxCount 1 ] ;
+ sh:property [ sh:path ag:effectState ; sh:hasValue "NOT_EVALUATED" ; sh:maxCount 1 ] ;
+ sh:property [ sh:path ag:realizedBy ; sh:node ag:CodeShape ] ;
+ sh:property [ sh:path ag:evaluatedBy ; sh:class ag:Evaluation ; sh:minCount 1 ] .
+
+ag:RelationShape a sh:NodeShape ; sh:targetClass ag:RoleBinding, ag:Interaction, ag:DesignDecision ;
+ sh:property [ sh:path ag:status ; sh:hasValue "PROPOSED" ; sh:maxCount 1 ] ;
+ sh:property [ sh:path ag:rationale ; sh:datatype xsd:string ; sh:minLength 1 ; sh:minCount 1 ; sh:maxCount 1 ] .
+ag:RoleShape a sh:NodeShape ; sh:targetClass ag:RoleBinding ;
+ sh:property [ sh:path ag:component ; sh:class ag:Component ; sh:minCount 1 ; sh:maxCount 1 ] ;
+ sh:property [ sh:path ag:capability ; sh:class ag:Capability ; sh:minCount 1 ; sh:maxCount 1 ] ;
+ sh:property [ sh:path ag:owner ; sh:class ag:Owner ; sh:minCount 1 ; sh:maxCount 1 ] ;
+ sh:property [ sh:path ag:role ; sh:datatype xsd:string ; sh:minLength 1 ; sh:minCount 1 ; sh:maxCount 1 ] .
+ag:InteractionShape a sh:NodeShape ; sh:targetClass ag:Interaction ;
+ sh:property [ sh:path ag:from ; sh:class ag:Capability ; sh:minCount 1 ; sh:maxCount 1 ] ;
+ sh:property [ sh:path ag:to ; sh:class ag:Capability ; sh:minCount 1 ; sh:maxCount 1 ] ;
+ sh:property [ sh:path ag:guard ; sh:class ag:Invariant ; sh:minCount 1 ] .
+
+ag:InvariantShape a sh:NodeShape ; sh:targetClass ag:Invariant ;
+ sh:property [ sh:path ag:status ; sh:hasValue "REQUIRED" ; sh:maxCount 1 ] ;
+ sh:property [ sh:path ag:rule ; sh:datatype xsd:string ; sh:minLength 1 ; sh:minCount 1 ; sh:maxCount 1 ] ;
+ sh:property [ sh:path ag:negativeCase ; sh:datatype xsd:string ; sh:minLength 1 ; sh:minCount 1 ; sh:maxCount 1 ] .
+ag:EvaluationShape a sh:NodeShape ; sh:targetClass ag:Evaluation ;
+ sh:property [ sh:path ag:status ; sh:hasValue "NOT_EXECUTED" ; sh:maxCount 1 ] ;
+ sh:property [ sh:path ag:baseline ; sh:datatype xsd:string ; sh:minLength 1 ; sh:minCount 1 ; sh:maxCount 1 ] ;
+ sh:property [ sh:path ag:metric ; sh:datatype xsd:string ; sh:minLength 1 ; sh:minCount 1 ; sh:maxCount 1 ] ;
+ sh:property [ sh:path ag:criterion ; sh:datatype xsd:string ; sh:minLength 1 ; sh:minCount 1 ; sh:maxCount 1 ] ;
+ sh:property [ sh:path ag:falsifier ; sh:datatype xsd:string ; sh:minLength 1 ; sh:minCount 1 ; sh:maxCount 1 ] .
+ag:GapShape a sh:NodeShape ; sh:targetClass ag:Gap ;
+ sh:property [ sh:path ag:status ; sh:hasValue "OPEN" ; sh:maxCount 1 ] ;
+ sh:property [ sh:path ag:targets ; sh:class ag:Capability ; sh:minCount 1 ] ;
+ sh:property [ sh:path ag:detail ; sh:datatype xsd:string ; sh:minLength 1 ; sh:minCount 1 ; sh:maxCount 1 ] ;
+ sh:property [ sh:path ag:nextAction ; sh:datatype xsd:string ; sh:minLength 1 ; sh:minCount 1 ; sh:maxCount 1 ] ;
+ sh:property [ sh:path ag:evaluatedBy ; sh:class ag:Evaluation ; sh:minCount 1 ] .
+ag:DecisionShape a sh:NodeShape ; sh:targetClass ag:DesignDecision ;
+ sh:property [ sh:path ag:component ; sh:class ag:Component ; sh:minCount 1 ; sh:maxCount 1 ] ;
+ sh:property [ sh:path ag:decision ; sh:datatype xsd:string ; sh:minCount 1 ; sh:maxCount 1 ] .
+ag:QuestionShape a sh:NodeShape ; sh:targetClass ag:CompetencyQuestion ;
+ sh:property [ sh:path ag:sparql ; sh:datatype xsd:string ; sh:pattern "^SELECT" ; sh:minCount 1 ; sh:maxCount 1 ] ;
+ sh:property [ sh:path ag:expectedRows ; sh:datatype rdf:JSON ; sh:minCount 1 ; sh:maxCount 1 ] .

@@ -189,7 +189,7 @@
   "guides": [
     {
       "repository_path": "README.md",
-      "sha256": "4d253d3d7f99b70ef514aa04332adac2f9e3fe174017e835eabb8e798643cc06",
+      "sha256": "5aa9971ee1875c21ec8b5f682181ae99659a00707138f6fd6a926d9f7dadbaf3",
       "authority": "SECONDARY_AI"
     },
     {
@@ -204,7 +204,7 @@
     },
     {
       "repository_path": "docs/RESEARCH_MAP.md",
-      "sha256": "7c55a7aa374897e3284777d29d71e6e0f0b178a935e2ae9fe1505a7e8b841ba0",
+      "sha256": "fe1b7bae258dcdac738fdd7d45244be3b7e3652164b680a405b4506f4fff8de7",
       "authority": "SECONDARY_AI"
     },
     {
@@ -215,7 +215,7 @@
     {
       "repository_path": "docs/RESOURCE_CREDIT_AND_SHARED_INTELLIGENCE.md",
       "authority": "SECONDARY_AI",
-      "sha256": "a6d8f2716cbd2b81f905248f981b81c971caff7765bc007dafe81f4983713979"
+      "sha256": "fa8fe0f9e3469e0aa4dfb352d173930ec89d6fad783ef839daa81745df5fce80"
     },
     {
       "repository_path": "docs/OMC_LOGICAL_FOUNDATIONS.md",
@@ -280,7 +280,62 @@
     {
       "repository_path": "docs/ORBITAL_MOTION_CLOUD_ARCHITECTURE.md",
       "authority": "SECONDARY_AI",
-      "sha256": "1f2440f6783e297f31a46b894e99090c447eaa512da5aae6fd580fff3b145bb2"
+      "sha256": "f82e98b65ef4b825bd0ddbf9a0e5f1b25409fe1c106baf107ca253036076dfed"
+    },
+    {
+      "repository_path": "docs/AI_OPERATIONS.md",
+      "authority": "SECONDARY_AI",
+      "sha256": "6c242d0b5ca9a27703921de7a1c473763678a8076bbb0752b1c4e7c0aa18e2bb"
+    },
+    {
+      "repository_path": "docs/AGENT_RUNTIME.md",
+      "authority": "SECONDARY_AI",
+      "sha256": "b5890c4efa3d5784e84aff0fa44b5e945ccabdd4b657876f4541f813951226b8"
+    },
+    {
+      "repository_path": "docs/OMC_PRESENTATION_ANALYSIS.md",
+      "authority": "SECONDARY_AI",
+      "sha256": "d8099aa09bb3f59d27dcf278d924ca15ab88ea715ce0e898ef05d05ab766984b"
+    },
+    {
+      "repository_path": "docs/OMC_OPERATING_PRINCIPLE.md",
+      "authority": "SECONDARY_AI",
+      "sha256": "6182dc245102493b350140b53a94feafd117916d8fda19121e659ce51b251f64"
+    },
+    {
+      "repository_path": "docs/PROGRAM_LAUNCH.md",
+      "authority": "SECONDARY_AI",
+      "sha256": "ad5603da5cc3137d8cf75649924c92248c4fdb8741988a46da3c7a65ab95a833"
+    },
+    {
+      "repository_path": "docs/AILAB_IMPORT.md",
+      "authority": "SECONDARY_AI",
+      "sha256": "7203c57536fa2410e12399388cf1ce07783aacc30a1dfdb9f7b63164fd9378de"
+    },
+    {
+      "repository_path": "docs/HSWM_ARCHITECTURE_GRAPH.md",
+      "authority": "SECONDARY_AI",
+      "sha256": "5f3e978a8974f2f32eabf193f44a9fcf93c4a9ebca5b074de40d14f3e992858d"
+    },
+    {
+      "repository_path": "docs/PHYSICAL_RESOURCE_MHC_RESEARCH.md",
+      "authority": "SECONDARY_AI",
+      "sha256": "06f0ed0b284f2d74b6d8d1362f999ac6bbb81cbfafa49166615b9ab164b17928"
+    },
+    {
+      "repository_path": "docs/RESOURCE_SELECTION.md",
+      "authority": "SECONDARY_AI",
+      "sha256": "b0b346497d5654e974072010d3e56a27ec77a447690d7ae914d3c99742543f57"
+    },
+    {
+      "repository_path": "docs/DW_PRIVATE_EXECUTION.md",
+      "authority": "SECONDARY_AI",
+      "sha256": "dfb01455772ce3ab802aab173b7e350a5aa6c8a672786025ff6b782cdc20a14d"
+    },
+    {
+      "repository_path": "docs/RUNTIME_ADVERSARIAL_AUDIT.md",
+      "authority": "SECONDARY_AI",
+      "sha256": "f336610f48805eff7af36542872977d28a39183fc5a926f055f33bc3d9b26ea3"
     }
   ]
 }

@@ -1,0 +1,2202 @@
+{
+  "@context": {
+    "@version": 1.1,
+    "@vocab": "urn:omc:architecture:vocab:",
+    "ag": "urn:omc:architecture:vocab:",
+    "rdfs": "http://www.w3.org/2000/01/rdf-schema#",
+    "prov": "http://www.w3.org/ns/prov#",
+    "xsd": "http://www.w3.org/2001/XMLSchema#",
+    "id": "@id",
+    "type": "@type",
+    "label": "rdfs:label",
+    "derivedFrom": {
+      "@id": "prov:wasDerivedFrom",
+      "@type": "@id"
+    },
+    "attributedTo": {
+      "@id": "prov:wasAttributedTo",
+      "@type": "@id"
+    },
+    "storedBy": {
+      "@type": "@id"
+    },
+    "quotedFrom": {
+      "@type": "@id"
+    },
+    "projectionOf": {
+      "@type": "@id"
+    },
+    "basedOn": {
+      "@type": "@id"
+    },
+    "needs": {
+      "@type": "@id"
+    },
+    "evaluatedBy": {
+      "@type": "@id"
+    },
+    "realizedBy": {
+      "@type": "@id"
+    },
+    "component": {
+      "@type": "@id"
+    },
+    "capability": {
+      "@type": "@id"
+    },
+    "owner": {
+      "@type": "@id"
+    },
+    "from": {
+      "@type": "@id"
+    },
+    "to": {
+      "@type": "@id"
+    },
+    "guard": {
+      "@type": "@id"
+    },
+    "targets": {
+      "@type": "@id"
+    },
+    "bytes": {
+      "@type": "xsd:integer"
+    },
+    "recordedAt": {
+      "@type": "xsd:dateTime"
+    },
+    "expectedRows": {
+      "@type": "@json"
+    }
+  },
+  "@graph": [
+    {
+      "id": "omc:architecture:codex",
+      "type": "Agent",
+      "label": "Codex의 설계·구조화 해석",
+      "authority": "SECONDARY_AI",
+      "role": "AI_AUTHOR"
+    },
+    {
+      "id": "omc:architecture:owner:omc",
+      "type": "Owner",
+      "label": "OMC 소유 저장소",
+      "authority": "SECONDARY_AI",
+      "ownerKey": "OMC",
+      "repository": "https://github.com/gj3447/orbital-motion-cloud"
+    },
+    {
+      "id": "omc:architecture:owner:hswm",
+      "type": "Owner",
+      "label": "HSWM 소유 저장소",
+      "authority": "SECONDARY_AI",
+      "ownerKey": "HSWM",
+      "repository": "https://github.com/gj3447/HSWM"
+    },
+    {
+      "id": "omc:architecture:owner:mhc",
+      "type": "Owner",
+      "label": "MHC 소유 저장소",
+      "authority": "SECONDARY_AI",
+      "ownerKey": "MHC",
+      "repository": "https://github.com/gj3447/MHC"
+    },
+    {
+      "id": "omc:architecture:owner:the_great_flow",
+      "type": "Owner",
+      "label": "THE_GREAT_FLOW 소유 저장소",
+      "authority": "SECONDARY_AI",
+      "ownerKey": "THE_GREAT_FLOW",
+      "repository": "https://github.com/gj3447/the-great-flow"
+    },
+    {
+      "id": "omc:architecture:owner:333",
+      "type": "Owner",
+      "label": "333 소유 저장소",
+      "authority": "SECONDARY_AI",
+      "ownerKey": "333",
+      "repository": "https://github.com/gj3447/333"
+    },
+    {
+      "id": "omc:architecture:source:request",
+      "type": "SourceArtifact",
+      "label": "이번 표준 그래프 구축 지시",
+      "authority": "USER_PRIMARY",
+      "status": "PINNED_BYTES",
+      "artifactKind": "USER_MESSAGE",
+      "storedBy": "omc:architecture:owner:omc",
+      "path": "records/2026-11-08/hswm-architecture-graph/user-request.txt",
+      "sha256": "44e2377e6a83bf38134da9b72d30b774f097f2e43f395b7a39fb8d26ac044a77",
+      "bytes": 263
+    },
+    {
+      "id": "omc:source:architecture",
+      "type": "SourceArtifact",
+      "label": "왜 입운구 아키텍쳐인가 원문",
+      "authority": "SOURCE_DOCUMENT",
+      "status": "PINNED_BYTES",
+      "artifactKind": "SOURCE_TEXT",
+      "storedBy": "omc:architecture:owner:omc",
+      "path": "왜 입운구 아키텍쳐인가.txt",
+      "sha256": "1091fa9d14d3c7308bb4ccbe0f8c91afd3e8706f8d17d8de5dfa1f117c96fd7e",
+      "bytes": 3054
+    },
+    {
+      "id": "omc:architecture:source:contribution",
+      "type": "SourceArtifact",
+      "label": "개인 기여와 공동 지능 이용 직접 발화",
+      "authority": "USER_PRIMARY",
+      "status": "PINNED_BYTES",
+      "artifactKind": "USER_MESSAGE",
+      "storedBy": "omc:architecture:owner:omc",
+      "path": "records/2026-10-10/resource-credit-shared-intelligence/user-verbatim.txt",
+      "sha256": "f8c80dee3a5b14738cb94c18ba90df48dd31d620fc6d28c15e060ebdc5b46e5b",
+      "bytes": 421
+    },
+    {
+      "id": "omc:source:economy",
+      "type": "SourceArtifact",
+      "label": "자유·경제·합의와 비행기맨 명명",
+      "authority": "USER_PRIMARY",
+      "status": "PINNED_BYTES",
+      "artifactKind": "USER_MESSAGE",
+      "storedBy": "omc:architecture:owner:omc",
+      "path": "records/2026-10-10/bhgman-contribution-knowledge/user-verbatim.txt",
+      "sha256": "74a265348c4d3d32478dfad7c36a0e86ea2d856dcc8b401c7b725ba7e49a001b",
+      "bytes": 391
+    },
+    {
+      "id": "omc:flywheel:source:premise",
+      "type": "SourceArtifact",
+      "label": "같은 LLM·토큰에서 더 유용해야 한다는 전제",
+      "authority": "USER_PRIMARY",
+      "status": "PINNED_BYTES",
+      "artifactKind": "USER_MESSAGE",
+      "storedBy": "omc:architecture:owner:omc",
+      "path": "records/2026-10-10/token-efficiency-flywheel/premise-verbatim.txt",
+      "sha256": "4c5e36cd609db6005e7ecb80bd5bfc0e3c4f516c2c01f7e842eac6f318a27fe1",
+      "bytes": 312
+    },
+    {
+      "id": "omc:architecture:source:flywheel",
+      "type": "SourceArtifact",
+      "label": "기존 플라이휠 정본과 식별자",
+      "authority": "SECONDARY_AI",
+      "status": "PINNED_BYTES",
+      "artifactKind": "GRAPH",
+      "storedBy": "omc:architecture:owner:omc",
+      "path": "graph/flywheel.json",
+      "sha256": "6e62f960d717ff8c5df2b92335fea82d7796ae75b20362f313a980e3bdc8bc79",
+      "bytes": 25795
+    },
+    {
+      "id": "omc:architecture:source:presentation",
+      "type": "SourceArtifact",
+      "label": "기존 발표·당위성 분석 그래프",
+      "authority": "SECONDARY_AI",
+      "status": "PINNED_BYTES",
+      "artifactKind": "GRAPH",
+      "storedBy": "omc:architecture:owner:omc",
+      "path": "graph/omc-presentation.json",
+      "sha256": "8158782265be8809dcb6852b46aed8a4a8ed86c30bd13cbcd65d0a436c52711f",
+      "bytes": 60574
+    },
+    {
+      "id": "omc:architecture:source:hswm-direction",
+      "type": "SourceArtifact",
+      "label": "333 재검토와 HSWM 기반 방향 직접 발화",
+      "authority": "USER_PRIMARY",
+      "status": "PINNED_BYTES",
+      "artifactKind": "USER_MESSAGE",
+      "storedBy": "omc:architecture:owner:the_great_flow",
+      "path": "data/research-organization/omc-hswm-p2p-333-review-20261108/user-request.txt",
+      "sha256": "c5447e5025cac50d2c8eff5c52cb4db671dc5168a598b2244bfaa894206b78d0",
+      "bytes": 189
+    },
+    {
+      "id": "research:work:omc-hswm-p2p-333-review-20261108:WHAT_IS",
+      "type": "SourceArtifact",
+      "label": "333 현재 소스와 HSWM·P2P·정산 기술의 역할 대조",
+      "authority": "SECONDARY_AI",
+      "status": "PINNED_BYTES",
+      "artifactKind": "RESEARCH",
+      "storedBy": "omc:architecture:owner:the_great_flow",
+      "path": "data/research-organization/omc-hswm-p2p-333-review-20261108/WHAT_IS.md",
+      "sha256": "389fd89986287833fbf7544fbc46ad5f22cb62579e5e578c5a86a1d2f1b25ae9",
+      "bytes": 8330,
+      "ownerWorkId": "omc-hswm-p2p-333-review-20261108",
+      "ownerArtifactKind": "WHAT_IS",
+      "ownerCommit": "122e00eecd3473857420e589c4977ce8f76bd8de"
+    },
+    {
+      "id": "research:work:omc-hswm-p2p-333-review-20261108:HOW_TO",
+      "type": "SourceArtifact",
+      "label": "333을 필수화하지 않는 HSWM 중심 실행·기여 정산 발전안",
+      "authority": "SECONDARY_AI",
+      "status": "PINNED_BYTES",
+      "artifactKind": "RESEARCH",
+      "storedBy": "omc:architecture:owner:the_great_flow",
+      "path": "data/research-organization/omc-hswm-p2p-333-review-20261108/HOW_TO.md",
+      "sha256": "751586235a25a606607ac33ae3baefd3837edd1b11832f5bb6f854da36f98d08",
+      "bytes": 8503,
+      "ownerWorkId": "omc-hswm-p2p-333-review-20261108",
+      "ownerArtifactKind": "HOW_TO",
+      "ownerCommit": "2ac98a7aaae3c304684bce4cf667304fb9ea1b98"
+    },
+    {
+      "id": "omc:architecture:source:hswm-loop",
+      "type": "SourceArtifact",
+      "label": "기존 HSWM 의미 실행·학습·readback 경로",
+      "authority": "SOURCE_DOCUMENT",
+      "status": "PINNED_BYTES",
+      "artifactKind": "CODE",
+      "storedBy": "omc:architecture:owner:hswm",
+      "path": "src/hswm/effect-runtime/src/semantic-context-loop-runtime.ts",
+      "sha256": "3f1b074e452e44aaa764f7276e81ed0cc15c91f95077a84b40a6b1b1dd11b536",
+      "bytes": 3367
+    },
+    {
+      "id": "omc:architecture:source:execution",
+      "type": "SourceArtifact",
+      "label": "기존 OMC workload 실행 경로",
+      "authority": "SOURCE_DOCUMENT",
+      "status": "PINNED_BYTES",
+      "artifactKind": "CODE",
+      "storedBy": "omc:architecture:owner:omc",
+      "path": "scripts/rebalance_workload.py",
+      "sha256": "b7b430e7a31cd553c954b84e1ec8b39d363da1c6327bf919fa41e0fd44ab5ec9",
+      "bytes": 12677
+    },
+    {
+      "id": "omc:architecture:source:transport",
+      "type": "SourceArtifact",
+      "label": "기존 libp2p 전송 adapter",
+      "authority": "SOURCE_DOCUMENT",
+      "status": "PINNED_BYTES",
+      "artifactKind": "CODE",
+      "storedBy": "omc:architecture:owner:omc",
+      "path": "scripts/p2p_transfer.py",
+      "sha256": "45993bf80cbbc12b89a54b0ef7dbb16b4c11e2403421a1df7cee52d3a07e8881",
+      "bytes": 9389
+    },
+    {
+      "id": "omc:architecture:source:verification",
+      "type": "SourceArtifact",
+      "label": "기존 workload 결과 검사",
+      "authority": "SOURCE_DOCUMENT",
+      "status": "PINNED_BYTES",
+      "artifactKind": "CODE",
+      "storedBy": "omc:architecture:owner:omc",
+      "path": "scripts/rebalance_workload_evidence.py",
+      "sha256": "976da70566fe7ebe1fd3316371e6f0788b2240ed68549253c9e84a9e8c3278d6",
+      "bytes": 23335
+    },
+    {
+      "id": "omc:architecture:source:settlement",
+      "type": "SourceArtifact",
+      "label": "동일 호스트 TEST_CREDIT 원장",
+      "authority": "SOURCE_DOCUMENT",
+      "status": "PINNED_BYTES",
+      "artifactKind": "CODE",
+      "storedBy": "omc:architecture:owner:mhc",
+      "path": "tools/pilot_ledger.py",
+      "sha256": "3883c1d4e39a957e449636a93f3e7cb1169666bd4309697e47bcc475de424dfb",
+      "bytes": 16476
+    },
+    {
+      "id": "omc:architecture:source:provenance",
+      "type": "SourceArtifact",
+      "label": "기존 인역강 연구 등록·원문 조회",
+      "authority": "SOURCE_DOCUMENT",
+      "status": "PINNED_BYTES",
+      "artifactKind": "CODE",
+      "storedBy": "omc:architecture:owner:the_great_flow",
+      "path": "scripts/research_workflow.py",
+      "sha256": "3344903e5003777b480916509adc468f2b55e6b3c54cd9fd6d0524a598bdc7a6",
+      "bytes": 48220
+    },
+    {
+      "id": "omc:architecture:source:tools",
+      "type": "SourceArtifact",
+      "label": "기존 도구 확보·사용 연결",
+      "authority": "SOURCE_DOCUMENT",
+      "status": "PINNED_BYTES",
+      "artifactKind": "CODE",
+      "storedBy": "omc:architecture:owner:omc",
+      "path": "scripts/continuous_tools.mjs",
+      "sha256": "cc0c5002ff7ed5c890a7e844d9f9f27f6b747e85d394f38ef057c3e7a5043357",
+      "bytes": 17507
+    },
+    {
+      "id": "omc:architecture:source:rebalance",
+      "type": "SourceArtifact",
+      "label": "기존 제한형 배치 피드백",
+      "authority": "SOURCE_DOCUMENT",
+      "status": "PINNED_BYTES",
+      "artifactKind": "CODE",
+      "storedBy": "omc:architecture:owner:omc",
+      "path": "scripts/rebalance_feedback_loop.py",
+      "sha256": "e3e31c6ab0a977dc29bf650f045b70b7f3a0505cf2904ea7fd31a9ad80028fec",
+      "bytes": 26181
+    },
+    {
+      "id": "omc:architecture:source:hswm-contract",
+      "type": "SourceArtifact",
+      "label": "HSWM 실행·학습의 현재 정본 해설",
+      "authority": "SECONDARY_AI",
+      "status": "PINNED_BYTES",
+      "artifactKind": "AI_DOCUMENT",
+      "storedBy": "omc:architecture:owner:hswm",
+      "path": "docs/canon/hswm/learning.md",
+      "sha256": "96e06bfd6a1d0783d5995e9d4937e613bca594306d1f09ba5723f0dc0fd44cd3",
+      "bytes": 12227
+    },
+    {
+      "id": "omc:architecture:source:mhc-design",
+      "type": "SourceArtifact",
+      "label": "MHC 원격 정산·재구매 설계",
+      "authority": "SECONDARY_AI",
+      "status": "PINNED_BYTES",
+      "artifactKind": "AI_DOCUMENT",
+      "storedBy": "omc:architecture:owner:mhc",
+      "path": "docs/IMPLEMENTATION_PATH.md",
+      "sha256": "7898a5c9f60e550458f2126f0efc5d6c49994f301b3eb8222b6902e70cdcf794",
+      "bytes": 15571
+    },
+    {
+      "id": "omc:architecture:source:333-journal",
+      "type": "SourceArtifact",
+      "label": "333의 실제 WAL 구현",
+      "authority": "SOURCE_DOCUMENT",
+      "status": "PINNED_BYTES",
+      "artifactKind": "CODE",
+      "storedBy": "omc:architecture:owner:333",
+      "path": "333-transfer/src/journal.rs",
+      "sha256": "215354eed8cd9b6c0fda39ac120377ae7c3bdc12cf709237386020844929a58c",
+      "bytes": 35579
+    },
+    {
+      "id": "omc:architecture:design",
+      "type": "Architecture",
+      "label": "HSWM 중심 입운구 구조와 참여·이용의 이유",
+      "authority": "SECONDARY_AI",
+      "status": "PROPOSED",
+      "version": "1.0.0",
+      "scope": "OWNER_LOCAL_DESIGN",
+      "executionAuthorized": false,
+      "runtimeIntegrated": false,
+      "effectValidated": false,
+      "liveKgPublished": false,
+      "recordedAt": "2026-11-08T12:17:00.539417Z",
+      "attributedTo": "omc:architecture:codex",
+      "derivedFrom": [
+        "omc:architecture:source:request",
+        "research:work:omc-hswm-p2p-333-review-20261108:HOW_TO"
+      ]
+    },
+    {
+      "id": "omc:architecture:statement:contribution",
+      "type": "Statement",
+      "label": "기여한 뒤 공동 지능의 답변을 이용하는 구상",
+      "authority": "USER_PRIMARY",
+      "status": "SOURCE_ASSERTED",
+      "quote": "ㅇㅇ 이제 저기서 연구 이어서 할거야 입체운행구름과 MHC 를 사용하는 이유는 알지? 개인 컴퓨터에서 하는것보다 컴퓨팅 자원을 좀 상시적으로 제공하고 크레딧을 가져와서 HSWM CHU 거대한곳에서 그 답변을 얻어내는 그런느낌인거야 p2p 자유 경제 합의를 통해 뭔말인지 알지 ㅇㅇ?? 내용 좀 제대로 정리해서 저장해줘봐",
+      "quotedFrom": "omc:architecture:source:contribution"
+    },
+    {
+      "id": "omc:statement:economy",
+      "type": "Statement",
+      "label": "자유·경제·합의와 기여·코인·지식의 순환",
+      "authority": "USER_PRIMARY",
+      "status": "SOURCE_ASSERTED",
+      "quote": "자유 경제 합의 이것 내용도 핵심이고 hswm 거대 ai 에게 자신의 미약한 토큰과 그 컴퓨팅 파워를 바쳐 코인을 얻어내서 그 코인 기반으로 거대 hswm 비행기맨 에게 지식을 구하는거야 ㅇㅇ. 그 비행기맨이라고 해야겟다 초거대 통합 chu 에서 동작하는 인지능력체를 ㅇㅇ; 그 자가 바로 비행기맨이야",
+      "quotedFrom": "omc:source:economy"
+    },
+    {
+      "id": "omc:architecture:statement:premise",
+      "type": "Statement",
+      "label": "같은 AI와 토큰 대비 더 유용해야 한다는 전제",
+      "authority": "USER_PRIMARY",
+      "status": "SOURCE_ASSERTED",
+      "quote": "그 플라이휠 이 이해가 되냐 ㅇㅇ? 전제는 그냥 ai 를 쓰는것보다 거대 HSWM CHU 기반으로 동작하는 llm 이 인터넷 데이터 증강하는것처럼 더 초지능이지 않을까 하는거야 같은 ai 성능 대비해서 ㅇㅇ. 토큰대비해서 ㅇㅇ 이게 전제가 되야해",
+      "quotedFrom": "omc:flywheel:source:premise"
+    },
+    {
+      "id": "omc:architecture:statement:hswm",
+      "type": "Statement",
+      "label": "HSWM 기반으로 가자는 사용자 방향",
+      "authority": "USER_PRIMARY",
+      "status": "SOURCE_ASSERTED",
+      "quote": "그리고 hswm 기반으로 가야한다고 나는 생각함",
+      "quotedFrom": "omc:architecture:source:hswm-direction"
+    },
+    {
+      "id": "omc:architecture:statement:tools",
+      "type": "Statement",
+      "label": "분산 도구·데이터와 HSWM 기반 실행",
+      "authority": "SOURCE_DOCUMENT",
+      "status": "SOURCE_ASSERTED",
+      "quote": "그 도구들을 컴퓨터에 분산하여 놔두고 해당  도구나 데이터 들을 가진 컴퓨터를 hswm 망을 기반으로 agent 가 하드웨어 native 하게 작업들을 진행한다.",
+      "quotedFrom": "omc:source:architecture"
+    },
+    {
+      "id": "omc:architecture:statement:participation",
+      "type": "Statement",
+      "label": "자유 참여와 자원 제공·코인·공동 작업",
+      "authority": "SOURCE_DOCUMENT",
+      "status": "SOURCE_ASSERTED",
+      "quote": "이 클러스터 노드 클러스터 입운구에 접속하는것은 자유다 누구든지 할수있다. 컴퓨팅자원을 제공하고, 코인을 받고 그 코인 기반으로 입운구 기반으로 초지능적인 초월적인 모든 도구와 툴을 가진 입운구라는 서버 아키텍쳐로 작업한다.",
+      "quotedFrom": "omc:source:architecture"
+    },
+    {
+      "id": "omc:architecture:statement:blockchain",
+      "type": "Statement",
+      "label": "분산 네트워킹과 블록체인에 대한 원문 주장",
+      "authority": "SOURCE_DOCUMENT",
+      "status": "SOURCE_ASSERTED",
+      "quote": "3. 입운구가 제대로 동작하기 위해서는 블록체인 분산네트워킹 이 필수적이다",
+      "quotedFrom": "omc:source:architecture"
+    },
+    {
+      "id": "omc:architecture:statement:entry",
+      "type": "Statement",
+      "label": "초기에는 돈·기존 코인으로 이용하게 하자는 원문",
+      "authority": "SOURCE_DOCUMENT",
+      "status": "SOURCE_ASSERTED",
+      "quote": "api 요청에 금액이 지불되고 그 입운구에 컴퓨팅 자원을 제공하는 사람에게 돈을 주는 식으로 그 일단은 코인을 먼저 들이대면 안돼고 돈이나 이미 있는 기반 코인으로 하고 알고보니 베이스드 가 MHC 이고 그거를 서서히 드러내야한다",
+      "quotedFrom": "omc:source:architecture"
+    },
+    {
+      "id": "omc:flywheel:claim:premise",
+      "type": "ExistingClaim",
+      "label": "동일 모델과 총토큰 예산에서 HSWM·CHU의 답변 효용이 단독 사용보다 높다",
+      "authority": "SECONDARY_AI",
+      "status": "HYPOTHESIS",
+      "projectionOf": "omc:architecture:source:flywheel",
+      "originalType": "Claim",
+      "qualification": "원문을 실험 가능한 전제로 정식화한 가설. 과제별 우위를 검증하며 초지능 입증을 뜻하지 않는다."
+    },
+    {
+      "id": "omc:flywheel:claim:economy",
+      "type": "ExistingClaim",
+      "label": "유용한 공동 지능의 수요가 합의한 자원 기여를 유도한다",
+      "authority": "SECONDARY_AI",
+      "status": "HYPOTHESIS",
+      "projectionOf": "omc:architecture:source:flywheel",
+      "originalType": "Claim",
+      "qualification": "서비스 가치가 가격·지연·기여 비용을 고려한 대안보다 유용해야 한다."
+    },
+    {
+      "id": "omc:flywheel:claim:capacity",
+      "type": "ExistingClaim",
+      "label": "검증된 기여가 가용 풀과 유용한 조직 능력을 확장한다",
+      "authority": "SECONDARY_AI",
+      "status": "HYPOTHESIS",
+      "projectionOf": "omc:architecture:source:flywheel",
+      "originalType": "Claim",
+      "qualification": "실제 사용 가능한 자원과 조직 개선이 늘어야 하며 공칭 하드웨어 수만 세지 않는다."
+    },
+    {
+      "id": "omc:flywheel:claim:learning",
+      "type": "ExistingClaim",
+      "label": "검증된 이용 경험이 다음 질의의 조직과 효용을 개선한다",
+      "authority": "SECONDARY_AI",
+      "status": "HYPOTHESIS",
+      "projectionOf": "omc:architecture:source:flywheel",
+      "originalType": "Claim",
+      "qualification": "정답 누출·오염·반복 오류를 배제하고 별도 과제에서 재현해야 한다."
+    },
+    {
+      "id": "omc:flywheel:claim:settlement",
+      "type": "ExistingClaim",
+      "label": "MHC 기반 크레딧이 검증된 기여 대가와 공동 지능 소비를 연결한다",
+      "authority": "SECONDARY_AI",
+      "status": "HYPOTHESIS",
+      "projectionOf": "omc:architecture:source:flywheel",
+      "originalType": "Claim",
+      "qualification": "자원 단위·기여 검증·정산 및 서비스 제공 조건이 필요하다. MHC와 크레딧의 비율은 미정이다."
+    },
+    {
+      "id": "omc:claim:physical-model",
+      "type": "ExistingClaim",
+      "label": "실측이 선택을 바꾸는 DT",
+      "authority": "SECONDARY_AI",
+      "status": "PROPOSED_ANALYSIS",
+      "projectionOf": "omc:architecture:source:presentation",
+      "originalType": "Claim",
+      "qualification": "시각·조건·장비·연결 관측을 작업의 자원 요구와 결속하고, 관측 변화가 배치 판단에 미친 영향을 추적한다."
+    },
+    {
+      "id": "omc:claim:conditional-action",
+      "type": "ExistingClaim",
+      "label": "사용 조건에 연결된 실행",
+      "authority": "SECONDARY_AI",
+      "status": "PROPOSED_ANALYSIS",
+      "projectionOf": "omc:architecture:source:presentation",
+      "originalType": "Claim",
+      "qualification": "도구의 사용법·효과·적용 조건을 관련 문맥에서 활성화하고 실제 실행으로 연결한다."
+    },
+    {
+      "id": "omc:claim:outcome-revision",
+      "type": "ExistingClaim",
+      "label": "결과가 다음 관계 판본으로 이어진다",
+      "authority": "SECONDARY_AI",
+      "status": "PROPOSED_ANALYSIS",
+      "projectionOf": "omc:architecture:source:presentation",
+      "originalType": "Claim",
+      "qualification": "성공·실패·비용을 평가하여 관계와 규칙을 수정하고 다음 실행이 그 상태를 쓰는지 확인한다. 로그만 추가한 경우와 구별한다."
+    },
+    {
+      "id": "omc:architecture:component:hswm",
+      "type": "Component",
+      "label": "HSWM의 지속 의미 실행·학습",
+      "authority": "SECONDARY_AI",
+      "externalUid": "sym:Concept:hswm",
+      "selection": "CORE"
+    },
+    {
+      "id": "omc:architecture:component:omc",
+      "type": "Component",
+      "label": "입운구의 자원·작업 실행",
+      "authority": "SECONDARY_AI",
+      "externalUid": "github:repo:1403344489",
+      "selection": "CORE"
+    },
+    {
+      "id": "omc:architecture:component:mhc",
+      "type": "Component",
+      "label": "MHC의 계약·정산",
+      "authority": "SECONDARY_AI",
+      "externalUid": "omc:flywheel:subject:mhc",
+      "selection": "CORE"
+    },
+    {
+      "id": "omc:architecture:component:river",
+      "type": "Component",
+      "label": "인역강의 근거·판본 연결",
+      "authority": "SECONDARY_AI",
+      "externalUid": "github:repo:1403344274",
+      "selection": "CORE"
+    },
+    {
+      "id": "omc:architecture:component:libp2p",
+      "type": "Component",
+      "label": "현재 libp2p 전송",
+      "authority": "SECONDARY_AI",
+      "externalUid": "https://github.com/libp2p/rust-libp2p",
+      "selection": "BASELINE"
+    },
+    {
+      "id": "omc:architecture:component:iroh",
+      "type": "Component",
+      "label": "iroh 비교 후보",
+      "authority": "SECONDARY_AI",
+      "externalUid": "https://github.com/n0-computer/iroh",
+      "selection": "CANDIDATE"
+    },
+    {
+      "id": "omc:architecture:component:333",
+      "type": "Component",
+      "label": "333 선택적 재사용 자료",
+      "authority": "SECONDARY_AI",
+      "externalUid": "github:repo:1300239471",
+      "selection": "REFERENCE_ONLY"
+    },
+    {
+      "id": "omc:architecture:eval:utility",
+      "type": "Evaluation",
+      "label": "공동 지능의 답변 효용",
+      "authority": "SECONDARY_AI",
+      "status": "NOT_EXECUTED",
+      "baseline": "단독 LLM 및 일반 검색 증강; 동일 모델·과제·총토큰 상한",
+      "metric": "독립 채점 효용, 실패율, 전체 비용·지연",
+      "criterion": "사전 정한 효용/비용 기준을 미노출 과제에서 충족",
+      "falsifier": "문맥 누출·추가 예산·자가 채점으로 우위가 생김",
+      "derivedFrom": [
+        "research:work:omc-hswm-p2p-333-review-20261108:HOW_TO"
+      ],
+      "attributedTo": "omc:architecture:codex"
+    },
+    {
+      "id": "omc:architecture:eval:access",
+      "type": "Evaluation",
+      "label": "도구·자원 접근의 실용성",
+      "authority": "SECONDARY_AI",
+      "status": "NOT_EXECUTED",
+      "baseline": "개인 기기와 기존 원격 실행; 동일 작업·기능·권한",
+      "metric": "완료 가능한 과제, 준비/전송 포함 시간·비용",
+      "criterion": "개인 기기의 한계가 실제로 해소되고 전송·운영비를 포함해 유용함",
+      "falsifier": "공칭 장비·도구 개수만 증가하고 완료율이 개선되지 않음",
+      "derivedFrom": [
+        "research:work:omc-hswm-p2p-333-review-20261108:HOW_TO"
+      ],
+      "attributedTo": "omc:architecture:codex"
+    },
+    {
+      "id": "omc:architecture:eval:economy",
+      "type": "Evaluation",
+      "label": "기여 보상과 재구매",
+      "authority": "SECONDARY_AI",
+      "status": "NOT_EXECUTED",
+      "baseline": "자기 사용 또는 기존 서비스 구매; 같은 유효 작업량",
+      "metric": "기여 비용, 검증된 지급, 재구매 완료, 철회·환불",
+      "criterion": "받은 잔액으로 추가 충전 없이 다음 실제 작업을 구매하고 계약·총량 보존",
+      "falsifier": "자가 작업 부풀리기·중복 청구·비용보다 작은 대가·환불 후 자원 미반환",
+      "derivedFrom": [
+        "research:work:omc-hswm-p2p-333-review-20261108:HOW_TO"
+      ],
+      "attributedTo": "omc:architecture:codex"
+    },
+    {
+      "id": "omc:architecture:eval:adaptation",
+      "type": "Evaluation",
+      "label": "하드웨어·망 조건에 맞는 배치",
+      "authority": "SECONDARY_AI",
+      "status": "NOT_EXECUTED",
+      "baseline": "동일 작업·데이터의 기존 고정 배치",
+      "metric": "전체 지연·전송·peak 메모리·실패·운영 비용",
+      "criterion": "같은 품질·예산에서 관측에 따른 선택의 이점을 확인",
+      "falsifier": "worker 시간만 줄고 전송·대기·전체 비용이 증가",
+      "derivedFrom": [
+        "research:work:omc-hswm-p2p-333-review-20261108:HOW_TO"
+      ],
+      "attributedTo": "omc:architecture:codex"
+    },
+    {
+      "id": "omc:architecture:eval:learning",
+      "type": "Evaluation",
+      "label": "결과를 반영한 후속 선택",
+      "authority": "SECONDARY_AI",
+      "status": "NOT_EXECUTED",
+      "baseline": "frozen 정책 및 관측만 추가한 상태",
+      "metric": "owner-valid revision과 별도 프로세스 사용; holdout 효용",
+      "criterion": "실행-평가-저장-다음 사용을 확인하고 효능은 별도 대조",
+      "falsifier": "로그 증가·가짜 revision·과거 결과 재주입을 학습 개선으로 집계",
+      "derivedFrom": [
+        "research:work:omc-hswm-p2p-333-review-20261108:HOW_TO"
+      ],
+      "attributedTo": "omc:architecture:codex"
+    },
+    {
+      "id": "omc:architecture:eval:entry",
+      "type": "Evaluation",
+      "label": "이용·기여 진입 조건",
+      "authority": "SECONDARY_AI",
+      "status": "NOT_EXECUTED",
+      "baseline": "동일 서비스의 기존 API/결제 경험",
+      "metric": "가격·단위 이해, 시작/취소 성공, 재이용 의사",
+      "criterion": "금액·자산·권한·철회 조건을 이해하고 실제 작업을 완료",
+      "falsifier": "코인 이해가 선행 조건이 되거나 비용·자산·조건이 숨겨짐",
+      "derivedFrom": [
+        "research:work:omc-hswm-p2p-333-review-20261108:HOW_TO"
+      ],
+      "attributedTo": "omc:architecture:codex"
+    },
+    {
+      "id": "omc:architecture:eval:integration",
+      "type": "Evaluation",
+      "label": "HSWM 선택에서 실제 정산·다음 사용",
+      "authority": "SECONDARY_AI",
+      "status": "NOT_EXECUTED",
+      "baseline": "기존 허용 작업 한 건과 로컬 시험 원장",
+      "metric": "원격 실행·검증·단일 종결·종료·다음 판본 사용",
+      "criterion": "중복 지급 0·총량 보존·권한 밖 실행 0, UNKNOWN 보존",
+      "falsifier": "응답 유실에 새 ID 재실행, 지급/환불 경합, 연구 등록을 실행으로 간주",
+      "derivedFrom": [
+        "research:work:omc-hswm-p2p-333-review-20261108:HOW_TO"
+      ],
+      "attributedTo": "omc:architecture:codex"
+    },
+    {
+      "id": "omc:architecture:eval:transport",
+      "type": "Evaluation",
+      "label": "현재 전송과 WAN 후보 비교",
+      "authority": "SECONDARY_AI",
+      "status": "NOT_EXECUTED",
+      "baseline": "같은 입력·권한·작업의 libp2p 및 iroh",
+      "metric": "발견 포함 성공률, direct/relay별 전체 p50/p95, relay bytes",
+      "criterion": "선행 발견 실패도 분모에 포함한 제한 시험으로 채택/보류",
+      "falsifier": "loopback 결과를 WAN 성능으로 주장하거나 실패를 분모에서 제외",
+      "derivedFrom": [
+        "research:work:omc-hswm-p2p-333-review-20261108:HOW_TO"
+      ],
+      "attributedTo": "omc:architecture:codex"
+    },
+    {
+      "id": "omc:architecture:cap:context",
+      "type": "Capability",
+      "label": "문맥·조건·역할에 따른 실행 선택",
+      "authority": "SECONDARY_AI",
+      "status": "EXISTING_CODE",
+      "integrationState": "NOT_VERIFIED",
+      "effectState": "NOT_EVALUATED",
+      "realizedBy": [
+        "omc:architecture:source:hswm-loop"
+      ],
+      "evaluatedBy": [
+        "omc:architecture:eval:learning",
+        "omc:architecture:eval:integration"
+      ]
+    },
+    {
+      "id": "omc:architecture:cap:execution",
+      "type": "Capability",
+      "label": "owner가 허용한 자원 예약·실행·종료",
+      "authority": "SECONDARY_AI",
+      "status": "EXISTING_CODE",
+      "integrationState": "NOT_VERIFIED",
+      "effectState": "NOT_EVALUATED",
+      "realizedBy": [
+        "omc:architecture:source:execution",
+        "omc:architecture:source:rebalance",
+        "omc:architecture:source:resource-selection",
+        "omc:architecture:source:dw-authority",
+        "omc:architecture:source:dw-private-launch"
+      ],
+      "evaluatedBy": [
+        "omc:architecture:eval:adaptation",
+        "omc:architecture:eval:integration"
+      ]
+    },
+    {
+      "id": "omc:architecture:cap:transport",
+      "type": "Capability",
+      "label": "인증된 불변 입력·결과 전송",
+      "authority": "SECONDARY_AI",
+      "status": "EXISTING_CODE",
+      "integrationState": "NOT_VERIFIED",
+      "effectState": "NOT_EVALUATED",
+      "realizedBy": [
+        "omc:architecture:source:transport"
+      ],
+      "evaluatedBy": [
+        "omc:architecture:eval:transport"
+      ]
+    },
+    {
+      "id": "omc:architecture:cap:verification",
+      "type": "Capability",
+      "label": "작업과 판본에 묶인 결과 검증",
+      "authority": "SECONDARY_AI",
+      "status": "PARTIAL_CODE",
+      "integrationState": "NOT_VERIFIED",
+      "effectState": "NOT_EVALUATED",
+      "realizedBy": [
+        "omc:architecture:source:verification"
+      ],
+      "evaluatedBy": [
+        "omc:architecture:eval:integration",
+        "omc:architecture:eval:utility"
+      ]
+    },
+    {
+      "id": "omc:architecture:cap:settlement",
+      "type": "Capability",
+      "label": "계약 예산·단일 지급·환불",
+      "authority": "SECONDARY_AI",
+      "status": "PARTIAL_CODE",
+      "integrationState": "NOT_VERIFIED",
+      "effectState": "NOT_EVALUATED",
+      "realizedBy": [
+        "omc:architecture:source:settlement",
+        "omc:architecture:source:mhc-bridge",
+        "omc:architecture:source:mhc-market",
+        "omc:architecture:source:mhc-alpha-contract",
+        "omc:architecture:source:mhc-market-launch",
+        "omc:architecture:source:mhc-data-guard",
+        "omc:architecture:source:mhc-market-coordinator"
+      ],
+      "evaluatedBy": [
+        "omc:architecture:eval:economy",
+        "omc:architecture:eval:integration"
+      ]
+    },
+    {
+      "id": "omc:architecture:cap:learning",
+      "type": "Capability",
+      "label": "결과 평가·owner 갱신·다음 판본 사용",
+      "authority": "SECONDARY_AI",
+      "status": "EXISTING_CODE",
+      "integrationState": "NOT_VERIFIED",
+      "effectState": "NOT_EVALUATED",
+      "realizedBy": [
+        "omc:architecture:source:hswm-loop"
+      ],
+      "evaluatedBy": [
+        "omc:architecture:eval:learning"
+      ]
+    },
+    {
+      "id": "omc:architecture:cap:provenance",
+      "type": "Capability",
+      "label": "원문·연구·계약·판본 근거 연결",
+      "authority": "SECONDARY_AI",
+      "status": "PARTIAL_CODE",
+      "integrationState": "NOT_VERIFIED",
+      "effectState": "NOT_EVALUATED",
+      "realizedBy": [
+        "omc:architecture:source:provenance"
+      ],
+      "evaluatedBy": [
+        "omc:architecture:eval:integration"
+      ]
+    },
+    {
+      "id": "omc:architecture:cap:tools",
+      "type": "Capability",
+      "label": "상황에 필요한 도구·자원 활용",
+      "authority": "SECONDARY_AI",
+      "status": "PARTIAL_CODE",
+      "integrationState": "NOT_VERIFIED",
+      "effectState": "NOT_EVALUATED",
+      "realizedBy": [
+        "omc:architecture:source:tools"
+      ],
+      "evaluatedBy": [
+        "omc:architecture:eval:access"
+      ]
+    },
+    {
+      "id": "omc:architecture:cap:entry",
+      "type": "Capability",
+      "label": "이해 가능한 서비스 이용·기여 접점",
+      "authority": "SECONDARY_AI",
+      "status": "PLANNED",
+      "integrationState": "NOT_VERIFIED",
+      "effectState": "NOT_EVALUATED",
+      "realizedBy": [],
+      "evaluatedBy": [
+        "omc:architecture:eval:entry"
+      ]
+    },
+    {
+      "id": "omc:architecture:role:context",
+      "type": "RoleBinding",
+      "label": "CONTEXT_EXECUTION",
+      "authority": "SECONDARY_AI",
+      "status": "PROPOSED",
+      "component": "omc:architecture:component:hswm",
+      "capability": "omc:architecture:cap:context",
+      "owner": "omc:architecture:owner:hswm",
+      "role": "CONTEXT_EXECUTION",
+      "rationale": "기존 의미 실행의 read-set·역할·적용 조건을 사용",
+      "basedOn": [
+        "research:work:omc-hswm-p2p-333-review-20261108:HOW_TO"
+      ]
+    },
+    {
+      "id": "omc:architecture:role:execution",
+      "type": "RoleBinding",
+      "label": "RESOURCE_EXECUTION",
+      "authority": "SECONDARY_AI",
+      "status": "PROPOSED",
+      "component": "omc:architecture:component:omc",
+      "capability": "omc:architecture:cap:execution",
+      "owner": "omc:architecture:owner:omc",
+      "role": "RESOURCE_EXECUTION",
+      "rationale": "기존 owner 입장·예약·결과·종료 계약 유지",
+      "basedOn": [
+        "research:work:omc-hswm-p2p-333-review-20261108:HOW_TO"
+      ]
+    },
+    {
+      "id": "omc:architecture:role:transfer",
+      "type": "RoleBinding",
+      "label": "BASELINE_TRANSPORT",
+      "authority": "SECONDARY_AI",
+      "status": "PROPOSED",
+      "component": "omc:architecture:component:libp2p",
+      "capability": "omc:architecture:cap:transport",
+      "owner": "omc:architecture:owner:omc",
+      "role": "BASELINE_TRANSPORT",
+      "rationale": "현재 구현된 adapter를 기준선으로 유지",
+      "basedOn": [
+        "research:work:omc-hswm-p2p-333-review-20261108:HOW_TO"
+      ]
+    },
+    {
+      "id": "omc:architecture:role:candidate",
+      "type": "RoleBinding",
+      "label": "CANDIDATE_TRANSPORT",
+      "authority": "SECONDARY_AI",
+      "status": "PROPOSED",
+      "component": "omc:architecture:component:iroh",
+      "capability": "omc:architecture:cap:transport",
+      "owner": "omc:architecture:owner:omc",
+      "role": "CANDIDATE_TRANSPORT",
+      "rationale": "같은 작업의 WAN 비교 후보이며 아직 OMC 구현으로 채택하지 않음",
+      "basedOn": [
+        "research:work:omc-hswm-p2p-333-review-20261108:HOW_TO"
+      ]
+    },
+    {
+      "id": "omc:architecture:role:verify",
+      "type": "RoleBinding",
+      "label": "RESULT_VERIFICATION",
+      "authority": "SECONDARY_AI",
+      "status": "PROPOSED",
+      "component": "omc:architecture:component:omc",
+      "capability": "omc:architecture:cap:verification",
+      "owner": "omc:architecture:owner:omc",
+      "role": "RESULT_VERIFICATION",
+      "rationale": "현재 결정적 작업 검증을 시작점으로 사용; 공개 기여 검증은 미완",
+      "basedOn": [
+        "research:work:omc-hswm-p2p-333-review-20261108:HOW_TO"
+      ]
+    },
+    {
+      "id": "omc:architecture:role:settle",
+      "type": "RoleBinding",
+      "label": "FINANCIAL_SETTLEMENT",
+      "authority": "SECONDARY_AI",
+      "status": "PROPOSED",
+      "component": "omc:architecture:component:mhc",
+      "capability": "omc:architecture:cap:settlement",
+      "owner": "omc:architecture:owner:mhc",
+      "role": "FINANCIAL_SETTLEMENT",
+      "rationale": "계약과 원장의 단일 종결; 학습 점수로 자동 발행하지 않음",
+      "basedOn": [
+        "research:work:omc-hswm-p2p-333-review-20261108:HOW_TO"
+      ]
+    },
+    {
+      "id": "omc:architecture:role:learn",
+      "type": "RoleBinding",
+      "label": "OUTCOME_LEARNING",
+      "authority": "SECONDARY_AI",
+      "status": "PROPOSED",
+      "component": "omc:architecture:component:hswm",
+      "capability": "omc:architecture:cap:learning",
+      "owner": "omc:architecture:owner:hswm",
+      "role": "OUTCOME_LEARNING",
+      "rationale": "평가된 결과·실패·비용에서 다음 활성화를 수정",
+      "basedOn": [
+        "research:work:omc-hswm-p2p-333-review-20261108:HOW_TO"
+      ]
+    },
+    {
+      "id": "omc:architecture:role:history",
+      "type": "RoleBinding",
+      "label": "EVIDENCE_LINEAGE",
+      "authority": "SECONDARY_AI",
+      "status": "PROPOSED",
+      "component": "omc:architecture:component:river",
+      "capability": "omc:architecture:cap:provenance",
+      "owner": "omc:architecture:owner:the_great_flow",
+      "role": "EVIDENCE_LINEAGE",
+      "rationale": "원문과 설계·실행 근거의 판본 연결",
+      "basedOn": [
+        "research:work:omc-hswm-p2p-333-review-20261108:HOW_TO"
+      ]
+    },
+    {
+      "id": "omc:architecture:role:tools",
+      "type": "RoleBinding",
+      "label": "TOOL_AVAILABILITY",
+      "authority": "SECONDARY_AI",
+      "status": "PROPOSED",
+      "component": "omc:architecture:component:omc",
+      "capability": "omc:architecture:cap:tools",
+      "owner": "omc:architecture:owner:omc",
+      "role": "TOOL_AVAILABILITY",
+      "rationale": "도구 증가가 실제 사용 가능한 능력으로 이어지는지 평가",
+      "basedOn": [
+        "research:work:omc-hswm-p2p-333-review-20261108:HOW_TO"
+      ]
+    },
+    {
+      "id": "omc:architecture:role:entry",
+      "type": "RoleBinding",
+      "label": "PROPOSED_USER_FLOW",
+      "authority": "SECONDARY_AI",
+      "status": "PROPOSED",
+      "component": "omc:architecture:component:omc",
+      "capability": "omc:architecture:cap:entry",
+      "owner": "omc:architecture:owner:omc",
+      "role": "PROPOSED_USER_FLOW",
+      "rationale": "사용자 접점 구현 owner는 후속 확정; 여기서는 OMC 요구만 선언",
+      "basedOn": [
+        "research:work:omc-hswm-p2p-333-review-20261108:HOW_TO"
+      ]
+    },
+    {
+      "id": "omc:architecture:reason:better-answers",
+      "type": "Motivation",
+      "label": "같은 예산에서 더 유용한 답변",
+      "authority": "SECONDARY_AI",
+      "status": "HYPOTHESIS",
+      "audience": "서비스 이용자",
+      "benefit": "개별 LLM보다 더 넓은 지식·도구·검증을 활용",
+      "condition": "동일 모델·총토큰·품질 기준의 우위가 실제로 있어야 함",
+      "alternative": "개인 LLM·일반 검색 증강",
+      "basedOn": [
+        "omc:architecture:statement:premise",
+        "omc:flywheel:claim:premise"
+      ],
+      "needs": [
+        "omc:architecture:cap:context",
+        "omc:architecture:cap:verification",
+        "omc:architecture:cap:learning"
+      ],
+      "evaluatedBy": [
+        "omc:architecture:eval:utility"
+      ],
+      "attributedTo": "omc:architecture:codex"
+    },
+    {
+      "id": "omc:architecture:reason:resource-access",
+      "type": "Motivation",
+      "label": "개인 기기를 넘는 도구와 자원 접근",
+      "authority": "SECONDARY_AI",
+      "status": "HYPOTHESIS",
+      "audience": "이용자·개발자",
+      "benefit": "분산된 도구·데이터·계산을 필요할 때 활용",
+      "condition": "준비·전송·접근·운영 비용을 포함해 실제 완료 가능한 일이 늘어야 함",
+      "alternative": "개인 기기·기존 클라우드",
+      "basedOn": [
+        "omc:architecture:statement:tools",
+        "omc:flywheel:claim:capacity",
+        "omc:claim:conditional-action"
+      ],
+      "needs": [
+        "omc:architecture:cap:tools",
+        "omc:architecture:cap:context",
+        "omc:architecture:cap:execution",
+        "omc:architecture:cap:transport"
+      ],
+      "evaluatedBy": [
+        "omc:architecture:eval:access"
+      ],
+      "attributedTo": "omc:architecture:codex"
+    },
+    {
+      "id": "omc:architecture:reason:contribution-return",
+      "type": "Motivation",
+      "label": "작은 자원 기여를 공동 지능 이용으로 돌려받음",
+      "authority": "SECONDARY_AI",
+      "status": "HYPOTHESIS",
+      "audience": "자원 기여자·서비스 이용자",
+      "benefit": "합의한 기여의 대가로 다른 시점·상대의 지능 서비스를 이용",
+      "condition": "대가가 기여 비용과 위험을 고려해 유용하고 철회·환불이 작동해야 함",
+      "alternative": "자원 직접 사용·기존 유료 서비스",
+      "basedOn": [
+        "omc:architecture:statement:contribution",
+        "omc:statement:economy",
+        "omc:flywheel:claim:economy",
+        "omc:flywheel:claim:settlement"
+      ],
+      "needs": [
+        "omc:architecture:cap:verification",
+        "omc:architecture:cap:settlement",
+        "omc:architecture:cap:execution",
+        "omc:architecture:cap:budget"
+      ],
+      "evaluatedBy": [
+        "omc:architecture:eval:economy"
+      ],
+      "attributedTo": "omc:architecture:codex"
+    },
+    {
+      "id": "omc:architecture:reason:adaptive-cost",
+      "type": "Motivation",
+      "label": "장비·망 상태에 맞춰 작업의 총비용을 줄임",
+      "authority": "SECONDARY_AI",
+      "status": "HYPOTHESIS",
+      "audience": "운영자·이용자",
+      "benefit": "현재 자원·데이터 위치·전송 비용에 맞는 실행",
+      "condition": "동일 품질에서 전체 비용·지연·실패를 비교해야 함",
+      "alternative": "고정 배치·기존 scheduler",
+      "basedOn": [
+        "omc:claim:physical-model",
+        "omc:architecture:statement:tools"
+      ],
+      "needs": [
+        "omc:architecture:cap:context",
+        "omc:architecture:cap:execution",
+        "omc:architecture:cap:transport"
+      ],
+      "evaluatedBy": [
+        "omc:architecture:eval:adaptation"
+      ],
+      "attributedTo": "omc:architecture:codex"
+    },
+    {
+      "id": "omc:architecture:reason:accumulated-learning",
+      "type": "Motivation",
+      "label": "사용 경험이 다음 작업에 재사용됨",
+      "authority": "SECONDARY_AI",
+      "status": "HYPOTHESIS",
+      "audience": "이용자·개발자",
+      "benefit": "성공·실패·비용을 관계와 정책의 다음 판본에 반영",
+      "condition": "새 실행의 판본 사용과 독립 과제의 효과를 구분해 확인",
+      "alternative": "매번 시작하는 LLM·고정 정책",
+      "basedOn": [
+        "omc:flywheel:claim:learning",
+        "omc:claim:outcome-revision",
+        "omc:architecture:statement:hswm"
+      ],
+      "needs": [
+        "omc:architecture:cap:learning",
+        "omc:architecture:cap:provenance"
+      ],
+      "evaluatedBy": [
+        "omc:architecture:eval:learning"
+      ],
+      "attributedTo": "omc:architecture:codex"
+    },
+    {
+      "id": "omc:architecture:reason:easy-entry",
+      "type": "Motivation",
+      "label": "익숙한 결제와 명확한 조건으로 이용을 시작",
+      "authority": "SECONDARY_AI",
+      "status": "HYPOTHESIS",
+      "audience": "초기 이용자·기여자",
+      "benefit": "코인 지식을 먼저 요구하지 않는 이용·기여 경험",
+      "condition": "금액·자산·이용/철회 조건은 투명해야 하며 결제 구현은 별도 검증",
+      "alternative": "기존 API·현금/기존 결제수단",
+      "basedOn": [
+        "omc:architecture:statement:entry",
+        "omc:architecture:statement:participation"
+      ],
+      "needs": [
+        "omc:architecture:cap:entry",
+        "omc:architecture:cap:settlement"
+      ],
+      "evaluatedBy": [
+        "omc:architecture:eval:entry"
+      ],
+      "attributedTo": "omc:architecture:codex"
+    },
+    {
+      "id": "omc:architecture:rule:authority",
+      "type": "Invariant",
+      "label": "소유·관측·허가를 구분",
+      "authority": "SECONDARY_AI",
+      "status": "REQUIRED",
+      "rule": "그래프 연결·관측·역할은 실행 권한을 만들지 않으며 owner의 현재 허가를 검사",
+      "negativeCase": "소유자 또는 역할 라벨만으로 실행/지출 승인",
+      "derivedFrom": [
+        "research:work:omc-hswm-p2p-333-review-20261108:HOW_TO"
+      ]
+    },
+    {
+      "id": "omc:architecture:rule:settlement",
+      "type": "Invariant",
+      "label": "정산 총량·단일 종결",
+      "authority": "SECONDARY_AI",
+      "status": "REQUIRED",
+      "rule": "같은 기여의 지급·환불은 한 번만 종결; 발행·이전·소각을 구분",
+      "negativeCase": "중복 청구·완료/환불 경합·학습 점수로 무제한 발행",
+      "derivedFrom": [
+        "research:work:omc-hswm-p2p-333-review-20261108:HOW_TO"
+      ]
+    },
+    {
+      "id": "omc:architecture:rule:identity",
+      "type": "Invariant",
+      "label": "원문·판본·정체성 보존",
+      "authority": "SECONDARY_AI",
+      "status": "REQUIRED",
+      "rule": "전송과 배치 변경에도 입력·코드·출처·owner·판본을 보존",
+      "negativeCase": "해시 일치만으로 의미·권위·허가도 일치한다고 판단",
+      "derivedFrom": [
+        "research:work:omc-hswm-p2p-333-review-20261108:HOW_TO"
+      ]
+    },
+    {
+      "id": "omc:architecture:rule:learning",
+      "type": "Invariant",
+      "label": "계약과 학습의 경계",
+      "authority": "SECONDARY_AI",
+      "status": "REQUIRED",
+      "rule": "학습은 다음 선택을 바꾸고 수락된 계약·지급 기준을 소급 변경하지 않음",
+      "negativeCase": "W 값 또는 자기 평가를 지급 자격·금액으로 직접 사용",
+      "derivedFrom": [
+        "research:work:omc-hswm-p2p-333-review-20261108:HOW_TO"
+      ]
+    },
+    {
+      "id": "omc:architecture:rule:evidence",
+      "type": "Invariant",
+      "label": "구축·실행·효과를 구분",
+      "authority": "SECONDARY_AI",
+      "status": "REQUIRED",
+      "rule": "연구 등록과 구조 검사는 실행·효능·공개 운영의 증거가 아님",
+      "negativeCase": "graph PASS를 전체 HSWM·경제 실현으로 보고",
+      "derivedFrom": [
+        "research:work:omc-hswm-p2p-333-review-20261108:HOW_TO"
+      ]
+    },
+    {
+      "id": "omc:architecture:flow:select-budget",
+      "type": "Interaction",
+      "label": "HSWM의 실행 제안에서 계약·예산 예약으로",
+      "authority": "SECONDARY_AI",
+      "status": "PROPOSED",
+      "from": "omc:architecture:cap:context",
+      "to": "omc:architecture:cap:budget",
+      "guard": [
+        "omc:architecture:rule:authority",
+        "omc:architecture:rule:reservations"
+      ],
+      "rationale": "선택한 과제와 판본의 견적·동의·지출 상한을 확인한 뒤 MHC 자금을 예약한다.",
+      "basedOn": [
+        "research:work:omc-hswm-p2p-333-review-20261108:HOW_TO"
+      ]
+    },
+    {
+      "id": "omc:architecture:flow:transfer-execute",
+      "type": "Interaction",
+      "label": "바이트 검증 뒤 기존 owner 입장·실행",
+      "authority": "SECONDARY_AI",
+      "status": "PROPOSED",
+      "from": "omc:architecture:cap:transport",
+      "to": "omc:architecture:cap:execution",
+      "guard": [
+        "omc:architecture:rule:authority",
+        "omc:architecture:rule:identity",
+        "omc:architecture:rule:reservations"
+      ],
+      "rationale": "바이트 검증 뒤 기존 owner 입장·실행",
+      "basedOn": [
+        "research:work:omc-hswm-p2p-333-review-20261108:HOW_TO"
+      ]
+    },
+    {
+      "id": "omc:architecture:flow:execute-verify",
+      "type": "Interaction",
+      "label": "실제 작업·결과·종료 근거를 검증",
+      "authority": "SECONDARY_AI",
+      "status": "PROPOSED",
+      "from": "omc:architecture:cap:execution",
+      "to": "omc:architecture:cap:verification",
+      "guard": [
+        "omc:architecture:rule:identity",
+        "omc:architecture:rule:evidence"
+      ],
+      "rationale": "실제 작업·결과·종료 근거를 검증",
+      "basedOn": [
+        "research:work:omc-hswm-p2p-333-review-20261108:HOW_TO"
+      ]
+    },
+    {
+      "id": "omc:architecture:flow:verify-settle",
+      "type": "Interaction",
+      "label": "수락된 계약의 지급 또는 약정 환불",
+      "authority": "SECONDARY_AI",
+      "status": "PROPOSED",
+      "from": "omc:architecture:cap:verification",
+      "to": "omc:architecture:cap:settlement",
+      "guard": [
+        "omc:architecture:rule:settlement",
+        "omc:architecture:rule:learning"
+      ],
+      "rationale": "수락된 계약의 지급 또는 약정 환불",
+      "basedOn": [
+        "research:work:omc-hswm-p2p-333-review-20261108:HOW_TO"
+      ]
+    },
+    {
+      "id": "omc:architecture:flow:verify-learn",
+      "type": "Interaction",
+      "label": "결과·실패·비용에 결속된 평가",
+      "authority": "SECONDARY_AI",
+      "status": "PROPOSED",
+      "from": "omc:architecture:cap:verification",
+      "to": "omc:architecture:cap:learning",
+      "guard": [
+        "omc:architecture:rule:learning",
+        "omc:architecture:rule:evidence"
+      ],
+      "rationale": "결과·실패·비용에 결속된 평가",
+      "basedOn": [
+        "research:work:omc-hswm-p2p-333-review-20261108:HOW_TO"
+      ]
+    },
+    {
+      "id": "omc:architecture:flow:learn-select",
+      "type": "Interaction",
+      "label": "별도 실행이 owner-valid 다음 판본 사용",
+      "authority": "SECONDARY_AI",
+      "status": "PROPOSED",
+      "from": "omc:architecture:cap:learning",
+      "to": "omc:architecture:cap:context",
+      "guard": [
+        "omc:architecture:rule:authority",
+        "omc:architecture:rule:learning"
+      ],
+      "rationale": "별도 실행이 owner-valid 다음 판본 사용",
+      "basedOn": [
+        "research:work:omc-hswm-p2p-333-review-20261108:HOW_TO"
+      ]
+    },
+    {
+      "id": "omc:architecture:flow:settle-history",
+      "type": "Interaction",
+      "label": "정산 사건과 계약·검증 근거를 연결",
+      "authority": "SECONDARY_AI",
+      "status": "PROPOSED",
+      "from": "omc:architecture:cap:settlement",
+      "to": "omc:architecture:cap:provenance",
+      "guard": [
+        "omc:architecture:rule:identity",
+        "omc:architecture:rule:evidence"
+      ],
+      "rationale": "정산 사건과 계약·검증 근거를 연결",
+      "basedOn": [
+        "research:work:omc-hswm-p2p-333-review-20261108:HOW_TO"
+      ]
+    },
+    {
+      "id": "omc:architecture:flow:learn-history",
+      "type": "Interaction",
+      "label": "선택 판본·수정 이유·후속 사용 근거 연결",
+      "authority": "SECONDARY_AI",
+      "status": "PROPOSED",
+      "from": "omc:architecture:cap:learning",
+      "to": "omc:architecture:cap:provenance",
+      "guard": [
+        "omc:architecture:rule:identity",
+        "omc:architecture:rule:evidence"
+      ],
+      "rationale": "선택 판본·수정 이유·후속 사용 근거 연결",
+      "basedOn": [
+        "research:work:omc-hswm-p2p-333-review-20261108:HOW_TO"
+      ]
+    },
+    {
+      "id": "omc:architecture:decision:333",
+      "type": "DesignDecision",
+      "label": "333을 기본 경로의 필수 의존성으로 추가하지 않는 제안",
+      "authority": "SECONDARY_AI",
+      "status": "PROPOSED",
+      "component": "omc:architecture:component:333",
+      "decision": "NOT_REQUIRED_FOR_BASELINE",
+      "rationale": "현재 OMC의 전송·실행과 MHC 원장을 우선 연결한다. 333의 서명·WAL·충돌 반례는 보존하고 독립 운영자 자산 이전 요구가 생기면 재평가한다. 원문의 분산/블록체인 방향을 폐기하거나 특정 체인을 확정한 결정이 아니다.",
+      "basedOn": [
+        "research:work:omc-hswm-p2p-333-review-20261108:WHAT_IS",
+        "research:work:omc-hswm-p2p-333-review-20261108:HOW_TO",
+        "omc:architecture:statement:blockchain"
+      ]
+    },
+    {
+      "id": "omc:architecture:gap:remote-settlement",
+      "type": "Gap",
+      "label": "원격 실행과 MHC 정산의 실제 결합",
+      "authority": "SECONDARY_AI",
+      "status": "OPEN",
+      "targets": [
+        "omc:architecture:cap:settlement"
+      ],
+      "detail": "로컬 EVM 예치와 airo Jetson CPU 문서 압축·검증·10 ALPHA 지급, 그 잔액으로 dev-01 작업 6 ALPHA 재구매·환불·자원 반환을 실물 확인했다. 동일 운영자의 내부 알파이며 독립 공급자·DGX·공개 MHC 운영과 HSWM native 학습 연결은 미완료다.",
+      "nextAction": "기존 DGX owner 예산 안의 실행 조건을 확인한 뒤 원격 결과·정산·복구·재구매를 검증한다.",
+      "evaluatedBy": [
+        "omc:architecture:eval:integration"
+      ],
+      "derivedFrom": [
+        "research:work:omc-hswm-p2p-333-review-20261108:HOW_TO",
+        "omc:architecture:source:mhc-bridge-observation",
+        "omc:architecture:source:mhc-market-observation"
+      ]
+    },
+    {
+      "id": "omc:architecture:gap:domain-learning",
+      "type": "Gap",
+      "label": "입운구 과제의 HSWM 학습 소비",
+      "authority": "SECONDARY_AI",
+      "status": "OPEN",
+      "targets": [
+        "omc:architecture:cap:learning"
+      ],
+      "detail": "HSWM native loop 존재와 입운구 도메인 통합은 별개",
+      "nextAction": "실제 결과의 owner 저장과 새 프로세스의 후속 판본 사용 확인",
+      "evaluatedBy": [
+        "omc:architecture:eval:learning"
+      ],
+      "derivedFrom": [
+        "research:work:omc-hswm-p2p-333-review-20261108:HOW_TO"
+      ]
+    },
+    {
+      "id": "omc:architecture:gap:wan",
+      "type": "Gap",
+      "label": "WAN 전송·relay·장애 비교",
+      "authority": "SECONDARY_AI",
+      "status": "OPEN",
+      "targets": [
+        "omc:architecture:cap:transport"
+      ],
+      "detail": "기존 loopback/SSH 실측을 모든 WAN 조건으로 일반화할 수 없음",
+      "nextAction": "동일 조건의 libp2p/iroh 연결·실패·relay 비용 비교",
+      "evaluatedBy": [
+        "omc:architecture:eval:transport"
+      ],
+      "derivedFrom": [
+        "research:work:omc-hswm-p2p-333-review-20261108:HOW_TO"
+      ]
+    },
+    {
+      "id": "omc:architecture:gap:usefulness",
+      "type": "Gap",
+      "label": "사용 이유의 실제 효용 입증",
+      "authority": "SECONDARY_AI",
+      "status": "OPEN",
+      "targets": [
+        "omc:architecture:cap:context"
+      ],
+      "detail": "규모·기여 증가만으로 지능·경제 효용 증가가 증명되지 않음",
+      "nextAction": "동일 예산과 독립 평가로 단독 사용 대비 효용 비교",
+      "evaluatedBy": [
+        "omc:architecture:eval:utility"
+      ],
+      "derivedFrom": [
+        "research:work:omc-hswm-p2p-333-review-20261108:HOW_TO"
+      ]
+    },
+    {
+      "id": "omc:architecture:gap:entry",
+      "type": "Gap",
+      "label": "사용자 이용·기여 접점의 구현",
+      "authority": "SECONDARY_AI",
+      "status": "OPEN",
+      "targets": [
+        "omc:architecture:cap:entry"
+      ],
+      "detail": "현금/기존 결제 중심 초기 경로는 원문과 설계 방향",
+      "nextAction": "가격·자산·권한·철회 설명 및 실제 사용 흐름 검증",
+      "evaluatedBy": [
+        "omc:architecture:eval:entry"
+      ],
+      "derivedFrom": [
+        "research:work:omc-hswm-p2p-333-review-20261108:HOW_TO"
+      ]
+    },
+    {
+      "id": "omc:architecture:question:why",
+      "type": "CompetencyQuestion",
+      "label": "누가 왜 입운구를 쓰려 하며 현재 어떤 주장 상태인가?",
+      "authority": "SECONDARY_AI",
+      "sparql": "SELECT ?id ?label ?audience ?status WHERE { ?id a ag:Motivation; rdfs:label ?label; ag:audience ?audience; ag:status ?status. }",
+      "expectedRows": [
+        {
+          "id": "omc:architecture:reason:better-answers",
+          "label": "같은 예산에서 더 유용한 답변",
+          "audience": "서비스 이용자",
+          "status": "HYPOTHESIS"
+        },
+        {
+          "id": "omc:architecture:reason:resource-access",
+          "label": "개인 기기를 넘는 도구와 자원 접근",
+          "audience": "이용자·개발자",
+          "status": "HYPOTHESIS"
+        },
+        {
+          "id": "omc:architecture:reason:contribution-return",
+          "label": "작은 자원 기여를 공동 지능 이용으로 돌려받음",
+          "audience": "자원 기여자·서비스 이용자",
+          "status": "HYPOTHESIS"
+        },
+        {
+          "id": "omc:architecture:reason:adaptive-cost",
+          "label": "장비·망 상태에 맞춰 작업의 총비용을 줄임",
+          "audience": "운영자·이용자",
+          "status": "HYPOTHESIS"
+        },
+        {
+          "id": "omc:architecture:reason:accumulated-learning",
+          "label": "사용 경험이 다음 작업에 재사용됨",
+          "audience": "이용자·개발자",
+          "status": "HYPOTHESIS"
+        },
+        {
+          "id": "omc:architecture:reason:easy-entry",
+          "label": "익숙한 결제와 명확한 조건으로 이용을 시작",
+          "audience": "초기 이용자·기여자",
+          "status": "HYPOTHESIS"
+        }
+      ]
+    },
+    {
+      "id": "omc:architecture:question:sources",
+      "type": "CompetencyQuestion",
+      "label": "사용자 원문과 출처 문서의 주장을 구별할 수 있는가?",
+      "authority": "SECONDARY_AI",
+      "sparql": "SELECT ?id ?authority ?quotedFrom WHERE { ?id a ag:Statement; ag:authority ?authority; ag:quotedFrom ?quotedFrom. }",
+      "expectedRows": [
+        {
+          "id": "omc:architecture:statement:contribution",
+          "authority": "USER_PRIMARY",
+          "quotedFrom": "omc:architecture:source:contribution"
+        },
+        {
+          "id": "omc:statement:economy",
+          "authority": "USER_PRIMARY",
+          "quotedFrom": "omc:source:economy"
+        },
+        {
+          "id": "omc:architecture:statement:premise",
+          "authority": "USER_PRIMARY",
+          "quotedFrom": "omc:flywheel:source:premise"
+        },
+        {
+          "id": "omc:architecture:statement:hswm",
+          "authority": "USER_PRIMARY",
+          "quotedFrom": "omc:architecture:source:hswm-direction"
+        },
+        {
+          "id": "omc:architecture:statement:tools",
+          "authority": "SOURCE_DOCUMENT",
+          "quotedFrom": "omc:source:architecture"
+        },
+        {
+          "id": "omc:architecture:statement:participation",
+          "authority": "SOURCE_DOCUMENT",
+          "quotedFrom": "omc:source:architecture"
+        },
+        {
+          "id": "omc:architecture:statement:blockchain",
+          "authority": "SOURCE_DOCUMENT",
+          "quotedFrom": "omc:source:architecture"
+        },
+        {
+          "id": "omc:architecture:statement:entry",
+          "authority": "SOURCE_DOCUMENT",
+          "quotedFrom": "omc:source:architecture"
+        }
+      ]
+    },
+    {
+      "id": "omc:architecture:question:roles",
+      "type": "CompetencyQuestion",
+      "label": "구성요소별 역할과 소유 책임의 설계는 무엇인가?",
+      "authority": "SECONDARY_AI",
+      "sparql": "SELECT ?id ?role ?owner ?status WHERE { ?id a ag:RoleBinding; ag:role ?role; ag:owner ?owner; ag:status ?status. }",
+      "expectedRows": [
+        {
+          "id": "omc:architecture:role:context",
+          "role": "CONTEXT_EXECUTION",
+          "owner": "omc:architecture:owner:hswm",
+          "status": "PROPOSED"
+        },
+        {
+          "id": "omc:architecture:role:execution",
+          "role": "RESOURCE_EXECUTION",
+          "owner": "omc:architecture:owner:omc",
+          "status": "PROPOSED"
+        },
+        {
+          "id": "omc:architecture:role:transfer",
+          "role": "BASELINE_TRANSPORT",
+          "owner": "omc:architecture:owner:omc",
+          "status": "PROPOSED"
+        },
+        {
+          "id": "omc:architecture:role:candidate",
+          "role": "CANDIDATE_TRANSPORT",
+          "owner": "omc:architecture:owner:omc",
+          "status": "PROPOSED"
+        },
+        {
+          "id": "omc:architecture:role:verify",
+          "role": "RESULT_VERIFICATION",
+          "owner": "omc:architecture:owner:omc",
+          "status": "PROPOSED"
+        },
+        {
+          "id": "omc:architecture:role:settle",
+          "role": "FINANCIAL_SETTLEMENT",
+          "owner": "omc:architecture:owner:mhc",
+          "status": "PROPOSED"
+        },
+        {
+          "id": "omc:architecture:role:learn",
+          "role": "OUTCOME_LEARNING",
+          "owner": "omc:architecture:owner:hswm",
+          "status": "PROPOSED"
+        },
+        {
+          "id": "omc:architecture:role:history",
+          "role": "EVIDENCE_LINEAGE",
+          "owner": "omc:architecture:owner:the_great_flow",
+          "status": "PROPOSED"
+        },
+        {
+          "id": "omc:architecture:role:tools",
+          "role": "TOOL_AVAILABILITY",
+          "owner": "omc:architecture:owner:omc",
+          "status": "PROPOSED"
+        },
+        {
+          "id": "omc:architecture:role:entry",
+          "role": "PROPOSED_USER_FLOW",
+          "owner": "omc:architecture:owner:omc",
+          "status": "PROPOSED"
+        },
+        {
+          "id": "omc:architecture:role:budget",
+          "role": "CONTRACT_AND_BUDGET",
+          "owner": "omc:architecture:owner:mhc",
+          "status": "PROPOSED"
+        }
+      ]
+    },
+    {
+      "id": "omc:architecture:question:flow",
+      "type": "CompetencyQuestion",
+      "label": "HSWM 선택·실행·정산·피드백은 어떻게 이어지는가?",
+      "authority": "SECONDARY_AI",
+      "sparql": "SELECT ?id ?from ?to ?status WHERE { ?id a ag:Interaction; ag:from ?from; ag:to ?to; ag:status ?status. }",
+      "expectedRows": [
+        {
+          "id": "omc:architecture:flow:select-budget",
+          "from": "omc:architecture:cap:context",
+          "to": "omc:architecture:cap:budget",
+          "status": "PROPOSED"
+        },
+        {
+          "id": "omc:architecture:flow:transfer-execute",
+          "from": "omc:architecture:cap:transport",
+          "to": "omc:architecture:cap:execution",
+          "status": "PROPOSED"
+        },
+        {
+          "id": "omc:architecture:flow:execute-verify",
+          "from": "omc:architecture:cap:execution",
+          "to": "omc:architecture:cap:verification",
+          "status": "PROPOSED"
+        },
+        {
+          "id": "omc:architecture:flow:verify-settle",
+          "from": "omc:architecture:cap:verification",
+          "to": "omc:architecture:cap:settlement",
+          "status": "PROPOSED"
+        },
+        {
+          "id": "omc:architecture:flow:verify-learn",
+          "from": "omc:architecture:cap:verification",
+          "to": "omc:architecture:cap:learning",
+          "status": "PROPOSED"
+        },
+        {
+          "id": "omc:architecture:flow:learn-select",
+          "from": "omc:architecture:cap:learning",
+          "to": "omc:architecture:cap:context",
+          "status": "PROPOSED"
+        },
+        {
+          "id": "omc:architecture:flow:settle-history",
+          "from": "omc:architecture:cap:settlement",
+          "to": "omc:architecture:cap:provenance",
+          "status": "PROPOSED"
+        },
+        {
+          "id": "omc:architecture:flow:learn-history",
+          "from": "omc:architecture:cap:learning",
+          "to": "omc:architecture:cap:provenance",
+          "status": "PROPOSED"
+        },
+        {
+          "id": "omc:architecture:flow:budget-transfer",
+          "from": "omc:architecture:cap:budget",
+          "to": "omc:architecture:cap:transport",
+          "status": "PROPOSED"
+        }
+      ]
+    },
+    {
+      "id": "omc:architecture:question:gaps",
+      "type": "CompetencyQuestion",
+      "label": "무엇이 아직 구현·통합·효과 검증을 필요로 하는가?",
+      "authority": "SECONDARY_AI",
+      "sparql": "SELECT ?id ?label ?status WHERE { ?id a ag:Gap; rdfs:label ?label; ag:status ?status. }",
+      "expectedRows": [
+        {
+          "id": "omc:architecture:gap:remote-settlement",
+          "label": "원격 실행과 MHC 정산의 실제 결합",
+          "status": "OPEN"
+        },
+        {
+          "id": "omc:architecture:gap:domain-learning",
+          "label": "입운구 과제의 HSWM 학습 소비",
+          "status": "OPEN"
+        },
+        {
+          "id": "omc:architecture:gap:wan",
+          "label": "WAN 전송·relay·장애 비교",
+          "status": "OPEN"
+        },
+        {
+          "id": "omc:architecture:gap:usefulness",
+          "label": "사용 이유의 실제 효용 입증",
+          "status": "OPEN"
+        },
+        {
+          "id": "omc:architecture:gap:entry",
+          "label": "사용자 이용·기여 접점의 구현",
+          "status": "OPEN"
+        },
+        {
+          "id": "omc:architecture:gap:dw-remote-confidentiality",
+          "label": "DW 자료의 원격 관리자 기밀성",
+          "status": "OPEN"
+        },
+        {
+          "id": "omc:architecture:gap:dw-local-principal-isolation",
+          "label": "동일 DW OS 계정의 프로세스 격리",
+          "status": "OPEN"
+        }
+      ]
+    },
+    {
+      "id": "omc:architecture:question:333",
+      "type": "CompetencyQuestion",
+      "label": "333은 필수 의존성으로 정해졌는가?",
+      "authority": "SECONDARY_AI",
+      "sparql": "SELECT ?id ?decision ?status WHERE { ?id a ag:DesignDecision; ag:decision ?decision; ag:status ?status. }",
+      "expectedRows": [
+        {
+          "id": "omc:architecture:decision:333",
+          "decision": "NOT_REQUIRED_FOR_BASELINE",
+          "status": "PROPOSED"
+        }
+      ]
+    },
+    {
+      "id": "omc:architecture:question:unmeasured",
+      "type": "CompetencyQuestion",
+      "label": "어떤 수용·효과 평가가 아직 미실행인가?",
+      "authority": "SECONDARY_AI",
+      "sparql": "SELECT ?id ?label ?status WHERE { ?id a ag:Evaluation; rdfs:label ?label; ag:status ?status. }",
+      "expectedRows": [
+        {
+          "id": "omc:architecture:eval:utility",
+          "label": "공동 지능의 답변 효용",
+          "status": "NOT_EXECUTED"
+        },
+        {
+          "id": "omc:architecture:eval:access",
+          "label": "도구·자원 접근의 실용성",
+          "status": "NOT_EXECUTED"
+        },
+        {
+          "id": "omc:architecture:eval:economy",
+          "label": "기여 보상과 재구매",
+          "status": "NOT_EXECUTED"
+        },
+        {
+          "id": "omc:architecture:eval:adaptation",
+          "label": "하드웨어·망 조건에 맞는 배치",
+          "status": "NOT_EXECUTED"
+        },
+        {
+          "id": "omc:architecture:eval:learning",
+          "label": "결과를 반영한 후속 선택",
+          "status": "NOT_EXECUTED"
+        },
+        {
+          "id": "omc:architecture:eval:entry",
+          "label": "이용·기여 진입 조건",
+          "status": "NOT_EXECUTED"
+        },
+        {
+          "id": "omc:architecture:eval:integration",
+          "label": "HSWM 선택에서 실제 정산·다음 사용",
+          "status": "NOT_EXECUTED"
+        },
+        {
+          "id": "omc:architecture:eval:transport",
+          "label": "현재 전송과 WAN 후보 비교",
+          "status": "NOT_EXECUTED"
+        }
+      ]
+    },
+    {
+      "id": "omc:architecture:question:prior",
+      "type": "CompetencyQuestion",
+      "label": "기존 당위성·플라이휠의 어떤 식별자와 상태를 이어받았는가?",
+      "authority": "SECONDARY_AI",
+      "sparql": "SELECT ?id ?status ?projectionOf WHERE { ?id a ag:ExistingClaim; ag:status ?status; ag:projectionOf ?projectionOf. }",
+      "expectedRows": [
+        {
+          "id": "omc:flywheel:claim:premise",
+          "status": "HYPOTHESIS",
+          "projectionOf": "omc:architecture:source:flywheel"
+        },
+        {
+          "id": "omc:flywheel:claim:economy",
+          "status": "HYPOTHESIS",
+          "projectionOf": "omc:architecture:source:flywheel"
+        },
+        {
+          "id": "omc:flywheel:claim:capacity",
+          "status": "HYPOTHESIS",
+          "projectionOf": "omc:architecture:source:flywheel"
+        },
+        {
+          "id": "omc:flywheel:claim:learning",
+          "status": "HYPOTHESIS",
+          "projectionOf": "omc:architecture:source:flywheel"
+        },
+        {
+          "id": "omc:flywheel:claim:settlement",
+          "status": "HYPOTHESIS",
+          "projectionOf": "omc:architecture:source:flywheel"
+        },
+        {
+          "id": "omc:claim:physical-model",
+          "status": "PROPOSED_ANALYSIS",
+          "projectionOf": "omc:architecture:source:presentation"
+        },
+        {
+          "id": "omc:claim:conditional-action",
+          "status": "PROPOSED_ANALYSIS",
+          "projectionOf": "omc:architecture:source:presentation"
+        },
+        {
+          "id": "omc:claim:outcome-revision",
+          "status": "PROPOSED_ANALYSIS",
+          "projectionOf": "omc:architecture:source:presentation"
+        }
+      ]
+    },
+    {
+      "id": "omc:architecture:question:research",
+      "type": "CompetencyQuestion",
+      "label": "직전 인역강 연구의 판본과 역할은 무엇인가?",
+      "authority": "SECONDARY_AI",
+      "sparql": "SELECT ?id ?ownerWorkId ?ownerArtifactKind ?ownerCommit WHERE { ?id a ag:SourceArtifact; ag:ownerWorkId ?ownerWorkId; ag:ownerArtifactKind ?ownerArtifactKind; ag:ownerCommit ?ownerCommit. }",
+      "expectedRows": [
+        {
+          "id": "research:work:omc-hswm-p2p-333-review-20261108:WHAT_IS",
+          "ownerWorkId": "omc-hswm-p2p-333-review-20261108",
+          "ownerArtifactKind": "WHAT_IS",
+          "ownerCommit": "122e00eecd3473857420e589c4977ce8f76bd8de"
+        },
+        {
+          "id": "research:work:omc-hswm-p2p-333-review-20261108:HOW_TO",
+          "ownerWorkId": "omc-hswm-p2p-333-review-20261108",
+          "ownerArtifactKind": "HOW_TO",
+          "ownerCommit": "2ac98a7aaae3c304684bce4cf667304fb9ea1b98"
+        }
+      ]
+    },
+    {
+      "id": "omc:architecture:cap:budget",
+      "type": "Capability",
+      "label": "수락한 견적·계약과 MHC 자금 예약",
+      "authority": "SECONDARY_AI",
+      "status": "PARTIAL_CODE",
+      "integrationState": "NOT_VERIFIED",
+      "effectState": "NOT_EVALUATED",
+      "realizedBy": [
+        "omc:architecture:source:settlement",
+        "omc:architecture:source:mhc-bridge",
+        "omc:architecture:source:mhc-data-guard",
+        "omc:architecture:source:mhc-profile-refresh"
+      ],
+      "evaluatedBy": [
+        "omc:architecture:eval:economy",
+        "omc:architecture:eval:integration"
+      ]
+    },
+    {
+      "id": "omc:architecture:role:budget",
+      "type": "RoleBinding",
+      "label": "CONTRACT_AND_BUDGET",
+      "authority": "SECONDARY_AI",
+      "status": "PROPOSED",
+      "component": "omc:architecture:component:mhc",
+      "capability": "omc:architecture:cap:budget",
+      "owner": "omc:architecture:owner:mhc",
+      "role": "CONTRACT_AND_BUDGET",
+      "rationale": "실행 전에 수락한 계약과 자금을 예약하며 OMC 자원 예약과 별도 owner 트랜잭션으로 연결한다.",
+      "basedOn": [
+        "research:work:omc-hswm-p2p-333-review-20261108:HOW_TO"
+      ]
+    },
+    {
+      "id": "omc:architecture:rule:reservations",
+      "type": "Invariant",
+      "label": "자금 예약과 자원 예약의 분리",
+      "authority": "SECONDARY_AI",
+      "status": "REQUIRED",
+      "rule": "계약·자금 예약 뒤 OMC 자원 admission을 요청한다. 두 owner를 하나의 원자 트랜잭션으로 가정하지 않고 동일 operation의 조회·복구로 대조한다.",
+      "negativeCase": "자금 잠금 없이 실행하거나 응답 유실을 미실행으로 보고 새 ID를 제출",
+      "derivedFrom": [
+        "omc:architecture:source:mhc-design"
+      ]
+    },
+    {
+      "id": "omc:architecture:flow:budget-transfer",
+      "type": "Interaction",
+      "label": "자금 예약과 실행 의도를 확인한 뒤 입력 전송",
+      "authority": "SECONDARY_AI",
+      "status": "PROPOSED",
+      "from": "omc:architecture:cap:budget",
+      "to": "omc:architecture:cap:transport",
+      "guard": [
+        "omc:architecture:rule:reservations",
+        "omc:architecture:rule:authority",
+        "omc:architecture:rule:identity"
+      ],
+      "rationale": "MHC의 자금 예약과 실행 의도를 기존 OMC operation에 결속한다. 자원 허가는 실행 owner에서 다시 검사한다.",
+      "basedOn": [
+        "research:work:omc-hswm-p2p-333-review-20261108:HOW_TO",
+        "omc:architecture:source:mhc-design"
+      ]
+    },
+    {
+      "id": "omc:architecture:source:mhc-bridge",
+      "type": "SourceArtifact",
+      "label": "MHC–OMC 시험 정산·복구 adapter",
+      "authority": "SOURCE_DOCUMENT",
+      "status": "PINNED_BYTES",
+      "artifactKind": "CODE",
+      "storedBy": "omc:architecture:owner:mhc",
+      "path": "tools/omc_bridge.py",
+      "sha256": "8cb0e6109d25074786a2f9d08006b1d4a77f299aa72040137feafb2af3405d70",
+      "bytes": 22845
+    },
+    {
+      "id": "omc:architecture:source:mhc-bridge-observation",
+      "type": "SourceArtifact",
+      "label": "로컬 실제 정산·재구매 및 DGX 입장 거절 관측",
+      "authority": "SECONDARY_AI",
+      "status": "PINNED_BYTES",
+      "artifactKind": "AI_DOCUMENT",
+      "storedBy": "omc:architecture:owner:mhc",
+      "path": "docs/OMC_TEST_CREDIT_BRIDGE.md",
+      "sha256": "25935235198b462fc6e2964e018c9caa7c3e47b3c2e0ad6c53fc63e0164ce586",
+      "bytes": 6604
+    },
+    {
+      "id": "omc:architecture:source:mhc-market",
+      "type": "SourceArtifact",
+      "label": "OMC 내부 계산 시장 CLI·계약 조정기",
+      "authority": "SOURCE_DOCUMENT",
+      "status": "PINNED_BYTES",
+      "artifactKind": "CODE",
+      "storedBy": "omc:architecture:owner:mhc",
+      "path": "tools/market_alpha.py",
+      "sha256": "ceed89830de810fca84d2ae14bd2c77167c7b4662ef5ecfa9766022ca673ab6f",
+      "bytes": 36431
+    },
+    {
+      "id": "omc:architecture:source:mhc-alpha-contract",
+      "type": "SourceArtifact",
+      "label": "로컬 EVM 시험 토큰·작업 예치 계약",
+      "authority": "SOURCE_DOCUMENT",
+      "status": "PINNED_BYTES",
+      "artifactKind": "CODE",
+      "storedBy": "omc:architecture:owner:mhc",
+      "path": "contracts/AlphaCompute.sol",
+      "sha256": "cca7dbba54d85223bc9567d4a769359be8e3661e7183e99805899c0d129f96b7",
+      "bytes": 4607
+    },
+    {
+      "id": "omc:architecture:source:mhc-market-graph",
+      "type": "SourceArtifact",
+      "label": "실행·예치·지급·환불의 RDF/SHACL/SPARQL 투영",
+      "authority": "SOURCE_DOCUMENT",
+      "status": "PINNED_BYTES",
+      "artifactKind": "CODE",
+      "storedBy": "omc:architecture:owner:mhc",
+      "path": "tools/market_graph.mjs",
+      "sha256": "86fc48b70ce9da9626f413d24f25629b65f0ec1f7132452794ee1a2c770b14b1",
+      "bytes": 20216
+    },
+    {
+      "id": "omc:architecture:source:mhc-market-observation",
+      "type": "SourceArtifact",
+      "label": "내부 시장 알파의 실제 실행·정산·재구매 관측",
+      "authority": "SECONDARY_AI",
+      "status": "PINNED_BYTES",
+      "artifactKind": "AI_DOCUMENT",
+      "storedBy": "omc:architecture:owner:mhc",
+      "path": "docs/MARKET_ALPHA.md",
+      "sha256": "e5a74b751216fd45d59c310b5d4410969fa8c6acef2ac9ca9af201a99ffef538",
+      "bytes": 24471
+    },
+    {
+      "id": "omc:architecture:source:mhc-market-launch",
+      "type": "SourceArtifact",
+      "label": "기존 Jetson native 실행과 계산 시장 정산의 증거 adapter",
+      "authority": "SOURCE_DOCUMENT",
+      "status": "PINNED_BYTES",
+      "artifactKind": "CODE",
+      "storedBy": "omc:architecture:owner:mhc",
+      "path": "tools/market_launch.py",
+      "sha256": "97a5de77ca45a242809b375818bf34c973c4ef85c0d18805af427b0ff28efda7",
+      "bytes": 15875
+    },
+    {
+      "id": "omc:architecture:source:mhc-data-guard",
+      "type": "SourceArtifact",
+      "label": "자료 bytes·목적·철회와 private 입력 경계",
+      "authority": "SOURCE_DOCUMENT",
+      "status": "PINNED_BYTES",
+      "artifactKind": "CODE",
+      "storedBy": "omc:architecture:owner:mhc",
+      "path": "tools/market_data.py",
+      "sha256": "7a5f52d96b7045a72c07b06c1273e1d82b595fb034427c9e53c5e5eb65a0669c",
+      "bytes": 3863
+    },
+    {
+      "id": "omc:architecture:source:mhc-data-policy",
+      "type": "SourceArtifact",
+      "label": "현재 알파에서 허용한 자료 판본·목적",
+      "authority": "SOURCE_DOCUMENT",
+      "status": "PINNED_BYTES",
+      "artifactKind": "SOURCE_TEXT",
+      "storedBy": "omc:architecture:owner:mhc",
+      "path": "graph/market-data-policy.json",
+      "sha256": "52bc3cb73dcae0f1e5f0881504d79bf2884ef22d49c8a201a0a31777737c4628",
+      "bytes": 1025
+    },
+    {
+      "id": "omc:architecture:source:mhc-dw-audit",
+      "type": "SourceArtifact",
+      "label": "DW 경계 반례·수정·잔여 신뢰 가정의 관측",
+      "authority": "SECONDARY_AI",
+      "status": "PINNED_BYTES",
+      "artifactKind": "AI_DOCUMENT",
+      "storedBy": "omc:architecture:owner:mhc",
+      "path": "docs/DW_BOUNDARY_AUDIT.md",
+      "sha256": "e397714c39838027cebc180495172414621a0ad2b34a8ba6c9d2e3decbd29f92",
+      "bytes": 10140
+    },
+    {
+      "id": "omc:architecture:gap:dw-remote-confidentiality",
+      "type": "Gap",
+      "label": "DW 자료의 원격 관리자 기밀성",
+      "authority": "SECONDARY_AI",
+      "status": "OPEN",
+      "targets": [
+        "omc:architecture:cap:execution"
+      ],
+      "detail": "승인 자료와 private staging을 집행하지만 원격 관리자에게 맡긴 평문과 실행 관측은 여전히 그 owner를 신뢰한다. retire 뒤 입력 잔존과 일관된 가짜 관측 통과를 확인했다.",
+      "nextAction": "민감 연산의 DW 내부 처리와 기밀계산·독립 증거 경로의 적용 조건을 별도로 검증한다.",
+      "evaluatedBy": [
+        "omc:architecture:eval:integration"
+      ],
+      "derivedFrom": [
+        "omc:architecture:source:mhc-dw-audit"
+      ]
+    },
+    {
+      "id": "omc:architecture:gap:dw-local-principal-isolation",
+      "type": "Gap",
+      "label": "동일 DW OS 계정의 프로세스 격리",
+      "authority": "SECONDARY_AI",
+      "status": "OPEN",
+      "targets": [
+        "omc:architecture:cap:execution"
+      ],
+      "detail": "전용 authority UID 992와 worker UID 988/987의 private 실행 경로에서 실물 수용 17개가 통과했다. 정상 grant→실행→서명 결과, 다른 UID/완료 capability 재사용 거절, expiry·철회·반납과 receipt 재조회를 확인했다. 기존 관리 세션 UID 1000 사이의 격리와 모델/API 자격 중개는 미완료이므로 gap은 OPEN이다.",
+      "nextAction": "검증한 private 실행 경로를 실제 소비 도구에 연결하고, 기존 agent 세션 이관과 자격 중개를 별도로 검증한다. 상주 브라우저 수명과 작업별 RAM 예약은 resource owner에서 개선한다.",
+      "evaluatedBy": [
+        "omc:architecture:eval:integration"
+      ],
+      "derivedFrom": [
+        "omc:architecture:source:mhc-dw-audit",
+        "omc:architecture:source:dw-private-observation"
+      ]
+    },
+    {
+      "id": "omc:architecture:source:resource-selection",
+      "type": "SourceArtifact",
+      "label": "물리 이동 비용·기기 신뢰도·견적·실측 피드백 후보 선택",
+      "authority": "SOURCE_DOCUMENT",
+      "status": "PINNED_BYTES",
+      "artifactKind": "CODE",
+      "storedBy": "omc:architecture:owner:omc",
+      "path": "scripts/resource_selection.py",
+      "sha256": "b7dad242afc63704bd2781623e3f566e15fb87cf3d83b121fff4ef1055531e62",
+      "bytes": 11313
+    },
+    {
+      "id": "omc:architecture:source:dw-authority",
+      "type": "SourceArtifact",
+      "label": "DW scoped authority와 별도 서명 주체",
+      "authority": "SOURCE_DOCUMENT",
+      "status": "PINNED_BYTES",
+      "artifactKind": "CODE",
+      "storedBy": "omc:architecture:owner:omc",
+      "path": "scripts/dw_authority.py",
+      "sha256": "e6c29ab17a726898ee4199ff9ebfe777584545073b84e1a6bf514ae29547af3d",
+      "bytes": 18503
+    },
+    {
+      "id": "omc:architecture:source:dw-private-launch",
+      "type": "SourceArtifact",
+      "label": "기존 managed scope를 상속하는 별도 UID 실행기",
+      "authority": "SOURCE_DOCUMENT",
+      "status": "PINNED_BYTES",
+      "artifactKind": "CODE",
+      "storedBy": "omc:architecture:owner:omc",
+      "path": "scripts/dw_launcher.py",
+      "sha256": "14fb1c7f1a29b30b7a18666b804ff84a3d6a7c99bdb70ce50ff149505c715577",
+      "bytes": 11454
+    },
+    {
+      "id": "omc:architecture:source:dw-private-protocol",
+      "type": "SourceArtifact",
+      "label": "Unix peer 신원·sealed FD 경계",
+      "authority": "SOURCE_DOCUMENT",
+      "status": "PINNED_BYTES",
+      "artifactKind": "CODE",
+      "storedBy": "omc:architecture:owner:omc",
+      "path": "scripts/dw_protocol.py",
+      "sha256": "d40a4ecf5d79b28c71c113366140bca025dc8379e8a7775241e4116d573c3468",
+      "bytes": 3548
+    },
+    {
+      "id": "omc:architecture:source:dw-private-seccomp",
+      "type": "SourceArtifact",
+      "label": "검토한 x86-64 namespace 생성 차단 정책",
+      "authority": "SOURCE_DOCUMENT",
+      "status": "PINNED_BYTES",
+      "artifactKind": "CODE",
+      "storedBy": "omc:architecture:owner:omc",
+      "path": "scripts/dw_seccomp.py",
+      "sha256": "9d324f67229ce9826b91fbdb9d9c4dc63940dc62bcbcdf5c4353e43b59b45c7a",
+      "bytes": 1055
+    },
+    {
+      "id": "omc:architecture:source:dw-private-observation",
+      "type": "SourceArtifact",
+      "label": "전용 계정·서명·접근 거절·철회·반납 실물 수용과 적용 경계",
+      "authority": "SECONDARY_AI",
+      "status": "PINNED_BYTES",
+      "artifactKind": "AI_DOCUMENT",
+      "storedBy": "omc:architecture:owner:omc",
+      "path": "docs/DW_PRIVATE_EXECUTION.md",
+      "sha256": "dfb01455772ce3ab802aab173b7e350a5aa6c8a672786025ff6b782cdc20a14d",
+      "bytes": 16245
+    },
+    {
+      "id": "omc:architecture:source:mhc-market-coordinator",
+      "type": "SourceArtifact",
+      "label": "app.slice 안의 제한된 MHC 실행 조정기",
+      "authority": "SOURCE_DOCUMENT",
+      "status": "PINNED_BYTES",
+      "artifactKind": "CODE",
+      "storedBy": "omc:architecture:owner:mhc",
+      "path": "tools/market_service.py",
+      "sha256": "e26958f167b2a1f79f81d5a356d9eaed77caaed5fbfff00e2776f37a0153388b",
+      "bytes": 2164
+    },
+    {
+      "id": "omc:architecture:source:mhc-profile-refresh",
+      "type": "SourceArtifact",
+      "label": "검증된 작업 이력과 실제 owner 가용성으로 비용 프로필 갱신",
+      "authority": "SOURCE_DOCUMENT",
+      "status": "PINNED_BYTES",
+      "artifactKind": "CODE",
+      "storedBy": "omc:architecture:owner:mhc",
+      "path": "tools/market_refresh.py",
+      "sha256": "5489fb762d93d95e10f9b37e97ff74630399090a53f3cd999ea00b7860821c40",
+      "bytes": 5132
+    }
+  ]
+}
