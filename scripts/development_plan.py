@@ -206,7 +206,31 @@ def verify_roles(model, root=ROOT):
     require(target in path_role,"Path without a role: "+target)
     require(path_role[target]["owner"]==owner,"Role boundary: "+row["id"]+" ("+roles[owner]["label"]+") targets "+target+" ("+path_role[target]["label"]+")")
    works+=1
- return {"roles":len(roles),"externalWorks":works,"externalPaths":paths}
+ return {"roles":len(roles),"externalWorks":works,"externalPaths":paths,"hohCounterpart":hoh_counterpart(nodes,root)}
+HOH_GRAPH="graph/omc-boundary.jsonld";HOOK="scripts/hooks/pre-commit"
+def published(checkout, name):
+ """A file on the counterpart's published main, or None when that checkout or file is absent."""
+ import subprocess
+ if not (checkout/".git").exists():return None
+ try:return subprocess.run(["git","show","origin/main:"+name],cwd=checkout,capture_output=True,check=True,timeout=20).stdout
+ except (OSError,subprocess.SubprocessError):return None
+def compare_counterpart(nodes, hoh_graph):
+ """HOH's graph must state both roles exactly as this plan does."""
+ hoh={n["@id"]:n for n in json.loads(hoh_graph)["@graph"]}
+ for key in ("hoh","omc"):
+  theirs=hoh.get("urn:hoh:omc-boundary/role/"+key);ours=nodes[NS+"role:"+key]
+  require(theirs is not None and theirs.get("b:counterpart",{}).get("@id")==ours["id"],"HOH role missing: "+key)
+  require(theirs["b:responsibilities"]==ours["responsibilities"] and theirs["b:excludes"]==ours["excludes"],"HOH and OMC disagree on role: "+key)
+def hoh_counterpart(nodes, root=ROOT):
+ checkout=root/nodes[NS+"role:hoh"]["checkout"];result={}
+ graph=published(checkout,HOH_GRAPH)
+ if graph is None:result["roles"]="NOT_HYDRATED"
+ else:compare_counterpart(nodes,graph);result["roles"]="MATCH"
+ hook=published(checkout,HOOK)
+ if hook is None:result["hook"]="NOT_PUBLISHED"
+ else:
+  require(hook==(root/HOOK).read_bytes(),"HOH and OMC commit hooks differ");result["hook"]="MATCH"
+ return result
 def dataset(model):
  from rdflib import Graph
  model_check(model)

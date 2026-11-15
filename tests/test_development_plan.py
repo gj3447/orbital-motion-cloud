@@ -16,7 +16,7 @@ class DevelopmentPlanTests(unittest.TestCase):
   result=p.check(self.model)
   self.assertEqual(result["status"],"PASS")
   self.assertEqual(result["shacl"]["targets"],{"work":8,"definition":13,"existing":3,"role":5})
-  self.assertEqual(result["roles"],{"roles":5,"externalWorks":29,"externalPaths":20})
+  self.assertEqual({k:result["roles"][k] for k in ("roles","externalWorks","externalPaths")},{"roles":5,"externalWorks":29,"externalPaths":20})
   self.assertEqual(result["questions"],8)
   self.assertEqual(result["delegatedWork"],12)
   self.assertEqual(result["execution"],"NOT_STARTED")
@@ -125,6 +125,16 @@ class DevelopmentPlanTests(unittest.TestCase):
    with self.subTest(error=error):
     self.model=p.load();change()
     with self.assertRaisesRegex(ValueError,error):p.model_check(self.model)
+
+ def test_hoh_graph_must_state_the_same_roles(self):
+  nodes=p.model_check(self.model)
+  hoh={"@graph":[{"@id":"urn:hoh:omc-boundary/role/"+k,"b:counterpart":{"@id":p.NS+"role:"+k},
+    "b:responsibilities":list(nodes[p.NS+"role:"+k]["responsibilities"]),"b:excludes":list(nodes[p.NS+"role:"+k]["excludes"])} for k in ("hoh","omc")]}
+  p.compare_counterpart(nodes,json.dumps(hoh))
+  hoh["@graph"][0]["b:responsibilities"].append("자원 선택·배정·예약")
+  with self.assertRaisesRegex(ValueError,"disagree on role: hoh"):p.compare_counterpart(nodes,json.dumps(hoh))
+  hoh["@graph"].pop(1)
+  with self.assertRaisesRegex(ValueError,"HOH role missing: omc"):p.compare_counterpart(nodes,json.dumps({"@graph":hoh["@graph"][:0]+[dict(hoh["@graph"][0],**{"b:responsibilities":nodes[p.NS+"role:hoh"]["responsibilities"]})]}))
 
 if __name__=="__main__":
  unittest.main()

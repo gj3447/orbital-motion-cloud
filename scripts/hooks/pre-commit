@@ -1,0 +1,75 @@
+#!/usr/bin/env python3
+"""Refuse a commit by an agent session into the other side of the HOH–OMC role boundary.
+
+The user decided on 2026-11-11 that HOH and OMC (입운구) sessions keep to their own
+repository. The committing session is found with `openmsg list --json` (its home
+cwd); a person committing from a terminal has no session and is never refused.
+Each repository lists both role repositories in its own boundary graph. The same
+file is kept in HOH and OMC; each side's validator compares it with the other's.
+"""
+import json
+from pathlib import Path
+import subprocess
+import sys
+
+GRAPHS = ("graph/omc-boundary.jsonld", "graph/development-plan.jsonld")
+
+
+def run(*args, cwd=None, timeout=10):
+    return subprocess.run(args, cwd=cwd, capture_output=True, text=True, timeout=timeout, check=True).stdout.strip()
+
+
+def repository(path):
+    """Origin URL of the repository holding path; worktrees resolve to their shared repository."""
+    common = Path(run("git", "rev-parse", "--path-format=absolute", "--git-common-dir", cwd=path))
+    return run("git", "remote", "get-url", "origin", cwd=common.parent).removesuffix(".git")
+
+
+def role_repositories(top):
+    """Both role repository URLs, read from this repository's boundary graph."""
+    for name in GRAPHS:
+        path = top / name
+        try:
+            # A checkout behind main still uses the published boundary.
+            raw = path.read_text() if path.is_file() else run("git", "show", "origin/main:" + name, cwd=top)
+        except (OSError, subprocess.SubprocessError):
+            continue
+        nodes = json.loads(raw)["@graph"]
+        if name.endswith("omc-boundary.jsonld"):
+            urls = {n["schema:url"]["@id"] for n in nodes if n.get("@type") == "b:Owner"}
+        else:
+            owners = {n["owner"] for n in nodes if n.get("type") == "RoleBoundary" and n["id"].rsplit(":", 1)[1] in {"hoh", "omc"}}
+            urls = {n["repository"] for n in nodes if n.get("id") in owners}
+        return {u.removesuffix(".git") for u in urls}
+    return set()
+
+
+def session_home():
+    try:
+        rows = json.loads(run("openmsg", "list", "--json", timeout=15))
+    except (OSError, subprocess.SubprocessError, ValueError):
+        return None
+    mine = [r for r in rows if isinstance(r, dict) and r.get("you") is True]
+    return mine[0].get("cwd") if len(mine) == 1 else None
+
+
+def main():
+    top = Path(run("git", "rev-parse", "--show-toplevel"))
+    roles = role_repositories(top)
+    home = session_home()
+    if len(roles) != 2 or not home or not Path(home).is_dir():
+        return 0
+    try:
+        source, target = repository(home), repository(top)
+    except (OSError, subprocess.SubprocessError):
+        return 0
+    if source in roles and target in roles and source != target:
+        print("HOH–OMC role boundary: a session from " + source + " may not commit to " + target + ".\n"
+              "Hand the requirement, acceptance criteria and check IDs to a session of that repository instead.\n"
+              "Bypass (--no-verify) only on the user's explicit instruction.", file=sys.stderr)
+        return 1
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

@@ -78,6 +78,16 @@ D02 산출물로 받으며 입운구 경로를 고치지 않는다.
 작업 담당자와 같아야 한다. 협력자(collaborator)는 의견을 내는 쪽이라 고칠 수 있는 경로를 넓히지 않는다.
 경로 소유 표는 `RoleBoundary` 노드의 `ownsPaths`이며, 각 경로가 그 저장소에 실제로 있는지도 확인한다.
 
+HOH 쪽에도 같은 경계가 그래프로 있다(HOH `graph/omc-boundary.jsonld`). `check`는 HOH의 게시된 `main`에서
+그 그래프를 읽어 두 역할의 맡는 일·맡지 않는 일이 이 계획과 글자 그대로 같은지 대조하고, HOH 검사기도
+반대로 대조한다. 어느 쪽을 먼저 바꾸든 다른 쪽 검사가 실패해 합의가 필요하다는 것을 알린다. HOH 체크아웃이
+없으면 `NOT_HYDRATED`로 표시하고 통과시킨다.
+
+검사는 세션이 돌려야 의미가 있으므로 커밋 단계에서도 막는다. `scripts/hooks/pre-commit`은 커밋하는 세션의
+출발 저장소를 `openmsg list --json`으로 찾고, HOH 세션이 이 저장소에, 또는 OMC 세션이 HOH에 커밋하면 거절한다.
+사람이 터미널에서 직접 하는 커밋은 막지 않는다. 같은 훅 파일을 두 저장소에 두고 양쪽 검사가 바이트 단위로 대조한다.
+파일을 쓰는 것 자체는 막지 못하며, 커밋되지 않은 다른 쪽 파일은 그 저장소 세션이 검토한 뒤에만 들어간다.
+
 ## 그래프 계약
 
 정본은 [graph/development-plan.jsonld](../graph/development-plan.jsonld)다. 기존 memory-plan/v1의 Plan, WorkItem, Owner,
