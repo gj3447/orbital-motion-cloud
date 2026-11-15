@@ -1,0 +1,179 @@
+{
+  "admission": "OWNER_REQUIRED",
+  "authority": "SECONDARY_AI",
+  "candidates": [
+    {
+      "asset": "ALPHA_LOCAL_ONLY",
+      "baseline_total_ms": 10001,
+      "context": {
+        "data_policy_digest": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+        "execution_binding": "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc",
+        "input_bytes": 2000,
+        "input_sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "task": "research-corpus-audit/v1"
+      },
+      "context_digest": "c48ce00b14ee73c917bc77a85dc94dd2a7b9f3f32501a31e83e7482e55e46c88",
+      "cost_ms": {
+        "build": 0,
+        "execute": 10000,
+        "queue": 0,
+        "rebind": 0,
+        "recovery": 0,
+        "transfer": 0,
+        "verify": 1
+      },
+      "eligible": true,
+      "host": "host:near",
+      "offer": "near",
+      "predicted_total_ms": 50000,
+      "price": 10,
+      "profile_digest": "c4f9531f649d94b26ad1dfc1a4623f45a3e470c7b4a9c1fb041adfb0d893fc86",
+      "reasons": [],
+      "reliability": {
+        "lower_bound": 0.20654931,
+        "samples": 1,
+        "status": "ESTIMATED",
+        "successes": 1
+      },
+      "reliability_evidence": [
+        "run:one"
+      ],
+      "residual_ms": 39999,
+      "task": "research-corpus-audit/v1",
+      "timing_evidence": [
+        "run:one"
+      ]
+    },
+    {
+      "asset": "ALPHA_LOCAL_ONLY",
+      "baseline_total_ms": 21001,
+      "context": {
+        "data_policy_digest": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+        "execution_binding": "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc",
+        "input_bytes": 2000,
+        "input_sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "task": "research-corpus-audit/v1"
+      },
+      "context_digest": "c48ce00b14ee73c917bc77a85dc94dd2a7b9f3f32501a31e83e7482e55e46c88",
+      "cost_ms": {
+        "build": 0,
+        "execute": 1000,
+        "queue": 0,
+        "rebind": 0,
+        "recovery": 0,
+        "transfer": 20000,
+        "verify": 1
+      },
+      "eligible": true,
+      "host": "host:far",
+      "offer": "far",
+      "predicted_total_ms": 21001,
+      "price": 6,
+      "profile_digest": "fd14f750e46edf4db9d9bd950bd5629a8de1db271adb1f40c4e2fe4dfa3fb458",
+      "reasons": [],
+      "reliability": {
+        "lower_bound": null,
+        "samples": 0,
+        "status": "UNKNOWN",
+        "successes": 0
+      },
+      "reliability_evidence": [],
+      "residual_ms": 0,
+      "task": "research-corpus-audit/v1",
+      "timing_evidence": []
+    }
+  ],
+  "cap": 100,
+  "evaluated_at_epoch": 102,
+  "outcomes": [
+    {
+      "baseline_total_ms": 10001,
+      "context_digest": "c48ce00b14ee73c917bc77a85dc94dd2a7b9f3f32501a31e83e7482e55e46c88",
+      "elapsed_ms": 50000,
+      "host": "host:near",
+      "id": "run:one",
+      "observed_at_epoch": 101,
+      "offer": "near",
+      "outcome": "VERIFIED_SUCCESS",
+      "profile_digest": "c4f9531f649d94b26ad1dfc1a4623f45a3e470c7b4a9c1fb041adfb0d893fc86"
+    }
+  ],
+  "policy": {
+    "allow_unknown": true,
+    "history_limit": 32,
+    "history_ttl_seconds": 600,
+    "max_total_ms": 100000,
+    "min_samples": 1,
+    "min_success_lower_bound": 0.1,
+    "objective": "fastest",
+    "profiles": [
+      {
+        "available": true,
+        "costs_ms": {
+          "build": 0,
+          "execute": 10000,
+          "queue": 0,
+          "rebind": 0,
+          "recovery": 0,
+          "verify": 1
+        },
+        "host": "host:near",
+        "observed_at_epoch": 100,
+        "offer": "near",
+        "source": {
+          "authority": "OWNER_DECLARED_ESTIMATE",
+          "basis": "Synthetic test estimates; not measured",
+          "revision": "1",
+          "uri": "fixture:profile"
+        },
+        "task": "research-corpus-audit/v1",
+        "transfer": {
+          "input_bytes_per_second": 100,
+          "input_local": true,
+          "output_bytes": 0,
+          "output_bytes_per_second": null,
+          "setup_ms": 0
+        },
+        "ttl_seconds": 300
+      },
+      {
+        "available": true,
+        "costs_ms": {
+          "build": 0,
+          "execute": 1000,
+          "queue": 0,
+          "rebind": 0,
+          "recovery": 0,
+          "verify": 1
+        },
+        "host": "host:far",
+        "observed_at_epoch": 100,
+        "offer": "far",
+        "source": {
+          "authority": "OWNER_DECLARED_ESTIMATE",
+          "basis": "Synthetic test estimates; not measured",
+          "revision": "1",
+          "uri": "fixture:profile"
+        },
+        "task": "research-corpus-audit/v1",
+        "transfer": {
+          "input_bytes_per_second": 100,
+          "input_local": false,
+          "output_bytes": 0,
+          "output_bytes_per_second": null,
+          "setup_ms": 0
+        },
+        "ttl_seconds": 300
+      }
+    ],
+    "revision": 1,
+    "schema": "omc-resource-policy/1",
+    "uid": "omc:policy:test"
+  },
+  "policy_digest": "80d9a5e61db5df821acd143c47d87c4eb72d5c7ae46ca5a9afed8a0780e51e59",
+  "requester": "requester",
+  "schema": "omc-resource-selection/1",
+  "scope": "BUY_TO_FINANCIAL_TERMINAL_READBACK",
+  "selected": "far",
+  "status": "PROPOSED"
+}

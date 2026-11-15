@@ -1,0 +1,1173 @@
+{
+  "@context": {
+    "@version": 1.1,
+    "@vocab": "https://gj3447.github.io/orbital_motion_cloud/workload-mobility/v1/",
+    "wm": "https://gj3447.github.io/orbital_motion_cloud/workload-mobility/v1/",
+    "mp": "https://gj3447.github.io/orbital_motion_cloud/memory-plan/v1/",
+    "prov": "http://www.w3.org/ns/prov#",
+    "rdfs": "http://www.w3.org/2000/01/rdf-schema#",
+    "xsd": "http://www.w3.org/2001/XMLSchema#",
+    "id": "@id",
+    "type": "@type",
+    "label": "rdfs:label",
+    "recordedAt": {
+      "@type": "xsd:dateTime"
+    },
+    "Plan": "mp:Plan",
+    "WorkItem": "mp:WorkItem",
+    "SourceArtifact": "mp:SourceArtifact",
+    "Owner": "mp:Owner",
+    "RuntimePath": "mp:RuntimePath",
+    "OutputContract": "mp:OutputContract",
+    "AcceptanceCriterion": "mp:AcceptanceCriterion",
+    "CompetencyQuestion": "mp:CompetencyQuestion",
+    "assignedTo": {
+      "@id": "mp:assignedTo",
+      "@type": "@id"
+    },
+    "maintainedBy": {
+      "@id": "mp:maintainedBy",
+      "@type": "@id"
+    },
+    "dependsOn": {
+      "@id": "mp:dependsOn",
+      "@type": "@id"
+    },
+    "acceptance": {
+      "@id": "mp:acceptance",
+      "@type": "@id"
+    },
+    "targets": {
+      "@id": "mp:targets",
+      "@type": "@id"
+    },
+    "evidence": {
+      "@id": "mp:evidence",
+      "@type": "@id"
+    },
+    "expectsOutput": {
+      "@id": "mp:expectsOutput",
+      "@type": "@id"
+    },
+    "requiresOutput": {
+      "@id": "mp:requiresOutput",
+      "@type": "@id"
+    },
+    "expectedProducer": {
+      "@id": "mp:expectedProducer",
+      "@type": "@id"
+    },
+    "workItems": {
+      "@id": "wm:workItems",
+      "@type": "@id"
+    },
+    "nextWork": {
+      "@id": "wm:nextWork",
+      "@type": "@id"
+    },
+    "derivedFrom": {
+      "@id": "prov:wasDerivedFrom",
+      "@type": "@id"
+    },
+    "attributedTo": {
+      "@id": "prov:wasAttributedTo",
+      "@type": "@id"
+    }
+  },
+  "@graph": [
+    {
+      "id": "urn:omc:agent:codex",
+      "type": "prov:SoftwareAgent",
+      "label": "Codex: 계획 작성자",
+      "authority": "SECONDARY_AI"
+    },
+    {
+      "id": "urn:omc:memory-plan:owner:omc",
+      "type": "Owner",
+      "label": "omc",
+      "authority": "SECONDARY_AI",
+      "repository": "https://github.com/gj3447/orbital-motion-cloud"
+    },
+    {
+      "id": "urn:omc:memory-plan:owner:hoh",
+      "type": "Owner",
+      "label": "hoh",
+      "authority": "SECONDARY_AI",
+      "repository": "https://github.com/gj3447/HOH"
+    },
+    {
+      "id": "urn:omc:memory-plan:owner:research",
+      "type": "Owner",
+      "label": "research",
+      "authority": "SECONDARY_AI",
+      "repository": "https://github.com/gj3447/the-great-flow"
+    },
+    {
+      "id": "research:work:omc-workload-mobility-20261110:HOW_TO",
+      "type": "SourceArtifact",
+      "label": "선행 원격 실행·복구 연구",
+      "authority": "SECONDARY_AI",
+      "sourceKind": "RESEARCH",
+      "sourceStatus": "ARCHIVED_BYTES",
+      "sha256": "6be0249b91ea2611418f2febb6c6ebc26645d93b2b2ee6e3d42aefb2d19ce437",
+      "bytes": 16425,
+      "revision": "da22a10d3472ce861a0b55a7b8eb4a4a02300423",
+      "path": ".research/records/omc-workload-mobility-20261110/HOW_TO.source",
+      "repository": "research:module:eb774eb7-e576-4cdf-a767-e562c5abadbd",
+      "recordedAt": "2026-11-10T08:26:46Z"
+    },
+    {
+      "id": "https://playwright.dev/docs/docker",
+      "type": "SourceArtifact",
+      "label": "playwright",
+      "authority": "SOURCE_DOCUMENT",
+      "sourceKind": "DOCUMENT",
+      "sourceStatus": "REFERENCE_ONLY",
+      "url": "https://playwright.dev/docs/docker",
+      "accessScope": "선행 연구의 인용; 이 계획의 실행·현재 설치 증거가 아님"
+    },
+    {
+      "id": "https://github.com/bazelbuild/remote-apis/blob/main/build/bazel/remote/execution/v2/remote_execution.proto",
+      "type": "SourceArtifact",
+      "label": "reapi",
+      "authority": "SOURCE_DOCUMENT",
+      "sourceKind": "DOCUMENT",
+      "sourceStatus": "REFERENCE_ONLY",
+      "url": "https://github.com/bazelbuild/remote-apis/blob/main/build/bazel/remote/execution/v2/remote_execution.proto",
+      "accessScope": "선행 연구의 인용; 이 계획의 실행·현재 설치 증거가 아님"
+    },
+    {
+      "id": "https://docs.temporal.io/encyclopedia/detecting-activity-failures",
+      "type": "SourceArtifact",
+      "label": "temporal",
+      "authority": "SOURCE_DOCUMENT",
+      "sourceKind": "DOCUMENT",
+      "sourceStatus": "REFERENCE_ONLY",
+      "url": "https://docs.temporal.io/encyclopedia/detecting-activity-failures",
+      "accessScope": "선행 연구의 인용; 이 계획의 실행·현재 설치 증거가 아님"
+    },
+    {
+      "id": "https://docs.skypilot.ai/en/latest/examples/managed-jobs.html",
+      "type": "SourceArtifact",
+      "label": "skypilot",
+      "authority": "SOURCE_DOCUMENT",
+      "sourceKind": "DOCUMENT",
+      "sourceStatus": "REFERENCE_ONLY",
+      "url": "https://docs.skypilot.ai/en/latest/examples/managed-jobs.html",
+      "accessScope": "선행 연구의 인용; 이 계획의 실행·현재 설치 증거가 아님"
+    },
+    {
+      "id": "https://arxiv.org/html/2010.06706",
+      "type": "SourceArtifact",
+      "label": "beldi",
+      "authority": "SOURCE_DOCUMENT",
+      "sourceKind": "DOCUMENT",
+      "sourceStatus": "REFERENCE_ONLY",
+      "url": "https://arxiv.org/html/2010.06706",
+      "accessScope": "선행 연구의 인용; 이 계획의 실행·현재 설치 증거가 아님"
+    },
+    {
+      "id": "urn:omc:workload-mobility:path:launch",
+      "type": "RuntimePath",
+      "label": "scripts/program_launch.py",
+      "authority": "SECONDARY_AI",
+      "maintainedBy": "urn:omc:memory-plan:owner:omc",
+      "path": "scripts/program_launch.py",
+      "baselineSha256": "5bbff35d25b27c6a8c5582c3b13a79f51ee02f5e6d02851d11b426b10c4f5f65",
+      "baselineScope": "OBSERVED_WORKTREE_BYTES_NOT_RELEASE"
+    },
+    {
+      "id": "urn:omc:workload-mobility:path:nodes",
+      "type": "RuntimePath",
+      "label": "scripts/fleet_nodes.py",
+      "authority": "SECONDARY_AI",
+      "maintainedBy": "urn:omc:memory-plan:owner:omc",
+      "path": "scripts/fleet_nodes.py",
+      "baselineSha256": "d8371cdd329acabd390c729f4d3ccabc4c293c830d10f4f7210d84f6c3e004f1",
+      "baselineScope": "OBSERVED_WORKTREE_BYTES_NOT_RELEASE"
+    },
+    {
+      "id": "urn:omc:workload-mobility:path:windows",
+      "type": "RuntimePath",
+      "label": "scripts/windows_owner.py",
+      "authority": "SECONDARY_AI",
+      "maintainedBy": "urn:omc:memory-plan:owner:omc",
+      "path": "scripts/windows_owner.py",
+      "baselineSha256": "eec2ac76dcceba8efa8a48a67753a37f6e43b712bb3222c6eb981c5175a1b98d",
+      "baselineScope": "OBSERVED_WORKTREE_BYTES_NOT_RELEASE"
+    },
+    {
+      "id": "urn:omc:workload-mobility:path:selection",
+      "type": "RuntimePath",
+      "label": "scripts/resource_selection.py",
+      "authority": "SECONDARY_AI",
+      "maintainedBy": "urn:omc:memory-plan:owner:omc",
+      "path": "scripts/resource_selection.py",
+      "baselineSha256": "b7dad242afc63704bd2781623e3f566e15fb87cf3d83b121fff4ef1055531e62",
+      "baselineScope": "OBSERVED_WORKTREE_BYTES_NOT_RELEASE"
+    },
+    {
+      "id": "urn:omc:workload-mobility:path:verifier",
+      "type": "RuntimePath",
+      "label": "backend/ts/scripts/verify-feedback.mjs",
+      "authority": "SECONDARY_AI",
+      "maintainedBy": "urn:omc:memory-plan:owner:hoh",
+      "path": "backend/ts/scripts/verify-feedback.mjs",
+      "baselineSha256": "76444971002963df0e45660c6d8932f77a22580d3051d137785f14b241e1a0a9",
+      "baselineScope": "OBSERVED_WORKTREE_BYTES_NOT_RELEASE"
+    },
+    {
+      "id": "urn:omc:workload-mobility:path:browser",
+      "type": "RuntimePath",
+      "label": "backend/ts/scripts/browser-launch.mjs",
+      "authority": "SECONDARY_AI",
+      "maintainedBy": "urn:omc:memory-plan:owner:hoh",
+      "path": "backend/ts/scripts/browser-launch.mjs",
+      "baselineSha256": "32d6fb097cf69c3f72812db4063fca13e97110cb447af7482e9bb336f1877bf9",
+      "baselineScope": "OBSERVED_WORKTREE_BYTES_NOT_RELEASE"
+    },
+    {
+      "id": "urn:omc:workload-mobility:path:release",
+      "type": "RuntimePath",
+      "label": "backend/ops/release-hoh-native.py",
+      "authority": "SECONDARY_AI",
+      "maintainedBy": "urn:omc:memory-plan:owner:hoh",
+      "path": "backend/ops/release-hoh-native.py",
+      "baselineSha256": "dfd888c74239b143cd0df26e34851f7e55f2e35f1e37a1506fd4b3ca3eb397a5",
+      "baselineScope": "OBSERVED_WORKTREE_BYTES_NOT_RELEASE"
+    },
+    {
+      "id": "urn:omc:workload-mobility:w01",
+      "type": "WorkItem",
+      "label": "실행 요구와 대체 노드 준비 상태 확정",
+      "authority": "SECONDARY_AI",
+      "status": "PLANNED",
+      "relationshipStatus": "PROPOSED",
+      "ordinal": 1,
+      "assignedTo": "urn:omc:memory-plan:owner:omc",
+      "dependsOn": [],
+      "targets": [
+        "urn:omc:workload-mobility:path:launch",
+        "urn:omc:workload-mobility:path:nodes"
+      ],
+      "evidence": [
+        "research:work:omc-workload-mobility-20261110:HOW_TO",
+        "https://playwright.dev/docs/docker"
+      ],
+      "derivedFrom": [
+        "research:work:omc-workload-mobility-20261110:HOW_TO"
+      ],
+      "attributedTo": "urn:omc:agent:codex",
+      "inputContract": "현재 후보 소스, 설치·권한·물리 호스트 관측",
+      "expectsOutput": "urn:omc:workload-mobility:output:w01",
+      "requiresOutput": [],
+      "acceptance": "urn:omc:workload-mobility:accept:w01",
+      "executionClass": "READ_ONLY",
+      "budget": "계획값: 로컬 계약 검사 60초/256MiB 이내. 실물 시험은 선택 owner 한도 이내로 착수 전 요구량 고정; 하나의 job 최대 3 attempts·전체 30분. 기존 더 작은 한도 우선. 배포는 기존 HOH release 예산.",
+      "onFailure": "준비된 두 번째 노드가 없으면 필요한 runtime과 owner 범위를 확정; 기존 노드에서 재대기하지 않음",
+      "rollback": "읽기만 수행; 상태를 수정하지 않음",
+      "authorization": "EXISTING_SESSION_SCOPE_AND_OWNER_CONTRACT; 계획 자체는 실행 권한이 아님"
+    },
+    {
+      "id": "urn:omc:workload-mobility:output:w01",
+      "type": "OutputContract",
+      "label": "실행 요구와 대체 노드 준비 상태 확정 산출물",
+      "authority": "SECONDARY_AI",
+      "status": "EXPECTED",
+      "expectedProducer": "urn:omc:workload-mobility:w01",
+      "assignedTo": "urn:omc:memory-plan:owner:omc",
+      "requiredFields": [
+        "node_uid",
+        "physical_host_uid",
+        "owner",
+        "runtime_digest",
+        "capabilities",
+        "observed_at",
+        "ttl",
+        "admission_reason"
+      ],
+      "consumerIntent": "선행 관계를 가진 후속 작업과 기존 run/show 소비자",
+      "format": "기존 owner job/artifact 안의 판본 있는 결과"
+    },
+    {
+      "id": "urn:omc:workload-mobility:accept:w01",
+      "type": "AcceptanceCriterion",
+      "label": "실행 요구와 대체 노드 준비 상태 확정 판정",
+      "authority": "SECONDARY_AI",
+      "status": "NOT_EVALUATED",
+      "successCondition": "두 물리 호스트의 지원/미지원 이유와 현재 owner 실행 경로가 명확하다.",
+      "negativeCases": [
+        "오래된 관측",
+        "같은 물리 호스트 중복",
+        "빈 RAM만 보고 적격 판정"
+      ],
+      "verificationMethod": "정확한 대상·입력 판본과 실제 결과를 대조; 구조 검사와 실행 성공을 분리"
+    },
+    {
+      "id": "urn:omc:workload-mobility:w02",
+      "type": "WorkItem",
+      "label": "HOH 검증 묶음과 테스트 식별자 고정",
+      "authority": "SECONDARY_AI",
+      "status": "PLANNED",
+      "relationshipStatus": "PROPOSED",
+      "ordinal": 2,
+      "assignedTo": "urn:omc:memory-plan:owner:hoh",
+      "dependsOn": [
+        "urn:omc:workload-mobility:w01"
+      ],
+      "targets": [
+        "urn:omc:workload-mobility:path:verifier",
+        "urn:omc:workload-mobility:path:browser"
+      ],
+      "evidence": [
+        "research:work:omc-workload-mobility-20261110:HOW_TO",
+        "https://playwright.dev/docs/docker",
+        "https://github.com/bazelbuild/remote-apis/blob/main/build/bazel/remote/execution/v2/remote_execution.proto"
+      ],
+      "derivedFrom": [
+        "research:work:omc-workload-mobility-20261110:HOW_TO"
+      ],
+      "attributedTo": "urn:omc:agent:codex",
+      "inputContract": "w01 runtime 계약과 검토된 HOH 후보",
+      "expectsOutput": "urn:omc:workload-mobility:output:w02",
+      "requiresOutput": [
+        "urn:omc:workload-mobility:output:w01"
+      ],
+      "acceptance": "urn:omc:workload-mobility:accept:w02",
+      "executionClass": "LOCAL_IMPLEMENTATION",
+      "budget": "계획값: 로컬 계약 검사 60초/256MiB 이내. 실물 시험은 선택 owner 한도 이내로 착수 전 요구량 고정; 하나의 job 최대 3 attempts·전체 30분. 기존 더 작은 한도 우선. 배포는 기존 HOH release 예산.",
+      "onFailure": "누락 입력을 수정하고 동일 bundle의 새 판본으로 다시 검증",
+      "rollback": "소유 변경의 이전 판본으로 복귀하고 실행·사용자 데이터·누적 예산 이력을 되감지 않음",
+      "authorization": "EXISTING_SESSION_SCOPE_AND_OWNER_CONTRACT; 계획 자체는 실행 권한이 아님"
+    },
+    {
+      "id": "urn:omc:workload-mobility:output:w02",
+      "type": "OutputContract",
+      "label": "HOH 검증 묶음과 테스트 식별자 고정 산출물",
+      "authority": "SECONDARY_AI",
+      "status": "EXPECTED",
+      "expectedProducer": "urn:omc:workload-mobility:w02",
+      "assignedTo": "urn:omc:memory-plan:owner:hoh",
+      "requiredFields": [
+        "source_tree_digest",
+        "lock_digest",
+        "vendor_digests",
+        "runtime_digest",
+        "verifier_digest",
+        "expected_check_ids",
+        "entrypoint"
+      ],
+      "consumerIntent": "선행 관계를 가진 후속 작업과 기존 run/show 소비자",
+      "format": "기존 owner job/artifact 안의 판본 있는 결과"
+    },
+    {
+      "id": "urn:omc:workload-mobility:accept:w02",
+      "type": "AcceptanceCriterion",
+      "label": "HOH 검증 묶음과 테스트 식별자 고정 판정",
+      "authority": "SECONDARY_AI",
+      "status": "NOT_EVALUATED",
+      "successCondition": "깨끗한 디렉터리에서 합성 store·HTTP fixture·test runner를 재현하고 외부 작업 사본을 참조하지 않는다.",
+      "negativeCases": [
+        "누락 helper",
+        "버전 불일치",
+        "개발자 절대 경로",
+        "비밀/사용자 자료 포함"
+      ],
+      "verificationMethod": "정확한 대상·입력 판본과 실제 결과를 대조; 구조 검사와 실행 성공을 분리"
+    },
+    {
+      "id": "urn:omc:workload-mobility:w03",
+      "type": "WorkItem",
+      "label": "대체 worker의 제한된 실행 환경 준비",
+      "authority": "SECONDARY_AI",
+      "status": "PLANNED",
+      "relationshipStatus": "PROPOSED",
+      "ordinal": 3,
+      "assignedTo": "urn:omc:memory-plan:owner:omc",
+      "dependsOn": [
+        "urn:omc:workload-mobility:w01"
+      ],
+      "targets": [
+        "urn:omc:workload-mobility:path:launch",
+        "urn:omc:workload-mobility:path:windows"
+      ],
+      "evidence": [
+        "research:work:omc-workload-mobility-20261110:HOW_TO",
+        "https://playwright.dev/docs/docker"
+      ],
+      "derivedFrom": [
+        "research:work:omc-workload-mobility-20261110:HOW_TO"
+      ],
+      "attributedTo": "urn:omc:agent:codex",
+      "inputContract": "w01 지원 환경과 해당 owner의 기존 실행 위임·한도",
+      "expectsOutput": "urn:omc:workload-mobility:output:w03",
+      "requiresOutput": [
+        "urn:omc:workload-mobility:output:w01"
+      ],
+      "acceptance": "urn:omc:workload-mobility:accept:w03",
+      "executionClass": "OWNER_RUNTIME_CHANGE",
+      "budget": "계획값: 로컬 계약 검사 60초/256MiB 이내. 실물 시험은 선택 owner 한도 이내로 착수 전 요구량 고정; 하나의 job 최대 3 attempts·전체 30분. 기존 더 작은 한도 우선. 배포는 기존 HOH release 예산.",
+      "onFailure": "기존 owner 설정과 활성 작업을 보존; 준비한 자기 판본만 원복",
+      "rollback": "소유 변경의 이전 판본으로 복귀하고 실행·사용자 데이터·누적 예산 이력을 되감지 않음",
+      "authorization": "EXISTING_SESSION_SCOPE_AND_OWNER_CONTRACT; 계획 자체는 실행 권한이 아님"
+    },
+    {
+      "id": "urn:omc:workload-mobility:output:w03",
+      "type": "OutputContract",
+      "label": "대체 worker의 제한된 실행 환경 준비 산출물",
+      "authority": "SECONDARY_AI",
+      "status": "EXPECTED",
+      "expectedProducer": "urn:omc:workload-mobility:w03",
+      "assignedTo": "urn:omc:memory-plan:owner:omc",
+      "requiredFields": [
+        "node_uid",
+        "owner_version",
+        "runtime_digest",
+        "platform",
+        "capabilities",
+        "cancel_contract",
+        "limits"
+      ],
+      "consumerIntent": "선행 관계를 가진 후속 작업과 기존 run/show 소비자",
+      "format": "기존 owner job/artifact 안의 판본 있는 결과"
+    },
+    {
+      "id": "urn:omc:workload-mobility:accept:w03",
+      "type": "AcceptanceCriterion",
+      "label": "대체 worker의 제한된 실행 환경 준비 판정",
+      "authority": "SECONDARY_AI",
+      "status": "NOT_EVALUATED",
+      "successCondition": "대체 물리 노드에서 같은 runtime 검증을 통과하고 시간·메모리·취소·자기 자식 프로세스 반환이 확인된다.",
+      "negativeCases": [
+        "Windows/Linux 혼동",
+        "사용 중 owner 덮어쓰기",
+        "준비 실패를 READY 처리"
+      ],
+      "verificationMethod": "정확한 대상·입력 판본과 실제 결과를 대조; 구조 검사와 실행 성공을 분리"
+    },
+    {
+      "id": "urn:omc:workload-mobility:w04",
+      "type": "WorkItem",
+      "label": "입력 전달과 결과 회수 연결",
+      "authority": "SECONDARY_AI",
+      "status": "PLANNED",
+      "relationshipStatus": "PROPOSED",
+      "ordinal": 4,
+      "assignedTo": "urn:omc:memory-plan:owner:omc",
+      "dependsOn": [
+        "urn:omc:workload-mobility:w02",
+        "urn:omc:workload-mobility:w03"
+      ],
+      "targets": [
+        "urn:omc:workload-mobility:path:launch"
+      ],
+      "evidence": [
+        "research:work:omc-workload-mobility-20261110:HOW_TO",
+        "https://github.com/bazelbuild/remote-apis/blob/main/build/bazel/remote/execution/v2/remote_execution.proto"
+      ],
+      "derivedFrom": [
+        "research:work:omc-workload-mobility-20261110:HOW_TO"
+      ],
+      "attributedTo": "urn:omc:agent:codex",
+      "inputContract": "고정 bundle, 준비된 worker profile, 기존 artifact 저장소",
+      "expectsOutput": "urn:omc:workload-mobility:output:w04",
+      "requiresOutput": [
+        "urn:omc:workload-mobility:output:w02",
+        "urn:omc:workload-mobility:output:w03"
+      ],
+      "acceptance": "urn:omc:workload-mobility:accept:w04",
+      "executionClass": "LOCAL_IMPLEMENTATION",
+      "budget": "계획값: 로컬 계약 검사 60초/256MiB 이내. 실물 시험은 선택 owner 한도 이내로 착수 전 요구량 고정; 하나의 job 최대 3 attempts·전체 30분. 기존 더 작은 한도 우선. 배포는 기존 HOH release 예산.",
+      "onFailure": "같은 attempt의 전송 상태를 조회·복구; 결과 검증 전 성공 표시 금지",
+      "rollback": "소유 변경의 이전 판본으로 복귀하고 실행·사용자 데이터·누적 예산 이력을 되감지 않음",
+      "authorization": "EXISTING_SESSION_SCOPE_AND_OWNER_CONTRACT; 계획 자체는 실행 권한이 아님"
+    },
+    {
+      "id": "urn:omc:workload-mobility:output:w04",
+      "type": "OutputContract",
+      "label": "입력 전달과 결과 회수 연결 산출물",
+      "authority": "SECONDARY_AI",
+      "status": "EXPECTED",
+      "expectedProducer": "urn:omc:workload-mobility:w04",
+      "assignedTo": "urn:omc:memory-plan:owner:omc",
+      "requiredFields": [
+        "input_digest",
+        "transfer_receipt",
+        "artifact_manifest",
+        "report_digest",
+        "trace_digest",
+        "retention"
+      ],
+      "consumerIntent": "선행 관계를 가진 후속 작업과 기존 run/show 소비자",
+      "format": "기존 owner job/artifact 안의 판본 있는 결과"
+    },
+    {
+      "id": "urn:omc:workload-mobility:accept:w04",
+      "type": "AcceptanceCriterion",
+      "label": "입력 전달과 결과 회수 연결 판정",
+      "authority": "SECONDARY_AI",
+      "status": "NOT_EVALUATED",
+      "successCondition": "전송한 입력과 회수한 결과의 해시가 맞고 부분 전송·경로 탈출·결과 누락이 명시적으로 거절된다.",
+      "negativeCases": [
+        "부분 업로드",
+        "잘못된 digest",
+        "path traversal",
+        "report 누락"
+      ],
+      "verificationMethod": "정확한 대상·입력 판본과 실제 결과를 대조; 구조 검사와 실행 성공을 분리"
+    },
+    {
+      "id": "urn:omc:workload-mobility:w05",
+      "type": "WorkItem",
+      "label": "배정 후보와 완료 비용을 기존 launch에 연결",
+      "authority": "SECONDARY_AI",
+      "status": "PLANNED",
+      "relationshipStatus": "PROPOSED",
+      "ordinal": 5,
+      "assignedTo": "urn:omc:memory-plan:owner:omc",
+      "dependsOn": [
+        "urn:omc:workload-mobility:w03",
+        "urn:omc:workload-mobility:w04"
+      ],
+      "targets": [
+        "urn:omc:workload-mobility:path:launch",
+        "urn:omc:workload-mobility:path:nodes",
+        "urn:omc:workload-mobility:path:selection"
+      ],
+      "evidence": [
+        "research:work:omc-workload-mobility-20261110:HOW_TO",
+        "https://docs.skypilot.ai/en/latest/examples/managed-jobs.html"
+      ],
+      "derivedFrom": [
+        "research:work:omc-workload-mobility-20261110:HOW_TO"
+      ],
+      "attributedTo": "urn:omc:agent:codex",
+      "inputContract": "후보 준비·관측·전송 비용·정책·예산",
+      "expectsOutput": "urn:omc:workload-mobility:output:w05",
+      "requiresOutput": [
+        "urn:omc:workload-mobility:output:w03",
+        "urn:omc:workload-mobility:output:w04"
+      ],
+      "acceptance": "urn:omc:workload-mobility:accept:w05",
+      "executionClass": "LOCAL_IMPLEMENTATION",
+      "budget": "계획값: 로컬 계약 검사 60초/256MiB 이내. 실물 시험은 선택 owner 한도 이내로 착수 전 요구량 고정; 하나의 job 최대 3 attempts·전체 30분. 기존 더 작은 한도 우선. 배포는 기존 HOH release 예산.",
+      "onFailure": "적격 후보를 다시 계산; 후보가 없으면 부족한 환경·예산을 명시",
+      "rollback": "소유 변경의 이전 판본으로 복귀하고 실행·사용자 데이터·누적 예산 이력을 되감지 않음",
+      "authorization": "EXISTING_SESSION_SCOPE_AND_OWNER_CONTRACT; 계획 자체는 실행 권한이 아님"
+    },
+    {
+      "id": "urn:omc:workload-mobility:output:w05",
+      "type": "OutputContract",
+      "label": "배정 후보와 완료 비용을 기존 launch에 연결 산출물",
+      "authority": "SECONDARY_AI",
+      "status": "EXPECTED",
+      "expectedProducer": "urn:omc:workload-mobility:w05",
+      "assignedTo": "urn:omc:memory-plan:owner:omc",
+      "requiredFields": [
+        "candidate_reasons",
+        "policy_digest",
+        "selected_node",
+        "predicted_total_ms",
+        "owner_admission"
+      ],
+      "consumerIntent": "선행 관계를 가진 후속 작업과 기존 run/show 소비자",
+      "format": "기존 owner job/artifact 안의 판본 있는 결과"
+    },
+    {
+      "id": "urn:omc:workload-mobility:accept:w05",
+      "type": "AcceptanceCriterion",
+      "label": "배정 후보와 완료 비용을 기존 launch에 연결 판정",
+      "authority": "SECONDARY_AI",
+      "status": "NOT_EVALUATED",
+      "successCondition": "로컬 시작 전 거절 뒤 대체 적격 노드를 선택하고 실제 owner가 예약한다. 비용 경로는 시장 결제를 자동 발생시키지 않는다.",
+      "negativeCases": [
+        "stale 후보",
+        "캐시 중복 비용",
+        "예약 경합",
+        "입장 거절을 기기 고장으로 학습"
+      ],
+      "verificationMethod": "정확한 대상·입력 판본과 실제 결과를 대조; 구조 검사와 실행 성공을 분리"
+    },
+    {
+      "id": "urn:omc:workload-mobility:w06",
+      "type": "WorkItem",
+      "label": "실행 상태·재조회·재시도·반납 연결",
+      "authority": "SECONDARY_AI",
+      "status": "PLANNED",
+      "relationshipStatus": "PROPOSED",
+      "ordinal": 6,
+      "assignedTo": "urn:omc:memory-plan:owner:omc",
+      "dependsOn": [
+        "urn:omc:workload-mobility:w05"
+      ],
+      "targets": [
+        "urn:omc:workload-mobility:path:launch",
+        "urn:omc:workload-mobility:path:windows"
+      ],
+      "evidence": [
+        "research:work:omc-workload-mobility-20261110:HOW_TO",
+        "https://docs.temporal.io/encyclopedia/detecting-activity-failures",
+        "https://arxiv.org/html/2010.06706"
+      ],
+      "derivedFrom": [
+        "research:work:omc-workload-mobility-20261110:HOW_TO"
+      ],
+      "attributedTo": "urn:omc:agent:codex",
+      "inputContract": "기존 job/attempt, native 결과 조회, 제한된 실패 분류",
+      "expectsOutput": "urn:omc:workload-mobility:output:w06",
+      "requiresOutput": [
+        "urn:omc:workload-mobility:output:w05"
+      ],
+      "acceptance": "urn:omc:workload-mobility:accept:w06",
+      "executionClass": "LOCAL_IMPLEMENTATION",
+      "budget": "계획값: 로컬 계약 검사 60초/256MiB 이내. 실물 시험은 선택 owner 한도 이내로 착수 전 요구량 고정; 하나의 job 최대 3 attempts·전체 30분. 기존 더 작은 한도 우선. 배포는 기존 HOH release 예산.",
+      "onFailure": "UNKNOWN을 owner 조회로 해소; 종료 확인 전 중복 쓰기 실행 금지",
+      "rollback": "소유 변경의 이전 판본으로 복귀하고 실행·사용자 데이터·누적 예산 이력을 되감지 않음",
+      "authorization": "EXISTING_SESSION_SCOPE_AND_OWNER_CONTRACT; 계획 자체는 실행 권한이 아님"
+    },
+    {
+      "id": "urn:omc:workload-mobility:output:w06",
+      "type": "OutputContract",
+      "label": "실행 상태·재조회·재시도·반납 연결 산출물",
+      "authority": "SECONDARY_AI",
+      "status": "EXPECTED",
+      "expectedProducer": "urn:omc:workload-mobility:w06",
+      "assignedTo": "urn:omc:memory-plan:owner:omc",
+      "requiredFields": [
+        "job_id",
+        "attempt_id",
+        "input_digest",
+        "execution_generation",
+        "owner_run_id",
+        "deadline",
+        "cumulative_budget",
+        "terminal_status"
+      ],
+      "consumerIntent": "선행 관계를 가진 후속 작업과 기존 run/show 소비자",
+      "format": "기존 owner job/artifact 안의 판본 있는 결과"
+    },
+    {
+      "id": "urn:omc:workload-mobility:accept:w06",
+      "type": "AcceptanceCriterion",
+      "label": "실행 상태·재조회·재시도·반납 연결 판정",
+      "authority": "SECONDARY_AI",
+      "status": "NOT_EVALUATED",
+      "successCondition": "실행 여부 불명확을 기존 ID로 조정하고 중복 결과 게시를 막으며 재시도에도 부모 예산을 유지한다.",
+      "negativeCases": [
+        "ACK 유실",
+        "오래된 worker 결과",
+        "취소 직후 재실행",
+        "budget 초기화"
+      ],
+      "verificationMethod": "정확한 대상·입력 판본과 실제 결과를 대조; 구조 검사와 실행 성공을 분리"
+    },
+    {
+      "id": "urn:omc:workload-mobility:w07",
+      "type": "WorkItem",
+      "label": "다른 물리 노드에서 HOH 브라우저 검증",
+      "authority": "SECONDARY_AI",
+      "status": "PLANNED",
+      "relationshipStatus": "PROPOSED",
+      "ordinal": 7,
+      "assignedTo": "urn:omc:memory-plan:owner:hoh",
+      "dependsOn": [
+        "urn:omc:workload-mobility:w02",
+        "urn:omc:workload-mobility:w04",
+        "urn:omc:workload-mobility:w06"
+      ],
+      "targets": [
+        "urn:omc:workload-mobility:path:verifier",
+        "urn:omc:workload-mobility:path:browser"
+      ],
+      "evidence": [
+        "research:work:omc-workload-mobility-20261110:HOW_TO",
+        "https://playwright.dev/docs/docker"
+      ],
+      "derivedFrom": [
+        "research:work:omc-workload-mobility-20261110:HOW_TO"
+      ],
+      "attributedTo": "urn:omc:agent:codex",
+      "inputContract": "같은 bundle과 w06 실행 계약; 로컬 입장 불가 관측",
+      "expectsOutput": "urn:omc:workload-mobility:output:w07",
+      "requiresOutput": [
+        "urn:omc:workload-mobility:output:w02",
+        "urn:omc:workload-mobility:output:w04",
+        "urn:omc:workload-mobility:output:w06"
+      ],
+      "acceptance": "urn:omc:workload-mobility:accept:w07",
+      "executionClass": "OWNER_ACCEPTANCE",
+      "budget": "계획값: 로컬 계약 검사 60초/256MiB 이내. 실물 시험은 선택 owner 한도 이내로 착수 전 요구량 고정; 하나의 job 최대 3 attempts·전체 30분. 기존 더 작은 한도 우선. 배포는 기존 HOH release 예산.",
+      "onFailure": "제품 assertion 실패는 HOH 코드 수정; 인프라 장애만 분류된 재배치",
+      "rollback": "소유 변경의 이전 판본으로 복귀하고 실행·사용자 데이터·누적 예산 이력을 되감지 않음",
+      "authorization": "EXISTING_SESSION_SCOPE_AND_OWNER_CONTRACT; 계획 자체는 실행 권한이 아님"
+    },
+    {
+      "id": "urn:omc:workload-mobility:output:w07",
+      "type": "OutputContract",
+      "label": "다른 물리 노드에서 HOH 브라우저 검증 산출물",
+      "authority": "SECONDARY_AI",
+      "status": "EXPECTED",
+      "expectedProducer": "urn:omc:workload-mobility:w07",
+      "assignedTo": "urn:omc:memory-plan:owner:hoh",
+      "requiredFields": [
+        "job_id",
+        "attempt_id",
+        "node_uid",
+        "physical_host_uid",
+        "bundle_digest",
+        "browser_version",
+        "check_results",
+        "screenshots",
+        "trace",
+        "artifact_digests"
+      ],
+      "consumerIntent": "선행 관계를 가진 후속 작업과 기존 run/show 소비자",
+      "format": "기존 owner job/artifact 안의 판본 있는 결과"
+    },
+    {
+      "id": "urn:omc:workload-mobility:accept:w07",
+      "type": "AcceptanceCriterion",
+      "label": "다른 물리 노드에서 HOH 브라우저 검증 판정",
+      "authority": "SECONDARY_AI",
+      "status": "NOT_EVALUATED",
+      "successCondition": "dev-01 입장 불가 중 다른 허용 물리 노드에서 모든 지정 검사를 실제 실행하고 보고서·화면·trace를 회수한다.",
+      "negativeCases": [
+        "390/320px 넘침",
+        "저장 복원 실패",
+        "다른 계정 초안 노출",
+        "지난 PASS 재사용"
+      ],
+      "verificationMethod": "정확한 대상·입력 판본과 실제 결과를 대조; 구조 검사와 실행 성공을 분리"
+    },
+    {
+      "id": "urn:omc:workload-mobility:w08",
+      "type": "WorkItem",
+      "label": "장애·단절·취소 수용 검사",
+      "authority": "SECONDARY_AI",
+      "status": "PLANNED",
+      "relationshipStatus": "PROPOSED",
+      "ordinal": 8,
+      "assignedTo": "urn:omc:memory-plan:owner:omc",
+      "dependsOn": [
+        "urn:omc:workload-mobility:w06",
+        "urn:omc:workload-mobility:w07"
+      ],
+      "targets": [
+        "urn:omc:workload-mobility:path:launch",
+        "urn:omc:workload-mobility:path:windows"
+      ],
+      "evidence": [
+        "research:work:omc-workload-mobility-20261110:HOW_TO",
+        "https://docs.temporal.io/encyclopedia/detecting-activity-failures",
+        "https://arxiv.org/html/2010.06706"
+      ],
+      "derivedFrom": [
+        "research:work:omc-workload-mobility-20261110:HOW_TO"
+      ],
+      "attributedTo": "urn:omc:agent:codex",
+      "inputContract": "자기 합성 작업, 성공/실패 결과 회수 기준",
+      "expectsOutput": "urn:omc:workload-mobility:output:w08",
+      "requiresOutput": [
+        "urn:omc:workload-mobility:output:w06",
+        "urn:omc:workload-mobility:output:w07"
+      ],
+      "acceptance": "urn:omc:workload-mobility:accept:w08",
+      "executionClass": "OWNER_ACCEPTANCE",
+      "budget": "계획값: 로컬 계약 검사 60초/256MiB 이내. 실물 시험은 선택 owner 한도 이내로 착수 전 요구량 고정; 하나의 job 최대 3 attempts·전체 30분. 기존 더 작은 한도 우선. 배포는 기존 HOH release 예산.",
+      "onFailure": "해당 경계 수정 후 그 실패 사례만 재검증; 공유 서비스 장애 주입 금지",
+      "rollback": "소유 변경의 이전 판본으로 복귀하고 실행·사용자 데이터·누적 예산 이력을 되감지 않음",
+      "authorization": "EXISTING_SESSION_SCOPE_AND_OWNER_CONTRACT; 계획 자체는 실행 권한이 아님"
+    },
+    {
+      "id": "urn:omc:workload-mobility:output:w08",
+      "type": "OutputContract",
+      "label": "장애·단절·취소 수용 검사 산출물",
+      "authority": "SECONDARY_AI",
+      "status": "EXPECTED",
+      "expectedProducer": "urn:omc:workload-mobility:w08",
+      "assignedTo": "urn:omc:memory-plan:owner:omc",
+      "requiredFields": [
+        "fault_case",
+        "owner_run_id",
+        "observed_effects",
+        "terminal_status",
+        "cleanup_evidence",
+        "cumulative_budget"
+      ],
+      "consumerIntent": "선행 관계를 가진 후속 작업과 기존 run/show 소비자",
+      "format": "기존 owner job/artifact 안의 판본 있는 결과"
+    },
+    {
+      "id": "urn:omc:workload-mobility:accept:w08",
+      "type": "AcceptanceCriterion",
+      "label": "장애·단절·취소 수용 검사 판정",
+      "authority": "SECONDARY_AI",
+      "status": "NOT_EVALUATED",
+      "successCondition": "시작 전 거절·worker 중단·통신 유실·업로드 중단·취소를 구분하고 중복 효과와 자기 프로세스 잔류가 없다.",
+      "negativeCases": [
+        "종료 0/보고서 없음",
+        "UNKNOWN 재제출",
+        "취소 뒤 실행",
+        "오래된 결과 채택"
+      ],
+      "verificationMethod": "정확한 대상·입력 판본과 실제 결과를 대조; 구조 검사와 실행 성공을 분리"
+    },
+    {
+      "id": "urn:omc:workload-mobility:w09",
+      "type": "WorkItem",
+      "label": "실측 결과를 다음 배정에 반영",
+      "authority": "SECONDARY_AI",
+      "status": "PLANNED",
+      "relationshipStatus": "PROPOSED",
+      "ordinal": 9,
+      "assignedTo": "urn:omc:memory-plan:owner:omc",
+      "dependsOn": [
+        "urn:omc:workload-mobility:w07",
+        "urn:omc:workload-mobility:w08"
+      ],
+      "targets": [
+        "urn:omc:workload-mobility:path:selection",
+        "urn:omc:workload-mobility:path:launch"
+      ],
+      "evidence": [
+        "research:work:omc-workload-mobility-20261110:HOW_TO",
+        "https://docs.skypilot.ai/en/latest/examples/managed-jobs.html"
+      ],
+      "derivedFrom": [
+        "research:work:omc-workload-mobility-20261110:HOW_TO"
+      ],
+      "attributedTo": "urn:omc:agent:codex",
+      "inputContract": "동일 workload/runtime의 검증된 실제 완료 이력",
+      "expectsOutput": "urn:omc:workload-mobility:output:w09",
+      "requiresOutput": [
+        "urn:omc:workload-mobility:output:w07",
+        "urn:omc:workload-mobility:output:w08"
+      ],
+      "acceptance": "urn:omc:workload-mobility:accept:w09",
+      "executionClass": "LOCAL_IMPLEMENTATION",
+      "budget": "계획값: 로컬 계약 검사 60초/256MiB 이내. 실물 시험은 선택 owner 한도 이내로 착수 전 요구량 고정; 하나의 job 최대 3 attempts·전체 30분. 기존 더 작은 한도 우선. 배포는 기존 HOH release 예산.",
+      "onFailure": "정책을 이전 판으로 복귀하되 실행·비용·실패 이력은 보존",
+      "rollback": "소유 변경의 이전 판본으로 복귀하고 실행·사용자 데이터·누적 예산 이력을 되감지 않음",
+      "authorization": "EXISTING_SESSION_SCOPE_AND_OWNER_CONTRACT; 계획 자체는 실행 권한이 아님"
+    },
+    {
+      "id": "urn:omc:workload-mobility:output:w09",
+      "type": "OutputContract",
+      "label": "실측 결과를 다음 배정에 반영 산출물",
+      "authority": "SECONDARY_AI",
+      "status": "EXPECTED",
+      "expectedProducer": "urn:omc:workload-mobility:w09",
+      "assignedTo": "urn:omc:memory-plan:owner:omc",
+      "requiredFields": [
+        "source_job_ids",
+        "sample_count",
+        "time_components",
+        "uncertainty",
+        "policy_revision",
+        "next_selection"
+      ],
+      "consumerIntent": "선행 관계를 가진 후속 작업과 기존 run/show 소비자",
+      "format": "기존 owner job/artifact 안의 판본 있는 결과"
+    },
+    {
+      "id": "urn:omc:workload-mobility:accept:w09",
+      "type": "AcceptanceCriterion",
+      "label": "실측 결과를 다음 배정에 반영 판정",
+      "authority": "SECONDARY_AI",
+      "status": "NOT_EVALUATED",
+      "successCondition": "새 소비자가 이전 실제 결과를 읽어 다음 후보 비용·신뢰도 판단에 사용한다. 개선은 기준선 비교로 별도 평가한다.",
+      "negativeCases": [
+        "단위 혼합",
+        "표본 0을 성공률1로 처리",
+        "거절을 장애로 집계",
+        "순수 속도와 통신 대기 혼동"
+      ],
+      "verificationMethod": "정확한 대상·입력 판본과 실제 결과를 대조; 구조 검사와 실행 성공을 분리"
+    },
+    {
+      "id": "urn:omc:workload-mobility:w10",
+      "type": "WorkItem",
+      "label": "HOH 릴리스와 공개 되읽기",
+      "authority": "SECONDARY_AI",
+      "status": "PLANNED",
+      "relationshipStatus": "PROPOSED",
+      "ordinal": 10,
+      "assignedTo": "urn:omc:memory-plan:owner:hoh",
+      "dependsOn": [
+        "urn:omc:workload-mobility:w07",
+        "urn:omc:workload-mobility:w08"
+      ],
+      "targets": [
+        "urn:omc:workload-mobility:path:release",
+        "urn:omc:workload-mobility:path:verifier"
+      ],
+      "evidence": [
+        "research:work:omc-workload-mobility-20261110:HOW_TO",
+        "https://playwright.dev/docs/docker"
+      ],
+      "derivedFrom": [
+        "research:work:omc-workload-mobility-20261110:HOW_TO"
+      ],
+      "attributedTo": "urn:omc:agent:codex",
+      "inputContract": "검증한 exact private commit, 전체 type/build/test, 기존 release owner",
+      "expectsOutput": "urn:omc:workload-mobility:output:w10",
+      "requiresOutput": [
+        "urn:omc:workload-mobility:output:w07",
+        "urn:omc:workload-mobility:output:w08"
+      ],
+      "acceptance": "urn:omc:workload-mobility:accept:w10",
+      "executionClass": "OWNER_RELEASE",
+      "budget": "계획값: 로컬 계약 검사 60초/256MiB 이내. 실물 시험은 선택 owner 한도 이내로 착수 전 요구량 고정; 하나의 job 최대 3 attempts·전체 30분. 기존 더 작은 한도 우선. 배포는 기존 HOH release 예산.",
+      "onFailure": "HOH 기존 rollback 절차 적용; 전환 후 사용자 데이터와 실패 증거 보존",
+      "rollback": "소유 변경의 이전 판본으로 복귀하고 실행·사용자 데이터·누적 예산 이력을 되감지 않음",
+      "authorization": "EXISTING_SESSION_SCOPE_AND_OWNER_CONTRACT; 계획 자체는 실행 권한이 아님"
+    },
+    {
+      "id": "urn:omc:workload-mobility:output:w10",
+      "type": "OutputContract",
+      "label": "HOH 릴리스와 공개 되읽기 산출물",
+      "authority": "SECONDARY_AI",
+      "status": "EXPECTED",
+      "expectedProducer": "urn:omc:workload-mobility:w10",
+      "assignedTo": "urn:omc:memory-plan:owner:hoh",
+      "requiredFields": [
+        "release_commit",
+        "build_evidence",
+        "canary",
+        "public_readback",
+        "rollback_reference"
+      ],
+      "consumerIntent": "사용자의 운영 피드백 기능 이용",
+      "format": "기존 owner job/artifact 안의 판본 있는 결과"
+    },
+    {
+      "id": "urn:omc:workload-mobility:accept:w10",
+      "type": "AcceptanceCriterion",
+      "label": "HOH 릴리스와 공개 되읽기 판정",
+      "authority": "SECONDARY_AI",
+      "status": "NOT_EVALUATED",
+      "successCondition": "기존 stage→activate→finalize 경로와 공개 브라우저 되읽기로 해당 판본의 피드백 기능을 확인한다.",
+      "negativeCases": [
+        "다른 commit 배포",
+        "합성 검사를 공개 검사로 표시",
+        "rollback 후 새 사용자 데이터 손실"
+      ],
+      "verificationMethod": "정확한 대상·입력 판본과 실제 결과를 대조; 구조 검사와 실행 성공을 분리"
+    },
+    {
+      "id": "urn:omc:workload-mobility:failure:capacity",
+      "type": "FailurePolicy",
+      "label": "MEMORY_RESERVE_BEFORE_START",
+      "authority": "SECONDARY_AI",
+      "condition": "MEMORY_RESERVE_BEFORE_START",
+      "action": "RESELECT_ELIGIBLE_NODE",
+      "nextWork": "urn:omc:workload-mobility:w05",
+      "status": "PROPOSED",
+      "automaticExecution": false
+    },
+    {
+      "id": "urn:omc:workload-mobility:failure:environment",
+      "type": "FailurePolicy",
+      "label": "ENVIRONMENT_NOT_READY",
+      "authority": "SECONDARY_AI",
+      "condition": "ENVIRONMENT_NOT_READY",
+      "action": "PREPARE_EXACT_RUNTIME",
+      "nextWork": "urn:omc:workload-mobility:w03",
+      "status": "PROPOSED",
+      "automaticExecution": false
+    },
+    {
+      "id": "urn:omc:workload-mobility:failure:product",
+      "type": "FailurePolicy",
+      "label": "PRODUCT_ASSERTION_FAILURE",
+      "authority": "SECONDARY_AI",
+      "condition": "PRODUCT_ASSERTION_FAILURE",
+      "action": "FIX_PRODUCT_PRESERVE_FAILURE",
+      "nextWork": "urn:omc:workload-mobility:w02",
+      "status": "PROPOSED",
+      "automaticExecution": false
+    },
+    {
+      "id": "urn:omc:workload-mobility:failure:worker",
+      "type": "FailurePolicy",
+      "label": "CONFIRMED_WORKER_FAILURE",
+      "authority": "SECONDARY_AI",
+      "condition": "CONFIRMED_WORKER_FAILURE",
+      "action": "BOUNDED_NEW_ATTEMPT_SAME_JOB",
+      "nextWork": "urn:omc:workload-mobility:w06",
+      "status": "PROPOSED",
+      "automaticExecution": false
+    },
+    {
+      "id": "urn:omc:workload-mobility:failure:unknown",
+      "type": "FailurePolicy",
+      "label": "EXECUTION_OUTCOME_UNKNOWN",
+      "authority": "SECONDARY_AI",
+      "condition": "EXECUTION_OUTCOME_UNKNOWN",
+      "action": "RECONCILE_SAME_OWNER_RUN",
+      "nextWork": "urn:omc:workload-mobility:w06",
+      "status": "PROPOSED",
+      "automaticExecution": false
+    },
+    {
+      "id": "urn:omc:workload-mobility:failure:artifact",
+      "type": "FailurePolicy",
+      "label": "RESULT_MISSING_OR_HASH_MISMATCH",
+      "authority": "SECONDARY_AI",
+      "condition": "RESULT_MISSING_OR_HASH_MISMATCH",
+      "action": "VERIFY_OR_RESUME_COLLECTION",
+      "nextWork": "urn:omc:workload-mobility:w04",
+      "status": "PROPOSED",
+      "automaticExecution": false
+    },
+    {
+      "id": "urn:omc:workload-mobility:failure:budget",
+      "type": "FailurePolicy",
+      "label": "CUMULATIVE_BUDGET_EXHAUSTED",
+      "authority": "SECONDARY_AI",
+      "condition": "CUMULATIVE_BUDGET_EXHAUSTED",
+      "action": "STOP_WITH_REQUIRED_CHANGE",
+      "nextWork": "urn:omc:workload-mobility:w01",
+      "status": "PROPOSED",
+      "automaticExecution": false
+    },
+    {
+      "id": "urn:omc:workload-mobility:question:next",
+      "type": "CompetencyQuestion",
+      "label": "선행 작업이 없는 첫 계획 단위는?",
+      "authority": "SECONDARY_AI",
+      "sparql": "PREFIX mp: <https://gj3447.github.io/orbital_motion_cloud/memory-plan/v1/> PREFIX wm: <https://gj3447.github.io/orbital_motion_cloud/workload-mobility/v1/> SELECT DISTINCT ?id WHERE { ?id a mp:WorkItem . FILTER NOT EXISTS { ?id mp:dependsOn ?p } } ORDER BY ?id",
+      "expectedIds": [
+        "urn:omc:workload-mobility:w01"
+      ]
+    },
+    {
+      "id": "urn:omc:workload-mobility:question:hoh",
+      "type": "CompetencyQuestion",
+      "label": "HOH가 맡을 작업은?",
+      "authority": "SECONDARY_AI",
+      "sparql": "PREFIX mp: <https://gj3447.github.io/orbital_motion_cloud/memory-plan/v1/> PREFIX wm: <https://gj3447.github.io/orbital_motion_cloud/workload-mobility/v1/> SELECT DISTINCT ?id WHERE { ?id a mp:WorkItem ; mp:assignedTo <urn:omc:memory-plan:owner:hoh> } ORDER BY ?id",
+      "expectedIds": [
+        "urn:omc:workload-mobility:w02",
+        "urn:omc:workload-mobility:w07",
+        "urn:omc:workload-mobility:w10"
+      ]
+    },
+    {
+      "id": "urn:omc:workload-mobility:question:remote-proof",
+      "type": "CompetencyQuestion",
+      "label": "원격 브라우저 수용의 선행 작업은?",
+      "authority": "SECONDARY_AI",
+      "sparql": "PREFIX mp: <https://gj3447.github.io/orbital_motion_cloud/memory-plan/v1/> PREFIX wm: <https://gj3447.github.io/orbital_motion_cloud/workload-mobility/v1/> SELECT DISTINCT ?id WHERE { <urn:omc:workload-mobility:w07> mp:dependsOn+ ?id } ORDER BY ?id",
+      "expectedIds": [
+        "urn:omc:workload-mobility:w01",
+        "urn:omc:workload-mobility:w02",
+        "urn:omc:workload-mobility:w03",
+        "urn:omc:workload-mobility:w04",
+        "urn:omc:workload-mobility:w05",
+        "urn:omc:workload-mobility:w06"
+      ]
+    },
+    {
+      "id": "urn:omc:workload-mobility:question:release",
+      "type": "CompetencyQuestion",
+      "label": "배포의 직접 선행 작업은?",
+      "authority": "SECONDARY_AI",
+      "sparql": "PREFIX mp: <https://gj3447.github.io/orbital_motion_cloud/memory-plan/v1/> PREFIX wm: <https://gj3447.github.io/orbital_motion_cloud/workload-mobility/v1/> SELECT DISTINCT ?id WHERE { <urn:omc:workload-mobility:w10> mp:dependsOn ?id } ORDER BY ?id",
+      "expectedIds": [
+        "urn:omc:workload-mobility:w07",
+        "urn:omc:workload-mobility:w08"
+      ]
+    },
+    {
+      "id": "urn:omc:workload-mobility:question:unknown",
+      "type": "CompetencyQuestion",
+      "label": "실행 여부가 불명확할 때의 정책은?",
+      "authority": "SECONDARY_AI",
+      "sparql": "PREFIX mp: <https://gj3447.github.io/orbital_motion_cloud/memory-plan/v1/> PREFIX wm: <https://gj3447.github.io/orbital_motion_cloud/workload-mobility/v1/> SELECT DISTINCT ?id WHERE { ?id a wm:FailurePolicy ; wm:condition \"EXECUTION_OUTCOME_UNKNOWN\" } ORDER BY ?id",
+      "expectedIds": [
+        "urn:omc:workload-mobility:failure:unknown"
+      ]
+    },
+    {
+      "id": "urn:omc:workload-mobility:question:product",
+      "type": "CompetencyQuestion",
+      "label": "제품 assertion 실패의 정책은?",
+      "authority": "SECONDARY_AI",
+      "sparql": "PREFIX mp: <https://gj3447.github.io/orbital_motion_cloud/memory-plan/v1/> PREFIX wm: <https://gj3447.github.io/orbital_motion_cloud/workload-mobility/v1/> SELECT DISTINCT ?id WHERE { ?id a wm:FailurePolicy ; wm:condition \"PRODUCT_ASSERTION_FAILURE\" } ORDER BY ?id",
+      "expectedIds": [
+        "urn:omc:workload-mobility:failure:product"
+      ]
+    },
+    {
+      "id": "urn:omc:workload-mobility:question:unverified",
+      "type": "CompetencyQuestion",
+      "label": "실제 실행이 아직 검증되지 않은 판정은?",
+      "authority": "SECONDARY_AI",
+      "sparql": "PREFIX mp: <https://gj3447.github.io/orbital_motion_cloud/memory-plan/v1/> PREFIX wm: <https://gj3447.github.io/orbital_motion_cloud/workload-mobility/v1/> SELECT DISTINCT ?id WHERE { ?id a mp:AcceptanceCriterion ; wm:status \"NOT_EVALUATED\" } ORDER BY ?id",
+      "expectedIds": [
+        "urn:omc:workload-mobility:accept:w01",
+        "urn:omc:workload-mobility:accept:w02",
+        "urn:omc:workload-mobility:accept:w03",
+        "urn:omc:workload-mobility:accept:w04",
+        "urn:omc:workload-mobility:accept:w05",
+        "urn:omc:workload-mobility:accept:w06",
+        "urn:omc:workload-mobility:accept:w07",
+        "urn:omc:workload-mobility:accept:w08",
+        "urn:omc:workload-mobility:accept:w09",
+        "urn:omc:workload-mobility:accept:w10"
+      ]
+    },
+    {
+      "id": "urn:omc:workload-mobility:question:evidence",
+      "type": "CompetencyQuestion",
+      "label": "첫 작업이 읽는 기존 연구는?",
+      "authority": "SECONDARY_AI",
+      "sparql": "PREFIX mp: <https://gj3447.github.io/orbital_motion_cloud/memory-plan/v1/> PREFIX wm: <https://gj3447.github.io/orbital_motion_cloud/workload-mobility/v1/> SELECT DISTINCT ?id WHERE { <urn:omc:workload-mobility:w01> mp:evidence ?id . ?id wm:sourceKind \"RESEARCH\" } ORDER BY ?id",
+      "expectedIds": [
+        "research:work:omc-workload-mobility-20261110:HOW_TO"
+      ]
+    },
+    {
+      "id": "urn:omc:workload-mobility:question:handoffs",
+      "type": "CompetencyQuestion",
+      "label": "원격 검증이 입력으로 받는 산출물은?",
+      "authority": "SECONDARY_AI",
+      "sparql": "PREFIX mp: <https://gj3447.github.io/orbital_motion_cloud/memory-plan/v1/> PREFIX wm: <https://gj3447.github.io/orbital_motion_cloud/workload-mobility/v1/> SELECT DISTINCT ?id WHERE { <urn:omc:workload-mobility:w07> mp:requiresOutput ?id } ORDER BY ?id",
+      "expectedIds": [
+        "urn:omc:workload-mobility:output:w02",
+        "urn:omc:workload-mobility:output:w04",
+        "urn:omc:workload-mobility:output:w06"
+      ]
+    },
+    {
+      "id": "urn:omc:workload-mobility:plan:20261110",
+      "type": "Plan",
+      "label": "HOH 검증의 실행 위치 이동과 완료 경로",
+      "authority": "SECONDARY_AI",
+      "status": "PROPOSED",
+      "executionStatus": "NOT_STARTED",
+      "runtimeEffects": false,
+      "recordedAt": "2026-11-10T08:36:37Z",
+      "workItems": [
+        "urn:omc:workload-mobility:w01",
+        "urn:omc:workload-mobility:w02",
+        "urn:omc:workload-mobility:w03",
+        "urn:omc:workload-mobility:w04",
+        "urn:omc:workload-mobility:w05",
+        "urn:omc:workload-mobility:w06",
+        "urn:omc:workload-mobility:w07",
+        "urn:omc:workload-mobility:w08",
+        "urn:omc:workload-mobility:w09",
+        "urn:omc:workload-mobility:w10"
+      ],
+      "derivedFrom": [
+        "research:work:omc-workload-mobility-20261110:HOW_TO"
+      ],
+      "attributedTo": "urn:omc:agent:codex",
+      "scope": "OWNER_LOCAL_PLAN",
+      "description": "기존 OMC owner·launch와 HOH verifier/release의 연결 계획. 다음 질의는 구조상 준비를 뜻하며 현재 실행 허용·자원 예약을 뜻하지 않음.",
+      "relatedPlan": "urn:omc:memory-plan:plan:20261107"
+    }
+  ]
+}
