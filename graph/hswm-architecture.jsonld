@@ -1978,8 +1978,8 @@
       "artifactKind": "CODE",
       "storedBy": "omc:architecture:owner:mhc",
       "path": "tools/market_alpha.py",
-      "sha256": "ceed89830de810fca84d2ae14bd2c77167c7b4662ef5ecfa9766022ca673ab6f",
-      "bytes": 36431
+      "sha256": "0a2d16630831cb3cab1f7e50fc4bfdaf364d5130bcaf3d50768f6b9b8b5de5d9",
+      "bytes": 36932
     },
     {
       "id": "omc:architecture:source:mhc-alpha-contract",
@@ -2002,8 +2002,8 @@
       "artifactKind": "CODE",
       "storedBy": "omc:architecture:owner:mhc",
       "path": "tools/market_graph.mjs",
-      "sha256": "86fc48b70ce9da9626f413d24f25629b65f0ec1f7132452794ee1a2c770b14b1",
-      "bytes": 20216
+      "sha256": "ae79b78dc16c95f5d2ab702977c2eb8e8a3e51d0c56e301c7c063993fa961191",
+      "bytes": 20253
     },
     {
       "id": "omc:architecture:source:mhc-market-observation",
@@ -2111,8 +2111,8 @@
       "artifactKind": "CODE",
       "storedBy": "omc:architecture:owner:omc",
       "path": "scripts/resource_selection.py",
-      "sha256": "b7dad242afc63704bd2781623e3f566e15fb87cf3d83b121fff4ef1055531e62",
-      "bytes": 11313
+      "sha256": "9a53485a991cadfca440a7e0de411f7b95374100fac73a3e0c30c84384c973cf",
+      "bytes": 13272
     },
     {
       "id": "omc:architecture:source:dw-authority",
