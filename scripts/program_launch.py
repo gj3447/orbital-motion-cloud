@@ -688,6 +688,12 @@ def main(argv=None):
         if name == 'run':
             cmd.add_argument('--input', type=Path); cmd.add_argument('--id', default=None)
             cmd.add_argument('--wait-seconds', type=int, default=0)
+    compare = sub.add_parser('compare-plan', help='Observe eligible independent physical hosts for one registered program')
+    compare.add_argument('name')
+    compare.add_argument('--memory', type=size)
+    feedback = sub.add_parser('verify-feedback', help='Recheck a saved HOH feedback browser run and its collected files')
+    feedback.add_argument('id', help='Existing OMC launch run ID')
+    feedback.add_argument('--artifacts', type=Path, required=True, help='HOH directory containing the collected result.json and artifacts')
     sub.add_parser('show').add_argument('id')
     sub.add_parser('reconcile', help='Read a Windows owner result without submitting again').add_argument('id')
     sub.add_parser('cancel', help='Request cancellation of the exact Windows owner run').add_argument('id')
@@ -699,7 +705,14 @@ def main(argv=None):
     sub.add_parser('connect').add_argument('name')
     a = ap.parse_args(argv)
     try:
-        c = validate(load(a.catalog)); state = a.catalog.parent / 'runs'
+        state = a.catalog.parent / 'runs'
+        if a.action == 'verify-feedback':
+            # Historical evidence belongs to the original run, even after a catalog rotation.
+            from .feedback_evidence import audit
+            value = audit(run_directory(state, a.id, create=False), a.artifacts)
+            print(json.dumps(value, ensure_ascii=False, indent=2, allow_nan=False))
+            return 0
+        c = validate(load(a.catalog))
         if a.action == 'exec':
             original = copy.deepcopy(c)
             c, a.name = prepare_invocation(c, registered_argv, a.cwd, memory=a.memory, timeout=a.timeout,
@@ -747,6 +760,9 @@ def main(argv=None):
         elif a.action == 'list':
             value = {name: {'kind': p['kind'], 'nodes': list(p['profiles']) if p['kind'] == 'batch' else [p['node']]} for name, p in c['programs'].items()}
         elif a.action == 'plan': value = plan(c, a.name, a.memory, a.on, a.prefer)
+        elif a.action == 'compare-plan':
+            from .comparison_routes import comparison_routes
+            value = comparison_routes(c, a.name, memory=a.memory)
         elif a.action == 'show': value = load(run_directory(state,a.id,create=False) / 'run.json')
         elif a.action == 'maintain':
             from . import cluster_owner
@@ -823,7 +839,7 @@ def main(argv=None):
                             print(stream.read().decode(errors='replace'), file=sys.stderr)
                 return 0 if value['status'] == 'SUCCEEDED' else 2
         print(json.dumps(value, ensure_ascii=False, indent=2, allow_nan=False))
-        return 0 if value.get('status', 'OK') not in {'WAITING', 'FAILED', 'UNKNOWN', 'START_INTENT', 'UNAVAILABLE', 'AUTH_REQUIRED'} else 2
+        return 0 if value.get('status', 'OK') not in {'WAITING', 'FAILED', 'UNKNOWN', 'START_INTENT', 'UNAVAILABLE', 'AUTH_REQUIRED', 'INSUFFICIENT_PHYSICAL_ROUTES'} else 2
     except (OSError, ValueError, KeyError, TypeError, subprocess.SubprocessError) as e:
         print(json.dumps({'status': 'REJECTED', 'reason': str(e)}, ensure_ascii=False)); return 2
 

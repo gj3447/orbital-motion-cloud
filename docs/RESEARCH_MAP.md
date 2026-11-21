@@ -76,6 +76,12 @@
 검증하는 설계, 기존 native admission lock/lease에 RAM 예약을 연결하는 설계와 반례를 정리했다.
 새 자동화의 배포·효과 검증은 미실행이며, DW 격리 17개 PASS와 별개다.
 
+## 2026-11-21 작업을 옮길 때의 손익분기점
+
+[인역강 HOW_TO 연구](../../THE_GREAT_FLOW/data/research-organization/omc-rebalancing-evaluation-20261121/HOW_TO.md)는 D05에서 기준 배치를 유지할지 후보 경로를 채택할지 판별하는 방법을 다룬다.
+같은 입력·예산·기대 결과에서 조정기가 확인한 완료 시간과 재조회 공백을 비교한다. 첫 실장비 비교의 선행 조건, 실행 순서와 중단 기준을 담았다. 합성 시간 예시와 회귀 29개를 실행했고, HOH 작업의 장비 간 성능 차이는 미측정이다.
+인역강의 단일 HOW_TO 주제는 `omc-rebalancing-evaluation`이며, 첫 작업은 `omc-rebalancing-evaluation-20261121`이다.
+
 ## 기존 실측과 한계
 
 2026-10-18 [후속 실측](P2P_HSWM_MEASUREMENTS.md)은 두 파일시스템의 전송·해제·native replay 반복,

@@ -170,3 +170,31 @@ W08의 전체 fault campaign, W09의 실측 기반 다음 선택, W10의 최신 
 기존 native의 정확한 판본에 이 좁은 수정만 반영했고 무관한 최신 실행기 변경을 배포하지 않았다.
 HOH의 `scripts/feedback-cluster.py`가 고정 입력·압축 전송·native 제출·증거 회수와 부모 retry 예산을 소비한다.
 원격 cap·reserve·동시성은 유지했으며 다른 세션의 실패 자료는 삭제하지 않았다.
+
+## D05 비교 준비와 이전 검증의 재확인
+
+같은 프로그램이 **서로 다른 물리 호스트 두 곳**에서 현재 실행 후보가 될 수 있는지 OMC 루트에서 조회한다.
+각 실행 프로필의 owner 관측과 실행물 검사를 사용하고, 마지막 프로필까지 조회한 시점에 관측 TTL을 다시 확인한다.
+WSL·VM의 물리 호스트는 카탈로그의 `physical_host_uid`로 묶는다. 물리 호스트가 미확인인 후보는 쌍을 이루는 데 쓰지 않는다.
+
+```sh
+python3 cli.py launch compare-plan hoh-feedback-browser --memory 3G
+```
+
+`TWO_PHYSICAL_ROUTES`이면 입력 판본·작업 예산·HOH 검사 목록을 맞출 단계다. `INSUFFICIENT_PHYSICAL_ROUTES`는 종료 코드 2와 함께 후보별 사유를 돌려준다. 두 결과 모두 조회이며 실제 예약은 각 owner가 실행 시점에 처리한다.
+
+이미 회수한 HOH 합성 브라우저 실행은 OMC 영수증과 HOH의 결과 파일을 함께 읽어 재검증할 수 있다. 아래 경로는 두 저장소가 같은 상위 디렉터리에 있는 경우다.
+
+```sh
+run_id=feedback-browser-verify-20261111-03
+artifact_dir="$(cd "../HOH/.usl/local/feedback-20261110/remote/$run_id" && pwd -P)"
+python3 cli.py launch verify-feedback "$run_id" --artifacts "$artifact_dir"
+```
+
+2026-11-21 조회에서는 3 GiB의 `hoh-feedback-browser`에 개인 Windows WSL 한 곳만 등록·적격이었다. 11월 11일의 원본 후보를 대조해 브라우저 검사 46개와 보고서·스크린샷 6개·trace 등 8개 파일(4,316,827 bytes)을 확인했다. 당시 성공 실행의 native 경과 시간은 28.231초다. 입력 준비부터 산출물 회수까지 동일 시계로 측정한 두 번째 장비의 관측이 없어 이 값으로 배치 이득을 계산할 수 없다. [인역강 후속 연구 기록](../../THE_GREAT_FLOW/data/research-organization/omc-feedback-route-preflight-20261121/HOW_TO.md)
+
+**다음 실장비 비교에 필요한 소유자별 입력**
+
+- HOH(W02·W07)는 같은 합성 후보·검증기·검사 ID와 기대 산출물을 두 경로에 고정한다. 이전 결과는 기준 커밋 `8767780de623`에 분리 패치를 적용한 후보이며 archive SHA-256은 `4f6aea7a8c108ae19c791e7175c08dacdd785803abdacc18baf45a9106de66e5`다. 기존 전송 범위는 개인 WSL이고 이전 검증은 3회 예산을 모두 사용했다.
+- OMC(W01·W03·W05)는 동일 프로그램의 두 번째 허용 목적지, Linux x64·Node·Playwright·브라우저 판본, 물리 호스트 ID와 예약·취소·반납 경로를 확인한다. `hoh-ci-acceptance`는 검사 계약이 달라 이 후보의 두 번째 표본으로 집계할 수 없다.
+- D05의 새 비교는 두 경로에 대한 소유자 조건과 비교 예산이 갖춰진 뒤 시작한다. 조정기의 동일 시계로 결과 회수까지 측정하고, 실패·재시도·회수 공백도 같은 실행 ID에 남긴다. W09의 소비 근거는 다음 배정이 실제로 읽은 판본과 이전 실행 ID다. [인역강 비교 연구](../../THE_GREAT_FLOW/data/research-organization/omc-rebalancing-evaluation-20261121/HOW_TO.md)
