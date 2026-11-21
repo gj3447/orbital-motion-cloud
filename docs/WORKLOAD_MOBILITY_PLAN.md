@@ -197,4 +197,8 @@ python3 cli.py launch verify-feedback "$run_id" --artifacts "$artifact_dir"
 
 - HOH(W02·W07)는 같은 합성 후보·검증기·검사 ID와 기대 산출물을 두 경로에 고정한다. 이전 결과는 기준 커밋 `8767780de623`에 분리 패치를 적용한 후보이며 archive SHA-256은 `4f6aea7a8c108ae19c791e7175c08dacdd785803abdacc18baf45a9106de66e5`다. 기존 전송 범위는 개인 WSL이고 이전 검증은 3회 예산을 모두 사용했다.
 - OMC(W01·W03·W05)는 동일 프로그램의 두 번째 허용 목적지, Linux x64·Node·Playwright·브라우저 판본, 물리 호스트 ID와 예약·취소·반납 경로를 확인한다. `hoh-ci-acceptance`는 검사 계약이 달라 이 후보의 두 번째 표본으로 집계할 수 없다.
+- 2026-11-21 OMC 두 번째 목적지 조회(읽기 전용, 설치·예약 없음). 11월 11일 실행의 cgroup peak는 3 GiB 한도 중 2,700,804,096 bytes라 요청량을 줄일 수 없다.
+  `inspect-eval-01`(DW, `host:proxmox`)은 owner가 유휴이지만 VM 전체 RAM이 [실행 문서](PROGRAM_LAUNCH.md#hoh-평가-vm-실행-연결--2026-11-10)의 12 GiB가 아니라 7,874 MiB였고 가용 6,883 MiB에서 작업 3 GiB+예비 4 GiB를 입장시킬 수 없다. Node·Playwright 브라우저도 확인되지 않았고 `configure_feedback_task.py`는 개인 WSL owner만 받는다.
+  `dev-01`은 Node 24와 Playwright Chromium이 있고 입장 여유도 있으나 swap 8 GiB가 가득 차 있어 D01 전에는 시간 비교에 쓰지 않는다. Mac 두 곳은 작업 한도 1 GiB, DGX·DellTower·DTD·airo는 METAHUMO 권한이라 제외했다.
+  따라서 두 번째 경로는 평가 VM RAM 복원, 그 VM의 예비량 변경, D01 뒤 `dev-01` 사용 중 하나에 대한 사용자 결정이 필요하다.
 - D05의 새 비교는 두 경로에 대한 소유자 조건과 비교 예산이 갖춰진 뒤 시작한다. 조정기의 동일 시계로 결과 회수까지 측정하고, 실패·재시도·회수 공백도 같은 실행 ID에 남긴다. W09의 소비 근거는 다음 배정이 실제로 읽은 판본과 이전 실행 ID다. [인역강 비교 연구](../../THE_GREAT_FLOW/data/research-organization/omc-rebalancing-evaluation-20261121/HOW_TO.md)
