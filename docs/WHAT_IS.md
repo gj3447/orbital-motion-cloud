@@ -15,6 +15,42 @@ KG의 `sym:Character:입체운행구름` 판정 이력에는 약칭 정정(2026-
 그것으로 거대 HSWM·CHU의 지능을 이용하는 구조다. 그 구조는 하드웨어 네이티브이며, 의미와 연결은
 그대로 두고 작업·데이터·도구의 물리 배치를 실제 장비 조건에 맞춰 계속 리밸런싱한다.
 
+사용자가 11월 11일에 직접 지정한 기술적 중심은 **“컴퓨터 클러스터 인터넷 자원 리밸런싱”**이다.
+10월의 하드웨어 적응형 데이터 배치는 이 중심을 구체화하는 기능 중 하나다. [11월 11일 원문](../records/2026-11-11/core-resource-rebalancing/user-verbatim.txt) · [10월 10일 원문](../records/2026-10-10/hardware-adaptive-placement/user-verbatim.txt)
+
+### 정의 그래프 읽기
+
+[정의 그래프](../graph/omc-definitions.jsonld)는 사도와 프로젝트의 기존 식별자를 각각 유지한다.
+아래 표는 빠른 색인이다. 그래프에서는 각 요약에서 정확한 발췌, 원본 파일과 행, 권위, 바이트 해시까지 따라갈 수 있다.
+
+```sh
+python3 cli.py definition list
+python3 cli.py definition query --name 입운구 --facet 리밸런싱
+python3 cli.py definition query --facet 철학
+python3 cli.py definition query --facet 관점
+python3 cli.py definition check
+```
+
+조회 이름은 입운구·입체운행구름·OMC·Orbital Motion Cloud다. 공유 KG의 축약어 조회 지시
+(`sym:Note:omc-shortname-routing-2026-10-15`)는 사도와 프로젝트를 같은 이름으로 찾도록 연결한다. 이름으로 조회하면 두 대상이 함께 나오고, 각 설명의 `about`에 해당 대상의 ID가 표시된다. 사도만 찾으려면 `--name sym:Character:입체운행구름`, 프로젝트만 찾으려면 `--name omc:continuous:omc`를 쓴다.
+영문 약칭을 OMC로 고친 8월 30일 판정은 `sym:UserVerdict:omc-canonical-abbreviation-2026-08-30`에 있다.
+5월 20일 KG 기록 `sym:AbstractNode:omc-dim-optimization-orchestration-2026-05-20`의 `body`에는
+“*다양한 것을 하나의 수치로* 환원 + 최대화 (single metric optimization)”와 “**컴퓨팅 파워 관리** + **data 규격화/구조화 정도 판단**”이 있다.
+2026-11-19 조회에서 이 기록의 권위는 `UNSPECIFIED`, 수명 상태는 `UNKNOWN`이었다. 정의 그래프는 이 조회 메모를 인용한다.
+
+그래프의 `about`은 요약(Claim)에서 대상(Subject) 하나를, `derivedFrom`은 요약에서 발췌(Excerpt) 하나 이상을,
+발췌에서 원천(Source) 하나를 가리킨다. `aspectOf`를 따라가면 특정 기능이 어느 넓은 설명에 속하는지,
+`supersedes`를 따라가면 정정된 약칭이나 교체된 명단이 무엇이었는지 알 수 있다.
+두 관계는 각각 같은 대상에 대한 요약에서 다른 요약으로 향하며, 각 요약에서 최대 한 건씩 연결한다.
+요약·주제 분류는 AI가 작성했다. `DOCUMENTED`는 출처에 기록된 설명,
+`DIRECTION`은 목표·요구, `INTERPRETATION`은 해석, `HISTORICAL`은 역사적 설명, `OPEN`은 원문에 세부 답이 없는 질문이다.
+혼합 문서에서는 인용한 행과 그 행의 권위를 따로 읽는다. 날짜는 원문이나 보존 기록에서 확인되는 날이며,
+날짜를 알 수 없는 창작물에는 수집일을 발화일로 넣지 않았다. `relatedUid`는 다른 그래프에서 찾아볼 식별자다.
+
+범위는 이 모듈의 보존 자료와 정의를 직접 다룬 사용자 원문, 발표·논증의 기존 분석, 이름과 이력에 관한 공유 KG 조회다.
+기존 `metahumotonic-apostles`와 `infrastructure-orchestration` 연구의 WHAT_IS 자료를 함께 찾는 색인으로 두었다.
+논증의 전제는 [철학 논증 그래프](../graph/omc-foundations.json), 발표 쪽별 근거는 [발표 그래프](../graph/omc-presentation.json), 구현 순서와 수용 기준은 [개발 계획](DEVELOPMENT_PLAN.md)에서 이어진다.
+
 | 묶음 | 정의 | 시점·권위 | 원문 | 풀어 쓴 문서 |
 |---|---|---|---|---|
 | 정체성 | 12사도 8번, 약칭은 OMC만 사용 | 2026-08-30 사용자 판정 | [SOURCES.md](../sources/SYMPOSIUM/METAHUMOTONIC/ORBITAL_MOTION_CLOUD/SOURCES.md) | `APOSTLE_MODULE.json` |
@@ -27,7 +63,8 @@ KG의 `sym:Character:입체운행구름` 판정 이력에는 약칭 정정(2026-
 | 기술적 OMC: 구조 | 컴퓨팅·메모리·디스크·AI 토큰의 느슨한 결합, 데이터 이동 속도와 기기 신뢰도 계산, MHC 기반 | 2026-11-10 사용자 | [원문](../records/2026-11-10/physical-resource-mhc/README.md#user-source) | [OMC_OPERATING_MODEL](OMC_OPERATING_MODEL.md#physical-resource-mhc) |
 | 기술적 OMC: 핵심 동작 | 추상 HSWM 구조와 연결성은 그대로 두고 하드웨어 상황에 맞춰 데이터를 분산 배치 (기능 중 하나) | 2026-10-10 사용자 | [원문](../records/2026-10-10/hardware-adaptive-placement/user-verbatim.txt) | [HARDWARE_ADAPTIVE_PLACEMENT](HARDWARE_ADAPTIVE_PLACEMENT.md) |
 | 기술적 OMC: 핵심 동작 | 가장 중요한 것은 메모리·CPU·GPU 리밸런싱. 바인딩을 깨지 않고 대역폭·지연을 고려 | 2026-10-16 사용자 | [원문](../records/2026-10-16/rebalancer-priority/user-verbatim.txt) | [REBALANCER](REBALANCER.md) |
-| 기술적 OMC: 핵심 동작 | 최적화 리밸런싱과 사용 중 도구의 지속적 증가 | 2026-10-17 사용자 | [원문](../records/2026-10-17/agent-cloud-research/user-rebalancing.txt) | [AGENT_CLOUD_RESEARCH](AGENT_CLOUD_RESEARCH.md) |
+| 기술적 OMC: 핵심 동작 | 최적화 리밸런싱과 사용 중 도구의 지속적 증가 | 2026-10-17 사용자 | [리밸런싱 원문](../records/2026-10-17/agent-cloud-research/user-rebalancing.txt) · [도구 증가 원문](../records/2026-10-17/continuous-tool-growth/user-correction.txt) | [AGENT_CLOUD_RESEARCH](AGENT_CLOUD_RESEARCH.md) |
+| 기술적 OMC: 코어 | 컴퓨터 클러스터 인터넷 자원 리밸런싱 | 2026-11-11 사용자 | [원문](../records/2026-11-11/core-resource-rebalancing/user-verbatim.txt) | [REBALANCER](REBALANCER.md) |
 | 디멘션 워커가 보는 OMC | 다른 두 관점과 다르다는 것만 밝혀짐. 내용은 미정 | 2026-10-10 사용자 | [원문](../records/2026-10-10/mind-omc-perspectives/user-verbatim.txt) | [OMC_PERSPECTIVES_AND_MIND](OMC_PERSPECTIVES_AND_MIND.md) |
 
 [OMC_LOGICAL_FOUNDATIONS](OMC_LOGICAL_FOUNDATIONS.md)의 “기술철학적 OMC”는 철학과 기술 사이를 잇는

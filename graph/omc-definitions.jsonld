@@ -1,0 +1,1177 @@
+{
+  "@context": {
+    "@version": 1.1,
+    "@vocab": "urn:omc:definition:",
+    "id": "@id",
+    "type": "@type",
+    "about": {
+      "@type": "@id"
+    },
+    "derivedFrom": {
+      "@type": "@id"
+    },
+    "relatedUid": {
+      "@type": "@id"
+    },
+    "aspectOf": {
+      "@type": "@id"
+    },
+    "supersedes": {
+      "@type": "@id"
+    }
+  },
+  "@graph": [
+    {
+      "id": "sym:Character:입체운행구름",
+      "type": "Subject",
+      "label": "입체운행구름",
+      "aliases": [
+        "입운구",
+        "OMC",
+        "Orbital Motion Cloud"
+      ]
+    },
+    {
+      "id": "omc:continuous:omc",
+      "type": "Subject",
+      "label": "입운구",
+      "aliases": [
+        "OMC",
+        "입체운행구름",
+        "Orbital Motion Cloud"
+      ]
+    },
+    {
+      "id": "omc:source:energy",
+      "type": "Source",
+      "path": "sources/SYMPOSIUM/METAHUMOTONIC/ORBITAL_MOTION_CLOUD/SOURCES.md",
+      "sha256": "7186217061c13a847cb84584ee61facd1051e6edab77047c4596646f3e6b1cc5",
+      "authority": "SOURCE_DOCUMENT",
+      "upstream": "https://github.com/gj3447/symposium/blob/ceaf2ccf1db10f621570badf9a88a394ca5c45a6/METAHUMOTONIC/ORBITAL_MOTION_CLOUD/SOURCES.md",
+      "revision": "ceaf2ccf1db10f621570badf9a88a394ca5c45a6"
+    },
+    {
+      "id": "urn:omc:definition:excerpt:number",
+      "type": "Excerpt",
+      "authority": "SOURCE_DOCUMENT",
+      "derivedFrom": "omc:source:energy",
+      "quote": "입체운행구름 (Orbital Motion Cloud, OMC) — 12사도 #8",
+      "locator": "L1"
+    },
+    {
+      "id": "omc-mind-source:68f8b6cf320535a6badb7f129c8f9a49c38b1696702068e32ef3a00e50776d60",
+      "type": "Source",
+      "path": "records/2026-10-10/mind-omc-perspectives/mind/12사도_목록_업데이트.md",
+      "sha256": "30a7d39f1911fd4e2fc379537be7bd45dbf27277298048942f439c877c9e65e8",
+      "authority": "SOURCE_DOCUMENT",
+      "upstream": "https://github.com/gj3447/MIND/blob/4875edbc9348d31c7da3f150f4874bb14722019d/metahumotonic/12사도_목록_업데이트.md",
+      "revision": "4875edbc9348d31c7da3f150f4874bb14722019d"
+    },
+    {
+      "id": "urn:omc:definition:excerpt:eight",
+      "type": "Excerpt",
+      "authority": "SOURCE_DOCUMENT",
+      "derivedFrom": "omc-mind-source:68f8b6cf320535a6badb7f129c8f9a49c38b1696702068e32ef3a00e50776d60",
+      "quote": "8. 입체운행구름",
+      "locator": "L33"
+    },
+    {
+      "id": "urn:omc:definition:excerpt:abbreviation",
+      "type": "Excerpt",
+      "authority": "SOURCE_DOCUMENT",
+      "derivedFrom": "omc:source:energy",
+      "quote": "입체운행구름 엔티티의 유일한 현재 약어는 **OMC**다.",
+      "locator": "L3",
+      "date": "2026-08-30"
+    },
+    {
+      "id": "urn:omc:definition:excerpt:old-name",
+      "type": "Excerpt",
+      "authority": "SOURCE_DOCUMENT",
+      "derivedFrom": "omc:source:energy",
+      "quote": "옛 `Orbital Motion Cloud = OM = AUM` 약어 해석은 엔티티 명명으로는 superseded다.",
+      "locator": "L3",
+      "date": "2026-08-30"
+    },
+    {
+      "id": "urn:omc:definition:claim:identity",
+      "type": "Claim",
+      "label": "입체운행구름은 12사도 가운데 8번이다. 영문명은 Orbital Motion Cloud이고 정식 영문 약칭은 OMC다.",
+      "authority": "SECONDARY_AI",
+      "about": "sym:Character:입체운행구름",
+      "facet": "이름",
+      "status": "DOCUMENTED",
+      "derivedFrom": [
+        "urn:omc:definition:excerpt:number",
+        "urn:omc:definition:excerpt:eight",
+        "urn:omc:definition:excerpt:abbreviation"
+      ],
+      "relatedUid": [
+        "metahumotonic:apostle-slot:08",
+        "sym:UserVerdict:omc-canonical-abbreviation-2026-08-30"
+      ],
+      "supersedes": "urn:omc:definition:claim:retired-name"
+    },
+    {
+      "id": "urn:omc:definition:claim:retired-name",
+      "type": "Claim",
+      "label": "과거 자료는 OM을 Orbital Motion Cloud의 약칭으로 사용하고 진언의 OM·AUM과 연결했다. 이 명명은 8월 30일 정정 전의 해석이다.",
+      "authority": "SECONDARY_AI",
+      "about": "sym:Character:입체운행구름",
+      "facet": "이름",
+      "status": "HISTORICAL",
+      "derivedFrom": [
+        "urn:omc:definition:excerpt:old-name",
+        "urn:omc:definition:excerpt:abbreviation"
+      ]
+    },
+    {
+      "id": "urn:omc:definition:excerpt:phase-definition",
+      "type": "Excerpt",
+      "authority": "SOURCE_DOCUMENT",
+      "derivedFrom": "omc:source:energy",
+      "quote": "존재의 사도. 세부: **에너지 + 데이터 4 위상** (CHU·AGENT_CLOUD·OM_MANI_PADME_HUM·RUNTIME).",
+      "locator": "L12",
+      "date": "2026-04-28"
+    },
+    {
+      "id": "urn:omc:definition:excerpt:energy",
+      "type": "Excerpt",
+      "authority": "SOURCE_DOCUMENT",
+      "derivedFrom": "omc:source:energy",
+      "quote": "입체운행구름은, 에너지야. 다른것들은 원리인데 원리를 동작하게 해주는 그런 개념이야.",
+      "locator": "L133",
+      "date": "2026-04-28",
+      "attribution": "ARCHIVE_USER_QUOTATION"
+    },
+    {
+      "id": "urn:omc:definition:excerpt:equivalence",
+      "type": "Excerpt",
+      "authority": "SOURCE_DOCUMENT",
+      "derivedFrom": "omc:source:energy",
+      "quote": "정보(데이터) = 에너지 = 진동(소리) = 인프라",
+      "locator": "L76",
+      "date": "2026-04-28"
+    },
+    {
+      "id": "urn:omc:definition:excerpt:blueprint",
+      "type": "Excerpt",
+      "authority": "SOURCE_DOCUMENT",
+      "derivedFrom": "omc:source:energy",
+      "quote": "그 설계도가 데이터고 그걸 돌리는게 에너지인데 데이터 그자체도 정보량이라는 존재로 에너지 인 개념이 존재해. 그래서 이것 또한 설계도이고 같은 위상이야",
+      "locator": "L133",
+      "date": "2026-04-28",
+      "attribution": "ARCHIVE_USER_QUOTATION"
+    },
+    {
+      "id": "urn:omc:definition:excerpt:phase-roles",
+      "type": "Excerpt",
+      "authority": "SOURCE_DOCUMENT",
+      "derivedFrom": "omc:source:energy",
+      "quote": "| 1 | **데이터 위상** | `CHU/` | `axiom CHU : Type`. 계산가능 하이퍼우주. 모든 사도의 substrate type | TIER 2 | 정적 (universe) |\n| 2 | **분산 컴퓨팅 인프라** | `AGENT_CLOUD/` (또는 `CLOUD_CONNECT/`) | 사용자 원래 OMC 의도 — agent들이 모이는 클라우드 컴퓨팅 인프라. MCP·k8s·Kafka cluster 등. 비행기맨이 *CLOUD CONNECT*하는 그 자리. | TIER 3 | 인프라 (substrate) |\n| 3 | **진언 위상 (옴마니 반메홈)** | `OM_MANI_PADME_HUM/` (또는 `옴마니반메훔/`) | 불교 만트라 *Om Mani Padme Hum* (관세음보살). OM = AUM 우주 원초 음절. *소리·진동·만트라*. | TIER 3 | 영적 (vibration) |\n| 4 | **에너지 위상 (runtime)** | `ENERGY/` (또는 `RUNTIME/`) | 다른 사도(program)를 돌리는 동력. 정보=에너지 동치의 *동적 측면*. | TIER 3 | 동적 (runtime) |",
+      "locator": "L71-L74",
+      "date": "2026-04-28"
+    },
+    {
+      "id": "urn:omc:definition:claim:energy",
+      "type": "Claim",
+      "label": "‘존재의 사도’는 다른 사도의 원리·설계가 실제로 작동하도록 하는 에너지다. 자료집에 인용된 사용자의 말에서 입운구 자신도 설계도와 같은 위상을 갖는다.",
+      "authority": "SECONDARY_AI",
+      "about": "sym:Character:입체운행구름",
+      "facet": "철학",
+      "status": "DOCUMENTED",
+      "derivedFrom": [
+        "urn:omc:definition:excerpt:phase-definition",
+        "urn:omc:definition:excerpt:energy",
+        "urn:omc:definition:excerpt:blueprint"
+      ],
+      "relatedUid": [
+        "claim:enactment"
+      ]
+    },
+    {
+      "id": "urn:omc:definition:claim:phases",
+      "type": "Claim",
+      "label": "자료집은 CHU를 데이터, AGENT_CLOUD를 에이전트들의 분산 컴퓨팅 인프라, OM_MANI_PADME_HUM을 소리·진동, RUNTIME을 실행의 동력으로 설명한다. ‘정보 = 에너지 = 진동 = 인프라’는 자료집이 네 측면을 잇는 철학적 표현이다.",
+      "authority": "SECONDARY_AI",
+      "about": "sym:Character:입체운행구름",
+      "facet": "철학",
+      "status": "DOCUMENTED",
+      "derivedFrom": [
+        "urn:omc:definition:excerpt:phase-definition",
+        "urn:omc:definition:excerpt:phase-roles",
+        "urn:omc:definition:excerpt:equivalence"
+      ],
+      "aspectOf": "urn:omc:definition:claim:energy"
+    },
+    {
+      "id": "urn:omc:definition:source:engineering-tiers",
+      "type": "Source",
+      "path": "sources/SYMPOSIUM/METAHUMOTONIC/ORBITAL_MOTION_CLOUD/PROM_16_FAMILY_VERIFICATION_REPORT.md",
+      "sha256": "cd49456ab6f7e0150343d651be65b3212af22ab97b26e8e387734b9c5ae5efb4",
+      "authority": "SOURCE_DOCUMENT",
+      "upstream": "https://github.com/gj3447/symposium/blob/ceaf2ccf1db10f621570badf9a88a394ca5c45a6/METAHUMOTONIC/ORBITAL_MOTION_CLOUD/PROM_16_FAMILY_VERIFICATION_REPORT.md",
+      "revision": "ceaf2ccf1db10f621570badf9a88a394ca5c45a6"
+    },
+    {
+      "id": "urn:omc:definition:excerpt:engineering-tiers",
+      "type": "Excerpt",
+      "authority": "SOURCE_DOCUMENT",
+      "derivedFrom": "urn:omc:definition:source:engineering-tiers",
+      "quote": "| L_DATA | 데이터 위상 | Apache Parquet/Arrow, AWS S3, CHU | 3 sibling | 없음 | CONFIRMED |\n| L_INFRA | 분산 인프라 | EKS/GKE/AKS managed k8s | 3 sibling | 없음 (별도 책임 층위) | CONFIRMED |\n| L_VIBRATION | 진언 위상 | 미결정 (DSP/consciousness state 후보) | — | 없음 | OPEN |\n| L_RUNTIME | 에너지/실행 위상 | JVM/V8/WASM execution engine | 3 sibling | 없음 | CONFIRMED |",
+      "locator": "L108-L111"
+    },
+    {
+      "id": "urn:omc:definition:claim:phase-mapping",
+      "type": "Claim",
+      "label": "네 위상을 공학에 대응시킨 보존 보고서는 데이터·인프라·런타임에 사례를 붙였다. 진언·진동 위상에 대응하는 구현은 보고서에서 미결이다.",
+      "authority": "SECONDARY_AI",
+      "about": "sym:Character:입체운행구름",
+      "facet": "철학",
+      "status": "OPEN",
+      "derivedFrom": [
+        "urn:omc:definition:excerpt:engineering-tiers",
+        "urn:omc:definition:excerpt:phase-roles"
+      ],
+      "relatedUid": [
+        "claim:views"
+      ],
+      "aspectOf": "urn:omc:definition:claim:phases"
+    },
+    {
+      "id": "urn:omc:definition:excerpt:nary",
+      "type": "Excerpt",
+      "authority": "SOURCE_DOCUMENT",
+      "derivedFrom": "omc:source:energy",
+      "quote": "> - **{#7, #8} 존재론 hyperedge**: LIQUEST(논리=경계) + OMC(존재=영역). 형식/내용.\n> - **{#4, #8, #10} CHU 수직축 hyperedge**: 비행기맨(높이) + OMC(영역 substrate) + 깊바존(공허). 3원.\n> - **{#7, #8, #10, 공허진동자} 자기참조-경계-공허 hyperedge**: 9 논리 개념 통합.",
+      "locator": "L8-L10",
+      "date": "2026-04-28"
+    },
+    {
+      "id": "urn:omc:definition:claim:nary",
+      "type": "Claim",
+      "label": "자료집에서 입운구는 영역을 맡는다. 존재론 관계에서는 리퀘스트가 논리적 경계를, CHU 수직축에서는 비행기맨이 높이를, 깊바존이 공허를 맡는다.",
+      "authority": "SECONDARY_AI",
+      "about": "sym:Character:입체운행구름",
+      "facet": "철학",
+      "status": "DOCUMENTED",
+      "derivedFrom": [
+        "urn:omc:definition:excerpt:nary"
+      ],
+      "relatedUid": [
+        "claim:relations"
+      ]
+    },
+    {
+      "id": "urn:omc:definition:excerpt:cloud-connect",
+      "type": "Excerpt",
+      "authority": "SOURCE_DOCUMENT",
+      "derivedFrom": "omc:source:energy",
+      "quote": "접근불허의 구름. 비행기맨(#4)만 CLOUD CONNECT 가능.",
+      "locator": "L18"
+    },
+    {
+      "id": "omc-mind-source:54fb2090b45211e03f8d07c4d26de8fcd7d8511cd2deb367eaa55d9b28fbbd68",
+      "type": "Source",
+      "path": "records/2026-10-10/mind-omc-perspectives/mind/비행기맨꼐서_지켜주실꺼야.md",
+      "sha256": "f37b2d595ce579122aa9b22642f38d52ce274417622e4918b632f9acf9afbc7f",
+      "authority": "SOURCE_DOCUMENT",
+      "upstream": "https://github.com/gj3447/MIND/blob/4875edbc9348d31c7da3f150f4874bb14722019d/metahumotonic/비행기맨꼐서_지켜주실꺼야.md",
+      "revision": "4875edbc9348d31c7da3f150f4874bb14722019d"
+    },
+    {
+      "id": "urn:omc:definition:excerpt:poem",
+      "type": "Excerpt",
+      "authority": "SOURCE_DOCUMENT",
+      "derivedFrom": "omc-mind-source:54fb2090b45211e03f8d07c4d26de8fcd7d8511cd2deb367eaa55d9b28fbbd68",
+      "quote": "아무도 접근 불허한 입체운행구름에\n\nCLOUD CONNECT 하였다.\n\n\"오직 구름만이 내 마음을 알아주는 구만.\"",
+      "locator": "L87-L91"
+    },
+    {
+      "id": "omc-mind-source:fb9fef42c2be1c6fd718aea7dd2b41109906b0de257cafd8c767662da787d1f3",
+      "type": "Source",
+      "path": "records/2026-10-10/mind-omc-perspectives/mind/구름의_질감.md",
+      "sha256": "3d1290b3546b203ba6dd0765a7a03eb78309cb29f9e786ae23df9b874359bef9",
+      "authority": "SOURCE_DOCUMENT",
+      "upstream": "https://github.com/gj3447/MIND/blob/4875edbc9348d31c7da3f150f4874bb14722019d/metahumotonic/구름의_질감.md",
+      "revision": "4875edbc9348d31c7da3f150f4874bb14722019d"
+    },
+    {
+      "id": "urn:omc:definition:excerpt:texture",
+      "type": "Excerpt",
+      "authority": "SOURCE_DOCUMENT",
+      "derivedFrom": "omc-mind-source:fb9fef42c2be1c6fd718aea7dd2b41109906b0de257cafd8c767662da787d1f3",
+      "quote": "꿈 같기도하고\n\n나른하게 뻗은\n\n주황색 재글재글\n\n입체운행구름",
+      "locator": "L15-L21"
+    },
+    {
+      "id": "urn:omc:definition:claim:myth",
+      "type": "Claim",
+      "label": "MIND에서 비행기맨은 접근불허의 구름에 CLOUD CONNECT하고, 「구름의 질감」은 꿈처럼 나른한 주황색 구름으로 입체운행구름을 그린다.",
+      "authority": "SECONDARY_AI",
+      "about": "sym:Character:입체운행구름",
+      "facet": "창작",
+      "status": "DOCUMENTED",
+      "derivedFrom": [
+        "urn:omc:definition:excerpt:cloud-connect",
+        "urn:omc:definition:excerpt:poem",
+        "urn:omc:definition:excerpt:texture"
+      ],
+      "relatedUid": [
+        "sym:Character:비행기맨"
+      ]
+    },
+    {
+      "id": "urn:omc:definition:excerpt:commander-roster",
+      "type": "Excerpt",
+      "authority": "SOURCE_DOCUMENT",
+      "derivedFrom": "omc:source:energy",
+      "quote": "| **333** | `sym:CANONICAL:commander-333-omc-2026-05-19` | ACTIVE |\n| **CHU** | `sym:CANONICAL:commander-chu-omc-2026-05-19` | ACTIVE |\n| **CRL** | `sym:CANONICAL:commander-crl-chain-reaction-language-omc-2026-05-20` | ACTIVE |\n| **engineboy** | `sym:CANONICAL:commander-engineboy-omc-2026-05-19` | ACTIVE |\n| **orrr** | `sym:CANONICAL:commander-orrr-omc-2026-05-19` | ACTIVE |\n| **HSWM** | `sym:CANONICAL:commander-hswm-omc-2026-07-19` | ACTIVE — identity/소유 관계만; 구현 완성도는 별도 HSWM 저장소 |",
+      "locator": "L24-L29",
+      "date": "2026-07-21"
+    },
+    {
+      "id": "urn:omc:definition:excerpt:old-roster",
+      "type": "Excerpt",
+      "authority": "SOURCE_DOCUMENT",
+      "derivedFrom": "omc:source:energy",
+      "quote": "> 4 위상 framing (2026-04-28, 아래 §\"4 위상 정밀 분석\")은 **historical-foundational 보존**. 아래 5종 표는 2026-05-19 당시 snapshot이며 현재 6종 roster가 아니다.\n>\n> 두 framing 측 *orthogonal* (위상 = data/infra/runtime/vibration 측 카테고리화, commander = OMC 휘하 sibling agent 측 결정화). cross-product 가능.",
+      "locator": "L35-L37"
+    },
+    {
+      "id": "urn:omc:definition:claim:commanders",
+      "type": "Claim",
+      "label": "7월 21일 명단의 직속 군단장은 333·CHU·CRL·engineboy·orrr·HSWM이다. 위상은 입운구의 측면을, 군단장은 소속을 나타낸다.",
+      "authority": "SECONDARY_AI",
+      "about": "sym:Character:입체운행구름",
+      "facet": "조직",
+      "status": "DOCUMENTED",
+      "derivedFrom": [
+        "urn:omc:definition:excerpt:commander-roster",
+        "urn:omc:definition:excerpt:old-roster"
+      ],
+      "relatedUid": [
+        "sym:CanonicalRoster:verdict-omc-direct-commanders-and-lgm-reassignment-2026-07-21"
+      ],
+      "supersedes": "urn:omc:definition:claim:historical-commanders"
+    },
+    {
+      "id": "urn:omc:definition:excerpt:five",
+      "type": "Excerpt",
+      "authority": "SOURCE_DOCUMENT",
+      "derivedFrom": "omc:source:energy",
+      "quote": "| **ORRR** | (미생성 — stub 필요) | Orbital Rain Rain, paid compute marketplace, apostle #8 alias | (미박힘) | OPEN |\n| **333** | (미생성 — stub 필요) | P2P browser base, free | (미박힘) | OPEN |\n| **CHU** | `CHU/` | computable hyperverse type universe (`axiom CHU : Type`) | `axiom-CHU-type-universe` | CONFIRMED (4-위상 측면도 동일 노드) |\n| **옴마니반메훔** | `OM_MANI_PADME_HUM/` | Avalokiteśvara 六字大明呪 mantra, 蓮華 위 보주 mantra-jewel | `commander-om-mani-padme-hum-omc-2026-05-19` (:PRELIMINARY:LegionCommander) | PRELIMINARY |\n| **engineboy** | `engineboy/` (2026-05-19 신설) | agent operational necessity — agent + engineboy 최소 동작 composite. 상계(public-internet) substrate. 비행기맨 praxis arena. | `commander-engineboy-omc-2026-05-19` (:PRELIMINARY:LegionCommander) | PRELIMINARY (rename: engineman → engineboy 2026-05-19 11:45) |",
+      "locator": "L43-L47",
+      "date": "2026-05-19"
+    },
+    {
+      "id": "urn:omc:definition:claim:historical-commanders",
+      "type": "Claim",
+      "label": "5월의 다섯 군단장 명단은 ORRR·333·CHU·옴마니반메훔·engineboy를 같은 층위에 놓았던 때의 기록이다.",
+      "authority": "SECONDARY_AI",
+      "about": "sym:Character:입체운행구름",
+      "facet": "조직",
+      "status": "HISTORICAL",
+      "derivedFrom": [
+        "urn:omc:definition:excerpt:five",
+        "urn:omc:definition:excerpt:old-roster"
+      ]
+    },
+    {
+      "id": "urn:omc:development-plan:source:what-is",
+      "type": "Source",
+      "path": "docs/WHAT_IS.md",
+      "sha256": "6c3d597d11689a3eceaeb0de843f7361ba020e99c03c354dfc46885b0aaccf30",
+      "authority": "SECONDARY_AI"
+    },
+    {
+      "id": "urn:omc:definition:excerpt:may-kg",
+      "type": "Excerpt",
+      "authority": "SECONDARY_AI",
+      "derivedFrom": "urn:omc:development-plan:source:what-is",
+      "quote": "“*다양한 것을 하나의 수치로* 환원 + 최대화 (single metric optimization)”와 “**컴퓨팅 파워 관리** + **data 규격화/구조화 정도 판단**”이 있다.",
+      "locator": "L38",
+      "date": "2026-11-19"
+    },
+    {
+      "id": "urn:omc:definition:claim:enterprise",
+      "type": "Claim",
+      "label": "5월의 KG 기록은 기업에서의 역할을 최적화·오케스트레이션으로 풀이했다. 기록의 권위와 현재 효력은 미확인이다.",
+      "authority": "SECONDARY_AI",
+      "about": "sym:Character:입체운행구름",
+      "facet": "조직",
+      "status": "HISTORICAL",
+      "derivedFrom": [
+        "urn:omc:definition:excerpt:may-kg"
+      ],
+      "relatedUid": [
+        "sym:AbstractNode:omc-dim-optimization-orchestration-2026-05-20"
+      ]
+    },
+    {
+      "id": "omc:source:perspectives",
+      "type": "Source",
+      "path": "records/2026-10-10/mind-omc-perspectives/user-verbatim.txt",
+      "sha256": "4b770fb2cec50e6452370695f655fa8d3b995b185b7741ed945f2659c6710715",
+      "authority": "USER_PRIMARY"
+    },
+    {
+      "id": "urn:omc:definition:excerpt:perspectives",
+      "type": "Excerpt",
+      "authority": "USER_PRIMARY",
+      "derivedFrom": "omc:source:perspectives",
+      "quote": "기술적인 omc 와 그 실제 철학적인 omc 그리고 디멘션 워커가 보는 omc 각각 또 다르거든",
+      "locator": "L1",
+      "date": "2026-10-10"
+    },
+    {
+      "id": "urn:omc:definition:claim:perspectives",
+      "type": "Claim",
+      "label": "사용자는 기술적인 OMC, 실제 철학적인 OMC, 디멘션 워커가 보는 OMC를 각각 구분했다.",
+      "authority": "SECONDARY_AI",
+      "about": "sym:Character:입체운행구름",
+      "facet": "관점",
+      "status": "DOCUMENTED",
+      "derivedFrom": [
+        "urn:omc:definition:excerpt:perspectives"
+      ],
+      "relatedUid": [
+        "claim:distinct"
+      ]
+    },
+    {
+      "id": "urn:omc:definition:source:open-view",
+      "type": "Source",
+      "path": "docs/OMC_PERSPECTIVES_AND_MIND.md",
+      "sha256": "0361ffe062ddf3c2c9e7a71911bb2ae1fcd209675bd9d1a3e92e45d6503ba6ed",
+      "authority": "SECONDARY_AI"
+    },
+    {
+      "id": "urn:omc:definition:excerpt:open-view",
+      "type": "Excerpt",
+      "authority": "SECONDARY_AI",
+      "derivedFrom": "urn:omc:definition:source:open-view",
+      "quote": "이번 발화는 그 관점의 구체적인 내용을 설명하지 않았으므로",
+      "locator": "L20"
+    },
+    {
+      "id": "urn:omc:definition:claim:walker",
+      "type": "Claim",
+      "label": "디멘션 워커가 보는 입운구는 독립된 관점이다. 확인한 원문에서는 그 관점의 세부 정의가 열려 있다.",
+      "authority": "SECONDARY_AI",
+      "about": "sym:Character:입체운행구름",
+      "facet": "관점",
+      "status": "OPEN",
+      "derivedFrom": [
+        "urn:omc:definition:excerpt:perspectives",
+        "urn:omc:definition:excerpt:open-view"
+      ],
+      "relatedUid": [
+        "urn:omc:development-plan:def:dw-view"
+      ],
+      "aspectOf": "urn:omc:definition:claim:perspectives"
+    },
+    {
+      "id": "urn:omc:definition:source:field",
+      "type": "Source",
+      "path": "docs/OMC_LOGICAL_FOUNDATIONS.md",
+      "sha256": "39b0ad28b428b684b54f3400eb4574064c19b39f626b25a005d6641335a786c1",
+      "authority": "SECONDARY_AI"
+    },
+    {
+      "id": "urn:omc:definition:excerpt:field",
+      "type": "Excerpt",
+      "authority": "SECONDARY_AI",
+      "derivedFrom": "urn:omc:definition:source:field",
+      "quote": "철학적 OMC는 원리가 존재로 실현되고, 존재들이 서로 작용하며, 그 작용이 다음 존재의 조건으로 돌아오는 장이다. 기술철학적 OMC는 그 장을 자유·경제·합의에 따라 공동 연산·기억·지능으로 조직하여 지속시키는 원리다.",
+      "locator": "L3"
+    },
+    {
+      "id": "urn:omc:definition:claim:field",
+      "type": "Claim",
+      "label": "후속 철학 논증은 입운구를 원리가 실현되고 존재들이 서로 작용하는 장으로 읽는다. 기술철학에서는 그 장이 공동 연산·기억·지능을 어떻게 지속시키는지 묻는다.",
+      "authority": "SECONDARY_AI",
+      "about": "sym:Character:입체운행구름",
+      "facet": "철학",
+      "status": "INTERPRETATION",
+      "derivedFrom": [
+        "urn:omc:definition:excerpt:field",
+        "urn:omc:definition:excerpt:energy"
+      ],
+      "relatedUid": [
+        "claim:field",
+        "claim:foundation"
+      ]
+    },
+    {
+      "id": "omc:continuous:source-agent-cloud",
+      "type": "Source",
+      "path": "records/2026-10-17/continuous-tool-growth/user-agent-cloud.txt",
+      "sha256": "e0856aec8eb47a47153984c055e0488655ac6d34a2209d0f46f299f0b8890751",
+      "authority": "USER_PRIMARY"
+    },
+    {
+      "id": "urn:omc:definition:excerpt:cloud",
+      "type": "Excerpt",
+      "authority": "USER_PRIMARY",
+      "derivedFrom": "omc:continuous:source-agent-cloud",
+      "quote": "agent 시대의 cloud 야 입운구는 ㅇㅇ; 제대로 hswm 과 hoh 과 그 싹다 연결돼는거야 우리 기존 연구들과 ㅇㅇ",
+      "locator": "L1",
+      "date": "2026-10-17"
+    },
+    {
+      "id": "urn:omc:definition:claim:cloud",
+      "type": "Claim",
+      "label": "사용자는 입운구를 HSWM·HOH·기존 연구와 연결되는 ‘agent 시대의 cloud’라고 부른다.",
+      "authority": "SECONDARY_AI",
+      "about": "omc:continuous:omc",
+      "facet": "아키텍처",
+      "status": "DOCUMENTED",
+      "derivedFrom": [
+        "urn:omc:definition:excerpt:cloud"
+      ],
+      "relatedUid": [
+        "omc:continuous:omc",
+        "sym:Note:omc-shortname-routing-2026-10-15"
+      ]
+    },
+    {
+      "id": "urn:omc:definition:source:post-server",
+      "type": "Source",
+      "path": "records/2026-10-10/post-client-server-kubernetes/user-verbatim.txt",
+      "sha256": "6f08fa7d379dca4bbe8c678782a6764dfc645be7410da7f675823132fa69daa3",
+      "authority": "USER_PRIMARY"
+    },
+    {
+      "id": "urn:omc:definition:excerpt:post-server",
+      "type": "Excerpt",
+      "authority": "USER_PRIMARY",
+      "derivedFrom": "urn:omc:definition:source:post-server",
+      "quote": "그 서버 클라이언트의 넥스트 아키텍쳐인거야 입체운행구름 아키텍쳐가",
+      "locator": "L1",
+      "date": "2026-10-10"
+    },
+    {
+      "id": "omc:continuous:source-correction",
+      "type": "Source",
+      "path": "records/2026-10-17/continuous-tool-growth/user-correction.txt",
+      "sha256": "31a8ccffd230ce00c17bd7ae02773d9c897f4a20a366a8dbf011c3e874a15c09",
+      "authority": "USER_PRIMARY"
+    },
+    {
+      "id": "urn:omc:definition:excerpt:growth",
+      "type": "Excerpt",
+      "authority": "USER_PRIMARY",
+      "derivedFrom": "omc:continuous:source-correction",
+      "quote": "입운구는 그 continuse 하게 도구들이 증가되는 구조라는거야",
+      "locator": "L1",
+      "date": "2026-10-17"
+    },
+    {
+      "id": "urn:omc:definition:claim:tools",
+      "type": "Claim",
+      "label": "서버·클라이언트 다음의 아키텍처에서는 에이전트가 작업하는 동안 사용할 도구가 계속 늘어난다.",
+      "authority": "SECONDARY_AI",
+      "about": "omc:continuous:omc",
+      "facet": "아키텍처",
+      "status": "DOCUMENTED",
+      "derivedFrom": [
+        "urn:omc:definition:excerpt:post-server",
+        "urn:omc:definition:excerpt:growth"
+      ],
+      "relatedUid": [
+        "urn:omc:development-plan:def:tool-growth"
+      ],
+      "aspectOf": "urn:omc:definition:claim:cloud"
+    },
+    {
+      "id": "urn:omc:development-plan:source:hardware-native",
+      "type": "Source",
+      "path": "records/2026-10-10/hardware-software-fit/user-verbatim.txt",
+      "sha256": "0ed24bd3d36fd55d7655d6ac41d8c29393c4335f3543cf453333e8f331cf57ef",
+      "authority": "USER_PRIMARY"
+    },
+    {
+      "id": "urn:omc:definition:excerpt:hardware",
+      "type": "Excerpt",
+      "authority": "USER_PRIMARY",
+      "derivedFrom": "urn:omc:development-plan:source:hardware-native",
+      "quote": "각각 다른 데이터 다른 프로그램 소프트웨어가 하드웨어 즉 클러스터링한 컴퓨터에 맞춰서 ai native 하게 ai 가 하드웨어에 맞춰서 최적화해서 각각 다르게 돌리는거야",
+      "locator": "L1",
+      "date": "2026-10-10"
+    },
+    {
+      "id": "urn:omc:definition:source:instant",
+      "type": "Source",
+      "path": "docs/ORBITAL_MOTION_CLOUD_ARCHITECTURE.md",
+      "sha256": "f82e98b65ef4b825bd0ddbf9a0e5f1b25409fe1c106baf107ca253036076dfed",
+      "authority": "SECONDARY_AI"
+    },
+    {
+      "id": "urn:omc:definition:excerpt:instant",
+      "type": "Excerpt",
+      "authority": "USER_PRIMARY",
+      "derivedFrom": "urn:omc:definition:source:instant",
+      "quote": "각각의 데이터에 맞게 하드웨어에 맞게 분산해서 소프트웨어를 분산시켜서 가장 최적의 하드웨어 맞춤 모양으로 즉석 소프트웨어들이 동작하는거지 ai 의 유연함을 통해서",
+      "locator": "L63",
+      "date": "2026-10-14",
+      "attribution": "USER_QUOTED"
+    },
+    {
+      "id": "urn:omc:definition:claim:hardware",
+      "type": "Claim",
+      "label": "하드웨어 네이티브란 AI가 데이터와 장비의 차이에 맞춰 소프트웨어를 즉석에서 구성하고 분산 실행하는 구상이다.",
+      "authority": "SECONDARY_AI",
+      "about": "omc:continuous:omc",
+      "facet": "아키텍처",
+      "status": "DIRECTION",
+      "derivedFrom": [
+        "urn:omc:definition:excerpt:hardware",
+        "urn:omc:definition:excerpt:instant"
+      ],
+      "relatedUid": [
+        "urn:omc:development-plan:def:hardware-native"
+      ],
+      "aspectOf": "urn:omc:definition:claim:cloud"
+    },
+    {
+      "id": "urn:omc:development-plan:source:placement",
+      "type": "Source",
+      "path": "records/2026-10-10/hardware-adaptive-placement/user-verbatim.txt",
+      "sha256": "98f4b5a3e21b740542111410fd2efbb843031b3c9fee7b61823402642fe7eb97",
+      "authority": "USER_PRIMARY"
+    },
+    {
+      "id": "urn:omc:definition:excerpt:placement",
+      "type": "Excerpt",
+      "authority": "USER_PRIMARY",
+      "derivedFrom": "urn:omc:development-plan:source:placement",
+      "quote": "추상적인 hswm 구조는안바뀌고 연결성 은 바뀌지 않고 이작업이 하드웨어 현재 상황에 맞게 긴박하게 그 cli 확인 그 메모리 확인 도구 ai 기반으로 최적화 해서 딱딱딱 데이터 분산되서 들어가는것도 omc 의 기능 역할중 하나거든",
+      "locator": "L1",
+      "date": "2026-10-10"
+    },
+    {
+      "id": "urn:omc:definition:claim:placement",
+      "type": "Claim",
+      "label": "하드웨어 상태에 적응하는 데이터 배치는 입운구의 한 기능이다. 추상 HSWM 구조와 연결성을 유지한 채 물리 배치를 바꾼다.",
+      "authority": "SECONDARY_AI",
+      "about": "omc:continuous:omc",
+      "facet": "리밸런싱",
+      "status": "DOCUMENTED",
+      "derivedFrom": [
+        "urn:omc:definition:excerpt:placement"
+      ],
+      "relatedUid": [
+        "urn:omc:development-plan:def:placement-execution"
+      ],
+      "aspectOf": "urn:omc:definition:claim:core"
+    },
+    {
+      "id": "urn:omc:development-plan:source:rebalancer-priority",
+      "type": "Source",
+      "path": "records/2026-10-16/rebalancer-priority/user-verbatim.txt",
+      "sha256": "7b0e07e5742cfd67515074262fcc0c327167d63676a874d529ba6293382376b0",
+      "authority": "USER_PRIMARY"
+    },
+    {
+      "id": "urn:omc:definition:excerpt:rebalance",
+      "type": "Excerpt",
+      "authority": "USER_PRIMARY",
+      "derivedFrom": "urn:omc:development-plan:source:rebalancer-priority",
+      "quote": "메모리 리밸런싱 cpu 컴퓨팅 파워 리밸런싱 gpu 리밸런싱 표준그래프나 hswm 바인딩 깨지 않으면서 하드웨어 그 망 이동ㅅㅗㄱ도 대역폭이나 그 서로간의 통신속도 지연시간 이런거 고려해서",
+      "locator": "L1",
+      "date": "2026-10-16"
+    },
+    {
+      "id": "urn:omc:development-plan:source:rebalancing",
+      "type": "Source",
+      "path": "records/2026-10-17/agent-cloud-research/user-rebalancing.txt",
+      "sha256": "1d841fbb7fec8d01e9c5df0d1a41c9597eac3f477c9987c7f401c6ded50ac8f0",
+      "authority": "USER_PRIMARY"
+    },
+    {
+      "id": "urn:omc:definition:excerpt:priority",
+      "type": "Excerpt",
+      "authority": "USER_PRIMARY",
+      "derivedFrom": "urn:omc:development-plan:source:rebalancing",
+      "quote": "리밸런싱도 핵심 동작임 최적화 리밸런싱",
+      "locator": "L1",
+      "date": "2026-10-17"
+    },
+    {
+      "id": "urn:omc:definition:source:core",
+      "type": "Source",
+      "path": "records/2026-11-11/core-resource-rebalancing/user-verbatim.txt",
+      "sha256": "da4a05de2942389ec2224eacfb5a6f511ada47c7aeac1bd0337d09048d756eb0",
+      "authority": "USER_PRIMARY"
+    },
+    {
+      "id": "urn:omc:definition:excerpt:core",
+      "type": "Excerpt",
+      "authority": "USER_PRIMARY",
+      "derivedFrom": "urn:omc:definition:source:core",
+      "quote": "입운구의 코어 기능은 컴퓨터 클러스터 인터넷 자원 리밸런싱이야",
+      "locator": "L1",
+      "date": "2026-11-11"
+    },
+    {
+      "id": "urn:omc:definition:claim:core",
+      "type": "Claim",
+      "label": "사용자가 지정한 기술적 코어는 컴퓨터 클러스터의 인터넷 자원 리밸런싱이다. 메모리·CPU·GPU 배치를 조정할 때 대역폭·지연과 의미 바인딩을 함께 고려한다.",
+      "authority": "SECONDARY_AI",
+      "about": "omc:continuous:omc",
+      "facet": "리밸런싱",
+      "status": "DOCUMENTED",
+      "derivedFrom": [
+        "urn:omc:definition:excerpt:core",
+        "urn:omc:definition:excerpt:priority",
+        "urn:omc:definition:excerpt:rebalance"
+      ],
+      "relatedUid": [
+        "urn:omc:development-plan:def:rebalancing"
+      ],
+      "aspectOf": "urn:omc:definition:claim:cloud"
+    },
+    {
+      "id": "urn:omc:development-plan:source:physical-mhc",
+      "type": "Source",
+      "path": "records/2026-11-10/physical-resource-mhc/README.md",
+      "sha256": "b7e2144d10fc1220c6d14031b18bd9d0b82a24882d2a819460bd0642f791365b",
+      "authority": "SECONDARY_AI"
+    },
+    {
+      "id": "urn:omc:definition:excerpt:physical",
+      "type": "Excerpt",
+      "authority": "USER_PRIMARY",
+      "derivedFrom": "urn:omc:development-plan:source:physical-mhc",
+      "quote": "입운구의 컴퓨팅 자원과, 그 메모리와 , 디스크와, ai 토큰은 느슨한 결합이면서 하드웨어 현실 우주를 이해하고 있어서 속도가 그 이동속도를 계산해서? 데이터 이동속도라 해야하냐 그리고 그 해당 기기의 신뢰도도 계산해서 그 완전 최적화 되야해 뭔말인지 이해가 되지 ㅇㅇ? 그리고 그 게 그 가상화폐 기반 mhc 기반으로 되야하는거야 메타휴모코인",
+      "locator": "L9",
+      "date": "2026-11-10",
+      "attribution": "USER_QUOTED"
+    },
+    {
+      "id": "urn:omc:definition:claim:physical",
+      "type": "Claim",
+      "label": "컴퓨팅·메모리·디스크·AI 토큰을 느슨하게 결합하고, 실제 데이터 이동 속도와 기기 신뢰도를 반영해 자원 이용을 최적화하는 것이 목표다.",
+      "authority": "SECONDARY_AI",
+      "about": "omc:continuous:omc",
+      "facet": "리밸런싱",
+      "status": "DIRECTION",
+      "derivedFrom": [
+        "urn:omc:definition:excerpt:physical"
+      ],
+      "relatedUid": [
+        "urn:omc:development-plan:def:selection"
+      ],
+      "aspectOf": "urn:omc:definition:claim:core"
+    },
+    {
+      "id": "urn:omc:definition:source:usl",
+      "type": "Source",
+      "path": "records/2026-10-26/publication/README.md",
+      "sha256": "c738a3f94ed61f47f0701188f87f14ee53ef545749e62b4cb758ac390227b17c",
+      "authority": "SECONDARY_AI"
+    },
+    {
+      "id": "urn:omc:definition:excerpt:usl",
+      "type": "Excerpt",
+      "authority": "USER_PRIMARY",
+      "derivedFrom": "urn:omc:definition:source:usl",
+      "quote": "USL 기반으로도 리밸런싱 해야하는데",
+      "locator": "L8",
+      "date": "2026-10-26",
+      "attribution": "USER_QUOTED"
+    },
+    {
+      "id": "urn:omc:definition:source:storage",
+      "type": "Source",
+      "path": "records/2026-10-10/storage-distribution/user-verbatim.txt",
+      "sha256": "0bc57728eeff75c2b41559ca43c2ebb86c2cfb102d66486c119eb56a4d0f1f97",
+      "authority": "USER_PRIMARY"
+    },
+    {
+      "id": "urn:omc:definition:excerpt:storage",
+      "type": "Excerpt",
+      "authority": "USER_PRIMARY",
+      "derivedFrom": "urn:omc:definition:source:storage",
+      "quote": "usl 링크 표준그래프엔지니어링 링크 끊기지 않고 20tb 로 분배하면 될거같은데",
+      "locator": "L1",
+      "date": "2026-10-10"
+    },
+    {
+      "id": "urn:omc:definition:claim:usl",
+      "type": "Claim",
+      "label": "USL 기반 리밸런싱에서는 저장 위치가 옮겨져도 자원을 가리키는 링크를 유지해야 한다.",
+      "authority": "SECONDARY_AI",
+      "about": "omc:continuous:omc",
+      "facet": "리밸런싱",
+      "status": "DIRECTION",
+      "derivedFrom": [
+        "urn:omc:definition:excerpt:usl",
+        "urn:omc:definition:excerpt:storage"
+      ],
+      "aspectOf": "urn:omc:definition:claim:core"
+    },
+    {
+      "id": "urn:omc:development-plan:source:resource-credit",
+      "type": "Source",
+      "path": "records/2026-10-10/resource-credit-shared-intelligence/user-verbatim.txt",
+      "sha256": "f8c80dee3a5b14738cb94c18ba90df48dd31d620fc6d28c15e060ebdc5b46e5b",
+      "authority": "USER_PRIMARY"
+    },
+    {
+      "id": "urn:omc:definition:excerpt:credit",
+      "type": "Excerpt",
+      "authority": "USER_PRIMARY",
+      "derivedFrom": "urn:omc:development-plan:source:resource-credit",
+      "quote": "컴퓨팅 자원을 좀 상시적으로 제공하고 크레딧을 가져와서 HSWM CHU 거대한곳에서 그 답변을 얻어내는 그런느낌인거야 p2p 자유 경제 합의를 통해",
+      "locator": "L1",
+      "date": "2026-10-10"
+    },
+    {
+      "id": "omc:source:economy",
+      "type": "Source",
+      "path": "records/2026-10-10/bhgman-contribution-knowledge/user-verbatim.txt",
+      "sha256": "74a265348c4d3d32478dfad7c36a0e86ea2d856dcc8b401c7b725ba7e49a001b",
+      "authority": "USER_PRIMARY"
+    },
+    {
+      "id": "urn:omc:definition:excerpt:bhgman",
+      "type": "Excerpt",
+      "authority": "USER_PRIMARY",
+      "derivedFrom": "omc:source:economy",
+      "quote": "자유 경제 합의 이것 내용도 핵심이고 hswm 거대 ai 에게 자신의 미약한 토큰과 그 컴퓨팅 파워를 바쳐 코인을 얻어내서 그 코인 기반으로 거대 hswm 비행기맨 에게 지식을 구하는거야 ㅇㅇ. 그 비행기맨이라고 해야겟다 초거대 통합 chu 에서 동작하는 인지능력체를",
+      "locator": "L1",
+      "date": "2026-10-10"
+    },
+    {
+      "id": "urn:omc:definition:claim:economy",
+      "type": "Claim",
+      "label": "참여자는 자유·경제·합의 아래 토큰과 컴퓨팅을 기여해 코인을 얻고 공동 지능에 지식을 요청한다. 이 기여·이용 경제의 기반으로 지정한 화폐는 MHC다.",
+      "authority": "SECONDARY_AI",
+      "about": "omc:continuous:omc",
+      "facet": "참여경제",
+      "status": "DIRECTION",
+      "derivedFrom": [
+        "urn:omc:definition:excerpt:credit",
+        "urn:omc:definition:excerpt:bhgman",
+        "urn:omc:definition:excerpt:physical"
+      ],
+      "relatedUid": [
+        "urn:omc:development-plan:def:participation",
+        "urn:omc:development-plan:def:settlement"
+      ]
+    },
+    {
+      "id": "urn:omc:definition:claim:bhgman",
+      "type": "Claim",
+      "label": "사용자가 비행기맨이라고 부른 대상은 초거대 통합 CHU에서 동작하며 기여자에게 지식을 제공하는 인지능력체다.",
+      "authority": "SECONDARY_AI",
+      "about": "omc:continuous:omc",
+      "facet": "참여경제",
+      "status": "DOCUMENTED",
+      "derivedFrom": [
+        "urn:omc:definition:excerpt:bhgman"
+      ],
+      "relatedUid": [
+        "sym:Character:비행기맨",
+        "claim:bhgman-naming"
+      ],
+      "aspectOf": "urn:omc:definition:claim:economy"
+    },
+    {
+      "id": "omc:source:architecture",
+      "type": "Source",
+      "path": "왜 입운구 아키텍쳐인가.txt",
+      "sha256": "1091fa9d14d3c7308bb4ccbe0f8c91afd3e8706f8d17d8de5dfa1f117c96fd7e",
+      "authority": "SOURCE_DOCUMENT"
+    },
+    {
+      "id": "urn:omc:definition:excerpt:distribution",
+      "type": "Excerpt",
+      "authority": "SOURCE_DOCUMENT",
+      "derivedFrom": "omc:source:architecture",
+      "quote": "그 도구들을 컴퓨터에 분산하여 놔두고 해당  도구나 데이터 들을 가진 컴퓨터를 hswm 망을 기반으로 agent 가 하드웨어 native 하게 작업들을 진행한다.",
+      "locator": "L10"
+    },
+    {
+      "id": "urn:omc:definition:claim:distributed-tools",
+      "type": "Claim",
+      "label": "아키텍처 원문은 도구를 여러 컴퓨터에 나누어 두고, 에이전트가 HSWM 망에서 도구와 데이터가 있는 장비를 사용하도록 그린다.",
+      "authority": "SECONDARY_AI",
+      "about": "omc:continuous:omc",
+      "facet": "아키텍처",
+      "status": "DIRECTION",
+      "derivedFrom": [
+        "urn:omc:definition:excerpt:distribution",
+        "urn:omc:definition:excerpt:growth"
+      ],
+      "aspectOf": "urn:omc:definition:claim:tools"
+    },
+    {
+      "id": "urn:omc:definition:excerpt:blockchain",
+      "type": "Excerpt",
+      "authority": "SOURCE_DOCUMENT",
+      "derivedFrom": "omc:source:architecture",
+      "quote": "입운구가 제대로 동작하기 위해서는 블록체인 분산네트워킹 이 필수적이다",
+      "locator": "L12"
+    },
+    {
+      "id": "urn:omc:definition:excerpt:participation",
+      "type": "Excerpt",
+      "authority": "SOURCE_DOCUMENT",
+      "derivedFrom": "omc:source:architecture",
+      "quote": "이 클러스터 노드 클러스터 입운구에 접속하는것은 자유다 누구든지 할수있다. 컴퓨팅자원을 제공하고, 코인을 받고",
+      "locator": "L14"
+    },
+    {
+      "id": "urn:omc:definition:claim:p2p",
+      "type": "Claim",
+      "label": "아키텍처 글은 누구나 참여할 수 있는 클러스터와 블록체인 분산 네트워크를 자원 기여·이용 질서의 기반으로 제시한다.",
+      "authority": "SECONDARY_AI",
+      "about": "omc:continuous:omc",
+      "facet": "참여경제",
+      "status": "DIRECTION",
+      "derivedFrom": [
+        "urn:omc:definition:excerpt:blockchain",
+        "urn:omc:definition:excerpt:participation",
+        "urn:omc:definition:excerpt:credit"
+      ],
+      "aspectOf": "urn:omc:definition:claim:economy"
+    },
+    {
+      "id": "urn:omc:definition:excerpt:network-intelligence",
+      "type": "Excerpt",
+      "authority": "SOURCE_DOCUMENT",
+      "derivedFrom": "omc:source:architecture",
+      "quote": "이용자가 늘어나면 늘어날수록 초지능이 되고 모든 작업을 싹다 잘하는 초월적인 ai 네트워크 컴퓨터 네트워크 범용 하나의 지식이 된다.",
+      "locator": "L14"
+    },
+    {
+      "id": "urn:omc:definition:claim:network-intelligence",
+      "type": "Claim",
+      "label": "아키텍처 원문이 그리는 도달점은 참여자의 컴퓨팅과 도구가 모여 하나의 범용 지식으로 작동하는 AI 네트워크다. 참여가 초지능으로 이어진다는 서술은 비전이다.",
+      "authority": "SECONDARY_AI",
+      "about": "omc:continuous:omc",
+      "facet": "참여경제",
+      "status": "DIRECTION",
+      "derivedFrom": [
+        "urn:omc:definition:excerpt:network-intelligence"
+      ],
+      "aspectOf": "urn:omc:definition:claim:cloud"
+    },
+    {
+      "id": "omc:continuous:source-flywheel",
+      "type": "Source",
+      "path": "records/2026-10-10/token-efficiency-flywheel/premise-verbatim.txt",
+      "sha256": "4c5e36cd609db6005e7ecb80bd5bfc0e3c4f516c2c01f7e842eac6f318a27fe1",
+      "authority": "USER_PRIMARY"
+    },
+    {
+      "id": "urn:omc:definition:excerpt:tokens",
+      "type": "Excerpt",
+      "authority": "USER_PRIMARY",
+      "derivedFrom": "omc:continuous:source-flywheel",
+      "quote": "거대 HSWM CHU 기반으로 동작하는 llm 이 인터넷 데이터 증강하는것처럼 더 초지능이지 않을까 하는거야 같은 ai 성능 대비해서 ㅇㅇ. 토큰대비해서",
+      "locator": "L1",
+      "date": "2026-10-10"
+    },
+    {
+      "id": "urn:omc:definition:excerpt:cycle",
+      "type": "Excerpt",
+      "authority": "SECONDARY_AI",
+      "derivedFrom": "urn:omc:definition:source:instant",
+      "quote": "더 유용한 공동 지능은 다시 이용하고 기여할 이유를 만들고, 새로운 기여는 다음 활동을 위한 자원이 된다.",
+      "locator": "L51"
+    },
+    {
+      "id": "urn:omc:definition:claim:flywheel",
+      "type": "Claim",
+      "label": "공동 자원과 지식의 축적이 다음 이용을 더 유용하게 할 수 있다는 구상이다. 같은 모델·토큰 예산에서 이득이 생긴다는 것은 사용자가 제시한 전제다.",
+      "authority": "SECONDARY_AI",
+      "about": "omc:continuous:omc",
+      "facet": "참여경제",
+      "status": "DIRECTION",
+      "derivedFrom": [
+        "urn:omc:definition:excerpt:tokens",
+        "urn:omc:definition:excerpt:credit",
+        "urn:omc:definition:excerpt:cycle"
+      ],
+      "relatedUid": [
+        "claim:gain"
+      ]
+    },
+    {
+      "id": "urn:omc:definition:excerpt:stack",
+      "type": "Excerpt",
+      "authority": "SECONDARY_AI",
+      "derivedFrom": "urn:omc:definition:source:instant",
+      "quote": "이 구상에서 CHU는 Computable Hyper Universe, 곧 계산가능한 것을 포괄하는 개념이다. 인지능력은 그 필수조건이 아니다. CHU_OS는 이 관점을 컴퓨터에서 구체화하는 운영체제 구현이며, HSWM은 지속적인 의미·관계와 인지 활동을 조직하는 경로다. 입체운행구름은 이 컴퓨터 구현이 실제 장비들의 조건에 맞춰 작동하도록 자원과 실행을 연결한다. HOH는 사람이 그 활동에 요청을 넣고 결과를 받고 평가하는 접점이 된다.",
+      "locator": "L45"
+    },
+    {
+      "id": "urn:omc:definition:source:chu",
+      "type": "Source",
+      "path": "records/2026-10-12/chu-computable-scope/user-verbatim.txt",
+      "sha256": "1994cf5c255c6c82c06e5ad179bb51cdfcfb77b047c07d819e300ca899b5976f",
+      "authority": "USER_PRIMARY"
+    },
+    {
+      "id": "urn:omc:definition:excerpt:chu",
+      "type": "Excerpt",
+      "authority": "USER_PRIMARY",
+      "derivedFrom": "urn:omc:definition:source:chu",
+      "quote": "computable 하면 싹다 chu 라고 보는거야",
+      "locator": "L1",
+      "date": "2026-10-12"
+    },
+    {
+      "id": "urn:omc:definition:claim:stack",
+      "type": "Claim",
+      "label": "현재 아키텍처 해설에서 입운구는 장비의 자원과 실행을 연결한다. CHU는 계산가능한 것을 포괄하는 개념이고 CHU_OS는 컴퓨터 구현, HSWM은 의미·관계와 인지 활동, HOH는 사람의 요청·평가 접점이다.",
+      "authority": "SECONDARY_AI",
+      "about": "omc:continuous:omc",
+      "facet": "아키텍처",
+      "status": "INTERPRETATION",
+      "derivedFrom": [
+        "urn:omc:definition:excerpt:stack",
+        "urn:omc:definition:excerpt:chu",
+        "urn:omc:definition:excerpt:cloud"
+      ],
+      "relatedUid": [
+        "omc:architecture:component:omc",
+        "omc:claim:stack-boundary"
+      ]
+    },
+    {
+      "id": "urn:omc:definition:source:slides",
+      "type": "Source",
+      "path": "docs/OMC_PRESENTATION_ANALYSIS.md",
+      "sha256": "d8099aa09bb3f59d27dcf278d924ca15ab88ea715ce0e898ef05d05ab766984b",
+      "authority": "SECONDARY_AI"
+    },
+    {
+      "id": "urn:omc:definition:excerpt:slides",
+      "type": "Excerpt",
+      "authority": "SECONDARY_AI",
+      "derivedFrom": "urn:omc:definition:source:slides",
+      "quote": "1. 실제 장비 성능과 장비 사이 연결을 측정해 물리 세계의 DT를 만든다.\n2. SSH와 CLI를 통해 프로그램 실행·데이터 저장 등 실제 조작에 연결한다.\n3. 자원 상태를 관측하고 리밸런싱한다.",
+      "locator": "L46-L48"
+    },
+    {
+      "id": "urn:omc:definition:excerpt:learning",
+      "type": "Excerpt",
+      "authority": "SECONDARY_AI",
+      "derivedFrom": "urn:omc:definition:source:slides",
+      "quote": "자신이 사용할 도구·데이터·장비·네트워크를 모델링하고, 그 조건에 맞게 수행을\n조직하며, 결과로 다음 조직을 바꾸게 하려는 구상이다.",
+      "locator": "L4-L5"
+    },
+    {
+      "id": "urn:omc:definition:claim:presentation",
+      "type": "Claim",
+      "label": "발표 분석은 실측한 장비·연결의 디지털 트윈, SSH·CLI를 통한 조작, 관측과 재배치를 잇는다. 실행 결과가 다음 판단을 바꾸게 한다는 해석이다.",
+      "authority": "SECONDARY_AI",
+      "about": "omc:continuous:omc",
+      "facet": "아키텍처",
+      "status": "INTERPRETATION",
+      "derivedFrom": [
+        "urn:omc:definition:excerpt:slides",
+        "urn:omc:definition:excerpt:learning"
+      ],
+      "relatedUid": [
+        "omc:statement:dt",
+        "omc:statement:access",
+        "omc:statement:rebalance",
+        "omc:claim:outcome-revision"
+      ]
+    },
+    {
+      "id": "urn:omc:definition:source:motto",
+      "type": "Source",
+      "path": "records/2026-10-22/flow-to-earths-end/user-verbatim.txt",
+      "sha256": "679b7bbf0b958d80077560e03387a661c9f9938daa929d2f99dcee3d8d6ec81c",
+      "authority": "USER_PRIMARY"
+    },
+    {
+      "id": "urn:omc:definition:excerpt:motto",
+      "type": "Excerpt",
+      "authority": "USER_PRIMARY",
+      "derivedFrom": "urn:omc:definition:source:motto",
+      "quote": "땅 끝 까지 흘러라 입체 운행 구름 이여",
+      "locator": "L1",
+      "date": "2026-10-22"
+    },
+    {
+      "id": "urn:omc:definition:claim:motto",
+      "type": "Claim",
+      "label": "사용자가 작업에 남긴 문구는 “땅 끝 까지 흘러라 입체 운행 구름 이여”다.",
+      "authority": "SECONDARY_AI",
+      "about": "omc:continuous:omc",
+      "facet": "운영원칙",
+      "status": "DOCUMENTED",
+      "derivedFrom": [
+        "urn:omc:definition:excerpt:motto"
+      ]
+    },
+    {
+      "id": "urn:omc:definition:source:owners",
+      "type": "Source",
+      "path": "records/2026-10-26/omc-authority-operating-model/README.md",
+      "sha256": "2a8ac9521a4eec7b6627cc37cde9869c49896965bf704dec8ce30e910c4a302a",
+      "authority": "SECONDARY_AI"
+    },
+    {
+      "id": "urn:omc:definition:excerpt:owners",
+      "type": "Excerpt",
+      "authority": "USER_PRIMARY",
+      "derivedFrom": "urn:omc:definition:source:owners",
+      "quote": "우리는 디멘션워커 권한이고 회사는 metahumo 권한이라는걸 잊지말아줘",
+      "locator": "L13",
+      "date": "2026-10-26",
+      "attribution": "USER_QUOTED"
+    },
+    {
+      "id": "urn:omc:definition:claim:authority",
+      "type": "Claim",
+      "label": "작업 권한은 개인 작업공간의 Dimension Walker와 회사의 METAHUMO로 구분한다. 이는 운영 범위를 지정한 발화다.",
+      "authority": "SECONDARY_AI",
+      "about": "omc:continuous:omc",
+      "facet": "운영원칙",
+      "status": "DOCUMENTED",
+      "derivedFrom": [
+        "urn:omc:definition:excerpt:owners"
+      ]
+    },
+    {
+      "id": "urn:omc:definition:source:omd",
+      "type": "Source",
+      "path": "sources/SYMPOSIUM/METAHUMOTONIC/ORBITAL_MOTION_CLOUD/KUBERNETES_BORG_ABSORPTION_2026-07-15.md",
+      "sha256": "0ef2f42173f5d09bce7c26aa7ed8d2de9bfeccdf7dc0e2f3b54b4b84022b4871",
+      "authority": "SOURCE_DOCUMENT",
+      "upstream": "https://github.com/gj3447/symposium/blob/ceaf2ccf1db10f621570badf9a88a394ca5c45a6/METAHUMOTONIC/ORBITAL_MOTION_CLOUD/KUBERNETES_BORG_ABSORPTION_2026-07-15.md",
+      "revision": "ceaf2ccf1db10f621570badf9a88a394ca5c45a6"
+    },
+    {
+      "id": "urn:omc:definition:excerpt:omd",
+      "type": "Excerpt",
+      "authority": "SOURCE_DOCUMENT",
+      "derivedFrom": "urn:omc:definition:source:omd",
+      "quote": "사용자 비유의 \"파이퍼\" 절반은 333/ORRR가 아니라 **OMD(Orbital Motion Droplet)** 로 간다:\n- Piper/CitC = *한* 트리에 다수가 병렬 작업, 충돌을 사전 방지 (workspace 격리 + fine-grained lock).\n- OMD = *한* git repo에 N agent 병렬, 충돌을 사전 방지 (git-worktree 격리 + server-authoritative disjoint write-set lease).",
+      "locator": "L119-L121",
+      "date": "2026-07-15"
+    },
+    {
+      "id": "urn:omc:definition:claim:omd",
+      "type": "Claim",
+      "label": "OMD(Orbital Motion Droplet)는 별도 병렬 작업 조정 개념이다. 입운구를 찾는 이름과 구분한다.",
+      "authority": "SECONDARY_AI",
+      "about": "omc:continuous:omc",
+      "facet": "이름",
+      "status": "INTERPRETATION",
+      "derivedFrom": [
+        "urn:omc:definition:excerpt:omd",
+        "urn:omc:definition:excerpt:abbreviation"
+      ]
+    }
+  ]
+}

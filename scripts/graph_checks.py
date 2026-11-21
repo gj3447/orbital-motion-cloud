@@ -23,6 +23,7 @@ CHECKS = {
     "graph/hoh-chat-flywheel.json": [PYTHON, "records/2026-10-11/hoh-chat-flywheel/validate.py"],
     "graph/k01-workload-contract.json": [PYTHON, "records/2026-10-11/k01-workload-contract/validate.py"],
     "graph/omc-foundations.json": None,
+    "graph/omc-definitions.jsonld": [PYTHON, "cli.py", "definition", "check"],
     "graph/omc-presentation.json": [PYTHON, "scripts/omc_presentation.py", "check"],
     "graph/opensource-validation.json": ["node", "scripts/agent_cloud_research.mjs", "check", "--model", "graph/opensource-validation.json"],
     "graph/p2p-hswm-measurement.json": ["node", "scripts/p2p_hswm_measure_check.mjs"],
