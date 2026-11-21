@@ -194,7 +194,7 @@
     },
     {
       "repository_path": "docs/WHAT_IS.md",
-      "sha256": "98457eb9c3a2e4a9ed48842e94d42bd2fd55131261414c7c0d0ec8602ab7f3d3",
+      "sha256": "6c3d597d11689a3eceaeb0de843f7361ba020e99c03c354dfc46885b0aaccf30",
       "authority": "SECONDARY_AI"
     },
     {
@@ -204,7 +204,7 @@
     },
     {
       "repository_path": "docs/RESEARCH_MAP.md",
-      "sha256": "fe1b7bae258dcdac738fdd7d45244be3b7e3652164b680a405b4506f4fff8de7",
+      "sha256": "7f224b1259cea8878d2f6660b245e0a27e98311956a9561c66e0eff7e2c463c4",
       "authority": "SECONDARY_AI"
     },
     {
@@ -285,7 +285,7 @@
     {
       "repository_path": "docs/AI_OPERATIONS.md",
       "authority": "SECONDARY_AI",
-      "sha256": "6c242d0b5ca9a27703921de7a1c473763678a8076bbb0752b1c4e7c0aa18e2bb"
+      "sha256": "7a2cd7c28acc4e5d482478e85e170ecbcd8dd1a2ce7eb8e5406ba9e780d516f0"
     },
     {
       "repository_path": "docs/AGENT_RUNTIME.md",
@@ -305,7 +305,7 @@
     {
       "repository_path": "docs/PROGRAM_LAUNCH.md",
       "authority": "SECONDARY_AI",
-      "sha256": "ad5603da5cc3137d8cf75649924c92248c4fdb8741988a46da3c7a65ab95a833"
+      "sha256": "71e7bb0555b61f2d2dd8783492d20b7532b700e3bbc37692ef2b26813cb145da"
     },
     {
       "repository_path": "docs/AILAB_IMPORT.md",
@@ -335,7 +335,7 @@
     {
       "repository_path": "docs/RUNTIME_ADVERSARIAL_AUDIT.md",
       "authority": "SECONDARY_AI",
-      "sha256": "f336610f48805eff7af36542872977d28a39183fc5a926f055f33bc3d9b26ea3"
+      "sha256": "a8924792051e7417c9e19e7085015657369907a08dbe4741b61015666c8c80f7"
     }
   ]
 }
