@@ -65,7 +65,8 @@ dp:PlanShape a sh:NodeShape ; sh:targetClass mp:Plan ;
 
 dp:SourceShape a sh:NodeShape ; sh:targetClass mp:SourceArtifact ;
  sh:property [ sh:path dp:sourceStatus ; sh:minCount 1 ; sh:maxCount 1 ;
-  sh:in ( "PINNED_BYTES" "LIVE_PATH" "INLINE_QUOTE" ) ] ;
+  sh:in ( "PINNED_BYTES" "LIVE_PATH" "INLINE_QUOTE" "POINT_IN_TIME" ) ] ;
+ sh:property [ sh:path dp:observedOn ; sh:maxCount 1 ; sh:datatype xsd:date ] ;
  sh:property [ sh:path dp:sha256 ; sh:maxCount 1 ; sh:pattern "^[a-f0-9]{64}$" ] .
 
 dp:RoleShape a sh:NodeShape ; sh:targetClass dp:RoleBoundary ;
@@ -77,3 +78,41 @@ dp:RoleShape a sh:NodeShape ; sh:targetClass dp:RoleBoundary ;
  sh:property [ sh:path dp:excludes ; sh:minCount 1 ; sh:datatype xsd:string ; sh:minLength 1 ] ;
  sh:property [ sh:path dp:ownsPaths ; sh:nodeKind sh:IRI ] ;
  sh:property [ sh:path prov:wasDerivedFrom ; sh:minCount 1 ; sh:class mp:SourceArtifact ] .
+
+dp:ObservationShape a sh:NodeShape ; sh:targetClass dp:StatusObservation ;
+ sh:property [ sh:path rdfs:label ; sh:minCount 1 ; sh:maxCount 1 ; sh:minLength 1 ] ;
+ sh:property [ sh:path dp:authority ; sh:hasValue "SECONDARY_AI" ; sh:maxCount 1 ] ;
+ sh:property [ sh:path dp:observes ; sh:minCount 1 ; sh:maxCount 1 ; sh:or ( [ sh:class mp:WorkItem ] [ sh:class mp:Plan ] ) ] ;
+ sh:property [ sh:path dp:progress ; sh:minCount 1 ; sh:maxCount 1 ;
+  sh:in ( "NOT_STARTED" "PREPARED" "PARTIAL" "BLOCKED" ) ] ;
+ sh:property [ sh:path dp:observedOn ; sh:minCount 1 ; sh:maxCount 1 ; sh:datatype xsd:date ] ;
+ sh:property [ sh:path dp:summary ; sh:minCount 1 ; sh:maxCount 1 ; sh:minLength 1 ] ;
+ sh:property [ sh:path mp:evidence ; sh:minCount 1 ; sh:class mp:SourceArtifact ] ;
+ sh:property [ sh:path dp:blockedBy ; sh:class dp:Blocker ] ;
+ sh:property [ sh:path prov:wasAttributedTo ; sh:minCount 1 ; sh:maxCount 1 ; sh:class prov:SoftwareAgent ] .
+
+dp:BlockerShape a sh:NodeShape ; sh:targetClass dp:Blocker ;
+ sh:property [ sh:path rdfs:label ; sh:minCount 1 ; sh:maxCount 1 ; sh:minLength 1 ] ;
+ sh:property [ sh:path dp:authority ; sh:hasValue "SECONDARY_AI" ; sh:maxCount 1 ] ;
+ sh:property [ sh:path dp:blockerKind ; sh:minCount 1 ; sh:maxCount 1 ;
+  sh:in ( "MEMORY_PRESSURE" "HARDWARE_CAPACITY" "USER_DECISION" "OWNER_BOUNDARY" ) ] ;
+ sh:property [ sh:path dp:needsUserDecision ; sh:minCount 1 ; sh:maxCount 1 ; sh:datatype xsd:boolean ] ;
+ sh:property [ sh:path dp:actor ; sh:minCount 1 ; sh:maxCount 1 ; sh:class mp:Owner ] ;
+ sh:property [ sh:path mp:evidence ; sh:minCount 1 ; sh:class mp:SourceArtifact ] ;
+ sh:property [ sh:path dp:detail ; sh:minCount 1 ; sh:maxCount 1 ; sh:minLength 1 ] .
+
+dp:RouteOptionShape a sh:NodeShape ; sh:targetClass dp:RouteOption ;
+ sh:property [ sh:path rdfs:label ; sh:minCount 1 ; sh:maxCount 1 ; sh:minLength 1 ] ;
+ sh:property [ sh:path dp:authority ; sh:hasValue "SECONDARY_AI" ; sh:maxCount 1 ] ;
+ sh:property [ sh:path dp:forWork ; sh:minCount 1 ; sh:maxCount 1 ; sh:class mp:WorkItem ] ;
+ sh:property [ sh:path dp:optionStatus ; sh:minCount 1 ; sh:maxCount 1 ;
+  sh:in ( "RECOMMENDED" "ALTERNATIVE" "NOT_RECOMMENDED" "EXCLUDED" ) ] ;
+ sh:property [ sh:path dp:host ; sh:minCount 1 ; sh:maxCount 1 ; sh:minLength 1 ] ;
+ sh:property [ sh:path dp:reason ; sh:minCount 1 ; sh:maxCount 1 ; sh:minLength 1 ] ;
+ sh:property [ sh:path dp:addresses ; sh:minCount 1 ; sh:class dp:Blocker ] ;
+ sh:property [ sh:path dp:conflictsWith ; sh:class mp:SourceArtifact ] .
+
+# A recommendation never undoes a recorded user decision.
+dp:RecommendationShape a sh:NodeShape ; sh:targetClass dp:RouteOption ;
+ sh:or ( [ sh:property [ sh:path dp:optionStatus ; sh:not [ sh:in ( "RECOMMENDED" ) ] ] ]
+         [ sh:property [ sh:path dp:conflictsWith ; sh:maxCount 0 ] ] ) .

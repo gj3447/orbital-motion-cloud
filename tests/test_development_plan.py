@@ -15,13 +15,48 @@ class DevelopmentPlanTests(unittest.TestCase):
  def test_real_plan_has_exact_answers_and_is_not_execution(self):
   result=p.check(self.model)
   self.assertEqual(result["status"],"PASS")
-  self.assertEqual(result["shacl"]["targets"],{"work":8,"definition":13,"existing":3,"role":5})
+  self.assertEqual(result["shacl"]["targets"],{"work":8,"definition":13,"existing":3,"role":5,"observation":9,"blocker":6,"option":5})
   self.assertEqual({k:result["roles"][k] for k in ("roles","externalWorks","externalPaths")},{"roles":5,"externalWorks":29,"externalPaths":20})
-  self.assertEqual(result["questions"],8)
+  self.assertEqual(result["questions"],13)
   self.assertEqual(result["delegatedWork"],12)
   self.assertEqual(result["execution"],"NOT_STARTED")
   self.assertFalse(result["runtimeEffects"])
   self.assertEqual([x["id"] for x in p.questions(self.model,"unrealized")[0]["answers"]],[p.NS+"def:dw-view",p.NS+"def:philosophy"])
+  self.assertEqual([x["id"] for x in p.questions(self.model,"blocked")[0]["answers"]],[p.NS+s for s in ("d01","d04","d05","d07","d08")])
+  self.assertEqual([x["id"] for x in p.questions(self.model,"recommended-route")[0]["answers"]],[p.NS+"option:dev01-after-d01"])
+ def test_status_sits_beside_the_plan_and_never_claims_completion(self):
+  # The plan's own nodes keep their design state; observations carry what happened.
+  self.assertTrue(all(n["status"]=="PLANNED" for n in self.model["@graph"] if n["type"]=="WorkItem"))
+  rows=p.status(self.model)["items"]
+  self.assertEqual([r["work"] for r in rows][:8],[p.NS+"d0%d"%i for i in range(1,9)])
+  self.assertEqual(next(r for r in rows if r["work"]==p.NS+"d05")["progress"],"BLOCKED")
+  for change,error in [
+    (lambda: self.node("observation:d02").update(progress="DONE"),"Unproven completion"),
+    (lambda: self.node("observation:d05").update(blockedBy=[]),"Blocked without a blocker"),
+    (lambda: (self.model["@graph"].remove(self.node("observation:d06")),self.node("question:status")["expectedIds"].remove(p.NS+"observation:d06")),"Status coverage"),
+    (lambda: self.model["@graph"].append(dict(self.node("observation:d06"),id=p.NS+"observation:d06-again")),"More than one current observation"),
+    (lambda: self.node("observation:d02").update(observes=p.NS+"blocker:route-choice"),"reversed observes"),
+    (lambda: self.node("blocker:d07-decision").update(needsUserDecision=False),"must wait for the user"),
+    (lambda: self.node("source:obs-memory").update(path="docs/AI_OPERATIONS.md"),"Point-in-time"),
+    (lambda: self.node("source:what-is").update(result="x"),"Only a live observation")]:
+   with self.subTest(error=error):
+    self.model=p.load();change()
+    with self.assertRaisesRegex(ValueError,error):p.model_check(self.model)
+ def test_recommendation_cannot_undo_a_user_decision(self):
+  # 2026-11-21: restoring VM309 to 12 GiB was first recommended although the user had approved shrinking it.
+  self.node("option:eval-vm-12g")["optionStatus"]="RECOMMENDED";self.node("option:dev01-after-d01")["optionStatus"]="ALTERNATIVE"
+  with self.assertRaisesRegex(ValueError,"conflicts with a user decision"):p.model_check(self.model)
+  from rdflib import Graph
+  result=p.shape_check(Graph().parse(data=json.dumps(self.model),format="json-ld"))
+  self.assertFalse(result["conforms"]);self.assertIn("RecommendationShape",result["report"])
+  for change,error in [
+    (lambda: self.node("option:mac")["conflictsWith"].append(p.NS+"source:what-is") if "conflictsWith" in self.node("option:mac") else self.node("option:mac").update(conflictsWith=[p.NS+"source:what-is"]),"point at a user decision"),
+    (lambda: self.node("option:eval-vm-reserve-3g").update(optionStatus="RECOMMENDED"),"More than one recommended"),
+    (lambda: self.node("option:mac").update(addresses=[p.NS+"blocker:d08-decision"]),"does not have"),
+    (lambda: self.node("observation:d07").update(blockedBy=[]),"Unused blocker")]:
+   with self.subTest(error=error):
+    self.model=p.load();change()
+    with self.assertRaisesRegex(ValueError,error):p.model_check(self.model)
  def test_duplicate_identity_and_reversed_relation_rejected(self):
   self.model["@graph"].append(copy.deepcopy(self.node("d01")))
   with self.assertRaisesRegex(ValueError,"identity"):p.model_check(self.model)

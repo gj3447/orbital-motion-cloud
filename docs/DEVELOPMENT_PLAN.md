@@ -2,6 +2,7 @@
 
 2026-11-10 · SECONDARY_AI 설계(Claude). 독자: 사용자와 OMC 작업을 시작하는 담당자.
 **계획 그래프와 검사·조회만 만들었다. D01–D08은 모두 PLANNED이며 구현·운영·효과를 뜻하지 않는다.**
+실제 진행은 [현재 상황 관측](#현재-상황-관측--2026-11-21)의 관측 노드에 따로 있다.
 
 사용자 요청: “파편화 된거 묶어주고 어케 그 개발을 진행해야할지 감좀 잡아줄수 있겟냐 ㅇㅇ?”,
 “일단 작업 계획 표준그래프 엔지니어링으로 계획 수립해줘봐봐 ㅇㅇ”.
@@ -108,6 +109,36 @@ SourceArtifact, OutputContract, AcceptanceCriterion, CompetencyQuestion과 OMC·
 참조한 계획과 작업 UID가 지금도 그 그래프에 있는지만 확인한다. 그래서 원 계획의 단계가 바뀌어도
 이 계획은 깨지지 않지만, 참조한 작업이 사라지면 검사가 실패한다.
 
+## 현재 상황 관측 — 2026-11-21
+
+사용자 요청: “그러면 일단 최신 내용을 표준그래프 엔지니어링으로 구축좀 해줘봐 현재 상황을 ㅇㅇ”.
+작업 노드의 `PLANNED`와 수용 기준의 `NOT_EVALUATED`는 설계 상태로 그대로 둔다. 실제로 일어난 일은 작업마다
+하나의 관측 노드에 따로 두고, 관측은 완료를 주장할 수 없다(`DONE`·`VERIFIED` 같은 값은 거절).
+
+| 새 유형·관계 | 방향·기수 | 의미 |
+|---|---|---|
+| StatusObservation | 작업·계획당 정확히 1 | 최신 진행 관측. progress는 NOT_STARTED·PREPARED·PARTIAL·BLOCKED 중 하나 |
+| observes | StatusObservation → WorkItem 또는 Plan, 1 | 관측 대상 |
+| Blocker | — | 진행을 막는 원인. 종류(메모리 압박·장비 용량·사용자 결정·소유 경계), 사용자 결정 필요 여부, 처리할 owner |
+| blockedBy | StatusObservation → Blocker, 0..N | BLOCKED이면 1 이상 |
+| RouteOption | — | 막힌 작업의 대안. RECOMMENDED는 작업당 최대 1 |
+| addresses | RouteOption → Blocker, 1..N | 그 작업의 관측이 가진 막힘만 가리킨다 |
+| conflictsWith | RouteOption → SourceArtifact, 0..N | 사용자 결정이 담긴 출처. 이 관계가 있으면 RECOMMENDED가 될 수 없다 |
+
+마지막 규칙은 같은 날의 실수에서 나왔다. 평가 VM을 12 GiB로 되돌리자는 추천이 11월 10일 사용자 승인으로
+그 VM을 8 GiB로 줄인 결정을 뒤집는다는 것을 확인하지 않고 나왔다. 검사기와 SHACL `RecommendationShape`가 이 경우를 거절한다.
+
+시점 관측(swap·VM 용량·시장 상태 등)은 `LIVE_OBSERVATION` 출처에 실행한 명령·날짜·결과로 남긴다.
+파일 바이트가 아니므로 `check`는 다시 측정하지 않는다. 현재 값이 필요하면 출처의 명령을 다시 실행한다.
+
+```sh
+python3 scripts/development_plan.py status                    # 작업별 관측·막힘·D05 후보
+python3 scripts/development_plan.py query blocked             # 막힌 작업
+python3 scripts/development_plan.py query user-decisions      # 사용자 결정을 기다리는 막힘
+python3 scripts/development_plan.py query recommended-route   # D05 두 번째 경로 추천
+python3 scripts/development_plan.py query decision-conflicts  # 이전 사용자 결정과 충돌하는 후보
+```
+
 ## 조회와 검사
 
 ```sh
@@ -117,11 +148,14 @@ python3 scripts/development_plan.py query unrealized  # 작업에 연결하지 �
 python3 scripts/development_plan.py show d05
 ```
 
-나머지 질의는 delegated, new, decision, effect, rebalancing, settlement다. `scripts/development_plan.py`는
+나머지 질의는 delegated, new, decision, effect, rebalancing, settlement와 위 관측 질의 5개다. `scripts/development_plan.py`는
 check/query/show/export만 제공하며 작업을 시작하지 않는다. 기존 인역강 graph-engineering의 잠긴 Python 환경을 재사용한다.
 
-검사 범위: 84개 노드·831 triples, 실제 SHACL(작업 8·정의 요소 13·기존 작업 참조 3·역할 5), SPARQL 8개 질문의 정확한 UID 답,
-고정 원문 13개의 바이트 대조, 위임한 작업 UID 12개의 존재 확인, 위임한 계획의 작업 29개·경로 20개의 역할 경계. 회귀 12개는
+검사 범위: 118개 노드·1,139 triples, 실제 SHACL(작업 8·정의 요소 13·기존 작업 참조 3·역할 5·관측 9·막힘 6·경로 후보 5), SPARQL 13개 질문의 정확한 UID 답,
+고정 원문 13개의 바이트 대조, 위임한 작업 UID 12개의 존재 확인, 위임한 계획의 작업 29개·경로 20개의 역할 경계.
+관측 회귀 2개는 완료 주장, 막힘 없는 BLOCKED, 관측 누락·중복, 뒤집힌 observes, 사용자 결정 없이 풀리는 결정 막힘,
+경로를 가진 시점 관측, 사용자 결정과 충돌하는 추천(검사기와 SHACL 양쪽), 사용자 결정이 아닌 충돌 출처, 추천 2개,
+작업에 없는 막힘을 가리키는 후보, 쓰이지 않는 막힘을 거절한다. 기존 회귀 12개는
 `python -B -m unittest tests.test_development_plan`으로 실행하며 순환·뒤집힌 관계·권위 승격·근거 없는 완료·
 정의 누락·없는 위임 대상·바뀐 원문·틀린 질의 답·빈 SHACL 대상, 그리고 HOH가 입운구 경로를 맡거나
 입운구가 HOH 경로를 고치는 경우, 주인 없는 경로, 두 역할이 겹치는 경로, 사용자 결정 없는 역할 정의를 거절한다.

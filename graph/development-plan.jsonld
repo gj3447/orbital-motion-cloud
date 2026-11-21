@@ -75,6 +75,33 @@
   "ownsPaths": {
    "@id": "dp:ownsPaths",
    "@type": "@id"
+  },
+  "observes": {
+   "@id": "dp:observes",
+   "@type": "@id"
+  },
+  "blockedBy": {
+   "@id": "dp:blockedBy",
+   "@type": "@id"
+  },
+  "forWork": {
+   "@id": "dp:forWork",
+   "@type": "@id"
+  },
+  "addresses": {
+   "@id": "dp:addresses",
+   "@type": "@id"
+  },
+  "conflictsWith": {
+   "@id": "dp:conflictsWith",
+   "@type": "@id"
+  },
+  "actor": {
+   "@id": "dp:actor",
+   "@type": "@id"
+  },
+  "observedOn": {
+   "@type": "xsd:date"
   }
  },
  "@graph": [
@@ -1398,6 +1425,482 @@
    "attributedTo": "urn:omc:agent:claude",
    "scope": "OWNER_LOCAL_PLAN",
    "description": "정의 색인의 기술 요소를 요청→선택→배치·실행→검증→정산→반영의 순환으로 읽고, 기존 메모리·작업 이동 계획을 재사용해 빈 구간만 새 작업으로 둔 순서. 질의 결과는 구조상 순서이며 실행 허가나 자원 예약이 아니다."
+  },
+  {
+   "id": "urn:omc:development-plan:source:obs-memory",
+   "type": "SourceArtifact",
+   "label": "dev-01·Proxmox 메모리 압박 관측",
+   "authority": "SECONDARY_AI",
+   "sourceKind": "LIVE_OBSERVATION",
+   "sourceStatus": "POINT_IN_TIME",
+   "command": "free -m (dev-01, proxmox); cat /proc/pressure/memory; /proc/*/status VmSwap",
+   "observedOn": "2026-11-21",
+   "result": "dev-01 swap 8,191/8,192 MiB. Proxmox 호스트 RAM 94 GiB가 VM100 8·VM200 24·VM309 8·CT307 48·호스트 예비 6 GiB로 전량 배정, 호스트 swap 16,334/16,383 MiB. dev-01 메모리 PSI some avg60 9.82. 세션마다 하나인 REA MCP 서버 15개가 swap 약 1.7 GB를 차지하고, 그중 4.9일 이상 된 세션 5개(Grok 3·Claude 2.1.326 2)의 몫은 약 0.97 GB다. 모두 살아 있는 세션에 속해 고아 프로세스는 아니다."
+  },
+  {
+   "id": "urn:omc:development-plan:source:obs-eval-vm",
+   "type": "SourceArtifact",
+   "label": "평가 VM(inspect-eval-01) 용량 관측",
+   "authority": "SECONDARY_AI",
+   "sourceKind": "LIVE_OBSERVATION",
+   "sourceStatus": "POINT_IN_TIME",
+   "command": "ssh inspect-eval-01 free -m; sudo cat /var/lib/omc-hoh-worker/owner.json; runs/*/run.json status",
+   "observedOn": "2026-11-21",
+   "result": "MemTotal 7,874 MiB, available 6,883 MiB. owner 예비 4 GiB·작업 최대 4 GiB·enabled, 실행 124건이 모두 종료 상태(SUCCEEDED 72·FAILED 48·CANCELLED 4). Playwright 브라우저와 feedback-browser 작업은 확인되지 않았다."
+  },
+  {
+   "id": "urn:omc:development-plan:source:obs-feedback-run",
+   "type": "SourceArtifact",
+   "label": "11월 11일 HOH 합성 브라우저 실행의 재확인",
+   "authority": "SECONDARY_AI",
+   "sourceKind": "LIVE_OBSERVATION",
+   "sourceStatus": "POINT_IN_TIME",
+   "command": "python3 cli.py launch show feedback-browser-verify-20261111-03; python3 cli.py launch verify-feedback feedback-browser-verify-20261111-03 --artifacts <HOH 회수 폴더>",
+   "observedOn": "2026-11-21",
+   "result": "개인 WSL에서 SUCCEEDED, native 경과 28.231초, cgroup peak 2,700,804,096 bytes / 한도 3 GiB. verify-feedback 결과 HISTORICAL_VERIFIED."
+  },
+  {
+   "id": "urn:omc:development-plan:source:obs-compare-plan",
+   "type": "SourceArtifact",
+   "label": "D05 두 물리 호스트 조회",
+   "authority": "SECONDARY_AI",
+   "sourceKind": "LIVE_OBSERVATION",
+   "sourceStatus": "POINT_IN_TIME",
+   "command": "python3 cli.py launch compare-plan hoh-feedback-browser --memory 3G",
+   "observedOn": "2026-11-21",
+   "result": "INSUFFICIENT_PHYSICAL_ROUTES(종료 코드 2). 적격 물리 호스트는 host:windows-metahumo 하나, 예약 생성 없음."
+  },
+  {
+   "id": "urn:omc:development-plan:source:obs-mhc",
+   "type": "SourceArtifact",
+   "label": "MHC 시험 시장과 저장소 상태",
+   "authority": "SECONDARY_AI",
+   "sourceKind": "LIVE_OBSERVATION",
+   "sourceStatus": "POINT_IN_TIME",
+   "command": "python3 cli.py market status; git -C ../metahumocoin status --short; MHC python unittest·node --test",
+   "observedOn": "2026-11-21",
+   "result": "LOCAL_ANVIL_ALPHA, ONE_OPERATOR, HSWM_NOT_CONNECTED. 시험 크레딧 100이 provider-a 40·provider-b 60으로 로컬 정산. MHC 마지막 커밋 2026-10-26, 시장·계약·브리지 코드 다수가 미추적. Python 203개 중 4개는 부하 중 CPU 시간 한도로 실패 후 단독 재실행 통과, Node 46개 통과."
+  },
+  {
+   "id": "urn:omc:development-plan:source:obs-checks",
+   "type": "SourceArtifact",
+   "label": "OMC 모듈 검사와 회귀 상태",
+   "authority": "SECONDARY_AI",
+   "sourceKind": "LIVE_OBSERVATION",
+   "sourceStatus": "POINT_IN_TIME",
+   "command": "python3 cli.py check; python3 -B -m unittest tests.test_*",
+   "observedOn": "2026-11-21",
+   "result": "모듈 검사 ok. 회귀 1,111개 중 실패 6개는 모두 실행 환경 원인이며 지정 그래프 환경·agent-runtime venv·tests 디렉터리 실행에서 통과. main은 origin/main보다 5개 커밋 앞서며 푸시하지 않았다."
+  },
+  {
+   "id": "urn:omc:development-plan:source:plan-doc",
+   "type": "SourceArtifact",
+   "label": "개발 순서 계획 문서",
+   "authority": "SECONDARY_AI",
+   "sourceKind": "OWNER_DOCUMENT",
+   "sourceStatus": "LIVE_PATH",
+   "path": "docs/DEVELOPMENT_PLAN.md"
+  },
+  {
+   "id": "urn:omc:development-plan:source:definition-graph",
+   "type": "SourceArtifact",
+   "label": "OMC 정의 그래프",
+   "authority": "SECONDARY_AI",
+   "sourceKind": "OWNER_DOCUMENT",
+   "sourceStatus": "LIVE_PATH",
+   "path": "graph/omc-definitions.jsonld"
+  },
+  {
+   "id": "urn:omc:development-plan:source:vm309-decision",
+   "type": "SourceArtifact",
+   "label": "VM309 축소 사용자 승인 기록",
+   "authority": "SECONDARY_AI",
+   "sourceKind": "RECORD_WITH_USER_QUOTE",
+   "sourceStatus": "LIVE_PATH",
+   "path": "docs/AI_OPERATIONS.md",
+   "locator": "## Proxmox 운영 구성 통합 — 2026-10-26 › 같은 날 후속(사용자 승인 \"재시작해도 문제없으면\"): VM309 12 → 8 GiB"
+  },
+  {
+   "id": "urn:omc:development-plan:blocker:memory-pressure",
+   "type": "Blocker",
+   "label": "dev-01과 Proxmox 호스트 swap 포화",
+   "authority": "SECONDARY_AI",
+   "blockerKind": "MEMORY_PRESSURE",
+   "needsUserDecision": true,
+   "actor": "urn:omc:memory-plan:owner:omc",
+   "evidence": [
+    "urn:omc:development-plan:source:obs-memory",
+    "urn:omc:development-plan:source:memory-plan-doc"
+   ],
+   "detail": "다른 세션의 프로세스라 정리하려면 사용자 결정이 필요하다. 이 상태의 dev-01 시간 측정은 배치가 아니라 swap 영향을 잰다.",
+   "attributedTo": "urn:omc:agent:claude"
+  },
+  {
+   "id": "urn:omc:development-plan:blocker:eval-vm-capacity",
+   "type": "Blocker",
+   "label": "평가 VM이 3 GiB 작업을 입장시키지 못함",
+   "authority": "SECONDARY_AI",
+   "blockerKind": "HARDWARE_CAPACITY",
+   "needsUserDecision": false,
+   "actor": "urn:omc:memory-plan:owner:omc",
+   "evidence": [
+    "urn:omc:development-plan:source:obs-eval-vm",
+    "urn:omc:development-plan:source:obs-feedback-run"
+   ],
+   "detail": "작업 3 GiB + owner 예비 4 GiB > 가용 6,883 MiB. 실제 peak가 2.52 GiB라 요청량을 낮출 수 없다.",
+   "attributedTo": "urn:omc:agent:claude"
+  },
+  {
+   "id": "urn:omc:development-plan:blocker:route-choice",
+   "type": "Blocker",
+   "label": "D05 두 번째 경로 선택",
+   "authority": "SECONDARY_AI",
+   "blockerKind": "USER_DECISION",
+   "needsUserDecision": true,
+   "actor": "urn:omc:memory-plan:owner:omc",
+   "evidence": [
+    "urn:omc:development-plan:source:obs-compare-plan",
+    "urn:omc:development-plan:source:obs-eval-vm"
+   ],
+   "detail": "후보마다 메모리 배정·예비량·세션 정리 중 하나를 바꿔야 해 사용자가 고른다.",
+   "attributedTo": "urn:omc:agent:claude"
+  },
+  {
+   "id": "urn:omc:development-plan:blocker:mhc-uncommitted",
+   "type": "Blocker",
+   "label": "MHC 시장·정산 코드 미커밋",
+   "authority": "SECONDARY_AI",
+   "blockerKind": "OWNER_BOUNDARY",
+   "needsUserDecision": false,
+   "actor": "urn:omc:development-plan:owner:mhc",
+   "evidence": [
+    "urn:omc:development-plan:source:obs-mhc"
+   ],
+   "detail": "역할 경계상 OMC 세션은 MHC에 커밋하지 않는다. MHC 세션이 커밋해야 D04가 판본을 고정해 소비할 수 있다.",
+   "attributedTo": "urn:omc:agent:claude"
+  },
+  {
+   "id": "urn:omc:development-plan:blocker:d07-decision",
+   "type": "Blocker",
+   "label": "외부 참여 범위 결정",
+   "authority": "SECONDARY_AI",
+   "blockerKind": "USER_DECISION",
+   "needsUserDecision": true,
+   "actor": "urn:omc:memory-plan:owner:omc",
+   "evidence": [
+    "urn:omc:development-plan:source:plan-doc"
+   ],
+   "detail": "어떤 기기·사람까지 참여시키고 무엇을 밖에 공개할지.",
+   "attributedTo": "urn:omc:agent:claude"
+  },
+  {
+   "id": "urn:omc:development-plan:blocker:d08-decision",
+   "type": "Blocker",
+   "label": "정의 변경안의 KG 반영 결정",
+   "authority": "SECONDARY_AI",
+   "blockerKind": "USER_DECISION",
+   "needsUserDecision": true,
+   "actor": "urn:omc:memory-plan:owner:omc",
+   "evidence": [
+    "urn:omc:development-plan:source:plan-doc",
+    "urn:omc:development-plan:source:definition-graph"
+   ],
+   "detail": "정의들이 공존인지 대체인지, 변경안을 KG에 올릴지.",
+   "attributedTo": "urn:omc:agent:claude"
+  },
+  {
+   "id": "urn:omc:development-plan:observation:d01",
+   "type": "StatusObservation",
+   "label": "D01 관측",
+   "authority": "SECONDARY_AI",
+   "observes": "urn:omc:development-plan:d01",
+   "progress": "PARTIAL",
+   "observedOn": "2026-11-21",
+   "summary": "브라우저 메모리 회수가 기존 ops 루프에 연결돼 실제 요청 2건으로 수용됐다(11-11). 메모리 계획 19개 작업 전체는 미완이고 swap이 다시 포화됐다.",
+   "evidence": [
+    "urn:omc:development-plan:source:memory-plan-doc",
+    "urn:omc:development-plan:source:obs-memory"
+   ],
+   "blockedBy": [
+    "urn:omc:development-plan:blocker:memory-pressure"
+   ],
+   "attributedTo": "urn:omc:agent:claude"
+  },
+  {
+   "id": "urn:omc:development-plan:observation:d02",
+   "type": "StatusObservation",
+   "label": "D02 관측",
+   "authority": "SECONDARY_AI",
+   "observes": "urn:omc:development-plan:d02",
+   "progress": "PARTIAL",
+   "observedOn": "2026-11-21",
+   "summary": "개인 WSL에서 HOH 합성 검증이 준비→배치·실행→검증·회수를 한 번 통과했다(W01–W04·W07). 비용 기반 자동 선택 W05, 장애 캠페인 W08, main 통합 W10은 남았다.",
+   "evidence": [
+    "urn:omc:development-plan:source:mobility-doc",
+    "urn:omc:development-plan:source:obs-feedback-run"
+   ],
+   "blockedBy": [],
+   "attributedTo": "urn:omc:agent:claude"
+  },
+  {
+   "id": "urn:omc:development-plan:observation:d03",
+   "type": "StatusObservation",
+   "label": "D03 관측",
+   "authority": "SECONDARY_AI",
+   "observes": "urn:omc:development-plan:d03",
+   "progress": "NOT_STARTED",
+   "observedOn": "2026-11-21",
+   "summary": "선행 D02가 끝나지 않아 실측을 다음 선택에 반영하는 W09는 시작하지 않았다.",
+   "evidence": [
+    "urn:omc:development-plan:source:mobility-doc"
+   ],
+   "blockedBy": [],
+   "attributedTo": "urn:omc:agent:claude"
+  },
+  {
+   "id": "urn:omc:development-plan:observation:d04",
+   "type": "StatusObservation",
+   "label": "D04 관측",
+   "authority": "SECONDARY_AI",
+   "observes": "urn:omc:development-plan:d04",
+   "progress": "NOT_STARTED",
+   "observedOn": "2026-11-21",
+   "summary": "MHC 로컬 시험 시장은 단일 운영자로 정산까지 동작하지만 OMC 실행 기록을 받는 정산 연결은 없다.",
+   "evidence": [
+    "urn:omc:development-plan:source:obs-mhc"
+   ],
+   "blockedBy": [
+    "urn:omc:development-plan:blocker:mhc-uncommitted"
+   ],
+   "attributedTo": "urn:omc:agent:claude"
+  },
+  {
+   "id": "urn:omc:development-plan:observation:d05",
+   "type": "StatusObservation",
+   "label": "D05 관측",
+   "authority": "SECONDARY_AI",
+   "observes": "urn:omc:development-plan:d05",
+   "progress": "BLOCKED",
+   "observedOn": "2026-11-21",
+   "summary": "비교 조회·이전 실행 재검증 도구는 커밋됐지만 적격 물리 호스트가 하나뿐이라 비교를 시작하지 못했다.",
+   "evidence": [
+    "urn:omc:development-plan:source:mobility-doc",
+    "urn:omc:development-plan:source:obs-compare-plan",
+    "urn:omc:development-plan:source:obs-eval-vm"
+   ],
+   "blockedBy": [
+    "urn:omc:development-plan:blocker:eval-vm-capacity",
+    "urn:omc:development-plan:blocker:memory-pressure",
+    "urn:omc:development-plan:blocker:route-choice"
+   ],
+   "attributedTo": "urn:omc:agent:claude"
+  },
+  {
+   "id": "urn:omc:development-plan:observation:d06",
+   "type": "StatusObservation",
+   "label": "D06 관측",
+   "authority": "SECONDARY_AI",
+   "observes": "urn:omc:development-plan:d06",
+   "progress": "NOT_STARTED",
+   "observedOn": "2026-11-21",
+   "summary": "선행 D02가 끝나지 않아 도구 증가 효능 비교는 시작하지 않았다.",
+   "evidence": [
+    "urn:omc:development-plan:source:plan-doc"
+   ],
+   "blockedBy": [],
+   "attributedTo": "urn:omc:agent:claude"
+  },
+  {
+   "id": "urn:omc:development-plan:observation:d07",
+   "type": "StatusObservation",
+   "label": "D07 관측",
+   "authority": "SECONDARY_AI",
+   "observes": "urn:omc:development-plan:d07",
+   "progress": "NOT_STARTED",
+   "observedOn": "2026-11-21",
+   "summary": "참여 범위에 대한 사용자 결정 전이다.",
+   "evidence": [
+    "urn:omc:development-plan:source:plan-doc"
+   ],
+   "blockedBy": [
+    "urn:omc:development-plan:blocker:d07-decision"
+   ],
+   "attributedTo": "urn:omc:agent:claude"
+  },
+  {
+   "id": "urn:omc:development-plan:observation:d08",
+   "type": "StatusObservation",
+   "label": "D08 관측",
+   "authority": "SECONDARY_AI",
+   "observes": "urn:omc:development-plan:d08",
+   "progress": "PREPARED",
+   "observedOn": "2026-11-21",
+   "summary": "정의 그래프와 definition 조회 명령을 커밋했다(779706d). KG 반영 변경안은 사용자 결정 전이다.",
+   "evidence": [
+    "urn:omc:development-plan:source:definition-graph",
+    "urn:omc:development-plan:source:plan-doc"
+   ],
+   "blockedBy": [
+    "urn:omc:development-plan:blocker:d08-decision"
+   ],
+   "attributedTo": "urn:omc:agent:claude"
+  },
+  {
+   "id": "urn:omc:development-plan:observation:plan",
+   "type": "StatusObservation",
+   "label": "PLAN 관측",
+   "authority": "SECONDARY_AI",
+   "observes": "urn:omc:development-plan:plan:20261110",
+   "progress": "PARTIAL",
+   "observedOn": "2026-11-21",
+   "summary": "계획 그래프·모듈 검사가 통과하고 회귀는 지정 환경에서 모두 통과한다. 8개 작업 중 실행 관측이 있는 것은 D01·D02이며 어느 작업도 수용 판정을 받지 않았다.",
+   "evidence": [
+    "urn:omc:development-plan:source:obs-checks",
+    "urn:omc:development-plan:source:plan-doc"
+   ],
+   "blockedBy": [],
+   "attributedTo": "urn:omc:agent:claude"
+  },
+  {
+   "id": "urn:omc:development-plan:option:dev01-after-d01",
+   "type": "RouteOption",
+   "label": "D01 뒤 dev-01을 두 번째 경로로 사용",
+   "authority": "SECONDARY_AI",
+   "forWork": "urn:omc:development-plan:d05",
+   "optionStatus": "RECOMMENDED",
+   "host": "dev-01 (Proxmox CT307)",
+   "reason": "Node 24·Playwright Chromium이 있고 Windows와 다른 물리 장비다. 메모리 배정·VM 재시작이 필요 없고 swap 정리 뒤 측정한다.",
+   "addresses": [
+    "urn:omc:development-plan:blocker:memory-pressure",
+    "urn:omc:development-plan:blocker:route-choice"
+   ],
+   "attributedTo": "urn:omc:agent:claude"
+  },
+  {
+   "id": "urn:omc:development-plan:option:eval-vm-12g",
+   "type": "RouteOption",
+   "label": "평가 VM을 12 GiB로 되돌림",
+   "authority": "SECONDARY_AI",
+   "forWork": "urn:omc:development-plan:d05",
+   "optionStatus": "NOT_RECOMMENDED",
+   "host": "inspect-eval-01 (Proxmox VM309)",
+   "reason": "2026-11-10 사용자 승인으로 dev-01을 위해 줄인 배정을 뒤집는다. 호스트가 이미 전량 배정이라 dev-01 상한을 깎아야 하고 balloon이 꺼져 VM 재시작이 필요하다.",
+   "addresses": [
+    "urn:omc:development-plan:blocker:eval-vm-capacity",
+    "urn:omc:development-plan:blocker:route-choice"
+   ],
+   "attributedTo": "urn:omc:agent:claude",
+   "conflictsWith": [
+    "urn:omc:development-plan:source:vm309-decision"
+   ]
+  },
+  {
+   "id": "urn:omc:development-plan:option:eval-vm-reserve-3g",
+   "type": "RouteOption",
+   "label": "평가 VM owner 예비량을 3 GiB로 낮춤",
+   "authority": "SECONDARY_AI",
+   "forWork": "urn:omc:development-plan:d05",
+   "optionStatus": "ALTERNATIVE",
+   "host": "inspect-eval-01 (Proxmox VM309)",
+   "reason": "재시작은 없지만 같은 VM의 SUPULLIM CI runner와 나누는 안전 여유가 줄고 Playwright 설치·작업 확장이 필요하다.",
+   "addresses": [
+    "urn:omc:development-plan:blocker:eval-vm-capacity",
+    "urn:omc:development-plan:blocker:route-choice"
+   ],
+   "attributedTo": "urn:omc:agent:claude"
+  },
+  {
+   "id": "urn:omc:development-plan:option:mac",
+   "type": "RouteOption",
+   "label": "Mac 두 대",
+   "authority": "SECONDARY_AI",
+   "forWork": "urn:omc:development-plan:d05",
+   "optionStatus": "EXCLUDED",
+   "host": "mac-operator, macbook",
+   "reason": "작업 한도 1 GiB가 실제 peak 2.52 GiB보다 작다.",
+   "addresses": [
+    "urn:omc:development-plan:blocker:route-choice"
+   ],
+   "attributedTo": "urn:omc:agent:claude"
+  },
+  {
+   "id": "urn:omc:development-plan:option:metahumo-hosts",
+   "type": "RouteOption",
+   "label": "회사 장비",
+   "authority": "SECONDARY_AI",
+   "forWork": "urn:omc:development-plan:d05",
+   "optionStatus": "EXCLUDED",
+   "host": "dgx, delltower, dtd, airo",
+   "reason": "METAHUMO 권한 장비라 개인 HOH 작업에 쓰면 헌법의 권한 경계를 넘는다.",
+   "addresses": [
+    "urn:omc:development-plan:blocker:route-choice"
+   ],
+   "attributedTo": "urn:omc:agent:claude"
+  },
+  {
+   "id": "urn:omc:development-plan:question:status",
+   "type": "CompetencyQuestion",
+   "label": "각 작업과 계획의 최신 관측은?",
+   "authority": "SECONDARY_AI",
+   "sparql": "PREFIX mp: <https://gj3447.github.io/orbital_motion_cloud/memory-plan/v1/> PREFIX dp: <https://gj3447.github.io/orbital_motion_cloud/development-plan/v1/> SELECT DISTINCT ?id WHERE { ?id a dp:StatusObservation }",
+   "expectedIds": [
+    "urn:omc:development-plan:observation:d01",
+    "urn:omc:development-plan:observation:d02",
+    "urn:omc:development-plan:observation:d03",
+    "urn:omc:development-plan:observation:d04",
+    "urn:omc:development-plan:observation:d05",
+    "urn:omc:development-plan:observation:d06",
+    "urn:omc:development-plan:observation:d07",
+    "urn:omc:development-plan:observation:d08",
+    "urn:omc:development-plan:observation:plan"
+   ]
+  },
+  {
+   "id": "urn:omc:development-plan:question:blocked",
+   "type": "CompetencyQuestion",
+   "label": "지금 막힌 작업은?",
+   "authority": "SECONDARY_AI",
+   "sparql": "PREFIX mp: <https://gj3447.github.io/orbital_motion_cloud/memory-plan/v1/> PREFIX dp: <https://gj3447.github.io/orbital_motion_cloud/development-plan/v1/> SELECT DISTINCT ?id WHERE { ?o a dp:StatusObservation ; dp:observes ?id ; dp:blockedBy ?b . ?id a mp:WorkItem }",
+   "expectedIds": [
+    "urn:omc:development-plan:d01",
+    "urn:omc:development-plan:d04",
+    "urn:omc:development-plan:d05",
+    "urn:omc:development-plan:d07",
+    "urn:omc:development-plan:d08"
+   ]
+  },
+  {
+   "id": "urn:omc:development-plan:question:user-decisions",
+   "type": "CompetencyQuestion",
+   "label": "사용자 결정을 기다리는 막힘은?",
+   "authority": "SECONDARY_AI",
+   "sparql": "PREFIX mp: <https://gj3447.github.io/orbital_motion_cloud/memory-plan/v1/> PREFIX dp: <https://gj3447.github.io/orbital_motion_cloud/development-plan/v1/> SELECT DISTINCT ?id WHERE { ?id a dp:Blocker ; dp:needsUserDecision true }",
+   "expectedIds": [
+    "urn:omc:development-plan:blocker:memory-pressure",
+    "urn:omc:development-plan:blocker:route-choice",
+    "urn:omc:development-plan:blocker:d07-decision",
+    "urn:omc:development-plan:blocker:d08-decision"
+   ]
+  },
+  {
+   "id": "urn:omc:development-plan:question:recommended-route",
+   "type": "CompetencyQuestion",
+   "label": "D05 두 번째 경로로 추천하는 후보는?",
+   "authority": "SECONDARY_AI",
+   "sparql": "PREFIX mp: <https://gj3447.github.io/orbital_motion_cloud/memory-plan/v1/> PREFIX dp: <https://gj3447.github.io/orbital_motion_cloud/development-plan/v1/> SELECT DISTINCT ?id WHERE { ?id a dp:RouteOption ; dp:optionStatus \"RECOMMENDED\" }",
+   "expectedIds": [
+    "urn:omc:development-plan:option:dev01-after-d01"
+   ]
+  },
+  {
+   "id": "urn:omc:development-plan:question:decision-conflicts",
+   "type": "CompetencyQuestion",
+   "label": "이전 사용자 결정과 충돌하는 후보는?",
+   "authority": "SECONDARY_AI",
+   "sparql": "PREFIX mp: <https://gj3447.github.io/orbital_motion_cloud/memory-plan/v1/> PREFIX dp: <https://gj3447.github.io/orbital_motion_cloud/development-plan/v1/> SELECT DISTINCT ?id WHERE { ?id a dp:RouteOption ; dp:conflictsWith ?s }",
+   "expectedIds": [
+    "urn:omc:development-plan:option:eval-vm-12g"
+   ]
   }
  ]
 }

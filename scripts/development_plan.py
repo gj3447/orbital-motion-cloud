@@ -17,7 +17,7 @@ COMMON = {"id", "type", "label", "authority"}
 FIELDS = {
  "prov:SoftwareAgent": set(),
  "Owner": {"repository"},
- "SourceArtifact": {"sourceKind","sourceStatus","path","sha256","bytes","locator","quote"},
+ "SourceArtifact": {"sourceKind","sourceStatus","path","sha256","bytes","locator","quote","command","observedOn","result"},
  "DefinitionElement": {"elementKind","developmentScope","derivedFrom"},
  "ExistingWork": {"graphPath","externalPlan","externalIds","identityMerge"},
  "WorkItem": {"status","relationshipStatus","ordinal","assignedTo","dependsOn","realizes","delegatesTo","evidence","derivedFrom","attributedTo","executionClass","targetPaths","inputContract","expectsOutput","requiresOutput","acceptance","budget","onFailure","stopWhen","userDecision"},
@@ -26,13 +26,21 @@ FIELDS = {
  "CompetencyQuestion": {"sparql","expectedIds"},
  "Plan": {"status","executionStatus","runtimeEffects","recordedAt","workItems","derivedFrom","attributedTo","scope","description"},
  "RoleBoundary": {"owner","checkout","responsibilities","excludes","ownsPaths","derivedFrom"},
+ "StatusObservation": {"observes","progress","observedOn","summary","evidence","blockedBy","attributedTo"},
+ "Blocker": {"blockerKind","needsUserDecision","actor","evidence","detail","attributedTo"},
+ "RouteOption": {"forWork","optionStatus","host","reason","addresses","conflictsWith","attributedTo"},
 }
 REFS = {"assignedTo":"Owner","dependsOn":"WorkItem","realizes":"DefinitionElement","delegatesTo":"ExistingWork",
  "acceptance":"AcceptanceCriterion","evidence":"SourceArtifact","expectsOutput":"OutputContract","requiresOutput":"OutputContract",
- "expectedProducer":"WorkItem","workItems":"WorkItem","derivedFrom":"SourceArtifact","attributedTo":"prov:SoftwareAgent","owner":"Owner"}
+ "expectedProducer":"WorkItem","workItems":"WorkItem","derivedFrom":"SourceArtifact","attributedTo":"prov:SoftwareAgent","owner":"Owner",
+ "blockedBy":"Blocker","forWork":"WorkItem","addresses":"Blocker","conflictsWith":"SourceArtifact","actor":"Owner"}
 # A source keeps the authority of what it is; a label or summary never raises it.
-SOURCE_AUTHORITY = {"USER_MESSAGE":"USER_PRIMARY","ARCHIVE_DOCUMENT":"SOURCE_DOCUMENT","RECORD_WITH_USER_QUOTE":"SECONDARY_AI","OWNER_DOCUMENT":"SECONDARY_AI"}
+SOURCE_AUTHORITY = {"USER_MESSAGE":"USER_PRIMARY","ARCHIVE_DOCUMENT":"SOURCE_DOCUMENT","RECORD_WITH_USER_QUOTE":"SECONDARY_AI","OWNER_DOCUMENT":"SECONDARY_AI","LIVE_OBSERVATION":"SECONDARY_AI"}
 CLASSES = {"DELEGATED_PLAN","OWNER_RUNTIME_CHANGE","MEASUREMENT","PROPOSAL"}
+# Progress is observed, never accepted: completion needs an evaluated acceptance this plan does not hold.
+PROGRESS = {"NOT_STARTED","PREPARED","PARTIAL","BLOCKED"}
+BLOCKER_KINDS = {"MEMORY_PRESSURE","HARDWARE_CAPACITY","USER_DECISION","OWNER_BOUNDARY"}
+OPTION_STATUS = {"RECOMMENDED","ALTERNATIVE","NOT_RECOMMENDED","EXCLUDED"}
 def require(ok, message):
  if not ok: raise ValueError(message)
 def many(value):
@@ -141,9 +149,9 @@ def model_check(model):
    require(n.get("identityMerge") is False and n.get("externalIds") and isinstance(n.get("externalPlan"),str),"Existing work reference")
   if kind=="SourceArtifact":
    status=n.get("sourceStatus")
-   require(status in {"PINNED_BYTES","LIVE_PATH","INLINE_QUOTE"},"Source status")
+   require(status in {"PINNED_BYTES","LIVE_PATH","INLINE_QUOTE","POINT_IN_TIME"},"Source status")
    if status=="INLINE_QUOTE":require(n.get("quote") and "path" not in n,"Inline quote")
-   else:
+   elif status!="POINT_IN_TIME":
     p=Path(n.get("path",""));require(p.parts and not p.is_absolute() and ".." not in p.parts,"Source path")
     require((status=="PINNED_BYTES")==("sha256" in n),"Only pinned sources carry a digest")
    # A user's words are pinned or quoted, never read from a document that can change.
@@ -152,14 +160,62 @@ def model_check(model):
    q=n.get("sparql","")
    require("SELECT" in q and not re.search(r"\b(SERVICE|FROM|LOAD|INSERT|DELETE|CREATE|CLEAR|DROP|MOVE|COPY|ADD)\b",q,re.I),"Read-only bounded SELECT required")
    require(isinstance(n.get("expectedIds"),list) and set(n["expectedIds"])<=nodes.keys(),"Question answers")
+ status_check(rows,nodes,plan,used_sources)
  require({n["id"] for n in rows if n["type"]=="SourceArtifact"}==used_sources,"Unused source")
  return nodes
+
+def status_check(rows, nodes, plan, used_sources):
+ """Observed state stays beside the plan: it never edits a work's PLANNED status or its acceptance."""
+ observed={}
+ for n in rows:
+  kind=n["type"]
+  if kind=="SourceArtifact" and n["sourceKind"]=="LIVE_OBSERVATION":
+   # A point-in-time reading names its command and day; it is not re-readable bytes.
+   require(n["sourceStatus"]=="POINT_IN_TIME" and "path" not in n and all(isinstance(n.get(p),str) and n[p].strip() for p in ("command","result")),"Point-in-time observation")
+   require(re.fullmatch(r"\d{4}-\d{2}-\d{2}",n.get("observedOn","")),"Observation day")
+  elif kind=="SourceArtifact":
+   require(not {"command","result","observedOn"}&set(n) and n["sourceStatus"]!="POINT_IN_TIME","Only a live observation is point-in-time")
+  if kind in {"StatusObservation","Blocker","RouteOption"}:
+   require(n.get("attributedTo"),"Unattributed "+kind)
+  if kind=="StatusObservation":
+   target=n.get("observes")
+   require(target in nodes and nodes[target]["type"] in {"WorkItem","Plan"},"Dangling or reversed observes")
+   require(target not in observed,"More than one current observation: "+target);observed[target]=n
+   require(n.get("progress") in PROGRESS,"Unproven completion: "+n["id"])
+   require(re.fullmatch(r"\d{4}-\d{2}-\d{2}",n.get("observedOn","")) and n.get("summary") and n.get("evidence"),"Observation day/summary/evidence")
+   require(isinstance(n.get("blockedBy"),list),"Observation blockers")
+   require((n["progress"]=="BLOCKED")<=bool(n["blockedBy"]),"Blocked without a blocker: "+n["id"])
+   used_sources.update(n["evidence"])
+  if kind=="Blocker":
+   require(n.get("blockerKind") in BLOCKER_KINDS and isinstance(n.get("needsUserDecision"),bool),"Blocker kind")
+   require(n["blockerKind"]!="USER_DECISION" or n["needsUserDecision"],"User decision blocker must wait for the user")
+   require(n.get("actor") and n.get("evidence") and n.get("detail"),"Blocker actor/evidence/detail")
+   used_sources.update(n["evidence"])
+  if kind=="RouteOption":
+   require(n.get("optionStatus") in OPTION_STATUS and n.get("forWork") and n.get("addresses") and n.get("reason") and n.get("host"),"Route option")
+   conflicts=n.get("conflictsWith",[])
+   for s in conflicts:
+    require(nodes[s]["authority"]=="USER_PRIMARY" or nodes[s]["sourceKind"]=="RECORD_WITH_USER_QUOTE","Conflict must point at a user decision")
+   # Recommending what undoes the user's own decision is the mistake this check exists for.
+   require(not (conflicts and n["optionStatus"]=="RECOMMENDED"),"Recommended option conflicts with a user decision: "+n["id"])
+   used_sources.update(conflicts)
+ works={n["id"] for n in rows if n["type"]=="WorkItem"}
+ require(set(observed)==works|{plan["id"]},"Status coverage")
+ blockers={n["id"] for n in rows if n["type"]=="Blocker"}
+ cited={b for n in observed.values() for b in n["blockedBy"]}|{b for n in rows if n["type"]=="RouteOption" for b in n["addresses"]}
+ require(blockers==cited,"Unused blocker")
+ for option in (n for n in rows if n["type"]=="RouteOption"):
+  require(set(option["addresses"])<=set(observed[option["forWork"]]["blockedBy"]),"Option addresses a blocker its work does not have: "+option["id"])
+ for work in works:
+  recommended=[n for n in rows if n["type"]=="RouteOption" and n["forWork"]==work and n["optionStatus"]=="RECOMMENDED"]
+  require(len(recommended)<=1,"More than one recommended option: "+work)
+ return observed
 
 def verify_sources(model, root=ROOT):
  """Compare pinned bytes and live paths with the working tree."""
  pinned=live=0
  for n in model_check(model).values():
-  if n["type"]=="SourceArtifact" and n["sourceStatus"]!="INLINE_QUOTE":
+  if n["type"]=="SourceArtifact" and n["sourceStatus"] not in {"INLINE_QUOTE","POINT_IN_TIME"}:
    target=root/n["path"]
    if n["sourceStatus"]=="PINNED_BYTES":
     raw=target.read_bytes()
@@ -240,7 +296,8 @@ def shape_check(data, shapes=ROOT/SHAPES):
  from rdflib import Graph,URIRef,RDF
  from pyshacl import validate
  schema=Graph().parse(shapes,format="turtle")
- targets={name:len(set(data.subjects(RDF.type,URIRef(iri)))) for name,iri in (("work",MP+"WorkItem"),("definition",VOCAB+"DefinitionElement"),("existing",VOCAB+"ExistingWork"),("role",VOCAB+"RoleBoundary"))}
+ targets={name:len(set(data.subjects(RDF.type,URIRef(iri)))) for name,iri in (("work",MP+"WorkItem"),("definition",VOCAB+"DefinitionElement"),("existing",VOCAB+"ExistingWork"),("role",VOCAB+"RoleBoundary"),
+  ("observation",VOCAB+"StatusObservation"),("blocker",VOCAB+"Blocker"),("option",VOCAB+"RouteOption"))}
  require(all(targets.values()),"SHACL target coverage")
  conforms,_,report=validate(data,shacl_graph=schema,inference="none",advanced=False,do_owl_imports=False)
  return {"conforms":bool(conforms),"targets":targets,"triples":len(data),"report":str(report) if not conforms else None}
@@ -257,16 +314,26 @@ def questions(model, name=None):
 def check(model, root=ROOT):
  nodes=model_check(model);shapes=shape_check(dataset(model))
  require(shapes["conforms"],shapes["report"])
- return {"status":"PASS","scope":"LOCAL_PLAN_STRUCTURE_RDF_SHACL_EXACT_QUERY_ANSWERS_SOURCE_BYTES_DELEGATED_UIDS_AND_ROLE_PATHS","nodes":len(nodes),"shacl":shapes,
+ return {"status":"PASS","scope":"LOCAL_PLAN_STRUCTURE_RDF_SHACL_EXACT_QUERY_ANSWERS_SOURCE_BYTES_DELEGATED_UIDS_ROLE_PATHS_AND_RECORDED_STATUS; observations are not re-read live","nodes":len(nodes),"shacl":shapes,
   "questions":len(questions(model)),"sources":verify_sources(model,root),"delegatedWork":verify_delegations(model,root),"roles":verify_roles(model,root),"execution":"NOT_STARTED","runtimeEffects":False}
+def status(model):
+ """Each work's recorded observation, its blockers and the D05 route options, without re-measuring."""
+ nodes=model_check(model);rows=[]
+ for n in sorted((n for n in nodes.values() if n["type"]=="StatusObservation"),key=lambda n:nodes[n["observes"]].get("ordinal",99)):
+  target=nodes[n["observes"]]
+  rows.append({"work":target["id"],"label":target["label"],"progress":n["progress"],"observedOn":n["observedOn"],"summary":n["summary"],
+   "blockers":[{"id":b,"label":nodes[b]["label"],"kind":nodes[b]["blockerKind"],"needsUserDecision":nodes[b]["needsUserDecision"]} for b in n["blockedBy"]],
+   "options":[{"id":o["id"],"label":o["label"],"status":o["optionStatus"],"reason":o["reason"]} for o in nodes.values() if o["type"]=="RouteOption" and o["forWork"]==target["id"]]})
+ return {"scope":"RECORDED_OBSERVATIONS; rerun the cited commands for a current reading","items":rows}
 def main():
  parser=argparse.ArgumentParser(description=__doc__)
- parser.add_argument("command",choices=["check","query","show","export"])
+ parser.add_argument("command",choices=["check","query","show","status","export"])
  parser.add_argument("name",nargs="?")
  parser.add_argument("--graph",type=Path,default=ROOT/GRAPH)
  args=parser.parse_args();model=load(args.graph)
  if args.command=="check":value=check(model)
  elif args.command=="query":value=questions(model,args.name)
+ elif args.command=="status":value=status(model)
  elif args.command=="show":
   nodes=model_check(model);require(NS+str(args.name) in nodes,"Unknown node");value=nodes[NS+args.name]
  else:
