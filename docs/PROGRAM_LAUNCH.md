@@ -701,3 +701,19 @@ task-result가 없거나 저장소·그룹을 알 수 없거나 이후 성공이
 `deploy/install_cluster_runner.py`는 저장소의 `cluster_job.py`를 새 실행기 릴리스로 설치한다. owner의 현재 실행기가 이 파일의 커밋된 이전 판본일 때만 설치하므로 owner별 패치를 잃지 않는다.
 평가 VM과 WSL owner에 `772eb005…`를 설치했다. Mac 두 대는 별도 패치 실행기라 거절됐다. DGX는 `deploy/extend_dgx_ci.py`로 `85f9b926…`이 들어갔다.
 DGX에서 바로 maintenance를 돌린 결과, 밀린 실패 21개의 scratch 6.36 GB와 archive 19개가 정리돼 보관본이 2.12 GB에서 0.22 GB가 됐다. 한도 2 GiB는 올리지 않았다.
+
+### CHU·CHU_OS DGX aarch64 관측 — 2026-11-22
+
+`python3 scripts/chu_ci.py <CHU|CHU_OS> <commit> --id <id>`로 실행했다. archive에는 커밋 트리와 그 이력의 git bundle이 들어간다(사용자 체크아웃에 ref를 만들지 않는다).
+worker는 원래 커밋을 HEAD로 복원하고 `CLAUDE.md` 링크를 되살린다. job TMPDIR는 unit의 private `/tmp`다.
+
+| 저장소 | 실행 | 결과 |
+|---|---|---|
+| CHU `b41c83d` | `chu-dgx-20261122-04` | **34/34 PASS**, `ok: true`, native 37초 |
+| CHU_OS `a1b0cdb` | `chu-os-dgx-20261122-05` | 39/41 PASS, native 153초, peak 2.9 GiB |
+
+CHU_OS에 남은 실패는 CHU 코드나 플랫폼의 성질이다.
+- `core-test`: 19개. `kernel/src/grant/linux.rs`의 `UnitSpec::command_with`가 x86_64가 아니면 `Unsupported`를 돌려줘 `Budget::validate`가 `Invalid("execution budget")`로 실패한다.
+- `python-tests`: 7개. uv aarch64 CPython 3.13.5에 `os.pidfd_open`이 없어 5개, DGX `debugfs 1.47.0` 미지원 1개, 정규식 불일치 1개다.
+
+앞선 실행에서 드러난 OMC 쪽 원인(git 저장소 없음, 이력 없음, `.venv` 외부 링크, 긴 TMPDIR의 AF_UNIX 경로)은 고쳤다. 툴체인은 owner 캐시에 남아 재실행의 bootstrap은 몇 초다.
