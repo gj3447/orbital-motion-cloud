@@ -28,12 +28,12 @@ FIELDS = {
  "RoleBoundary": {"owner","checkout","responsibilities","excludes","ownsPaths","derivedFrom"},
  "StatusObservation": {"observes","progress","observedOn","summary","evidence","blockedBy","attributedTo"},
  "Blocker": {"blockerKind","needsUserDecision","actor","evidence","detail","attributedTo"},
- "RouteOption": {"forWork","optionStatus","host","reason","addresses","conflictsWith","attributedTo"},
+ "RouteOption": {"forWork","optionStatus","host","reason","addresses","conflictsWith","decidedBy","attributedTo"},
 }
 REFS = {"assignedTo":"Owner","dependsOn":"WorkItem","realizes":"DefinitionElement","delegatesTo":"ExistingWork",
  "acceptance":"AcceptanceCriterion","evidence":"SourceArtifact","expectsOutput":"OutputContract","requiresOutput":"OutputContract",
  "expectedProducer":"WorkItem","workItems":"WorkItem","derivedFrom":"SourceArtifact","attributedTo":"prov:SoftwareAgent","owner":"Owner",
- "blockedBy":"Blocker","forWork":"WorkItem","addresses":"Blocker","conflictsWith":"SourceArtifact","actor":"Owner"}
+ "blockedBy":"Blocker","forWork":"WorkItem","addresses":"Blocker","conflictsWith":"SourceArtifact","actor":"Owner","decidedBy":"SourceArtifact"}
 # A source keeps the authority of what it is; a label or summary never raises it.
 SOURCE_AUTHORITY = {"USER_MESSAGE":"USER_PRIMARY","ARCHIVE_DOCUMENT":"SOURCE_DOCUMENT","RECORD_WITH_USER_QUOTE":"SECONDARY_AI","OWNER_DOCUMENT":"SECONDARY_AI","LIVE_OBSERVATION":"SECONDARY_AI"}
 CLASSES = {"DELEGATED_PLAN","OWNER_RUNTIME_CHANGE","MEASUREMENT","PROPOSAL"}
@@ -198,7 +198,10 @@ def status_check(rows, nodes, plan, used_sources):
     require(nodes[s]["authority"]=="USER_PRIMARY" or nodes[s]["sourceKind"]=="RECORD_WITH_USER_QUOTE","Conflict must point at a user decision")
    # Recommending what undoes the user's own decision is the mistake this check exists for.
    require(not (conflicts and n["optionStatus"]=="RECOMMENDED"),"Recommended option conflicts with a user decision: "+n["id"])
-   used_sources.update(conflicts)
+   decided=n.get("decidedBy",[])
+   # Only the user's own words choose a route; an AI record cannot.
+   require(all(nodes[s]["authority"]=="USER_PRIMARY" for s in decided),"Route decided without the user's words: "+n["id"])
+   used_sources.update(conflicts);used_sources.update(decided)
  works={n["id"] for n in rows if n["type"]=="WorkItem"}
  require(set(observed)==works|{plan["id"]},"Status coverage")
  blockers={n["id"] for n in rows if n["type"]=="Blocker"}
@@ -209,6 +212,7 @@ def status_check(rows, nodes, plan, used_sources):
  for work in works:
   recommended=[n for n in rows if n["type"]=="RouteOption" and n["forWork"]==work and n["optionStatus"]=="RECOMMENDED"]
   require(len(recommended)<=1,"More than one recommended option: "+work)
+  require(len([n for n in rows if n["type"]=="RouteOption" and n["forWork"]==work and n.get("decidedBy")])<=1,"More than one decided option: "+work)
  return observed
 
 def verify_sources(model, root=ROOT):
@@ -323,7 +327,7 @@ def status(model):
   target=nodes[n["observes"]]
   rows.append({"work":target["id"],"label":target["label"],"progress":n["progress"],"observedOn":n["observedOn"],"summary":n["summary"],
    "blockers":[{"id":b,"label":nodes[b]["label"],"kind":nodes[b]["blockerKind"],"needsUserDecision":nodes[b]["needsUserDecision"]} for b in n["blockedBy"]],
-   "options":[{"id":o["id"],"label":o["label"],"status":o["optionStatus"],"reason":o["reason"]} for o in nodes.values() if o["type"]=="RouteOption" and o["forWork"]==target["id"]]})
+   "options":[{"id":o["id"],"label":o["label"],"status":o["optionStatus"],"decidedByUser":bool(o.get("decidedBy")),"reason":o["reason"]} for o in nodes.values() if o["type"]=="RouteOption" and o["forWork"]==target["id"]]})
  return {"scope":"RECORDED_OBSERVATIONS; rerun the cited commands for a current reading","items":rows}
 def main():
  parser=argparse.ArgumentParser(description=__doc__)

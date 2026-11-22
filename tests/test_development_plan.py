@@ -15,9 +15,9 @@ class DevelopmentPlanTests(unittest.TestCase):
  def test_real_plan_has_exact_answers_and_is_not_execution(self):
   result=p.check(self.model)
   self.assertEqual(result["status"],"PASS")
-  self.assertEqual(result["shacl"]["targets"],{"work":8,"definition":13,"existing":3,"role":5,"observation":9,"blocker":6,"option":5})
+  self.assertEqual(result["shacl"]["targets"],{"work":8,"definition":13,"existing":3,"role":5,"observation":9,"blocker":9,"option":5})
   self.assertEqual({k:result["roles"][k] for k in ("roles","externalWorks","externalPaths")},{"roles":5,"externalWorks":29,"externalPaths":20})
-  self.assertEqual(result["questions"],13)
+  self.assertEqual(result["questions"],14)
   self.assertEqual(result["delegatedWork"],12)
   self.assertEqual(result["execution"],"NOT_STARTED")
   self.assertFalse(result["runtimeEffects"])
@@ -57,6 +57,16 @@ class DevelopmentPlanTests(unittest.TestCase):
    with self.subTest(error=error):
     self.model=p.load();change()
     with self.assertRaisesRegex(ValueError,error):p.model_check(self.model)
+ def test_only_the_users_words_decide_a_route(self):
+  self.assertEqual([x["id"] for x in p.questions(self.model,"decided-route")[0]["answers"]],[p.NS+"option:dev01-after-d01"])
+  # An AI record, even one quoting the user, cannot stand in for the user's choice.
+  self.node("option:dev01-after-d01")["decidedBy"]=[p.NS+"source:vm309-decision"]
+  with self.assertRaisesRegex(ValueError,"without the user's words"):p.model_check(self.model)
+  from rdflib import Graph
+  result=p.shape_check(Graph().parse(data=json.dumps(self.model),format="json-ld"))
+  self.assertFalse(result["conforms"]);self.assertIn("USER_PRIMARY",result["report"])
+  self.model=p.load();self.node("option:eval-vm-reserve-3g")["decidedBy"]=[p.NS+"source:route-decision"]
+  with self.assertRaisesRegex(ValueError,"More than one decided"):p.model_check(self.model)
  def test_duplicate_identity_and_reversed_relation_rejected(self):
   self.model["@graph"].append(copy.deepcopy(self.node("d01")))
   with self.assertRaisesRegex(ValueError,"identity"):p.model_check(self.model)

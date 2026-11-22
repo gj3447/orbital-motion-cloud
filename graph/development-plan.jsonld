@@ -102,6 +102,10 @@
   },
   "observedOn": {
    "@type": "xsd:date"
+  },
+  "decidedBy": {
+   "@id": "dp:decidedBy",
+   "@type": "@id"
   }
  },
  "@graph": [
@@ -1433,9 +1437,9 @@
    "authority": "SECONDARY_AI",
    "sourceKind": "LIVE_OBSERVATION",
    "sourceStatus": "POINT_IN_TIME",
-   "command": "free -m (dev-01, proxmox); cat /proc/pressure/memory; /proc/*/status VmSwap",
-   "observedOn": "2026-11-21",
-   "result": "dev-01 swap 8,191/8,192 MiB. Proxmox 호스트 RAM 94 GiB가 VM100 8·VM200 24·VM309 8·CT307 48·호스트 예비 6 GiB로 전량 배정, 호스트 swap 16,334/16,383 MiB. dev-01 메모리 PSI some avg60 9.82. 세션마다 하나인 REA MCP 서버 15개가 swap 약 1.7 GB를 차지하고, 그중 4.9일 이상 된 세션 5개(Grok 3·Claude 2.1.326 2)의 몫은 약 0.97 GB다. 모두 살아 있는 세션에 속해 고아 프로세스는 아니다."
+   "command": "kill -TERM <사용자 승인 세션 5개>; free -m; cat /proc/pressure/memory",
+   "observedOn": "2026-11-22",
+   "result": "사용자 승인으로 4.9일 이상 유휴인 세션 5개(Grok 3·Claude 2.1.326 2, 30초 CPU 0.1초 미만)와 고아 xdg-open 1개를 SIGTERM으로 닫았다. dev-01 swap 8,191 → 6,913 MiB, 메모리 PSI some avg60 9.82 → 0.98, 가용 22,945 → 25,132 MiB. 남은 swap은 살아 있는 세션·서비스의 것이다. Proxmox 호스트 RAM 94 GiB 전량 배정은 변함없다."
   },
   {
    "id": "urn:omc:development-plan:source:obs-eval-vm",
@@ -1523,16 +1527,16 @@
   {
    "id": "urn:omc:development-plan:blocker:memory-pressure",
    "type": "Blocker",
-   "label": "dev-01과 Proxmox 호스트 swap 포화",
+   "label": "dev-01 swap 84% 사용(일부 완화)",
    "authority": "SECONDARY_AI",
    "blockerKind": "MEMORY_PRESSURE",
-   "needsUserDecision": true,
+   "needsUserDecision": false,
    "actor": "urn:omc:memory-plan:owner:omc",
    "evidence": [
     "urn:omc:development-plan:source:obs-memory",
     "urn:omc:development-plan:source:memory-plan-doc"
    ],
-   "detail": "다른 세션의 프로세스라 정리하려면 사용자 결정이 필요하다. 이 상태의 dev-01 시간 측정은 배치가 아니라 swap 영향을 잰다.",
+   "detail": "승인된 세션 정리로 PSI가 1 아래로 내려갔다. D05 측정은 실행 중 PSI를 함께 기록해 swap 영향이 큰 표본을 가려낸다. 남은 정리는 메모리 계획 D01의 작업으로 진행한다.",
    "attributedTo": "urn:omc:agent:claude"
   },
   {
@@ -1553,16 +1557,16 @@
   {
    "id": "urn:omc:development-plan:blocker:route-choice",
    "type": "Blocker",
-   "label": "D05 두 번째 경로 선택",
+   "label": "적격 두 번째 물리 경로 없음",
    "authority": "SECONDARY_AI",
-   "blockerKind": "USER_DECISION",
-   "needsUserDecision": true,
+   "blockerKind": "HARDWARE_CAPACITY",
+   "needsUserDecision": false,
    "actor": "urn:omc:memory-plan:owner:omc",
    "evidence": [
     "urn:omc:development-plan:source:obs-compare-plan",
     "urn:omc:development-plan:source:obs-eval-vm"
    ],
-   "detail": "후보마다 메모리 배정·예비량·세션 정리 중 하나를 바꿔야 해 사용자가 고른다.",
+   "detail": "compare-plan의 적격 물리 호스트가 하나뿐이다. 선택한 dev-01 경로는 owner 설치와 HOH 실행기 변경 뒤에 생긴다.",
    "attributedTo": "urn:omc:agent:claude"
   },
   {
@@ -1615,8 +1619,8 @@
    "authority": "SECONDARY_AI",
    "observes": "urn:omc:development-plan:d01",
    "progress": "PARTIAL",
-   "observedOn": "2026-11-21",
-   "summary": "브라우저 메모리 회수가 기존 ops 루프에 연결돼 실제 요청 2건으로 수용됐다(11-11). 메모리 계획 19개 작업 전체는 미완이고 swap이 다시 포화됐다.",
+   "observedOn": "2026-11-22",
+   "summary": "브라우저 메모리 회수가 기존 ops 루프에 연결돼 실제 요청 2건으로 수용됐다(11-11). 2026-11-22 사용자 승인 세션 정리로 swap 84%, PSI 1 미만이 됐다. 메모리 계획 19개 작업 전체는 미완이다.",
    "evidence": [
     "urn:omc:development-plan:source:memory-plan-doc",
     "urn:omc:development-plan:source:obs-memory"
@@ -1681,17 +1685,22 @@
    "authority": "SECONDARY_AI",
    "observes": "urn:omc:development-plan:d05",
    "progress": "BLOCKED",
-   "observedOn": "2026-11-21",
-   "summary": "비교 조회·이전 실행 재검증 도구는 커밋됐지만 적격 물리 호스트가 하나뿐이라 비교를 시작하지 못했다.",
+   "observedOn": "2026-11-22",
+   "summary": "사용자가 dev-01 경로를 골랐다. 세션 정리로 메모리 압박은 완화됐지만, dev-01에 같은 cluster-job owner를 설치할 root 권한이 없고 HOH 실행기가 WSL을 고정해 아직 두 번째 경로가 없다.",
    "evidence": [
     "urn:omc:development-plan:source:mobility-doc",
     "urn:omc:development-plan:source:obs-compare-plan",
-    "urn:omc:development-plan:source:obs-eval-vm"
+    "urn:omc:development-plan:source:obs-eval-vm",
+    "urn:omc:development-plan:source:obs-dev01-access",
+    "urn:omc:development-plan:source:obs-hoh-driver"
    ],
    "blockedBy": [
-    "urn:omc:development-plan:blocker:eval-vm-capacity",
+    "urn:omc:development-plan:blocker:route-choice",
+    "urn:omc:development-plan:blocker:dev01-owner-root",
+    "urn:omc:development-plan:blocker:hoh-driver-node",
+    "urn:omc:development-plan:blocker:comparison-budget",
     "urn:omc:development-plan:blocker:memory-pressure",
-    "urn:omc:development-plan:blocker:route-choice"
+    "urn:omc:development-plan:blocker:eval-vm-capacity"
    ],
    "attributedTo": "urn:omc:agent:claude"
   },
@@ -1769,12 +1778,18 @@
    "forWork": "urn:omc:development-plan:d05",
    "optionStatus": "RECOMMENDED",
    "host": "dev-01 (Proxmox CT307)",
-   "reason": "Node 24·Playwright Chromium이 있고 Windows와 다른 물리 장비다. 메모리 배정·VM 재시작이 필요 없고 swap 정리 뒤 측정한다.",
+   "reason": "Node 24·Playwright Chromium이 있고 Windows와 다른 물리 장비다. 메모리 배정·VM 재시작이 없다. 같은 cluster-job owner 설치(root)와 HOH 실행기의 노드 인자화가 남았다.",
    "addresses": [
     "urn:omc:development-plan:blocker:memory-pressure",
-    "urn:omc:development-plan:blocker:route-choice"
+    "urn:omc:development-plan:blocker:route-choice",
+    "urn:omc:development-plan:blocker:dev01-owner-root",
+    "urn:omc:development-plan:blocker:hoh-driver-node",
+    "urn:omc:development-plan:blocker:comparison-budget"
    ],
-   "attributedTo": "urn:omc:agent:claude"
+   "attributedTo": "urn:omc:agent:claude",
+   "decidedBy": [
+    "urn:omc:development-plan:source:route-decision"
+   ]
   },
   {
    "id": "urn:omc:development-plan:option:eval-vm-12g",
@@ -1876,8 +1891,8 @@
    "authority": "SECONDARY_AI",
    "sparql": "PREFIX mp: <https://gj3447.github.io/orbital_motion_cloud/memory-plan/v1/> PREFIX dp: <https://gj3447.github.io/orbital_motion_cloud/development-plan/v1/> SELECT DISTINCT ?id WHERE { ?id a dp:Blocker ; dp:needsUserDecision true }",
    "expectedIds": [
-    "urn:omc:development-plan:blocker:memory-pressure",
-    "urn:omc:development-plan:blocker:route-choice",
+    "urn:omc:development-plan:blocker:dev01-owner-root",
+    "urn:omc:development-plan:blocker:comparison-budget",
     "urn:omc:development-plan:blocker:d07-decision",
     "urn:omc:development-plan:blocker:d08-decision"
    ]
@@ -1901,6 +1916,92 @@
    "expectedIds": [
     "urn:omc:development-plan:option:eval-vm-12g"
    ]
+  },
+  {
+   "id": "urn:omc:development-plan:source:route-decision",
+   "type": "SourceArtifact",
+   "label": "D05 두 번째 경로에 대한 사용자 결정",
+   "authority": "USER_PRIMARY",
+   "sourceKind": "USER_MESSAGE",
+   "sourceStatus": "INLINE_QUOTE",
+   "quote": [
+    "추천하는 방향으로 진행해줘 ㄱㄱ",
+    "ㅇㅇ 다 진행해줘봐 추천하는 방향으로 ㄱㄱ"
+   ]
+  },
+  {
+   "id": "urn:omc:development-plan:source:obs-dev01-access",
+   "type": "SourceArtifact",
+   "label": "dev-01 owner 설치 권한 관측",
+   "authority": "SECONDARY_AI",
+   "sourceKind": "LIVE_OBSERVATION",
+   "sourceStatus": "POINT_IN_TIME",
+   "command": "sudo -n true; grep -n systemd-run scripts/cluster_job.py; sed -n 1,30p deploy/configure_eval_owner.py",
+   "observedOn": "2026-11-22",
+   "result": "dev-01의 sudo는 비밀번호를 요구한다. cluster_job.py는 시스템 systemd-run에 User=·MemoryMax=·MemorySwapMax=0을 걸어 root가 필요하고, configure_eval_owner.py는 전용 hoh-ci 계정과 host:inspect-eval-01을 고정한다. 사용자 systemd scope는 동작한다."
+  },
+  {
+   "id": "urn:omc:development-plan:source:obs-hoh-driver",
+   "type": "SourceArtifact",
+   "label": "HOH feedback 실행기의 노드 고정 관측",
+   "authority": "SECONDARY_AI",
+   "sourceKind": "LIVE_OBSERVATION",
+   "sourceStatus": "POINT_IN_TIME",
+   "command": "grep -n 'NODE=\\|Exact personal destination\\|Parent verification budget' ../HOH/scripts/feedback-cluster.py; openmsg 회신 60905aa8(claude:hoh-69)",
+   "observedOn": "2026-11-22",
+   "result": "NODE=\"windows-metahumo-wsl\"이고 physical_host_uid가 host:windows-metahumo인 노드만 허용한다. 부모 검증 예산은 코드로 3회·1,800초이며 기존 후보는 소진했다. HOH 세션 회신(SECONDARY_AI): feedback-cluster.py·worker·테스트는 main에 커밋된 적 없는 정식 체크아웃의 미추적 파일이며 preserve/shared-checkout-wip-2026-11-21(6bfea72)에만 보존됐다. 고정 후보 archive 4f6aea7a…, candidateDigest f70d7cb4…, 617 files를 11-22에 재계산해 일치 확인. 새 목적지·예산은 사용자 결정이라 HOH는 변경하지 않았고, 제안값은 노드별 1회·각 1,200초·합계 2회/2,400초, 별도 parent다."
+  },
+  {
+   "id": "urn:omc:development-plan:blocker:dev01-owner-root",
+   "type": "Blocker",
+   "label": "dev-01 cluster-job owner 설치에 root 필요",
+   "authority": "SECONDARY_AI",
+   "blockerKind": "USER_DECISION",
+   "needsUserDecision": true,
+   "actor": "urn:omc:memory-plan:owner:omc",
+   "evidence": [
+    "urn:omc:development-plan:source:obs-dev01-access"
+   ],
+   "detail": "사용자가 sudo로 설치 명령을 직접 실행하거나 범위를 정한 권한을 줘야 한다. 에이전트가 비밀번호를 받지 않는다.",
+   "attributedTo": "urn:omc:agent:claude"
+  },
+  {
+   "id": "urn:omc:development-plan:blocker:hoh-driver-node",
+   "type": "Blocker",
+   "label": "HOH 실행기가 WSL 노드를 고정",
+   "authority": "SECONDARY_AI",
+   "blockerKind": "OWNER_BOUNDARY",
+   "needsUserDecision": false,
+   "actor": "urn:omc:memory-plan:owner:hoh",
+   "evidence": [
+    "urn:omc:development-plan:source:obs-hoh-driver"
+   ],
+   "detail": "노드 선택은 OMC 몫이지만 고정은 HOH 코드에 있다. 그 코드는 HOH main에 커밋된 적이 없어, 정식 체크아웃의 미추적 사본 정리에 사용자 승인이 필요하다고 HOH 세션이 답했다. OMC는 HOH 파일을 고치지 않는다.",
+   "attributedTo": "urn:omc:agent:claude"
+  },
+  {
+   "id": "urn:omc:development-plan:question:decided-route",
+   "type": "CompetencyQuestion",
+   "label": "사용자가 고른 D05 경로와 그 근거 원문은?",
+   "authority": "SECONDARY_AI",
+   "sparql": "PREFIX mp: <https://gj3447.github.io/orbital_motion_cloud/memory-plan/v1/> PREFIX dp: <https://gj3447.github.io/orbital_motion_cloud/development-plan/v1/> SELECT DISTINCT ?id WHERE { ?id a dp:RouteOption ; dp:decidedBy ?s . ?s dp:authority \"USER_PRIMARY\" }",
+   "expectedIds": [
+    "urn:omc:development-plan:option:dev01-after-d01"
+   ]
+  },
+  {
+   "id": "urn:omc:development-plan:blocker:comparison-budget",
+   "type": "Blocker",
+   "label": "D05 비교 실행 예산과 새 목적지 승인",
+   "authority": "SECONDARY_AI",
+   "blockerKind": "USER_DECISION",
+   "needsUserDecision": true,
+   "actor": "urn:omc:memory-plan:owner:hoh",
+   "evidence": [
+    "urn:omc:development-plan:source:obs-hoh-driver"
+   ],
+   "detail": "기존 3회/1,800초는 개인 WSL 승인에 묶여 있다. 다른 물리 호스트로 후보 코드를 보내고 새 예산을 쓰려면 사용자 승인이 필요하다. HOH 제안: 노드별 1회·각 1,200초, 합계 2회/2,400초.",
+   "attributedTo": "urn:omc:agent:claude"
   }
  ]
 }

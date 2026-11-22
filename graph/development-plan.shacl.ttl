@@ -110,7 +110,9 @@ dp:RouteOptionShape a sh:NodeShape ; sh:targetClass dp:RouteOption ;
  sh:property [ sh:path dp:host ; sh:minCount 1 ; sh:maxCount 1 ; sh:minLength 1 ] ;
  sh:property [ sh:path dp:reason ; sh:minCount 1 ; sh:maxCount 1 ; sh:minLength 1 ] ;
  sh:property [ sh:path dp:addresses ; sh:minCount 1 ; sh:class dp:Blocker ] ;
- sh:property [ sh:path dp:conflictsWith ; sh:class mp:SourceArtifact ] .
+ sh:property [ sh:path dp:conflictsWith ; sh:class mp:SourceArtifact ] ;
+ sh:property [ sh:path dp:decidedBy ; sh:class mp:SourceArtifact ;
+  sh:property [ sh:path dp:authority ; sh:hasValue "USER_PRIMARY" ] ] .
 
 # A recommendation never undoes a recorded user decision.
 dp:RecommendationShape a sh:NodeShape ; sh:targetClass dp:RouteOption ;
