@@ -3,8 +3,8 @@
 The owner extracted the archive into OMC_CLUSTER_SOURCE (repository under repo/,
 metadata in cluster-input.json). Managers the CHU bootstrap expects (rustup, elan)
 are installed from pinned official assets into the owner cache and reused; uv comes
-from the owner's tools. Toolchains, the Cargo target and the project environment
-live in the cache so the run workspace stays within its disk budget. The report and
+from the owner's tools. Toolchains and the Cargo target live in the cache so the run
+workspace stays within its disk budget; the project environment is the repository's .venv. The report and
 evidence files are copied beside task-result.json with their digests.
 """
 import hashlib
@@ -123,7 +123,8 @@ def main():
     repo=source/'repo';log=result.parent;slot=metadata['repository'].split('/')[1]
     env={**os.environ,'CARGO_HOME':str(cache/'chu-cargo'),'RUSTUP_HOME':str(cache/'chu-rustup'),'ELAN_HOME':str(cache/'chu-elan'),
          'UV_CACHE_DIR':str(cache/'uv'),'UV_PYTHON_INSTALL_DIR':str(cache/'chu-uv-python'),
-         'UV_PROJECT_ENVIRONMENT':str(cache/'chu-venv'/slot),'CARGO_TARGET_DIR':str(cache/'chu-target'/slot)}
+         # The project environment stays at repo/.venv: checks call it by path and inventory refuses outside links.
+         'CARGO_TARGET_DIR':str(cache/'chu-target'/slot)}
     env['PATH']=':'.join([env['CARGO_HOME']+'/bin',env['ELAN_HOME']+'/bin',str(Path(tools['uv']).parent),'/usr/bin','/bin'])
     record={'schema':'omc-chu-check/1','state':'running','group':'chu-check','repository':metadata['repository'],
             'revision':metadata['revision'],'archiveSha256':request['archive_sha256'],'node':os.environ.get('OMC_CLUSTER_NODE'),
@@ -132,8 +133,6 @@ def main():
     try:
         managers(repo,cache,env,log)
         prepare_repository(repo,metadata,env,log)
-        # Some checks call repo/.venv directly; the environment itself lives in the cache.
-        (repo/'.venv').symlink_to(env['UV_PROJECT_ENVIRONMENT'])
         record['steps'].append(run([sys.executable,'scripts/bootstrap.py'],repo,env,1500,log,'bootstrap'))
         with (log/'chu-check.json').open('wb') as out:
             started=time.monotonic()
