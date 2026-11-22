@@ -690,3 +690,14 @@ python3 deploy/bind_cluster_storage.py --node inspect-eval-01 --operation-id UNI
 교체에 대한 완전한 보호나 HSWM W 학습을 구현한 것이 아니다. 기존 native source/결과 ID와
 표준 그래프의 node/profile/relation UID를 유지하며 실제 적용·관측 범위는
 [이번 작업 기록](../records/2026-11-12/node-owner-integration/README.md)을 따른다.
+
+## 실패 보관본 회수와 실행기 배포 — 2026-11-22
+
+HOH 세션 요구(openmsg c44674ac): maintenance가 실패·미검증 run의 archive와 scratch를 무기한 보관해 보관 한도가 다시 찼다.
+같은 저장소·같은 작업 그룹에 **더 새로운 검증된 성공**이 있는 실패 run은 이제 `source`·`tmp` scratch를 정리하고 보관 슬롯에서 빠진다.
+`request.json`·`stdout`·`stderr`·`task-result.json`은 남고 run 기록에 `retired_as: SUPERSEDED_FAILURE`가 붙는다.
+task-result가 없거나 저장소·그룹을 알 수 없거나 이후 성공이 없는 실패, 활성·미확정 run은 그대로 둔다.
+
+`deploy/install_cluster_runner.py`는 저장소의 `cluster_job.py`를 새 실행기 릴리스로 설치한다. owner의 현재 실행기가 이 파일의 커밋된 이전 판본일 때만 설치하므로 owner별 패치를 잃지 않는다.
+평가 VM과 WSL owner에 `772eb005…`를 설치했다. Mac 두 대는 별도 패치 실행기라 거절됐다. DGX는 `deploy/extend_dgx_ci.py`로 `85f9b926…`이 들어갔다.
+DGX에서 바로 maintenance를 돌린 결과, 밀린 실패 21개의 scratch 6.36 GB와 archive 19개가 정리돼 보관본이 2.12 GB에서 0.22 GB가 됐다. 한도 2 GiB는 올리지 않았다.
