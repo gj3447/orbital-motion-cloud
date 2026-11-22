@@ -82,6 +82,24 @@ class StepFailed(Exception):
     def __init__(self, step):super().__init__(step['name']);self.step=step
 
 
+def prepare_repository(repo, metadata, env, log):
+    """Give the archived tree the git index and links `./chu check` expects.
+
+    Links come from the input metadata, must stay inside the repository and are
+    recreated before a deterministic snapshot commit naming the original revision.
+    """
+    for name,target in sorted((metadata.get('links') or {}).items()):
+        path=repo/name
+        require(isinstance(target,str) and not Path(target).is_absolute() and not path.exists() and not path.is_symlink(),'Link binding: '+name)
+        require((path.parent/target).resolve().is_relative_to(repo.resolve()),'Link escapes the repository: '+name)
+        path.symlink_to(target)
+    git={**env,'GIT_AUTHOR_NAME':'OMC CI','GIT_AUTHOR_EMAIL':'omc-ci@localhost','GIT_COMMITTER_NAME':'OMC CI',
+         'GIT_COMMITTER_EMAIL':'omc-ci@localhost','GIT_AUTHOR_DATE':'2000-01-01T00:00:00Z','GIT_COMMITTER_DATE':'2000-01-01T00:00:00Z'}
+    run(['git','init','-q','-b','ci'],repo,git,60,log,'git-init')
+    run(['git','add','-A'],repo,git,300,log,'git-add')
+    run(['git','commit','-q','--no-gpg-sign','-m','OMC CI snapshot of '+metadata['repository']+'@'+metadata['revision']],repo,git,300,log,'git-commit')
+
+
 def latest_run(repo):
     runs=sorted((p for p in (repo/'.chu/runs').glob('*/report.json')),key=lambda p:p.stat().st_mtime)
     return runs[-1].parent if runs else None
@@ -105,6 +123,7 @@ def main():
     save(result,record)
     try:
         managers(repo,cache,env,log)
+        prepare_repository(repo,metadata,env,log)
         record['steps'].append(run([sys.executable,'scripts/bootstrap.py'],repo,env,1500,log,'bootstrap'))
         with (log/'chu-check.json').open('wb') as out:
             started=time.monotonic()

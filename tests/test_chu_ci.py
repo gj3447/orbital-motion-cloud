@@ -24,7 +24,7 @@ class ChuArchiveTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             archive=Path(tmp)/'input.tar';archive.write_bytes(data)
             metadata=job.source_metadata(archive,scope(),{'revision':revision})
-        self.assertEqual(metadata,{'schema':'hoh-cluster-input/1','repository':'gj3447/CHU_OS','revision':revision})
+        self.assertEqual(metadata,{'schema':'hoh-cluster-input/1','repository':'gj3447/CHU_OS','revision':revision,'links':{'CLAUDE.md':'AGENTS.md'}})
         with tarfile.open(fileobj=io.BytesIO(data)) as bundle:
             names=bundle.getnames()
         self.assertIn('repo/chu',names);self.assertIn('repo/scripts/bootstrap.py',names)

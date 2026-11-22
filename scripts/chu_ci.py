@@ -34,13 +34,17 @@ def excluded(member):
 def package(checkout, revision, repository):
     """Archive bytes for the owner, and what was left out of the commit."""
     raw=subprocess.run(['git','-C',str(checkout),'archive','--format=tar','--prefix=repo/',revision],capture_output=True,check=True).stdout
-    dropped=[];out=io.BytesIO()
+    dropped=[];links={};out=io.BytesIO()
     with tarfile.open(fileobj=out,mode='w') as target,tarfile.open(fileobj=io.BytesIO(raw),mode='r') as source:
         for member in source:
             if member.name.startswith('pax_global_header'):continue
-            if excluded(member):dropped.append(member.name);continue
+            if excluded(member):
+                dropped.append(member.name)
+                # A relative in-repository link is recreated by the worker; the DGX input check refuses links in the archive.
+                if member.issym() and member.name.startswith('repo/'):links[member.name[5:]]=member.linkname
+                continue
             target.addfile(member,source.extractfile(member) if member.isfile() else None)
-        meta=json.dumps({'schema':'hoh-cluster-input/1','repository':repository,'revision':revision},sort_keys=True).encode()
+        meta=json.dumps({'schema':'hoh-cluster-input/1','repository':repository,'revision':revision,'links':links},sort_keys=True).encode()
         info=tarfile.TarInfo('cluster-input.json');info.size=len(meta);info.mode=0o600;target.addfile(info,io.BytesIO(meta))
     return out.getvalue(),dropped
 
