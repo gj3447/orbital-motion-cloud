@@ -25,9 +25,13 @@ class TemporaryRootTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             self.assertEqual(job.config(self.policy(tmp,tmp_root='/var/lib/omc-hoh-fasttmp'))['tmp_root'],'/var/lib/omc-hoh-fasttmp')
             self.assertNotIn('tmp_root',job.config(self.policy(tmp)))
-            for bad in ('relative/tmp','/var/lib/../tmp','/'):
+            for bad in ('relative/tmp','/var/lib/../tmp','/','/tmp'):
                 with self.subTest(root=bad),self.assertRaisesRegex(ValueError,'Temporary root'):job.config(self.policy(tmp,tmp_root=bad))
 
+
+    def test_private_tmp_is_only_accepted_for_the_dgx_unit(self):
+        p={'host_uid':'host:dgx','tmp_root':'/tmp'}
+        self.assertEqual(job.temporary_directory(p,'run-1'),Path('/tmp/run-1'))
 
     def test_task_workers_are_scoped_and_pinned(self):
         with tempfile.TemporaryDirectory() as tmp:

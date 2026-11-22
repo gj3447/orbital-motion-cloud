@@ -121,6 +121,8 @@ def config(path):
     if p.get('tmp_root') is not None:
         # A job's TMPDIR may live on a faster local disk than its retained workspace.
         tmp=Path(p['tmp_root']);require(tmp.is_absolute() and '..' not in tmp.parts and tmp!=Path('/'),'Temporary root path')
+        # /tmp is private only inside the DGX unit (PrivateTmp=yes); elsewhere it is the shared host /tmp.
+        require(tmp!=Path('/tmp') or p['host_uid']=='host:dgx','Temporary root path')
     require(sha(p['python']) == p['python_sha256'], 'Interpreter changed')
     p['_path'] = str(Path(path).resolve()); p['policy_sha256'] = sha(path)
     return p

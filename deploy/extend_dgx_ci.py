@@ -3,7 +3,8 @@
 DGX is METAHUMO equipment. This installer only runs on the exact DGX CI owner, from
 its recorded policy and runner, while it is idle. It installs the repository runner
 and the CHU worker as immutable releases and changes exactly runner, source_scope,
-tasks (adds chu-check) and task_workers. The new runner must accept the new policy
+tasks (adds chu-check), task_workers and tmp_root=/tmp (the DGX unit has PrivateTmp, so each
+job gets its own short TMPDIR; long workspace paths overflowed AF_UNIX socket names). The new runner must accept the new policy
 (`status`), or the previous policy is restored. Inference services, limits, reserve,
 resolver and other tasks are untouched.
 """
@@ -48,7 +49,8 @@ with (root/'owner.lock').open('a') as lock,(root/'stage.lock').open('a') as stag
  p['source_scope']={'projects':r['projects'],'purpose':'FIXED_COMMIT_CI_ONLY','decision_ref':r['decision_ref']}
  p['tasks']={**p['tasks'],'chu-check':'chu-check'}
  p['task_workers']={'chu-check':{'path':str(worker),'sha256':r['worker_sha256']}}
- assert all(p[k]==v for k,v in old.items() if k not in ('runner','source_scope','tasks','task_workers')),'Only the scope fields may change'
+ p['tmp_root']='/tmp'
+ assert all(p[k]==v for k,v in old.items() if k not in ('runner','source_scope','tasks','task_workers','tmp_root')),'Only the scope fields may change'
  assert all(p['tasks'][k]==v for k,v in old['tasks'].items()),'Existing tasks changed'
  temporary=path.with_suffix('.scope-writing');temporary.write_text(json.dumps(p,sort_keys=True));temporary.chmod(0o644);temporary.replace(path)
  check=subprocess.run([p['python'],str(runner),'--config',str(path),'status'],capture_output=True,text=True,timeout=60)
