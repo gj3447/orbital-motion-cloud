@@ -29,5 +29,25 @@ class TemporaryRootTests(unittest.TestCase):
                 with self.subTest(root=bad),self.assertRaisesRegex(ValueError,'Temporary root'):job.config(self.policy(tmp,tmp_root=bad))
 
 
+    def test_task_workers_are_scoped_and_pinned(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            tasks={'python':'python','chu-check':'chu-check'}
+            good={'chu-check':{'path':'/var/lib/owner/runtime/chu/chu_ci_worker.py','sha256':'a'*64}}
+            self.assertEqual(job.config(self.policy(tmp,tasks=tasks,task_workers=good))['task_workers'],good)
+            for bad,error in [({'backend':good['chu-check']},'scope'),({'chu-check':{'path':'relative.py','sha256':'a'*64}},'binding'),
+                              ({'chu-check':{'path':'/x.py','sha256':'short'}},'binding'),({'chu-check':{'path':'/x.py','sha256':'a'*64,'extra':1}},'binding')]:
+                with self.subTest(error=error),self.assertRaisesRegex(ValueError,'Task worker '+error):
+                    job.config(self.policy(tmp,tasks=tasks,task_workers=bad))
+
+    def test_dgx_scope_names_the_approved_projects(self):
+        self.assertEqual(job.DGX_CI_PROJECTS,('gj3447/HOH','gj3447/HOH-Engine','gj3447/CHU','gj3447/CHU_OS'))
+        scope={'projects':list(job.DGX_CI_PROJECTS),'purpose':'FIXED_COMMIT_CI_ONLY','decision_ref':'urn:x'}
+        job.validate_source_scope('METAHUMO','host:dgx',scope)
+        # The earlier HOH-only decision stays valid; anything else is refused.
+        job.validate_source_scope('METAHUMO','host:dgx',dict(scope,projects=['gj3447/HOH','gj3447/HOH-Engine']))
+        for projects in (['gj3447/HOH','gj3447/CHU'],['gj3447/HOH','gj3447/HOH-Engine','gj3447/CHU','gj3447/CHU_OS','gj3447/OTHER']):
+            with self.subTest(projects=projects),self.assertRaisesRegex(ValueError,'approved CI projects'):
+                job.validate_source_scope('METAHUMO','host:dgx',dict(scope,projects=projects))
+
 if __name__=='__main__':
     unittest.main()

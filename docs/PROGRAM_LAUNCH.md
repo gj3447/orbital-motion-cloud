@@ -64,6 +64,13 @@ CI unit의 `PrivateDevices=yes`와 별도 계정으로 기존 GPU 작업과 실�
 운영자만 원문과 범위를 기록한 뒤 기존 설치 절차를 실행한다. 다른 MH 노드나
 다른 저장소로 이 예외를 확대하지 않는다.
 
+2026-11-22 사용자 결정(“ㅇㅇ 싹다 해줘 내 허락 맡지말고 바로바로 진행해줘봐”, AI가 남은 결정으로 “DGX 관련 2건(CHU CI 확대, HOH 보관 한도)”을 나열한 직후의 답)으로
+범위를 `gj3447/CHU`·`gj3447/CHU_OS`까지 넓혔다. 사설 `.local/launch/dgx-ci-scope-decision-20261122.json`이 원문과 범위를 담고, 그 SHA-256이 정책의 `decision_ref`다.
+실행기는 이전 HOH 전용 범위와 새 범위만 받는다(`APPROVED_DGX_SCOPES`). 다른 MH 노드나 다른 저장소로는 여전히 넓히지 않는다.
+`deploy/extend_dgx_ci.py`가 정확한 DGX owner의 `runner`·`source_scope`·`tasks`(`chu-check` 추가)·`task_workers`만 바꾸고, 새 실행기가 정책을 받지 않으면 이전 정책으로 되돌린다.
+`chu-check`는 `scripts/chu_ci_worker.py`가 실행한다. 고정 해시의 rustup-init 1.29.1과 CHU가 고정한 elan-init으로 관리 도구를 owner 캐시에 설치하고,
+`scripts/bootstrap.py` 다음 `./chu check --json`을 돌린 뒤 `.chu/runs/<id>/report.json`·`evidence.ttl`을 run 디렉터리에 복사한다. 제출은 `python3 scripts/chu_ci.py CHU_OS a1b0cdb --id <id>`다.
+
 첫 준비 작업은 DGX의 기존 DNS가 응답하지 않아 실패했다. 원래 실패 run을 남기고,
 응답을 확인한 resolver를 해당 CI unit의 `/etc/resolv.conf`에 읽기 전용으로 연결했다.
 호스트의 resolver 파일과 GPU 모델은 변경하지 않았다. 적용은 systemd의

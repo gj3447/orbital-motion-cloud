@@ -130,6 +130,15 @@ class ClusterMaintenanceTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError,'Failure evidence'):job.maintenance(self.policy)
         self.assertTrue((work/'source').exists())
 
+    def test_chu_check_success_is_a_verified_ci_outcome(self):
+        directory,work,_=self.completed('chu',payload=b'chu-input')
+        row=json.loads((directory/'run.json').read_text());row['task']='chu-check';(directory/'run.json').write_text(json.dumps(row))
+        result={'schema':'omc-chu-check/1','state':'success','group':'chu-check','repository':'gj3447/CHU_OS','revision':'a'*40,
+                'archiveSha256':row['archive_sha256'],'steps':[{'name':'chu-check','status':'passed','exitCode':0}]}
+        (directory/'task-result.json').write_text(json.dumps(result))
+        self.assertEqual(job.maintenance(self.policy)['cleaned'],['chu'])
+        self.assertFalse((work/'source').exists())
+
     def test_disabled_policy_has_no_effect(self):
         _,work,_=self.completed('disabled');self.policy['maintain_successful_ci']=False
         self.assertIsNone(job.maybe_maintain(self.policy));self.assertTrue((work/'source').exists())

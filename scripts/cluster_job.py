@@ -24,15 +24,20 @@ import time
 
 MIB = 1024**2
 TERMINAL = {'SUCCEEDED', 'FAILED', 'CANCELLED'}
-REGENERABLE_TASKS = {'backend', 'python', 'interface', 'linux-contract', 'engine-node', 'engine-python'}
-DGX_CI_PROJECTS = ('gj3447/HOH', 'gj3447/HOH-Engine')
+REGENERABLE_TASKS = {'backend', 'python', 'interface', 'linux-contract', 'engine-node', 'engine-python', 'chu-check'}
+# HOH/Engine since the first DGX decision; CHU/CHU_OS added by the user's 2026-11-22 decision.
+DGX_CI_PROJECTS = ('gj3447/HOH', 'gj3447/HOH-Engine', 'gj3447/CHU', 'gj3447/CHU_OS')
+# Each scope a recorded user decision approved: HOH/Engine first, then with CHU/CHU_OS.
+APPROVED_DGX_SCOPES = (list(DGX_CI_PROJECTS[:2]), list(DGX_CI_PROJECTS))
+# Task results that maintenance may treat as a verified CI outcome.
+CI_RESULT_SCHEMAS = {'hoh-cluster-shard/1', 'omc-chu-check/1'}
 
 
 def validate_source_scope(authority,host,scope=None):
     if authority=='Dimension Walker':return
     require(authority=='METAHUMO' and host=='host:dgx','Unregistered source execution owner')
     require(isinstance(scope,dict) and set(scope)=={'projects','purpose','decision_ref'},'Explicit DGX source scope required')
-    require(scope['projects']==list(DGX_CI_PROJECTS) and scope['purpose']=='FIXED_COMMIT_CI_ONLY','DGX source scope must remain limited to HOH CI')
+    require(scope['projects'] in APPROVED_DGX_SCOPES and scope['purpose']=='FIXED_COMMIT_CI_ONLY','DGX source scope must remain limited to the approved CI projects')
     require(isinstance(scope['decision_ref'],str) and 1<=len(scope['decision_ref'])<=512,'Source scope needs its owner decision reference')
 
 
@@ -107,6 +112,12 @@ def config(path):
     require(p['reserve_bytes'] >= 2*1024*MIB and 1 <= p['cpu_cores'] <= 8, 'Host protection')
     require(1 <= p['max_seconds'] <= 7200 and 1 <= p['max_parallel'] <= 2, 'Owner limits')
     require(Path(p['root']).is_absolute() and Path(p['python']).is_absolute(), 'Absolute owner paths')
+    if p.get('task_workers') is not None:
+        # A named task may run its own pinned worker; every other task keeps the owner worker.
+        workers=p['task_workers'];require(isinstance(workers,dict) and set(workers)<=set(p['tasks']),'Task worker scope')
+        for spec in workers.values():
+            require(isinstance(spec,dict) and set(spec)=={'path','sha256'} and Path(spec['path']).is_absolute()
+                    and re.fullmatch('[a-f0-9]{64}',spec['sha256']),'Task worker binding')
     if p.get('tmp_root') is not None:
         # A job's TMPDIR may live on a faster local disk than its retained workspace.
         tmp=Path(p['tmp_root']);require(tmp.is_absolute() and '..' not in tmp.parts and tmp!=Path('/'),'Temporary root path')
@@ -472,8 +483,8 @@ def maintenance(p):
             if row.get('workspace_retired_at'):continue
             result_file=file.parent/'task-result.json'
             task=json.loads(result_file.read_text()) if result_file.is_file() else {}
-            if not (task.get('schema')=='hoh-cluster-shard/1' and task.get('state')=='success'
-                    and task.get('repository') in {'gj3447/HOH','gj3447/HOH-Engine'}
+            if not (task.get('schema') in CI_RESULT_SCHEMAS and task.get('state')=='success'
+                    and task.get('repository') in DGX_CI_PROJECTS
                     and task.get('group')==row['task'] and task.get('revision')==row['revision']
                     and task.get('archiveSha256')==row['archive_sha256'] and task.get('steps')
                     and all(s.get('status')=='passed' and s.get('exitCode')==0 for s in task['steps'])):
@@ -542,7 +553,7 @@ def retire_superseded_failures(p, rows, work_root, answer):
             continue
         result_file=file.parent/'task-result.json'
         task=json.loads(result_file.read_text()) if result_file.is_file() else {}
-        if not (task.get('schema')=='hoh-cluster-shard/1' and task.get('repository') in {'gj3447/HOH','gj3447/HOH-Engine'}
+        if not (task.get('schema') in CI_RESULT_SCHEMAS and task.get('repository') in DGX_CI_PROJECTS
                 and task.get('group')==row['task'] and task.get('archiveSha256')==row['archive_sha256']):
             continue
         newer=latest.get((task['repository'],row['task']));finished=row.get('finished_at_epoch')
@@ -587,7 +598,9 @@ def worker(p, directory):
     require(archive_identity(archive,p['max_archive_bytes'])[0]==request['archive_sha256'],'Archive changed')
     extract(archive,source,min(p['max_archive_bytes'],request.get('disk_bytes',p['max_run_bytes'])))
     task=p['tasks'][request['task']]
-    program=Path(p['worker']); require(sha(program)==p['worker_sha256'],'Task worker changed')
+    special=(p.get('task_workers') or {}).get(request['task'])
+    program=Path(special['path'] if special else p['worker'])
+    require(sha(program)==(special['sha256'] if special else p['worker_sha256']),'Task worker changed')
     env={k:v for k,v in os.environ.items() if k in {'HOME','PATH','LANG','USER','LOGNAME','SYSTEMROOT'}}
     tmp=temporary_directory(p,request['key'],workspace)
     env.update(CI='true',TMPDIR=str(tmp),TMP=str(tmp),TEMP=str(tmp),

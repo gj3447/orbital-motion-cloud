@@ -1,0 +1,45 @@
+import io
+import json
+from pathlib import Path
+import subprocess
+import tarfile
+import tempfile
+import unittest
+
+from scripts import chu_ci, cluster_job as job
+
+CHU_OS=Path(chu_ci.ROOT).parent/'CHU_OS'
+
+
+def scope():
+    return {'host_uid':'host:dgx','source_scope':{'projects':list(job.DGX_CI_PROJECTS),'purpose':'FIXED_COMMIT_CI_ONLY','decision_ref':'urn:x'}}
+
+
+@unittest.skipUnless((CHU_OS/'.git').exists(),'CHU_OS checkout not hydrated')
+class ChuArchiveTests(unittest.TestCase):
+    def test_commit_archive_passes_the_dgx_input_check(self):
+        revision=subprocess.run(['git','-C',str(CHU_OS),'rev-parse','a1b0cdb'],capture_output=True,text=True,check=True).stdout.strip()
+        data,dropped=chu_ci.package(CHU_OS,revision,'gj3447/CHU_OS')
+        self.assertEqual(dropped,['repo/CLAUDE.md'])
+        with tempfile.TemporaryDirectory() as tmp:
+            archive=Path(tmp)/'input.tar';archive.write_bytes(data)
+            metadata=job.source_metadata(archive,scope(),{'revision':revision})
+        self.assertEqual(metadata,{'schema':'hoh-cluster-input/1','repository':'gj3447/CHU_OS','revision':revision})
+        with tarfile.open(fileobj=io.BytesIO(data)) as bundle:
+            names=bundle.getnames()
+        self.assertIn('repo/chu',names);self.assertIn('repo/scripts/bootstrap.py',names)
+        self.assertFalse(any(n.startswith('pax_global_header') for n in names))
+
+
+class ExclusionTests(unittest.TestCase):
+    def test_links_and_credential_paths_are_left_out(self):
+        def member(name,kind=tarfile.REGTYPE):
+            m=tarfile.TarInfo(name);m.type=kind;return m
+        self.assertTrue(chu_ci.excluded(member('repo/CLAUDE.md',tarfile.SYMTYPE)))
+        for name in ('repo/.env','repo/a/.env.local','repo/.netrc','repo/keys/id_ed25519'):
+            self.assertTrue(chu_ci.excluded(member(name)),name)
+        self.assertFalse(chu_ci.excluded(member('repo/environment.md')))
+
+
+if __name__=='__main__':
+    unittest.main()

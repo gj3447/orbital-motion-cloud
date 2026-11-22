@@ -22,14 +22,15 @@ from deploy import configure_cluster_owner
 
 def plan(proposal):
     launch.require(proposal.get('schema')=='omc-dgx-ci-proposal/1' and proposal['host_uid']=='host:dgx','DGX CI proposal required')
-    launch.require(proposal['projects']==list(cluster_job.DGX_CI_PROJECTS),'Exact project scope required')
+    launch.require(proposal['projects'] in cluster_job.APPROVED_DGX_SCOPES,'Exact project scope required')
     root='/var/lib/omc-hoh-ci'
     p={'schema':'omc-cluster-owner/1','enabled':True,'authority':'METAHUMO','host_uid':'host:dgx',
        'root':root,'user':'omc-hoh-ci','home':root+'/home','python':'/usr/bin/python3',
        'work_root':root+'/workspace/runs','cache_root':root+'/workspace/cache',
        'source_scope':{'projects':proposal['projects'],'purpose':'FIXED_COMMIT_CI_ONLY',
                        'decision_ref':'urn:omc:source-decision:sha256:'+launch.digest(proposal)},
-       'tasks':{t:t for t in sorted(cluster_job.REGENERABLE_TASKS|{'toolchain'})},
+       # chu-check needs its own pinned worker (deploy/extend_dgx_ci.py); enrollment installs HOH tasks only.
+       'tasks':{t:t for t in sorted((cluster_job.REGENERABLE_TASKS-{'chu-check'})|{'toolchain'})},
        'max_memory_bytes':proposal['memory_bytes'],'aggregate_memory_bytes':proposal['memory_bytes'],
        'reserve_bytes':proposal['reserve_bytes'],'cpu_cores':proposal['cpu_cores'],
        'max_parallel':proposal['parallel_jobs'],'max_seconds':proposal['timeout_seconds'],
