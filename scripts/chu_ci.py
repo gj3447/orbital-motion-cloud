@@ -31,9 +31,22 @@ def excluded(member):
             any(p in CREDENTIAL_PARTS or p.startswith('.env.') for p in parts))
 
 
+def history_bundle(checkout, revision):
+    """A git bundle of the commit and its ancestry, made without touching the checkout's refs."""
+    import tempfile
+    with tempfile.TemporaryDirectory() as tmp:
+        bare=Path(tmp)/'h.git'
+        subprocess.run(['git','init','-q','--bare',str(bare)],check=True)
+        subprocess.run(['git','-C',str(bare),'fetch','-q',str(checkout.resolve()),revision+':refs/heads/ci'],check=True)
+        out=Path(tmp)/'history.bundle'
+        subprocess.run(['git','-C',str(bare),'bundle','create','-q',str(out),'refs/heads/ci'],check=True)
+        return out.read_bytes()
+
+
 def package(checkout, revision, repository):
     """Archive bytes for the owner, and what was left out of the commit."""
     raw=subprocess.run(['git','-C',str(checkout),'archive','--format=tar','--prefix=repo/',revision],capture_output=True,check=True).stdout
+    history=history_bundle(checkout,revision)
     dropped=[];links={};out=io.BytesIO()
     with tarfile.open(fileobj=out,mode='w') as target,tarfile.open(fileobj=io.BytesIO(raw),mode='r') as source:
         for member in source:
@@ -46,6 +59,8 @@ def package(checkout, revision, repository):
             target.addfile(member,source.extractfile(member) if member.isfile() else None)
         meta=json.dumps({'schema':'hoh-cluster-input/1','repository':repository,'revision':revision,'links':links},sort_keys=True).encode()
         info=tarfile.TarInfo('cluster-input.json');info.size=len(meta);info.mode=0o600;target.addfile(info,io.BytesIO(meta))
+        # Checks read earlier revisions (git show, merge-base); the worker restores HEAD from this bundle.
+        info=tarfile.TarInfo('history.bundle');info.size=len(history);info.mode=0o600;target.addfile(info,io.BytesIO(history))
     return out.getvalue(),dropped
 
 

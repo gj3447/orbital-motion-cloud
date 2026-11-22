@@ -96,6 +96,14 @@ def prepare_repository(repo, metadata, env, log):
     git={**env,'GIT_AUTHOR_NAME':'OMC CI','GIT_AUTHOR_EMAIL':'omc-ci@localhost','GIT_COMMITTER_NAME':'OMC CI',
          'GIT_COMMITTER_EMAIL':'omc-ci@localhost','GIT_AUTHOR_DATE':'2000-01-01T00:00:00Z','GIT_COMMITTER_DATE':'2000-01-01T00:00:00Z'}
     run(['git','init','-q','-b','ci'],repo,git,60,log,'git-init')
+    bundle=repo.parent/'history.bundle'
+    if bundle.is_file():
+        # The original commit becomes HEAD; the extracted files are its tree, so the index matches it.
+        run(['git','fetch','-q','--update-head-ok',str(bundle),'refs/heads/ci:refs/heads/ci'],repo,git,300,log,'git-fetch')
+        run(['git','reset','-q'],repo,git,300,log,'git-reset')
+        head=subprocess.run(['git','rev-parse','HEAD'],cwd=repo,env=git,capture_output=True,text=True,check=True).stdout.strip()
+        require(head==metadata['revision'],'History bundle HEAD differs from the requested revision')
+        return
     run(['git','add','-A'],repo,git,300,log,'git-add')
     run(['git','commit','-q','--no-gpg-sign','-m','OMC CI snapshot of '+metadata['repository']+'@'+metadata['revision']],repo,git,300,log,'git-commit')
 
@@ -124,6 +132,8 @@ def main():
     try:
         managers(repo,cache,env,log)
         prepare_repository(repo,metadata,env,log)
+        # Some checks call repo/.venv directly; the environment itself lives in the cache.
+        (repo/'.venv').symlink_to(env['UV_PROJECT_ENVIRONMENT'])
         record['steps'].append(run([sys.executable,'scripts/bootstrap.py'],repo,env,1500,log,'bootstrap'))
         with (log/'chu-check.json').open('wb') as out:
             started=time.monotonic()
