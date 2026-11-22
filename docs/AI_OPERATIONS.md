@@ -653,6 +653,11 @@ python3 cli.py launch register hswm-routing-cost --node dev-01 --cwd /path/to/HS
 python3 cli.py launch plan hswm-routing-cost --memory 1G --on dev-01
 ```
 
+scratch plan이 `WAITING`이면 candidate의 `owner_admission`에는 CPU load와 상한,
+관측 RAM·reserve·요청량, native RAM admission 상한, slot/FIFO blocker가 남는다.
+lease ID, 경로, owner command는 표시하지 않는다. 이 진단은 owner refusal을 설명할
+뿐 reserve를 낮추거나 다른 작업을 중단시키는 권한을 주지 않는다.
+
 ## 메모리 피드백과 실제 작업 관측 — 2026-11-03
 
 기존 `ops loop`에 `scripts/ops_memory_loop.py`를 연결했다. 별도의 scheduler나 MCP를 추가하지 않는다. `memory_loop.enabled=true`와 명시적인 대상 등록이 있어야 작동한다. 커널 회수 판단은 모니터링 UI의 HTTP 정상 여부에 의존하지 않는다. UI 장애는 DEGRADED로 표시하고 요청 라우팅은 보류하지만, fresh native 관측·cgroup 보호 조건을 통과한 회수 경로는 독립적으로 판단한다. 현재 native admission의 유효 headroom이 충분하면 `ADMISSION_MEMORY_HEALTHY`로 HOLD하며, 캐시 추정량을 예약 가능 RAM에 다시 더하지 않는다. native owner가 cache credit를 사용하더라도 그 계산과 한도를 변경하지 않는다.

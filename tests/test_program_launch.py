@@ -287,6 +287,33 @@ class LaunchTests(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, 'PROJECT_LANE_OCCUPIED'):
                 l.observation(catalog()['nodes']['dev-01'])
 
+    def test_cpu_refusal_preserves_ram_observation_and_owner_codes_in_plan(self):
+        c = catalog(); c['programs']['hash']['profiles']['dev-01']['storage_profile'] = 'hswm-native'
+        response = {'available': 4, 'observed_epoch': time.time(),
+                    'resource_headroom': {'blockers': ['cpu-load'], 'load1': 31.0,
+                                          'available_memory_bytes': 24*l.GIB,
+                                          'limits': {'max_load1': 12, 'min_available_memory_bytes': 12*l.GIB}},
+                    'submission': {'can_attempt_admission': False, 'blockers': ['cpu-load'], 'queued_behind': 'private-run-id'},
+                    'ram_admission': {'available_memory_bytes': 24*l.GIB, 'reserve_bytes': 12*l.GIB,
+                                      'committed_bytes': 0, 'maximum_request_bytes': 8*l.GIB, 'blockers': []}}
+        def query(n, argv, timeout=25):
+            self.assertEqual(argv, ['/bin/scratch', '--storage-profile', 'hswm-native', 'jobs',
+                                    '--for-label', 'omc-cpu-denied', '--ram-bytes', str(l.GIB)])
+            return json.dumps(response).encode()
+        with patch.object(l, 'query', side_effect=query):
+            result = l.plan(c, 'hash', memory=l.GIB, on='dev-01', probe=l.observation,
+                            pinner=lambda *a: 'a'*64, admission_label='omc-cpu-denied')
+        row = result['candidates'][0]
+        self.assertEqual(result['status'], 'WAITING')
+        self.assertIn('cpu-load', row['reason'])
+        diagnostic = row['owner_admission']
+        self.assertEqual(diagnostic['requested_ram_bytes'], l.GIB)
+        self.assertEqual(diagnostic['cpu_memory_headroom']['load1'], 31.0)
+        self.assertEqual(diagnostic['cpu_memory_headroom']['available_memory_bytes'], 24*l.GIB)
+        self.assertEqual(diagnostic['ram_admission']['maximum_request_bytes'], 8*l.GIB)
+        self.assertTrue(diagnostic['submission']['queued_behind'])
+        self.assertNotIn('private-run-id', json.dumps(diagnostic))
+
     def test_state_budget_preserves_existing_output(self):
         with tempfile.TemporaryDirectory() as directory:
             p = Path(directory)/'run'; p.mkdir(); out = p/'stdout'; out.write_bytes(b'keep')

@@ -76,6 +76,50 @@ def absolute(value):
     return value
 
 
+class AdmissionBlocked(ValueError):
+    """Bounded owner admission diagnostic for plan and saved run output."""
+    def __init__(self, message, diagnostic):
+        super().__init__(message)
+        self.diagnostic = diagnostic
+
+
+def admission_diagnostic(admission, *, label, ram_bytes, storage_profile):
+    """Expose capacity and refusal codes without paths, leases, or commands."""
+    resources = admission.get('resource_headroom') if isinstance(admission, dict) else None
+    submission = admission.get('submission') if isinstance(admission, dict) else None
+    ram = admission.get('ram_admission') if isinstance(admission, dict) else None
+    def number(value):
+        return value if type(value) in {int, float} and math.isfinite(value) and value >= 0 else None
+    def codes(value):
+        return sorted({item for item in value if isinstance(item, str) and NAME.fullmatch(item)}) if isinstance(value, list) else []
+    return {
+        'schema': 'omc-scratch-admission-diagnostic/1', 'owner': 'MANAGED_SCRATCH',
+        'observed_epoch': number(admission.get('observed_epoch')) if isinstance(admission, dict) else None,
+        'label': label, 'requested_ram_bytes': ram_bytes,
+        **({'storage_profile': storage_profile} if storage_profile else {}),
+        'slots_available': number(admission.get('available')) if isinstance(admission, dict) else None,
+        'cpu_memory_headroom': {
+            'load1': number(resources.get('load1')) if isinstance(resources, dict) else None,
+            'max_load1': number(resources.get('limits', {}).get('max_load1')) if isinstance(resources, dict) else None,
+            'available_memory_bytes': number(resources.get('available_memory_bytes')) if isinstance(resources, dict) else None,
+            'min_available_memory_bytes': number(resources.get('limits', {}).get('min_available_memory_bytes')) if isinstance(resources, dict) else None,
+            'blockers': codes(resources.get('blockers')) if isinstance(resources, dict) else [],
+        },
+        'ram_admission': {
+            'available_memory_bytes': number(ram.get('available_memory_bytes')) if isinstance(ram, dict) else None,
+            'reserve_bytes': number(ram.get('reserve_bytes')) if isinstance(ram, dict) else None,
+            'committed_bytes': number(ram.get('committed_bytes')) if isinstance(ram, dict) else None,
+            'maximum_request_bytes': number(ram.get('maximum_request_bytes')) if isinstance(ram, dict) else None,
+            'blockers': codes(ram.get('blockers')) if isinstance(ram, dict) else [],
+        },
+        'submission': {
+            'can_attempt_admission': submission.get('can_attempt_admission') if isinstance(submission, dict) and type(submission.get('can_attempt_admission')) is bool else None,
+            'blockers': codes(submission.get('blockers')) if isinstance(submission, dict) else [],
+            'queued_behind': bool(submission.get('queued_behind')) if isinstance(submission, dict) else False,
+        }, 'reservation_created': False,
+    }
+
+
 def validate(c):
     require(c.get('schema') == 'omc-program-catalog/1', 'Catalog schema')
     require(c.get('authority') == 'OWNER_LOCAL_CONFIGURATION', 'Catalog authority')
@@ -311,10 +355,14 @@ def observation(n):
                                '--ram-bytes', str(n.get('launch_ram_bytes', n['max_job_bytes']))])
         admission = json.loads(query(n, admission_argv))
         resources = admission['resource_headroom']
-        require(admission['available'] > 0 and not resources['blockers'], 'Managed scratch admission currently blocked')
         submission = admission.get('submission')
-        require(submission and submission.get('can_attempt_admission') is True,
-                'Managed project/FIFO admission blocked: ' + ','.join((submission or {}).get('blockers', ['OWNER_VIEW_MISSING'])))
+        diagnostic = admission_diagnostic(admission, label=n.get('launch_label', 'omc-program-launch'),
+                                          ram_bytes=n.get('launch_ram_bytes', n['max_job_bytes']),
+                                          storage_profile=profile)
+        if not (admission.get('available', 0) > 0 and not resources.get('blockers') and
+                isinstance(submission, dict) and submission.get('can_attempt_admission') is True):
+            reasons = diagnostic['cpu_memory_headroom']['blockers'] + diagnostic['submission']['blockers']
+            raise AdmissionBlocked('Managed scratch admission currently blocked: ' + ','.join(reasons or ['OWNER_VIEW_MISSING']), diagnostic)
         require(0 <= time.time() - admission['observed_epoch'] <= 30, 'Managed scratch observation stale')
         raw = observe(n['uid'])
         require(raw['memory_available_bytes'] is not None, 'Local memory not observed')
@@ -403,6 +451,7 @@ def plan(c, name, memory=None, on=None, prefer='auto', probe=observation, pinner
                 row['eligible'] = True
         except (OSError, ValueError, KeyError, TypeError, subprocess.SubprocessError) as e:
             row['reason'] = str(e)
+            if isinstance(e, AdmissionBlocked): row['owner_admission'] = e.diagnostic
         rows.append(row)
     for row in rows:
         if row['eligible'] and not 0 <= time.time() - row['observation']['at'] <= row['observation']['ttl']:
