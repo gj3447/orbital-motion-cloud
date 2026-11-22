@@ -267,13 +267,15 @@ def verify_roles(model, root=ROOT):
     require(path_role[target]["owner"]==owner,"Role boundary: "+row["id"]+" ("+roles[owner]["label"]+") targets "+target+" ("+path_role[target]["label"]+")")
    works+=1
  return {"roles":len(roles),"externalWorks":works,"externalPaths":paths,"hohCounterpart":hoh_counterpart(nodes,root)}
-HOH_GRAPH="graph/omc-boundary.jsonld";HOOK="scripts/hooks/pre-commit"
+HOH_GRAPH="graph/omc-boundary.jsonld"
 def published(checkout, name):
- """A file on the counterpart's published main, or None when that checkout or file is absent."""
+ """A file on the counterpart's committed main (local main, else origin/main), or None when absent."""
  import subprocess
  if not (checkout/".git").exists():return None
- try:return subprocess.run(["git","show","origin/main:"+name],cwd=checkout,capture_output=True,check=True,timeout=20).stdout
- except (OSError,subprocess.SubprocessError):return None
+ for ref in ("main","origin/main"):
+  try:return subprocess.run(["git","show",ref+":"+name],cwd=checkout,capture_output=True,check=True,timeout=20).stdout
+  except (OSError,subprocess.SubprocessError):continue
+ return None
 def compare_counterpart(nodes, hoh_graph):
  """HOH's graph must state both roles exactly as this plan does."""
  hoh={n["@id"]:n for n in json.loads(hoh_graph)["@graph"]}
@@ -286,10 +288,7 @@ def hoh_counterpart(nodes, root=ROOT):
  graph=published(checkout,HOH_GRAPH)
  if graph is None:result["roles"]="NOT_HYDRATED"
  else:compare_counterpart(nodes,graph);result["roles"]="MATCH"
- hook=published(checkout,HOOK)
- if hook is None:result["hook"]="NOT_PUBLISHED"
- else:
-  require(hook==(root/HOOK).read_bytes(),"HOH and OMC commit hooks differ");result["hook"]="MATCH"
+ # The shared cross-repository commit hook was removed by the user's decision of 2026-11-22.
  return result
 def dataset(model):
  from rdflib import Graph

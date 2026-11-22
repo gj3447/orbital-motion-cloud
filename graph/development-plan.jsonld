@@ -162,8 +162,7 @@
     "자원 선택·배정·예약",
     "worker 실행·입력 전달·결과 회수",
     "상태·재시도·반납",
-    "실측을 다음 선택에 반영",
-    "OMC 저장소 파일 수정"
+    "실측을 다음 선택에 반영"
    ],
    "excludes": [
     "HOH 검증 묶음·합격 기준 결정",
@@ -184,7 +183,8 @@
    ],
    "derivedFrom": [
     "urn:omc:development-plan:source:role-request",
-    "urn:omc:development-plan:source:operating-model"
+    "urn:omc:development-plan:source:operating-model",
+    "urn:omc:development-plan:source:commit-scope-decision"
    ]
   },
   {
@@ -202,8 +202,7 @@
    ],
    "excludes": [
     "실행 노드 선택·배정·예약",
-    "OMC worker·전달·회수·재시도 경로",
-    "OMC 저장소 파일 수정"
+    "OMC worker·전달·회수·재시도 경로"
    ],
    "ownsPaths": [
     "urn:omc:workload-mobility:path:verifier",
@@ -214,7 +213,8 @@
    ],
    "derivedFrom": [
     "urn:omc:development-plan:source:role-request",
-    "urn:omc:development-plan:source:operating-model"
+    "urn:omc:development-plan:source:operating-model",
+    "urn:omc:development-plan:source:commit-scope-decision"
    ]
   },
   {
@@ -233,7 +233,8 @@
    ],
    "derivedFrom": [
     "urn:omc:development-plan:source:role-request",
-    "urn:omc:development-plan:source:operating-model"
+    "urn:omc:development-plan:source:operating-model",
+    "urn:omc:development-plan:source:commit-scope-decision"
    ]
   },
   {
@@ -257,7 +258,8 @@
    ],
    "derivedFrom": [
     "urn:omc:development-plan:source:role-request",
-    "urn:omc:development-plan:source:operating-model"
+    "urn:omc:development-plan:source:operating-model",
+    "urn:omc:development-plan:source:commit-scope-decision"
    ]
   },
   {
@@ -279,7 +281,8 @@
    ],
    "derivedFrom": [
     "urn:omc:development-plan:source:role-request",
-    "urn:omc:development-plan:source:operating-model"
+    "urn:omc:development-plan:source:operating-model",
+    "urn:omc:development-plan:source:commit-scope-decision"
    ]
   },
   {
@@ -1925,6 +1928,17 @@
    "quote": [
     "추천하는 방향으로 진행해줘 ㄱㄱ",
     "ㅇㅇ 다 진행해줘봐 추천하는 방향으로 ㄱㄱ"
+   ]
+  },
+  {
+   "id": "urn:omc:development-plan:source:commit-scope-decision",
+   "type": "SourceArtifact",
+   "label": "저장소별 커밋 제한 제거 결정",
+   "authority": "USER_PRIMARY",
+   "sourceKind": "USER_MESSAGE",
+   "sourceStatus": "INLINE_QUOTE",
+   "quote": [
+    "각 세션은 자기 저장소에만 커밋한다 이 규칙 제거해줘 ㅇㅇ"
    ]
   },
   {
