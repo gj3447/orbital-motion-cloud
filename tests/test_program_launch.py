@@ -66,7 +66,11 @@ class LaunchTests(unittest.TestCase):
         generated, name = l.prepare_invocation(catalog(), [HASH_EXECUTABLE], '/',
             memory=12*l.GIB, input_present=True, pinner=lambda *a: 'a'*64)
         self.assertEqual(name, 'hash')
-        self.assertEqual(planning(generated, name, 12*l.GIB)['selected'], 'dtd')
+        # DW work never falls back to METAHUMO automatically; only an explicit node crosses.
+        auto = planning(generated, name, 12*l.GIB)
+        self.assertEqual((auto['status'], auto['selected']), ('WAITING', None))
+        self.assertEqual({r['node']: r.get('reason') for r in auto['candidates']}['dtd'], 'AUTHORITY_BOUNDARY')
+        self.assertEqual(l.plan(generated, name, 12*l.GIB, on='dtd', probe=probe, pinner=lambda *x: 'a'*64)['selected'], 'dtd')
 
     def test_direct_working_directory_requires_declared_independence(self):
         c = catalog()
@@ -113,8 +117,11 @@ class LaunchTests(unittest.TestCase):
         c = catalog()
         self.assertEqual(planning(c, 'hash')['selected'], 'dev-01')
         result = planning(c, 'hash', 12*l.GIB)
-        self.assertEqual(result['selected'], 'dtd')
+        self.assertEqual((result['status'], result['selected']), ('WAITING', None))
+        self.assertEqual(planning(c, 'hash', 12*l.GIB, prefer='auto')['selection_policy'], 'DW_ONLY_PERSONAL_WORKER_THEN_LOCAL')
         self.assertFalse(result['reservation_created'])
+        # Preferring a DW node does not widen the fallback to another authority.
+        self.assertIsNone(l.plan(c, 'hash', 12*l.GIB, prefer='dev-01', probe=probe, pinner=lambda *x: 'a'*64)['selected'])
 
     def test_actual_low_local_observation_falls_back(self):
         def low(n):

@@ -1194,14 +1194,15 @@
    ],
    "derivedFrom": [
     "urn:omc:development-plan:source:request",
-    "urn:omc:development-plan:source:what-is"
+    "urn:omc:development-plan:source:what-is",
+    "urn:omc:development-plan:source:metahumo-p2p-definition"
    ],
    "attributedTo": "urn:omc:agent:claude",
    "executionClass": "OWNER_RUNTIME_CHANGE",
    "targetPaths": [
     "scripts/p2p_transfer.py"
    ],
-   "inputContract": "D04의 정산 경로와 D05의 선택·배치 결과. 참여 범위는 사용자 결정에 따른다.",
+   "inputContract": "D04의 정산 경로와 D05의 선택·배치 결과. 참여자는 METAHUMO 쪽, 곧 입체운행구름을 서로 쓰는 일반인이다(사용자 2026-11-22). DW의 작업·입력·키·내부망은 참여 경로에 넣지 않는다.",
    "expectsOutput": "urn:omc:development-plan:output:d07",
    "requiresOutput": [
     "urn:omc:development-plan:output:d04",
@@ -1212,9 +1213,10 @@
    "onFailure": "참여를 철회 상태로 되돌리고 정산을 반납한다.",
    "stopWhen": [
     "사용자 결정 없음",
-    "소스·데이터 공개 범위 초과"
+    "소스·데이터 공개 범위 초과",
+    "DW 작업·입력·키·내부망이 참여자에게 감"
    ],
-   "userDecision": "어떤 기기·사람까지 참여시키고 무엇을 밖에 공개할지"
+   "userDecision": "무엇을 밖에 공개할지, 공개 참여자를 회사 장비와 같은 신뢰 등급으로 둘지"
   },
   {
    "id": "urn:omc:development-plan:output:d07",
@@ -1242,7 +1244,8 @@
    "negativeCases": [
     "동의 범위를 넘는 자원 사용",
     "철회 불가",
-    "내부 기기끼리의 결과를 외부 참여로 집계"
+    "내부 기기끼리의 결과를 외부 참여로 집계",
+    "DW 작업·데이터·키·내부망이 METAHUMO 참여자에게 전달됨"
    ]
   },
   {
@@ -1581,23 +1584,25 @@
    "needsUserDecision": false,
    "actor": "urn:omc:development-plan:owner:mhc",
    "evidence": [
-    "urn:omc:development-plan:source:obs-mhc"
+    "urn:omc:development-plan:source:obs-mhc",
+    "urn:omc:development-plan:source:commit-scope-decision"
    ],
-   "detail": "역할 경계상 OMC 세션은 MHC에 커밋하지 않는다. MHC 세션이 커밋해야 D04가 판본을 고정해 소비할 수 있다.",
+   "detail": "MHC 세션이 작업 중인 미커밋 코드다. 2026-11-22부터 OMC 세션도 MHC에 커밋할 수 있지만 다른 세션의 진행 중 작업을 대신 커밋하지 않는다. MHC 쪽에서 검토·커밋해야 D04가 판본을 고정해 소비할 수 있다.",
    "attributedTo": "urn:omc:agent:claude"
   },
   {
    "id": "urn:omc:development-plan:blocker:d07-decision",
    "type": "Blocker",
-   "label": "외부 참여 범위 결정",
+   "label": "외부 공개 범위 결정",
    "authority": "SECONDARY_AI",
    "blockerKind": "USER_DECISION",
    "needsUserDecision": true,
    "actor": "urn:omc:memory-plan:owner:omc",
    "evidence": [
-    "urn:omc:development-plan:source:plan-doc"
+    "urn:omc:development-plan:source:plan-doc",
+    "urn:omc:development-plan:source:metahumo-p2p-definition"
    ],
-   "detail": "어떤 기기·사람까지 참여시키고 무엇을 밖에 공개할지.",
+   "detail": "참여자가 누구인지는 정해졌다(METAHUMO = 서로 쓰는 일반인). 무엇을 밖에 공개할지와 공개 참여자의 신뢰 등급은 아직 정하지 않았다.",
    "attributedTo": "urn:omc:agent:claude"
   },
   {
@@ -1729,10 +1734,11 @@
    "authority": "SECONDARY_AI",
    "observes": "urn:omc:development-plan:d07",
    "progress": "NOT_STARTED",
-   "observedOn": "2026-11-21",
-   "summary": "참여 범위에 대한 사용자 결정 전이다.",
+   "observedOn": "2026-11-22",
+   "summary": "참여자 범위는 사용자가 정했다(METAHUMO 공개 P2P, DW는 보호). 공개 범위 결정 전이라 착수하지 않았다.",
    "evidence": [
-    "urn:omc:development-plan:source:plan-doc"
+    "urn:omc:development-plan:source:plan-doc",
+    "urn:omc:development-plan:source:metahumo-p2p-definition"
    ],
    "blockedBy": [
     "urn:omc:development-plan:blocker:d07-decision"
@@ -1848,7 +1854,7 @@
    "forWork": "urn:omc:development-plan:d05",
    "optionStatus": "EXCLUDED",
    "host": "dgx, delltower, dtd, airo",
-   "reason": "METAHUMO 권한 장비라 개인 HOH 작업에 쓰면 헌법의 권한 경계를 넘는다.",
+   "reason": "D05 비교에서 제외한다. 개인 HOH 피드백 작업과 그 입력은 DW 안에 둔다. 고정 커밋 CI만 허용한 DGX 범위(사용자 결정)는 이와 별개인 명시 예외다.",
    "addresses": [
     "urn:omc:development-plan:blocker:route-choice"
    ],
@@ -1939,6 +1945,17 @@
    "sourceStatus": "INLINE_QUOTE",
    "quote": [
     "각 세션은 자기 저장소에만 커밋한다 이 규칙 제거해줘 ㅇㅇ"
+   ]
+  },
+  {
+   "id": "urn:omc:development-plan:source:metahumo-p2p-definition",
+   "type": "SourceArtifact",
+   "label": "METAHUMO 공개 P2P와 DW 보호 영역",
+   "authority": "USER_PRIMARY",
+   "sourceKind": "USER_MESSAGE",
+   "sourceStatus": "INLINE_QUOTE",
+   "quote": [
+    "메타휴모는 그 일반인들에게 입체운행구름이 서로 그 되는거야 뭔말인지 아냐? 입체운행구름은 p2p 인 부분있고 나만의 딱 그 지켜야하는게 DW 에 있어야하는거야 ㅇㅇ"
    ]
   },
   {

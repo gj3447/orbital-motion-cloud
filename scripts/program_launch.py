@@ -429,10 +429,16 @@ def plan(c, name, memory=None, on=None, prefer='auto', probe=observation, pinner
     memory = p['memory_bytes'] if memory is None else memory
     require(type(memory) is int and 128*1024**2 <= memory <= 128*GIB, 'Memory request bound')
     require(on is None or on in p['profiles'], 'Program has no profile for requested node')
+    # DW is the user's protected side (user, 2026-11-22). Automatic or preferred
+    # placement never crosses authority: work and its input stay with the
+    # authority of the named node, else DW. Another authority needs an explicit --on.
+    home = c['nodes'][on or prefer]['authority'] if (on or prefer in c['nodes']) else 'Dimension Walker'
     rows = []
     for host, profile in p['profiles'].items():
         if on and on != host: continue
         n = dict(c['nodes'][host])
+        if n['authority'] != home:
+            rows.append({'node': host, 'host_uid': n['uid'], 'eligible': False, 'reason': 'AUTHORITY_BOUNDARY'}); continue
         if n['adapter'] == 'scratch':
             n.update(launch_cwd=profile['cwd'], launch_label=admission_label,
                      launch_ram_bytes=memory,
@@ -469,7 +475,7 @@ def plan(c, name, memory=None, on=None, prefer='auto', probe=observation, pinner
     return {'schema': 'omc-program-plan/1', 'program': name, 'catalog_sha256': digest(c), 'memory_bytes': memory,
             'status': 'READY' if choices else 'WAITING', 'selected': choices[0]['node'] if choices else None,
             'candidates': rows, 'reservation_created': False,
-            'selection_policy': 'PERSONAL_INSTALLED_WORKER_THEN_LOCAL_THEN_COMPANY' if prefer == 'auto' else 'EXPLICIT_PREFERENCE'}
+            'selection_policy': 'DW_ONLY_PERSONAL_WORKER_THEN_LOCAL' if prefer == 'auto' else 'EXPLICIT_PREFERENCE'}
 
 
 def owner_label(key):

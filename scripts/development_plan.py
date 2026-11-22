@@ -268,14 +268,21 @@ def verify_roles(model, root=ROOT):
    works+=1
  return {"roles":len(roles),"externalWorks":works,"externalPaths":paths,"hohCounterpart":hoh_counterpart(nodes,root)}
 HOH_GRAPH="graph/omc-boundary.jsonld"
-def published(checkout, name):
- """A file on the counterpart's committed main (local main, else origin/main), or None when absent."""
+def committed(checkout, name):
+ """The counterpart file on local main and on origin/main ({ref: bytes or None}); None without a checkout."""
  import subprocess
  if not (checkout/".git").exists():return None
+ out={}
  for ref in ("main","origin/main"):
-  try:return subprocess.run(["git","show",ref+":"+name],cwd=checkout,capture_output=True,check=True,timeout=20).stdout
-  except (OSError,subprocess.SubprocessError):continue
- return None
+  try:out[ref]=subprocess.run(["git","show",ref+":"+name],cwd=checkout,capture_output=True,check=True,timeout=20).stdout
+  except (OSError,subprocess.SubprocessError):out[ref]=None
+ return out
+def published(checkout, name):
+ """Local main first (the user does not push every commit), else origin/main; with the ref used."""
+ refs=committed(checkout,name)
+ if not refs:return None,None
+ ref=next((r for r in ("main","origin/main") if refs[r] is not None),None)
+ return (ref,refs[ref]) if ref else (None,None)
 def compare_counterpart(nodes, hoh_graph):
  """HOH's graph must state both roles exactly as this plan does."""
  hoh={n["@id"]:n for n in json.loads(hoh_graph)["@graph"]}
@@ -285,9 +292,12 @@ def compare_counterpart(nodes, hoh_graph):
   require(theirs["b:responsibilities"]==ours["responsibilities"] and theirs["b:excludes"]==ours["excludes"],"HOH and OMC disagree on role: "+key)
 def hoh_counterpart(nodes, root=ROOT):
  checkout=root/nodes[NS+"role:hoh"]["checkout"];result={}
- graph=published(checkout,HOH_GRAPH)
+ ref,graph=published(checkout,HOH_GRAPH)
  if graph is None:result["roles"]="NOT_HYDRATED"
- else:compare_counterpart(nodes,graph);result["roles"]="MATCH"
+ else:
+  compare_counterpart(nodes,graph);result.update(roles="MATCH",ref=ref)
+  # A match against local main is local only until origin publishes the same graph.
+  result["publication"]="SAME_AS_ORIGIN" if committed(checkout,HOH_GRAPH).get("origin/main")==graph else "LOCAL_DIFFERS_FROM_ORIGIN"
  # The shared cross-repository commit hook was removed by the user's decision of 2026-11-22.
  return result
 def dataset(model):
