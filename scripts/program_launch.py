@@ -143,6 +143,10 @@ def validate(c):
                 else:
                     absolute(argv[0]); absolute(profile['cwd'])
                 require(SHA.fullmatch(profile['executable_sha256']), 'Executable pin required')
+                storage_profile = profile.get('storage_profile')
+                if storage_profile is not None:
+                    require(c['nodes'][host]['adapter'] == 'scratch', 'Storage profile requires local scratch owner')
+                    token(storage_profile)
         else:
             require(p['node'] in c['nodes'], 'Endpoint node missing')
             u = urlsplit(p['url'])
@@ -186,7 +190,8 @@ def graph(c, catalog_path=DEFAULT):
                 n = c['nodes'][host]
                 owner = node('omc:launch-owner:' + host, 'ExecutionOwner', adapter=n['adapter'], authority=n['authority'])
                 variant = node(program + ':profile:' + host, 'ExecutionProfile', executable_sha256=profile['executable_sha256'],
-                               semantic_basis='OWNER_REGISTERED; equivalence not inferred from executable hash')
+                               semantic_basis='OWNER_REGISTERED; equivalence not inferred from executable hash',
+                               **({'storage_profile': profile['storage_profile']} if 'storage_profile' in profile else {}))
                 edge(program, 'HAS_PROFILE', variant); edge(variant, 'RUNS_ON', n['uid']); edge(variant, 'CONTROLLED_BY', owner)
                 edge(variant, 'USES_ROUTE', 'omc:launch-route:' + host)
         else:
@@ -297,7 +302,14 @@ def observation(n):
         from . import windows_owner
         return windows_owner.observation(n)
     if n['adapter'] == 'scratch':
-        admission = json.loads(query(n, [n['runner'], 'jobs', '--for-label', n.get('launch_label', 'omc-program-launch')]))
+        profile = n.get('launch_storage_profile')
+        admission_argv = [n['runner']]
+        if profile is not None:
+            token(profile)
+            admission_argv.extend(['--storage-profile', profile])
+        admission_argv.extend(['jobs', '--for-label', n.get('launch_label', 'omc-program-launch'),
+                               '--ram-bytes', str(n.get('launch_ram_bytes', n['max_job_bytes']))])
+        admission = json.loads(query(n, admission_argv))
         resources = admission['resource_headroom']
         require(admission['available'] > 0 and not resources['blockers'], 'Managed scratch admission currently blocked')
         submission = admission.get('submission')
@@ -373,7 +385,10 @@ def plan(c, name, memory=None, on=None, prefer='auto', probe=observation, pinner
     for host, profile in p['profiles'].items():
         if on and on != host: continue
         n = dict(c['nodes'][host])
-        if n['adapter'] == 'scratch': n.update(launch_cwd=profile['cwd'], launch_label=admission_label)
+        if n['adapter'] == 'scratch':
+            n.update(launch_cwd=profile['cwd'], launch_label=admission_label,
+                     launch_ram_bytes=memory,
+                     **({'launch_storage_profile': profile['storage_profile']} if 'storage_profile' in profile else {}))
         if n['adapter'] == 'windows-job': n['requested_task']=profile['argv'][3]
         row = {'node': host, 'host_uid': n['uid'], 'eligible': False}
         if memory > n['max_job_bytes']:
@@ -416,7 +431,8 @@ def owner_label(key):
 
 def command(n, p, profile, key, memory):
     if n['adapter'] == 'scratch':
-        return [n['runner'], 'run', owner_label(key), '--timeout', str(p['timeout_seconds']),
+        storage = ['--storage-profile', profile['storage_profile']] if profile.get('storage_profile') else []
+        return [n['runner'], *storage, 'run', owner_label(key), '--timeout', str(p['timeout_seconds']),
                 '--max-bytes', str(p['max_disk_bytes']), '--ram-bytes', str(memory), '--', *profile['argv']]
     bounded = ['/usr/bin/timeout', '--signal=TERM', '--kill-after=5', str(p['timeout_seconds']), *profile['argv']]
     argv = [n['runner'], '--name', owner_label(key), '--mem', str(memory), '--', *bounded]
@@ -668,6 +684,8 @@ def main(argv=None):
     reg = sub.add_parser('register', help='Register an installed program profile; no program or source copying')
     reg.add_argument('name'); reg.add_argument('--node', required=True); reg.add_argument('--cwd', required=True)
     reg.add_argument('--memory', type=size, default=GIB); reg.add_argument('--timeout', type=int, default=120)
+    reg.add_argument('--disk', type=size, default=32*1024**2)
+    reg.add_argument('--storage-profile')
     reg.add_argument('--stdin', choices=['none', 'workload-data'], default='none')
     reg.add_argument('--source-ref', required=True)
     direct = sub.add_parser('exec', help='Submit a command without prior registration; reuse exact installed owner profiles')
@@ -746,11 +764,16 @@ def main(argv=None):
                 c = validate(load(a.catalog))
                 require(c['nodes'][a.node] == n, 'Node registration changed during executable check')
                 p = c['programs'].setdefault(a.name, {'kind': 'batch', 'memory_bytes': a.memory,
-                    'timeout_seconds': a.timeout, 'max_output_bytes': 1024**2, 'max_disk_bytes': 32*1024**2,
+                    'timeout_seconds': a.timeout, 'max_output_bytes': 1024**2, 'max_disk_bytes': a.disk,
                     'stdin': a.stdin, 'source_ref': a.source_ref, 'profiles': {}})
                 require(p['kind'] == 'batch' and p['stdin'] == a.stdin and p['memory_bytes'] == a.memory
-                        and p['timeout_seconds'] == a.timeout, 'Existing program contract differs')
-                p['profiles'][a.node] = {'argv': argv, 'cwd': a.cwd, 'executable_sha256': executable}
+                        and p['timeout_seconds'] == a.timeout and p['max_disk_bytes'] == a.disk,
+                        'Existing program contract differs')
+                if a.storage_profile is not None:
+                    require(n['adapter'] == 'scratch', 'Storage profile requires local scratch owner')
+                    token(a.storage_profile)
+                p['profiles'][a.node] = {'argv': argv, 'cwd': a.cwd, 'executable_sha256': executable,
+                                          **({'storage_profile': a.storage_profile} if a.storage_profile else {})}
                 validate(c); atomic(a.catalog, c)
             value = {'status': 'REGISTERED', 'program': a.name, 'node': a.node}
         elif a.action == 'graph':

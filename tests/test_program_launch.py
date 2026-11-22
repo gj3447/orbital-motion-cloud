@@ -153,6 +153,50 @@ class LaunchTests(unittest.TestCase):
         self.assertIn("cd -- '/a b'", script)
         self.assertEqual(shlex.split(script.split(' && exec ', 1)[1])[-1], '$(touch BAD);`id`')
 
+    def test_scratch_profile_forwards_only_its_registered_storage_profile_and_disk_growth(self):
+        c = catalog()
+        profile = c['programs']['hash']['profiles']['dev-01']
+        profile['storage_profile'] = 'hswm-native'
+        c['programs']['hash']['max_disk_bytes'] = l.GIB
+        argv = l.command(c['nodes']['dev-01'], c['programs']['hash'], profile, 'hswm-cost', 1024**3)
+        self.assertEqual(argv[:5], ['/bin/scratch', '--storage-profile', 'hswm-native', 'run', 'omc-hswm-cost'])
+        self.assertIn('--max-bytes', argv)
+        self.assertEqual(argv[argv.index('--max-bytes') + 1], str(l.GIB))
+        self.assertEqual(argv[argv.index('--ram-bytes') + 1], str(l.GIB))
+        plain = l.command(c['nodes']['dev-01'], c['programs']['hash'],
+                          {key: value for key, value in profile.items() if key != 'storage_profile'}, 'plain', l.GIB)
+        self.assertNotIn('--storage-profile', plain)
+
+    def test_scratch_admission_observation_receives_registered_profile_and_requested_ram(self):
+        c = catalog(); profile = c['programs']['hash']['profiles']['dev-01']
+        profile['storage_profile'] = 'hswm-native'
+        observed = []
+        response = {'available': 1, 'observed_epoch': time.time(),
+                    'resource_headroom': {'blockers': [], 'available_memory_bytes': 64*l.GIB,
+                                          'limits': {'min_available_memory_bytes': 8*l.GIB}},
+                    'submission': {'can_attempt_admission': True, 'blockers': []},
+                    'ram_admission': {'schema': 'storage-ram-admission/v1', 'method': 'FULL_DECLARED_CAPS',
+                                      'maximum_request_bytes': 8*l.GIB, 'committed_bytes': 0,
+                                      'available_memory_bytes': 64*l.GIB, 'reserve_bytes': 8*l.GIB,
+                                      'unknown_lease_ids': [], 'blockers': []}}
+        def query(n, argv, timeout=25):
+            observed.append(argv); return json.dumps(response).encode()
+        with patch.object(l, 'query', side_effect=query), patch.object(l, 'observe', return_value={'memory_available_bytes': 64*l.GIB, 'boot_id': 'boot'}):
+            value = l.plan(c, 'hash', memory=l.GIB, on='dev-01', probe=l.observation, pinner=lambda *a: 'a'*64,
+                           admission_label='omc-measured')
+        self.assertEqual(value['status'], 'READY')
+        self.assertEqual(observed[0], ['/bin/scratch', '--storage-profile', 'hswm-native', 'jobs',
+                                       '--for-label', 'omc-measured', '--ram-bytes', str(l.GIB)])
+
+    def test_storage_profile_is_limited_to_named_local_scratch_profiles(self):
+        c = catalog()
+        c['programs']['hash']['profiles']['dtd']['storage_profile'] = 'hswm-native'
+        with self.assertRaisesRegex(ValueError, 'Storage profile requires local scratch owner'):
+            l.validate(c)
+        c = catalog(); c['programs']['hash']['profiles']['dev-01']['storage_profile'] = 'wrong/name'
+        with self.assertRaises(ValueError):
+            l.validate(c)
+
     def test_owner_pressure_freshness_and_profile_checked(self):
         c = catalog(); n = c['nodes']['dtd']
         raw = dict(node='dtd', profile='dtd-kjra', at=time.time(), daemonAt=time.time(), level='ok',
@@ -210,6 +254,18 @@ class LaunchTests(unittest.TestCase):
                                  '--source-ref', 'test', '--', '/usr/bin/true'])
             self.assertEqual(result, 0)
             self.assertEqual(json.loads(path.read_text())['programs']['new']['profiles']['dev-01']['argv'], ['/usr/bin/true'])
+
+    def test_registration_records_storage_profile_and_disk_for_scratch_only(self):
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory)/'catalog.json'; path.write_text(json.dumps(catalog()))
+            with patch.object(l, 'pin', return_value='a'*64):
+                self.assertEqual(l.main(['--catalog', str(path), 'register', 'native', '--node', 'dev-01', '--cwd', '/',
+                    '--memory', '1G', '--disk', '1G', '--storage-profile', 'hswm-native', '--source-ref', 'test', '--', '/usr/bin/true']), 0)
+            item = json.loads(path.read_text())['programs']['native']
+            self.assertEqual(item['max_disk_bytes'], l.GIB)
+            self.assertEqual(item['profiles']['dev-01']['storage_profile'], 'hswm-native')
+            self.assertNotEqual(l.main(['--catalog', str(path), 'register', 'bad', '--node', 'dtd', '--cwd', '/',
+                '--storage-profile', 'hswm-native', '--source-ref', 'test', '--', '/usr/bin/true']), 0)
 
     def test_authenticated_endpoint_is_distinct_from_down(self):
         c = catalog()
