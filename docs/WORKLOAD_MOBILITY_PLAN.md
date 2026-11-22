@@ -224,3 +224,19 @@ python3 scripts/mobility_compare.py run --id d05-eval-20261122-02 --on inspect-e
 python3 scripts/mobility_compare.py ledger
 python3 scripts/mobility_compare.py decide
 ```
+
+**결과(2026-11-22).** 사전 규칙대로 **HOLD_BASELINE**(WSL 유지)이다. 후보 경로가 한 번도 출력 검사를 통과하지 못해 예산 5회 중 4회 안에 A-B-B-A 쌍을 만들지 못했다. 결과를 본 뒤 예산을 늘리지 않았다.
+
+| 실행 | 경로 | 결과 | 조정기 총시간 | native | 원인 |
+|---|---|---|---|---|---|
+| `d05-wsl-20261122-01` (A1) | WSL | PASS, 브라우저 검사 46 | 145.3초 | 29.4초 | — |
+| `d05-eval-20261122-01` (준비, 제외) | 평가 VM | FAIL | 147.2초 | 114.6초 | Chromium이 `libatk-1.0.so.0` 없음 |
+| `d05-eval-20261122-02` (B1) | 평가 VM | FAIL | 27.9초 | 2.7초 | Playwright 의존성과 함께 설치된 시스템 CJK 글꼴이 worker의 개인 Noto 검사를 가림 |
+| `d05-eval-20261122-diag` (제외) | 평가 VM | FAIL | 235.4초 | 211.7초 | 집중 테스트 28개가 영속성 단계에서 5초 제한 초과 |
+
+- **이식성**: worker는 라이브러리 6개만 개인 폴더에 받는다. WSL에는 나머지가 시스템에 있어 드러나지 않았다. OMC가 평가 VM에 Playwright 공식 Chromium 의존성 74개를 설치했고, 그중 개인 글꼴 검사를 가린 `fonts-wqy-zenhei`·`fonts-unifont`는 제거했다.
+- **저장 지연**: 4 KiB 동기 쓰기 200회가 평가 VM 29.2초(146 ms/회), WSL 0.074초(0.37 ms/회), dev-01 0.462초(2.31 ms/회)였다. HOH 영속성 테스트는 이 지연에 민감해 HDD 기반 VM에서 통과하지 못한다. 메모리를 늘려도 해결되지 않는다.
+- WSL의 조정기 총시간 145초 중 native 실행은 29초다. 나머지 약 116초는 owner 입장·전송·회수다. 이 오버헤드도 이동 손익에 들어간다.
+- 평가 VM 예비량은 4 GiB로 복원했다. feedback 작업과 Chromium 의존성은 남겨 두었고 compare-plan에서는 예비량 때문에 다시 제외된다.
+
+다음 비교는 동기 쓰기가 2.31 ms인 dev-01이다. 같은 cluster-job owner 설치에 root가 필요하고, root 디스크가 97%(여유 7.6 GB)라 보관 경로를 먼저 정해야 한다. 남은 예산 1회는 쓰지 않았다.

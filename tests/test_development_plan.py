@@ -29,10 +29,10 @@ class DevelopmentPlanTests(unittest.TestCase):
   self.assertTrue(all(n["status"]=="PLANNED" for n in self.model["@graph"] if n["type"]=="WorkItem"))
   rows=p.status(self.model)["items"]
   self.assertEqual([r["work"] for r in rows][:8],[p.NS+"d0%d"%i for i in range(1,9)])
-  self.assertEqual(next(r for r in rows if r["work"]==p.NS+"d05")["progress"],"BLOCKED")
+  self.assertEqual(next(r for r in rows if r["work"]==p.NS+"d05")["progress"],"PARTIAL")
   for change,error in [
     (lambda: self.node("observation:d02").update(progress="DONE"),"Unproven completion"),
-    (lambda: self.node("observation:d05").update(blockedBy=[]),"Blocked without a blocker"),
+    (lambda: self.node("observation:d02").update(progress="BLOCKED"),"Blocked without a blocker"),
     (lambda: (self.model["@graph"].remove(self.node("observation:d06")),self.node("question:status")["expectedIds"].remove(p.NS+"observation:d06")),"Status coverage"),
     (lambda: self.model["@graph"].append(dict(self.node("observation:d06"),id=p.NS+"observation:d06-again")),"More than one current observation"),
     (lambda: self.node("observation:d02").update(observes=p.NS+"blocker:route-choice"),"reversed observes"),
