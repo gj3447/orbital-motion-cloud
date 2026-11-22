@@ -240,3 +240,16 @@ python3 scripts/mobility_compare.py decide
 - 평가 VM 예비량은 4 GiB로 복원했다. feedback 작업과 Chromium 의존성은 남겨 두었고 compare-plan에서는 예비량 때문에 다시 제외된다.
 
 다음 비교는 동기 쓰기가 2.31 ms인 dev-01이다. 같은 cluster-job owner 설치에 root가 필요하고, root 디스크가 97%(여유 7.6 GB)라 보관 경로를 먼저 정해야 한다. 남은 예산 1회는 쓰지 않았다.
+
+**저장 지연 해결(2026-11-22, 사용자 지시 “디스크 동기쓰기 지연 해결할수 있는 방법이 있냐”).** 평가 VM의 원래 디스크는 NFS 저장소 `data20tb-backup`의 qcow2이고, 그 NFS는 data-01 VM을 거쳐 USB 외장 HDD에 쓴다.
+작업 공간 전체(실행 보관 16 GB, 캐시 4.1 GB, 디스크 예비 20 GiB)는 호스트 NVMe 여유에 들어가지 않는다. 실패한 HOH 테스트는 모두 `os.tmpdir()`에 쓰므로 job의 `TMPDIR`만 옮겼다.
+
+- Proxmox: 호스트 NVMe root에 VM 디스크 전용 디렉터리 저장소 `omc-fast`(`/var/lib/omc-fast`)를 만들고, 8 GB raw 디스크를 VM309 `scsi1`로 재시작 없이 붙였다.
+- VM: 빈 8 GB 디스크만 ext4(`omc-fasttmp`)로 만들어 `/var/lib/omc-hoh-fasttmp`에 `nofail`로 마운트했다. `hoh-ci` 소유, 권한 0700이다. 동기 쓰기는 2.17 ms/회다.
+- `scripts/cluster_job.py`: owner 정책의 선택값 `tmp_root`가 있으면 job TMPDIR를 `tmp_root/<run id>`로 둔다. 디스크 사용 집계에 포함하고, 종료가 확인된 실행 뒤에 지운다. 값이 없는 owner의 동작은 그대로다.
+- `deploy/configure_cluster_tmp.py`로 이 실행기(`332643eb…`)와 `tmp_root`를 평가 VM에만 배포했다. 별도 마운트·다른 장치·job 계정 소유·0700이 아니면 설치를 거절하고, 바뀌는 정책 값은 `runner`와 `tmp_root`뿐이다.
+
+검증 실행 `d05-eval-20261122-fasttmp`(판정 제외, 예산 5회째)는 PASS했다. 브라우저 검사 46, 집중 테스트·타입 검사 PASS, 조정기 268.6초, native 240.0초, peak 1.79 GiB였다. 실행 뒤 임시 디렉터리는 비었고 예비량은 4 GiB로 복원했다.
+평가 VM은 이제 출력 조건을 만족하지만 단일 실행 기준 WSL(145.3초)보다 느리다. 이 차이를 판정하려면 새 사전 등록과 예산이 필요하다.
+
+되돌리기: owner 옆 `owner.before-tmp-<sha>.json`을 정책으로 복원하고 카탈로그의 `catalog.before-tmp-*.json`과 맞춘다. 그 뒤 VM에서 마운트·fstab 항목을 지우고, `qm set 309 --delete scsi1`, `pvesm remove omc-fast`를 실행한다.

@@ -1566,7 +1566,7 @@
     "urn:omc:development-plan:source:obs-compare-plan",
     "urn:omc:development-plan:source:obs-eval-vm"
    ],
-   "detail": "출력 검사를 통과하는 두 번째 물리 경로가 없다. 평가 VM은 저장 지연으로 실패했고, dev-01은 owner 설치 전이다.",
+   "detail": "출력 검사를 통과하는 두 번째 물리 경로가 이제 평가 VM에 있지만, 예비량을 낮춰야 입장되고 WSL보다 느리다. 선택한 dev-01은 owner 설치 전이다.",
    "attributedTo": "urn:omc:agent:claude"
   },
   {
@@ -1686,7 +1686,7 @@
    "observes": "urn:omc:development-plan:d05",
    "progress": "PARTIAL",
    "observedOn": "2026-11-22",
-   "summary": "사전 등록한 A-B-B-A 비교를 평가 VM 경로로 실행했다. 후보가 한 번도 출력 검사를 통과하지 못해 예산 안에서 쌍을 만들지 못했고, 규칙대로 현 배치(WSL)를 유지한다. 원인은 이식성(시스템 라이브러리·글꼴)과 디스크 동기 쓰기 지연(146 ms 대 0.37 ms)이다. 선택한 dev-01 경로는 2.31 ms라 쓸 만하지만 owner 설치에 root가 필요하고 디스크가 97%다.",
+   "summary": "사전 등록한 A-B-B-A 비교에서 평가 VM이 출력 검사를 통과하지 못해 규칙대로 현 배치(WSL)를 유지했다. 원인인 NFS 디스크 동기 쓰기 지연은 job TMPDIR를 NVMe 디스크로 옮겨 해결했고 검증 실행이 PASS했다. 다만 단일 실행 기준 평가 VM은 268.6초로 WSL 145.3초보다 느리다. 새 비교에는 새 사전 등록과 예산이 필요하다. 선택한 dev-01 경로는 root와 디스크 여유가 남았다.",
    "evidence": [
     "urn:omc:development-plan:source:mobility-doc",
     "urn:omc:development-plan:source:obs-d05-runs",
@@ -1699,7 +1699,6 @@
     "urn:omc:development-plan:blocker:route-choice",
     "urn:omc:development-plan:blocker:dev01-owner-root",
     "urn:omc:development-plan:blocker:dev01-disk",
-    "urn:omc:development-plan:blocker:eval-vm-storage",
     "urn:omc:development-plan:blocker:memory-pressure",
     "urn:omc:development-plan:blocker:eval-vm-capacity"
    ],
@@ -1784,8 +1783,7 @@
     "urn:omc:development-plan:blocker:memory-pressure",
     "urn:omc:development-plan:blocker:route-choice",
     "urn:omc:development-plan:blocker:dev01-owner-root",
-    "urn:omc:development-plan:blocker:dev01-disk",
-    "urn:omc:development-plan:blocker:eval-vm-storage"
+    "urn:omc:development-plan:blocker:dev01-disk"
    ],
    "attributedTo": "urn:omc:agent:claude",
    "decidedBy": [
@@ -1800,7 +1798,7 @@
    "forWork": "urn:omc:development-plan:d05",
    "optionStatus": "NOT_RECOMMENDED",
    "host": "inspect-eval-01 (Proxmox VM309)",
-   "reason": "2026-11-10 사용자 승인으로 dev-01을 위해 줄인 배정을 뒤집는다. 호스트가 이미 전량 배정이라 dev-01 상한을 깎아야 하고 balloon이 꺼져 VM 재시작이 필요하다. 메모리를 늘려도 디스크 동기 쓰기 지연(146 ms/회)이 남아 이 작업의 출력 검사를 통과하지 못한다.",
+   "reason": "2026-11-10 사용자 승인으로 dev-01을 위해 줄인 배정을 뒤집는다. 호스트가 이미 전량 배정이라 dev-01 상한을 깎아야 하고 balloon이 꺼져 VM 재시작이 필요하다. 디스크 지연은 TMPDIR 이전으로 따로 해결했다.",
    "addresses": [
     "urn:omc:development-plan:blocker:eval-vm-capacity",
     "urn:omc:development-plan:blocker:route-choice"
@@ -1816,9 +1814,9 @@
    "label": "평가 VM owner 예비량을 3 GiB로 낮춤",
    "authority": "SECONDARY_AI",
    "forWork": "urn:omc:development-plan:d05",
-   "optionStatus": "EXCLUDED",
+   "optionStatus": "ALTERNATIVE",
    "host": "inspect-eval-01 (Proxmox VM309)",
-   "reason": "2026-11-22 실제로 적용해 비교했다. 입장은 됐지만 디스크 동기 쓰기가 146 ms/회라 HOH 영속성 테스트가 제한을 넘었다. 예산 축소는 비교 동안만 했고 4 GiB로 복원했다.",
+   "reason": "2026-11-22 적용해 보니 원래 디스크(146 ms/회)에서는 테스트가 실패했다. job TMPDIR를 NVMe 디스크로 옮긴 뒤 같은 작업이 PASS했지만 268.6초로 WSL(145.3초)보다 느리다. 입장에는 예비량을 3.5 GiB로 낮춰야 하며 같은 VM의 SUPULLIM runner 여유가 줄어든다. 평소에는 4 GiB를 유지한다.",
    "addresses": [
     "urn:omc:development-plan:blocker:eval-vm-capacity",
     "urn:omc:development-plan:blocker:route-choice"
@@ -1984,7 +1982,7 @@
    "sourceStatus": "POINT_IN_TIME",
    "command": "python3 scripts/mobility_compare.py run --id <id> --on <node>; python3 scripts/mobility_compare.py ledger",
    "observedOn": "2026-11-22",
-   "result": "사전 등록 커밋 cf052dd. A1 d05-wsl-20261122-01: PASS, 브라우저 검사 46, 조정기 145.317초(native 29.395초, peak 2.57 GiB). 평가 VM 준비 실행 -01: FAIL, Chromium이 libatk-1.0.so.0을 찾지 못함(native 114.6초). Playwright 공식 의존성 74개 설치 후 B1 -02: FAIL, 같이 설치된 시스템 CJK 글꼴이 worker의 개인 Noto 검사를 가림(native 2.7초). 그 두 글꼴을 제거하고 canary 통과를 확인한 뒤 판정 제외 진단 실행 -diag: FAIL, 집중 테스트 28개가 영속성 단계에서 5초 제한에 걸리고 180초 상한 초과(native 211.7초). 예산 5회 중 4회 사용, A-B-B-A를 완성하지 못해 사전 규칙대로 HOLD_BASELINE. 평가 VM 예비량은 4 GiB로 복원했다."
+   "result": "사전 등록 커밋 cf052dd. A1 d05-wsl-20261122-01: PASS, 브라우저 검사 46, 조정기 145.317초(native 29.395초, peak 2.57 GiB). 평가 VM 준비 실행 -01: FAIL, Chromium이 libatk-1.0.so.0을 찾지 못함(native 114.6초). Playwright 공식 의존성 74개 설치 후 B1 -02: FAIL, 같이 설치된 시스템 CJK 글꼴이 worker의 개인 Noto 검사를 가림(native 2.7초). 그 두 글꼴을 제거하고 canary 통과를 확인한 뒤 판정 제외 진단 실행 -diag: FAIL, 집중 테스트 28개가 영속성 단계에서 5초 제한에 걸리고 180초 상한 초과(native 211.7초). 예산 5회 중 4회 사용, A-B-B-A를 완성하지 못해 사전 규칙대로 HOLD_BASELINE. 평가 VM 예비량은 4 GiB로 복원했다. 이후 cluster_job.py에 owner별 tmp_root를 추가해 평가 VM의 job TMPDIR를 NVMe 디스크로 옮기고, 판정 제외 검증 실행 d05-eval-20261122-fasttmp가 PASS(브라우저 검사 46, 집중 테스트·타입 검사 PASS, 조정기 268.633초, native 240.035초)했다. 예산 5회를 모두 썼고 예비량은 4 GiB로 복원했다."
   },
   {
    "id": "urn:omc:development-plan:source:obs-fsync",
@@ -1993,24 +1991,9 @@
    "authority": "SECONDARY_AI",
    "sourceKind": "LIVE_OBSERVATION",
    "sourceStatus": "POINT_IN_TIME",
-   "command": "4 KiB O_DSYNC 쓰기 200회: inspect-eval-01 /var/lib/omc-hoh-worker/workspace(dd oflag=dsync), WSL /mnt/d/OMC/cluster, dev-01 .local",
+   "command": "4 KiB O_DSYNC 쓰기 200회: inspect-eval-01 /var/lib/omc-hoh-worker/workspace(dd oflag=dsync), WSL /mnt/d/OMC/cluster, dev-01 .local; 평가 VM 디스크 구성: qm config 309, pvesm status",
    "observedOn": "2026-11-22",
-   "result": "평가 VM 29.216초(146 ms/회, QEMU HARDDISK), WSL 0.074초(0.37 ms/회), dev-01 0.462초(2.31 ms/회). dev-01 root는 97% 사용·여유 7.6 GB."
-  },
-  {
-   "id": "urn:omc:development-plan:blocker:eval-vm-storage",
-   "type": "Blocker",
-   "label": "평가 VM 디스크 동기 쓰기가 WSL보다 약 400배 느림",
-   "authority": "SECONDARY_AI",
-   "blockerKind": "HARDWARE_CAPACITY",
-   "needsUserDecision": false,
-   "actor": "urn:omc:memory-plan:owner:omc",
-   "evidence": [
-    "urn:omc:development-plan:source:obs-fsync",
-    "urn:omc:development-plan:source:obs-d05-runs"
-   ],
-   "detail": "HOH 영속성 테스트가 5초 제한을 넘는다. 이 작업은 저장 지연에 민감해 HDD 기반 VM은 출력 품질 조건을 못 채운다.",
-   "attributedTo": "urn:omc:agent:claude"
+   "result": "평가 VM 원래 디스크는 NFS 저장소 data20tb-backup의 qcow2(USB 외장 HDD 경유)로 29.216초(146 ms/회). WSL 0.074초(0.37 ms/회), dev-01 0.462초(2.31 ms/회). 호스트 NVMe에 omc-fast 디렉터리 저장소를 만들고 8 GB 디스크를 VM에 핫플러그해 /var/lib/omc-hoh-fasttmp로 마운트한 뒤 0.434초(2.17 ms/회). dev-01 root는 97% 사용·여유 7.6 GB, 호스트 NVMe thin pool은 96.2%."
   },
   {
    "id": "urn:omc:development-plan:blocker:dev01-disk",

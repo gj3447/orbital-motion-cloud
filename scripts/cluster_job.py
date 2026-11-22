@@ -107,6 +107,9 @@ def config(path):
     require(p['reserve_bytes'] >= 2*1024*MIB and 1 <= p['cpu_cores'] <= 8, 'Host protection')
     require(1 <= p['max_seconds'] <= 7200 and 1 <= p['max_parallel'] <= 2, 'Owner limits')
     require(Path(p['root']).is_absolute() and Path(p['python']).is_absolute(), 'Absolute owner paths')
+    if p.get('tmp_root') is not None:
+        # A job's TMPDIR may live on a faster local disk than its retained workspace.
+        tmp=Path(p['tmp_root']);require(tmp.is_absolute() and '..' not in tmp.parts and tmp!=Path('/'),'Temporary root path')
     require(sha(p['python']) == p['python_sha256'], 'Interpreter changed')
     p['_path'] = str(Path(path).resolve()); p['policy_sha256'] = sha(path)
     return p
@@ -540,14 +543,21 @@ def worker(p, directory):
     task=p['tasks'][request['task']]
     program=Path(p['worker']); require(sha(program)==p['worker_sha256'],'Task worker changed')
     env={k:v for k,v in os.environ.items() if k in {'HOME','PATH','LANG','USER','LOGNAME','SYSTEMROOT'}}
-    env.update(CI='true',TMPDIR=str(workspace/'tmp'),TMP=str(workspace/'tmp'),TEMP=str(workspace/'tmp'),
+    tmp=temporary_directory(p,request['key'],workspace)
+    env.update(CI='true',TMPDIR=str(tmp),TMP=str(tmp),TEMP=str(tmp),
                OMC_CLUSTER_SOURCE=str(source),OMC_CLUSTER_RESULT=str(directory/'task-result.json'),
                OMC_CLUSTER_REQUEST=str(directory/'request.json'),OMC_CLUSTER_NODE=p['host_uid'],
                OMC_CLUSTER_TOOLS=json.dumps(p.get('tools',{})),OMC_CLUSTER_CACHE=p.get('cache_root',str(Path(p['root'])/'cache')))
     env['HOME']=p['home']
     env['PATH']=str(Path(p['tools']['node']).parent)+':'+str(Path(p['tools']['uv']).parent)+':/usr/bin:/bin:/usr/sbin:/sbin'
-    (workspace/'tmp').mkdir()
+    tmp.mkdir()
     os.execve(p['python'],[p['python'],str(program),task],env)
+
+
+def temporary_directory(p, run_key, workspace=None):
+    """Where a run's TMPDIR lives: under the owner's tmp_root when set, else in its workspace."""
+    if p.get('tmp_root'):return Path(p['tmp_root'])/run_key
+    return (workspace or Path(p.get('work_root',p['root']+'/runs'))/run_key)/'tmp'
 
 
 def result(p, record, directory):
@@ -745,6 +755,7 @@ def run(p, request):
                 if int(time.monotonic()-started)%15==0:
                     work=work_root/request['key']
                     used=tree_bytes(directory)+(tree_bytes(work) if work!=directory else 0)
+                    if p.get('tmp_root'):used+=tree_bytes(temporary_directory(p,request['key']))
                     if used>disk_budget:reason='DISK_LIMIT'
                 if reason: break
                 time.sleep(1)
@@ -780,7 +791,9 @@ def run(p, request):
         if not value['termination']['confirmed']:
             value.update(status='UNKNOWN',reason='TERMINATION_UNCONFIRMED');value.pop('finished_at_epoch',None)
     save(record,value)
+    # An unconfirmed termination may still hold files open; keep its temporary tree.
     if value['status']=='UNKNOWN':return result(p,value,directory)
+    if p.get('tmp_root'):shutil.rmtree(temporary_directory(p,request['key']),ignore_errors=True)
     cleanup=maybe_maintain(p)
     value=json.loads(record.read_text())
     value['maintenance_after_run']=cleanup;save(record,value)

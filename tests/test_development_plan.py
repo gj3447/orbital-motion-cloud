@@ -15,7 +15,7 @@ class DevelopmentPlanTests(unittest.TestCase):
  def test_real_plan_has_exact_answers_and_is_not_execution(self):
   result=p.check(self.model)
   self.assertEqual(result["status"],"PASS")
-  self.assertEqual(result["shacl"]["targets"],{"work":8,"definition":13,"existing":3,"role":5,"observation":9,"blocker":9,"option":5})
+  self.assertEqual(result["shacl"]["targets"],{"work":8,"definition":13,"existing":3,"role":5,"observation":9,"blocker":8,"option":5})
   self.assertEqual({k:result["roles"][k] for k in ("roles","externalWorks","externalPaths")},{"roles":5,"externalWorks":29,"externalPaths":20})
   self.assertEqual(result["questions"],14)
   self.assertEqual(result["delegatedWork"],12)
