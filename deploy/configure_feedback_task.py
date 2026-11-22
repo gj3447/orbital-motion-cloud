@@ -16,7 +16,7 @@ INSTALL=r"""
 import base64,fcntl,hashlib,json,pathlib,sys,os
 r=json.load(sys.stdin);path=pathlib.Path(r['config']);before=path.read_bytes();p=json.loads(before)
 assert hashlib.sha256(before).hexdigest()==r['expected_policy'],'Policy changed before extension'
-assert p['enabled'] and p['authority']=='Dimension Walker' and p['host_uid']=='host:windows-metahumo-wsl','Exact personal owner required'
+assert p['enabled'] and p['authority']=='Dimension Walker' and p['host_uid']==r.get('host_uid','host:windows-metahumo-wsl'),'Exact personal owner required'
 root=pathlib.Path(p['root']);lock=(root/'owner.lock').open('a');fcntl.flock(lock,fcntl.LOCK_EX|fcntl.LOCK_NB)
 assert path.read_bytes()==before,'Policy changed while acquiring owner'
 for f in (root/'runs').glob('*/run.json'):
@@ -82,11 +82,15 @@ print(json.dumps({'policy_sha256':hashlib.sha256(path.read_bytes()).hexdigest(),
 
 def main():
  ap=argparse.ArgumentParser(description=__doc__);ap.add_argument('--worker',required=True,type=Path);ap.add_argument('--apply',action='store_true');ap.add_argument('--fix-stage-capacity',action='store_true',help='Preserve all caps; bound incoming bytes to actual remaining package space')
- a=ap.parse_args();c=launch.validate(launch.load(launch.DEFAULT));original=copy.deepcopy(c);n=c['nodes']['windows-metahumo-wsl']
+ ap.add_argument('--node',default='windows-metahumo-wsl',help='Registered personal cluster-job owner with a known physical host')
+ a=ap.parse_args();c=launch.validate(launch.load(launch.DEFAULT));original=copy.deepcopy(c);n=c['nodes'][a.node]
  raw=a.worker.read_bytes();require=launch.require
  require(len(raw)<64*1024 and n['authority']=='Dimension Walker' and n['adapter']=='cluster-job','Bounded personal worker')
+ # A comparison route must name its physical machine; an unknown one cannot pair with another host.
+ require(bool(n.get('physical_host_uid')),'Physical host required')
+ require(not a.fix_stage_capacity or a.node=='windows-metahumo-wsl','Stage repair is defined for the WSL owner only')
  before=cluster_owner.query(n);require(before['active']==0,'Existing owner busy')
- payload={'config':n['config'],'expected_policy':n['policy_sha256'],'worker':base64.b64encode(raw).decode(),'worker_sha256':hashlib.sha256(raw).hexdigest()}
+ payload={'config':n['config'],'host_uid':n['uid'],'expected_policy':n['policy_sha256'],'worker':base64.b64encode(raw).decode(),'worker_sha256':hashlib.sha256(raw).hexdigest()}
  payload.update(fix_stage_capacity=a.fix_stage_capacity,expected_runner=n['runner_sha256'])
  if a.fix_stage_capacity:
   import inspect
@@ -97,17 +101,18 @@ def main():
  # stdin, together with its fixed request, rather than embedding it in argv.
  payload['installer']=INSTALL
  loader="import io,json,sys; r=json.load(sys.stdin); sys.stdin=io.StringIO(json.dumps(r)); exec(r['installer'])"
- argv=['wsl.exe','-d',n['wsl_distribution'],'-u','root','--exec',n['python'],'-c',loader]
- script='$a=@('+','.join("'"+x.replace("'","''")+"'" for x in argv)+'); & $a[0] @($a[1..($a.Count-1)]); exit $LASTEXITCODE'
+ from deploy.upgrade_cluster_archive import owner_command
  # Serialize the local binding transaction and recheck before any remote change.
  with launch.DEFAULT.with_suffix('.lock').open('a') as lock:
   fcntl.flock(lock,fcntl.LOCK_EX)
   require(launch.load(launch.DEFAULT)==original,'Catalog changed before install')
-  r=subprocess.run([*launch.SSH,n['ssh'][0],'powershell.exe -NoProfile -NonInteractive -EncodedCommand '+base64.b64encode(script.encode('utf-16le')).decode()],input=json.dumps(payload).encode(),capture_output=True,timeout=45)
+  r=subprocess.run(owner_command(n,loader),input=json.dumps(payload).encode(),capture_output=True,timeout=45)
   require(r.returncode==0,'Extension failed: '+r.stderr.decode(errors='replace')[-1000:])
   outcome=json.loads(r.stdout)
   # If later local publication fails, preserve this outcome for exact reconciliation.
-  repair=launch.DEFAULT.parent/('feedback-install-'+payload['worker_sha256']+'.json');launch.atomic(repair,outcome);repair.chmod(0o600)
+  # The WSL receipt keeps its original name; another node's receipt names that node.
+  suffix='' if a.node=='windows-metahumo-wsl' else '-'+a.node
+  repair=launch.DEFAULT.parent/('feedback-install-'+payload['worker_sha256']+suffix+'.json');launch.atomic(repair,outcome);repair.chmod(0o600)
   require(launch.load(launch.DEFAULT)==original,'Catalog changed after remote install; reconcile stored outcome')
   n['policy_sha256']=outcome['policy_sha256']
   if a.fix_stage_capacity:
@@ -115,9 +120,10 @@ def main():
    for program in c['programs'].values():
     profile=program.get('profiles',{}).get('windows-metahumo-wsl')
     if profile and profile['argv'][1]==old_runner:profile['argv'][1]=n['runner']
-  c['programs']['hoh-feedback-browser']={'kind':'batch','memory_bytes':3*1024**3,'timeout_seconds':1200,'max_disk_bytes':2*1024**3,'max_output_bytes':8*1024**2,'stdin':'workload-data',
-   'profiles':{'windows-metahumo-wsl':{'argv':[n['python'],n['runner'],'--task','feedback-browser'],'cwd':n['state_root'],'executable_sha256':n['python_sha256']}},
-   'source_ref':'HOH:backend/docs/FEEDBACK_CONTROLS.md'}
+  program=c['programs'].setdefault('hoh-feedback-browser',{'kind':'batch','memory_bytes':3*1024**3,'timeout_seconds':1200,'max_disk_bytes':2*1024**3,'max_output_bytes':8*1024**2,'stdin':'workload-data',
+   'profiles':{},'source_ref':'HOH:backend/docs/FEEDBACK_CONTROLS.md'})
+  # Adding a node keeps every other node's profile: the program is the same on each route.
+  program['profiles'][a.node]={'argv':[n['python'],n['runner'],'--task','feedback-browser'],'cwd':n['state_root'],'executable_sha256':n['python_sha256']}
   launch.validate(c)
   backup=launch.DEFAULT.with_name('catalog.before-feedback-'+launch.digest(original)[:12]+'.json')
   if not backup.exists():launch.atomic(backup,original)

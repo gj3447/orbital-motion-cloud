@@ -38,6 +38,14 @@ class FeedbackInstallTests(unittest.TestCase):
   for task,expected in [("backend","existing task"),("feedback-browser","feedback task")]:
    actual=subprocess.check_output([sys.executable,new["worker"],task],text=True).strip()
    self.assertEqual(actual,expected)
+ def test_named_owner_must_match_the_policy_host(self):
+  # Installing on the evaluation VM may not touch an owner whose policy names another host.
+  self.request["host_uid"]="host:inspect-eval-01";before=self.config.read_bytes()
+  with self.assertRaisesRegex(AssertionError,"Exact personal owner"):self.install()
+  self.assertEqual(before,self.config.read_bytes())
+  self.policy["host_uid"]="host:inspect-eval-01";self.config.write_text(json.dumps(self.policy))
+  self.request["expected_policy"]=self.digest(self.config.read_bytes());self.install()
+  self.assertIn("feedback-browser",json.loads(self.config.read_text())["tasks"])
  def test_active_run_prevents_any_policy_change(self):
   d=self.root/"runs"/"other";d.mkdir();(d/"run.json").write_text(json.dumps({"status":"RUNNING"}))
   before=self.config.read_bytes()

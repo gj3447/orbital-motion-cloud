@@ -202,3 +202,25 @@ python3 cli.py launch verify-feedback "$run_id" --artifacts "$artifact_dir"
   `dev-01`은 Node 24와 Playwright Chromium이 있고 입장 여유도 있으나 swap 8 GiB가 가득 차 있어 D01 전에는 시간 비교에 쓰지 않는다. Mac 두 곳은 작업 한도 1 GiB, DGX·DellTower·DTD·airo는 METAHUMO 권한이라 제외했다.
   따라서 두 번째 경로는 평가 VM RAM 복원, 그 VM의 예비량 변경, D01 뒤 `dev-01` 사용 중 하나에 대한 사용자 결정이 필요하다.
 - D05의 새 비교는 두 경로에 대한 소유자 조건과 비교 예산이 갖춰진 뒤 시작한다. 조정기의 동일 시계로 결과 회수까지 측정하고, 실패·재시도·회수 공백도 같은 실행 ID에 남긴다. W09의 소비 근거는 다음 배정이 실제로 읽은 판본과 이전 실행 ID다. [인역강 비교 연구](../../THE_GREAT_FLOW/data/research-organization/omc-rebalancing-evaluation-20261121/HOW_TO.md)
+
+### D05 두 경로 비교 — 2026-11-22
+
+사용자 지시: “할만한거 다 해줘봐 너무 지엽적인거에 허락 맡지말고 알아서좀 해줘봐봐”. dev-01은 cluster-job owner 설치에 root가 필요해 지금 쓸 수 없고,
+HOH 실행기는 WSL을 고정한 채 HOH main에 미커밋이라 OMC가 고치지 않는다. 그래서 sudo가 열린 평가 VM을 두 번째 경로로 썼다.
+
+- `deploy/configure_cluster_reserve.py`로 `inspect-eval-01` owner 예비량을 4 GiB → 3.5 GiB로 낮췄다(비교 동안만, 끝나면 같은 명령으로 4096 MiB 복원). 이전 정책은 owner 옆 `owner.before-reserve-<sha>.json`에 있다.
+- `deploy/configure_feedback_task.py --node inspect-eval-01`로 WSL과 같은 worker(`b3ac9757…`)를 설치했다. 이 설치기는 이제 노드를 받으며 기존 프로필을 지우지 않는다.
+- `launch compare-plan`이 `TWO_PHYSICAL_ROUTES`(host:proxmox, host:windows-metahumo)를 돌려줬다.
+- `scripts/mobility_compare.py`가 실행한다. HOH의 `package()`는 읽기만 하고 archive가 고정값 `4f6aea7a…`와 다르면 거절한다. 올리기·배치·실행·회수는 OMC 몫이라 여기서 한다. 회수는 owner 권한 경로(`owner_command`)로 한다.
+
+**사전 등록(결과를 읽기 전에 커밋).** 인역강 HOW_TO 4단계 규칙을 그대로 쓴다. A = WSL(현 배치), B = 평가 VM.
+순서는 A1(`d05-wsl-20261122-01`) → B 준비 실행(`d05-eval-20261122-01`, 도구 설치가 섞여 판정 제외) → B1(`-02`) → B2(`-03`) → A2(`d05-wsl-20261122-02`).
+지표는 출력 PASS인 실행의 조정기 총시간(올리기부터 회수 검증까지)이고, 동기 호출이라 재조회 공백은 0이다.
+두 쌍(A1·B1, A2·B2) 모두 보수적 이득 ≥ 5 ms이면서 기준의 ≥ 10%면 B 채택, 아니면 기준 유지다. 음수 이득도 남긴다.
+예산은 5회·회당 1,200초·합계 1,800초다. 준비 실행의 추가 시간은 이동 손익분기점 계산에 따로 쓴다.
+
+```sh
+python3 scripts/mobility_compare.py run --id d05-eval-20261122-02 --on inspect-eval-01
+python3 scripts/mobility_compare.py ledger
+python3 scripts/mobility_compare.py decide
+```
