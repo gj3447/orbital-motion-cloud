@@ -90,6 +90,46 @@ class ClusterMaintenanceTests(unittest.TestCase):
         self.assertIn(old.stem,result['packages_removed']);self.assertFalse(old.exists())
         self.assertTrue(recent.exists());self.assertTrue(protected.exists());self.assertTrue(orphan.exists())
 
+    def failure(self,name,payload,finished):
+        directory,work,archive=self.completed(name,status='FAILED',payload=payload)
+        row=json.loads((directory/'run.json').read_text());row['finished_at_epoch']=finished
+        (directory/'run.json').write_text(json.dumps(row))
+        result=json.loads((directory/'task-result.json').read_text());result.update(state='failure',steps=[{'name':'test','status':'failed','exitCode':1}])
+        (directory/'task-result.json').write_text(json.dumps(result))
+        return directory,work,archive
+
+    def test_failure_superseded_by_a_later_success_releases_scratch_and_input(self):
+        now=time.time()
+        directory,work,archive=self.failure('old-failure',b'failed-input',now-3600)
+        later,_,_=self.completed('fixed',payload=b'fixed-input')
+        self.completed('newer',payload=b'newer-input')
+        answer=job.maintenance(self.policy)
+        self.assertEqual(answer['superseded'],['old-failure'])
+        self.assertFalse((work/'source').exists());self.assertFalse((work/'tmp').exists())
+        for part in ('request.json','stdout','stderr','task-result.json'):self.assertTrue((directory/part).is_file())
+        self.assertEqual(json.loads((directory/'run.json').read_text())['retired_as'],'SUPERSEDED_FAILURE')
+        # Its input is collectable; the two newest successes keep theirs.
+        self.assertIn(archive.stem,answer['packages_removed']);self.assertFalse(archive.exists())
+        self.assertEqual(job.maintenance(self.policy)['superseded'],[])
+
+    def test_failure_without_a_later_success_or_identity_is_kept(self):
+        now=time.time()
+        self.completed('earlier',payload=b'earlier-input')
+        _,latest_work,_=self.failure('latest-failure',b'latest-failed',now+60)
+        other,other_work,_=self.failure('other-group',b'other-failed',now-3600)
+        result=json.loads((other/'task-result.json').read_text());result['group']='interface'
+        (other/'task-result.json').write_text(json.dumps(result))
+        missing,missing_work,_=self.failure('no-result',b'no-result',now-3600);(missing/'task-result.json').unlink()
+        answer=job.maintenance(self.policy)
+        self.assertEqual(answer['superseded'],[])
+        for work in (latest_work,other_work,missing_work):self.assertTrue((work/'source').exists())
+
+    def test_superseded_failure_needs_its_evidence(self):
+        directory,work,_=self.failure('no-output',b'no-output',time.time()-3600)
+        self.completed('fixed',payload=b'fixed-input');(directory/'stderr').unlink()
+        with self.assertRaisesRegex(ValueError,'Failure evidence'):job.maintenance(self.policy)
+        self.assertTrue((work/'source').exists())
+
     def test_disabled_policy_has_no_effect(self):
         _,work,_=self.completed('disabled');self.policy['maintain_successful_ci']=False
         self.assertIsNone(job.maybe_maintain(self.policy));self.assertTrue((work/'source').exists())

@@ -447,9 +447,10 @@ def retained_bytes(p):
 
 def maintenance(p):
     require_storage(p)
-    """Retire only reproducible, verified-success CI scratch; keep evidence.
+    """Retire reproducible CI scratch: verified successes, and failures the same
+    repository and group later superseded with a verified success. Keep evidence.
 
-    No age-only cleanup, failed/unknown run deletion, cache-directory purge or
+    No age-only cleanup, unknown/active run deletion, cache-directory purge or
     service termination. A staged input has a ten-minute submission lease.
     """
     require(p.get('maintain_successful_ci') is True, 'CI maintenance is not enabled')
@@ -493,6 +494,7 @@ def maintenance(p):
                     released+=tree_bytes(target);shutil.rmtree(target)
             row.update(workspace_retired_at=time.time(),workspace_logical_bytes=released)
             save(file,row);answer['cleaned'].append(name);answer['scratch_logical_bytes']+=released
+        retire_superseded_failures(p,rows,work_root,answer)
         # Retain the latest two successful revisions per repository, all active,
         # failed, unverified, unknown and recently staged packages. Reproducible
         # old input bytes may be restaged by the normal immutable Git exporter.
@@ -501,6 +503,8 @@ def maintenance(p):
             digest_=row['archive_sha256'];references.setdefault(digest_,[]).append(row)
             if not row.get('workspace_retired_at'):
                 protected.add(digest_);continue
+            # A superseded failure keeps its evidence but never holds a retention slot.
+            if row.get('retired_as')=='SUPERSEDED_FAILURE':continue
             task=json.loads((file.parent/'task-result.json').read_text())
             group=repositories.setdefault(task['repository'],{})
             group[digest_]=max(group.get(digest_,0),row['finished_at_epoch'])
@@ -516,6 +520,48 @@ def maintenance(p):
                 if row['archive_sha256']==digest_:
                     row['input_cache_retired_at']=time.time();save(file,row)
     return answer
+
+
+def retire_superseded_failures(p, rows, work_root, answer):
+    """Release scratch of a failed shard once the same repository and group later verified.
+
+    Request, output and task result stay as evidence; the input archive becomes
+    collectable like an old success. A failure without an identifiable shard
+    result, or with no later verified success, is kept.
+    """
+    latest={}
+    for file,row in rows:
+        if row.get('workspace_retired_at') and row.get('retired_as')!='SUPERSEDED_FAILURE':
+            task=json.loads((file.parent/'task-result.json').read_text())
+            slot=(task['repository'],row['task'])
+            latest[slot]=max(latest.get(slot,0),row['finished_at_epoch'])
+    answer['superseded']=[]
+    for file,row in rows:
+        name=row['key']
+        if row['status'] not in ('FAILED','CANCELLED') or row['task'] not in REGENERABLE_TASKS or row.get('workspace_retired_at'):
+            continue
+        result_file=file.parent/'task-result.json'
+        task=json.loads(result_file.read_text()) if result_file.is_file() else {}
+        if not (task.get('schema')=='hoh-cluster-shard/1' and task.get('repository') in {'gj3447/HOH','gj3447/HOH-Engine'}
+                and task.get('group')==row['task'] and task.get('archiveSha256')==row['archive_sha256']):
+            continue
+        newer=latest.get((task['repository'],row['task']));finished=row.get('finished_at_epoch')
+        if newer is None or not isinstance(finished,(int,float)) or newer<=finished:continue
+        require(all((file.parent/part).is_file() for part in ('request.json','stdout','stderr','task-result.json')),
+                'Failure evidence must remain readable')
+        workspace=work_root/name
+        require(not workspace.is_symlink() and workspace.resolve()==workspace, 'Workspace binding changed')
+        targets=[workspace/part for part in ('source','tmp')]
+        require(all(not target.is_symlink() for target in targets), 'Scratch binding changed')
+        released=0
+        for target in targets:
+            if target.exists():
+                require(target.is_dir() and not os.path.ismount(target), 'Unexpected scratch object')
+                released+=tree_bytes(target);shutil.rmtree(target)
+        row.update(workspace_retired_at=time.time(),workspace_logical_bytes=released,
+                   retired_as='SUPERSEDED_FAILURE',superseded_by_finished_at=newer)
+        save(file,row);answer['superseded'].append(name);answer['scratch_logical_bytes']+=released
+        if name in answer['preserved']:answer['preserved'].remove(name)
 
 
 def maybe_maintain(p):
