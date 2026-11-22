@@ -1557,7 +1557,7 @@
   {
    "id": "urn:omc:development-plan:blocker:route-choice",
    "type": "Blocker",
-   "label": "적격 두 번째 물리 경로 없음",
+   "label": "선택한 dev-01 경로가 아직 없음",
    "authority": "SECONDARY_AI",
    "blockerKind": "HARDWARE_CAPACITY",
    "needsUserDecision": false,
@@ -1566,7 +1566,7 @@
     "urn:omc:development-plan:source:obs-compare-plan",
     "urn:omc:development-plan:source:obs-eval-vm"
    ],
-   "detail": "출력 검사를 통과하는 두 번째 물리 경로가 이제 평가 VM에 있지만, 예비량을 낮춰야 입장되고 WSL보다 느리다. 선택한 dev-01은 owner 설치 전이다.",
+   "detail": "평가 VM 경로로 비교를 마쳤다(HOLD). 사용자가 고른 dev-01은 같은 owner 설치 전이라 세 번째 경로 비교를 시작할 수 없다.",
    "attributedTo": "urn:omc:agent:claude"
   },
   {
@@ -1686,7 +1686,7 @@
    "observes": "urn:omc:development-plan:d05",
    "progress": "PARTIAL",
    "observedOn": "2026-11-22",
-   "summary": "사전 등록한 A-B-B-A 비교에서 평가 VM이 출력 검사를 통과하지 못해 규칙대로 현 배치(WSL)를 유지했다. 원인인 NFS 디스크 동기 쓰기 지연은 job TMPDIR를 NVMe 디스크로 옮겨 해결했고 검증 실행이 PASS했다. 다만 단일 실행 기준 평가 VM은 268.6초로 WSL 145.3초보다 느리다. 새 비교에는 새 사전 등록과 예산이 필요하다. 선택한 dev-01 경로는 root와 디스크 여유가 남았다.",
+   "summary": "사전 등록한 A-B-B-A 비교를 두 회차 실행했다. 2회차에서 네 실행이 모두 출력 검사를 통과했고, 평가 VM은 WSL보다 23~37% 느려 규칙대로 현 배치(WSL)를 유지한다. 이 작업은 WSL에 두는 것이 맞다는 측정 근거다. 일반화에는 다른 작업·날짜의 반복이 필요하다. 사용자가 고른 dev-01 경로는 root와 디스크 여유가 남았다.",
    "evidence": [
     "urn:omc:development-plan:source:mobility-doc",
     "urn:omc:development-plan:source:obs-d05-runs",
@@ -1816,7 +1816,7 @@
    "forWork": "urn:omc:development-plan:d05",
    "optionStatus": "ALTERNATIVE",
    "host": "inspect-eval-01 (Proxmox VM309)",
-   "reason": "2026-11-22 적용해 보니 원래 디스크(146 ms/회)에서는 테스트가 실패했다. job TMPDIR를 NVMe 디스크로 옮긴 뒤 같은 작업이 PASS했지만 268.6초로 WSL(145.3초)보다 느리다. 입장에는 예비량을 3.5 GiB로 낮춰야 하며 같은 VM의 SUPULLIM runner 여유가 줄어든다. 평소에는 4 GiB를 유지한다.",
+   "reason": "2026-11-22 TMPDIR를 NVMe로 옮긴 뒤 2회차 A-B-B-A에서 출력 검사는 모두 통과했지만 WSL보다 23~37% 느려 HOLD_BASELINE이 나왔다. 입장에는 예비량을 3.5 GiB로 낮춰야 하며 평소에는 4 GiB를 유지한다.",
    "addresses": [
     "urn:omc:development-plan:blocker:eval-vm-capacity",
     "urn:omc:development-plan:blocker:route-choice"
@@ -1980,9 +1980,9 @@
    "authority": "SECONDARY_AI",
    "sourceKind": "LIVE_OBSERVATION",
    "sourceStatus": "POINT_IN_TIME",
-   "command": "python3 scripts/mobility_compare.py run --id <id> --on <node>; python3 scripts/mobility_compare.py ledger",
+   "command": "python3 scripts/mobility_compare.py run|ledger|decide [--round 2]",
    "observedOn": "2026-11-22",
-   "result": "사전 등록 커밋 cf052dd. A1 d05-wsl-20261122-01: PASS, 브라우저 검사 46, 조정기 145.317초(native 29.395초, peak 2.57 GiB). 평가 VM 준비 실행 -01: FAIL, Chromium이 libatk-1.0.so.0을 찾지 못함(native 114.6초). Playwright 공식 의존성 74개 설치 후 B1 -02: FAIL, 같이 설치된 시스템 CJK 글꼴이 worker의 개인 Noto 검사를 가림(native 2.7초). 그 두 글꼴을 제거하고 canary 통과를 확인한 뒤 판정 제외 진단 실행 -diag: FAIL, 집중 테스트 28개가 영속성 단계에서 5초 제한에 걸리고 180초 상한 초과(native 211.7초). 예산 5회 중 4회 사용, A-B-B-A를 완성하지 못해 사전 규칙대로 HOLD_BASELINE. 평가 VM 예비량은 4 GiB로 복원했다. 이후 cluster_job.py에 owner별 tmp_root를 추가해 평가 VM의 job TMPDIR를 NVMe 디스크로 옮기고, 판정 제외 검증 실행 d05-eval-20261122-fasttmp가 PASS(브라우저 검사 46, 집중 테스트·타입 검사 PASS, 조정기 268.633초, native 240.035초)했다. 예산 5회를 모두 썼고 예비량은 4 GiB로 복원했다."
+   "result": "1회차(사전 등록 cf052dd): 평가 VM이 출력 검사를 통과하지 못해 4/5회 안에 쌍을 만들지 못하고 HOLD_BASELINE. 원인은 Chromium 시스템 라이브러리, 시스템 CJK 글꼴의 개인 글꼴 검사 가림, NFS 디스크 동기 쓰기 지연이었고, 의존성 설치·글꼴 2개 제거·job TMPDIR NVMe 이전으로 해결해 검증 실행이 PASS했다. 2회차(사전 등록 a12a84e, A-B-B-A 4회 모두 PASS·브라우저 검사 46): WSL 141.108초 대 평가 VM 173.926초(이득 −32.818초, −23.3%), WSL 143.429초 대 평가 VM 196.700초(이득 −53.271초, −37.1%). 두 쌍 모두 문턱 미달로 HOLD_BASELINE. A2는 처음에 WSL 입장 거절(WAITING)로 시작하지 않아 같은 ID로 재개했다. 비교 뒤 평가 VM 예비량은 4 GiB로 복원했다."
   },
   {
    "id": "urn:omc:development-plan:source:obs-fsync",

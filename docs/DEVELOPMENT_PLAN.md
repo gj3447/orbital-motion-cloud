@@ -129,7 +129,7 @@ SourceArtifact, OutputContract, AcceptanceCriterion, CompetencyQuestion과 OMC·
 2026-11-22 갱신: 사용자가 D05의 dev-01 경로를 골랐고(`decidedBy`), 승인된 유휴 세션 정리로 swap 압박이 줄었다.
 남은 막힘은 dev-01에 같은 cluster-job owner를 설치할 root 권한, HOH 실행기의 WSL 고정(그 코드는 HOH main에 미커밋),
 새 목적지와 비교 예산에 대한 사용자 승인이다. `query user-decisions`가 사용자 결정이 필요한 것만 돌려준다.
-같은 날 사전 등록 비교를 평가 VM으로 실행해 HOLD_BASELINE이 나왔다([결과](WORKLOAD_MOBILITY_PLAN.md#d05-두-경로-비교--2026-11-22)). HOH 노드 고정과 예산 막힘은 풀렸고, 평가 VM 저장 지연과 dev-01 디스크가 새 막힘이다.
+같은 날 사전 등록 비교를 평가 VM으로 실행해 HOLD_BASELINE이 나왔다([결과](WORKLOAD_MOBILITY_PLAN.md#d05-두-경로-비교--2026-11-22)). HOH 노드 고정과 예산 막힘은 풀렸다. 평가 VM 저장 지연은 job TMPDIR를 NVMe로 옮겨 해결했고, 2회차 비교는 네 실행 모두 통과한 뒤 평가 VM이 23~37% 느려 HOLD_BASELINE이 나왔다.
 
 마지막 규칙은 같은 날의 실수에서 나왔다. 평가 VM을 12 GiB로 되돌리자는 추천이 11월 10일 사용자 승인으로
 그 VM을 8 GiB로 줄인 결정을 뒤집는다는 것을 확인하지 않고 나왔다. 검사기와 SHACL `RecommendationShape`가 이 경우를 거절한다.
@@ -157,7 +157,7 @@ python3 scripts/development_plan.py show d05
 나머지 질의는 delegated, new, decision, effect, rebalancing, settlement와 위 관측 질의 5개다. `scripts/development_plan.py`는
 check/query/show/export만 제공하며 작업을 시작하지 않는다. 기존 인역강 graph-engineering의 잠긴 Python 환경을 재사용한다.
 
-검사 범위: 127개 노드·1,220 triples, 실제 SHACL(작업 8·정의 요소 13·기존 작업 참조 3·역할 5·관측 9·막힘 9·경로 후보 5), SPARQL 14개 질문의 정확한 UID 답,
+검사 범위: 126개 노드·1,208 triples, 실제 SHACL(작업 8·정의 요소 13·기존 작업 참조 3·역할 5·관측 9·막힘 9·경로 후보 5), SPARQL 14개 질문의 정확한 UID 답,
 고정 원문 13개의 바이트 대조, 위임한 작업 UID 12개의 존재 확인, 위임한 계획의 작업 29개·경로 20개의 역할 경계.
 관측 회귀 3개는 사용자 원문이 아닌 출처로 내린 경로 결정과 결정된 후보 2개(검사기와 SHACL), 완료 주장, 막힘 없는 BLOCKED, 관측 누락·중복, 뒤집힌 observes, 사용자 결정 없이 풀리는 결정 막힘,
 경로를 가진 시점 관측, 사용자 결정과 충돌하는 추천(검사기와 SHACL 양쪽), 사용자 결정이 아닌 충돌 출처, 추천 2개,
