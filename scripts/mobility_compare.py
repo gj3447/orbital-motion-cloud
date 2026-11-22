@@ -37,15 +37,21 @@ THRESHOLD={'design':'A-B-B-A','baseline':'windows-metahumo-wsl','candidate':'ins
            'adopt':'both pairs pass','otherwise':'HOLD baseline; negative gains are kept',
            'source':'THE_GREAT_FLOW research omc-rebalancing-evaluation-20261121 HOW_TO step 4'}
 SETTLED={'SUCCEEDED','FAILED','CANCELLED'}
+# Round 2, pre-registered on 2026-11-22 before any of its runs: after the VM's TMPDIR moved
+# to NVMe, the same rule on A-B-B-A with warm caches and no excluded warm-up.
+BUDGET2={'maxAttempts':4,'maxSecondsEach':1200,'maxTotalSeconds':1800}
+THRESHOLD2={**THRESHOLD,'warmup':None,'order':['d05-r2-wsl-01','d05-r2-eval-01','d05-r2-eval-02','d05-r2-wsl-02']}
+ROUNDS={'1':{'ledger':'ledger.json','budget':BUDGET,'threshold':THRESHOLD},
+        '2':{'ledger':'round-2-ledger.json','budget':BUDGET2,'threshold':THRESHOLD2}}
 
 
 def digest(data):return hashlib.sha256(data).hexdigest()
 
 
-def reserve(ledger, key, node, archive, *, settled):
+def reserve(ledger, key, node, archive, *, settled, budget=BUDGET):
     """Admit one attempt under the shared budget. settled maps runId -> elapsed seconds or None."""
-    if ledger['budget']==FIRST_BUDGET and len(ledger['attempts'])<=BUDGET['maxAttempts']:ledger['budget']=dict(BUDGET)
-    launch.require(ledger['budget']==BUDGET,'Comparison budget changed')
+    if budget==BUDGET and ledger['budget']==FIRST_BUDGET and len(ledger['attempts'])<=BUDGET['maxAttempts']:ledger['budget']=dict(BUDGET)
+    launch.require(ledger['budget']==budget,'Comparison budget changed')
     for row in ledger['attempts']:
         if row['runId']==key:
             launch.require(row['node']==node and row['archiveSha256']==archive,'Existing attempt input changed')
@@ -53,16 +59,18 @@ def reserve(ledger, key, node, archive, *, settled):
     # A run still in flight or uncertain must be reconciled before another starts.
     launch.require(all(settled.get(r['runId']) is not None for r in ledger['attempts']),'Reconcile the previous attempt first')
     spent=sum(settled[r['runId']] for r in ledger['attempts'])
-    launch.require(len(ledger['attempts'])<BUDGET['maxAttempts'],'Comparison attempts exhausted')
-    launch.require(spent+BUDGET['maxSecondsEach']<=BUDGET['maxTotalSeconds'],'Comparison seconds exhausted')
+    launch.require(len(ledger['attempts'])<budget['maxAttempts'],'Comparison attempts exhausted')
+    launch.require(spent+budget['maxSecondsEach']<=budget['maxTotalSeconds'],'Comparison seconds exhausted')
     ledger['attempts'].append({'runId':key,'node':node,'archiveSha256':archive})
     return ledger
 
 
-def decide(runs):
+def decide(runs, threshold=THRESHOLD):
     """Apply the pre-registered rule to attempt records keyed by runId; never sees a threshold it chose."""
+    THRESHOLD=threshold
     order=[r for r in runs if r['runId']!=THRESHOLD['warmup']]
     launch.require([r['node'] for r in order]==['windows-metahumo-wsl','inspect-eval-01','inspect-eval-01','windows-metahumo-wsl'],'A-B-B-A order required')
+    if THRESHOLD.get('order'):launch.require([r['runId'] for r in order]==THRESHOLD['order'],'Pre-registered run order differs')
     launch.require(all(r['status']=='SUCCEEDED' and r['taskState']=='PASS' for r in order),'Every counted run must pass its output check')
     pairs=[]
     for a,b in ((order[0],order[1]),(order[3],order[2])):
@@ -127,17 +135,18 @@ def settled_seconds(runs):
     return out
 
 
-def run(key, node_name):
-    launch.token(key);AREA.mkdir(parents=True,exist_ok=True)
+def run(key, node_name, round_name='1'):
+    launch.token(key);AREA.mkdir(parents=True,exist_ok=True);spec=ROUNDS[round_name]
+    if spec['threshold'].get('order'):launch.require(key in spec['threshold']['order'],'Run ID is not in the pre-registered order')
     c=launch.validate(launch.load(launch.DEFAULT));node=c['nodes'][node_name]
     launch.require(node_name in c['programs'][PROGRAM]['profiles'],'Route has no profile for this program')
     launch.require(node['authority']=='Dimension Walker' and node.get('physical_host_uid'),'Personal route with a known physical host')
     runs=launch.DEFAULT.parent/'runs'
-    ledger_path=AREA/'ledger.json'
+    ledger_path=AREA/spec['ledger']
     with ledger_path.with_suffix('.lock').open('a') as lock:
         fcntl.flock(lock,fcntl.LOCK_EX)
-        ledger=json.loads(ledger_path.read_text()) if ledger_path.exists() else {'budget':BUDGET,'attempts':[]}
-        ledger=reserve(ledger,key,node_name,PINNED_ARCHIVE,settled=settled_seconds(runs))
+        ledger=json.loads(ledger_path.read_text()) if ledger_path.exists() else {'budget':spec['budget'],'attempts':[]}
+        ledger=reserve(ledger,key,node_name,PINNED_ARCHIVE,settled=settled_seconds(runs),budget=spec['budget'])
         launch.atomic(ledger_path,ledger)
     metadata,emit=hoh_package()
     before=pressure(node);start=time.monotonic();wall=time.time()
@@ -168,15 +177,15 @@ def run(key, node_name):
 
 def main():
     ap=argparse.ArgumentParser(description=__doc__);ap.add_argument('command',choices=['run','ledger','decide'])
-    ap.add_argument('--id');ap.add_argument('--on')
-    a=ap.parse_args()
+    ap.add_argument('--id');ap.add_argument('--on');ap.add_argument('--round',choices=sorted(ROUNDS),default='1')
+    a=ap.parse_args();spec=ROUNDS[a.round]
     if a.command=='ledger':
-        path=AREA/'ledger.json';print(path.read_text() if path.exists() else json.dumps({'budget':BUDGET,'attempts':[]}));return 0
+        path=AREA/spec['ledger'];print(path.read_text() if path.exists() else json.dumps({'budget':spec['budget'],'attempts':[]}));return 0
     if a.command=='decide':
-        ledger=json.loads((AREA/'ledger.json').read_text())
-        print(json.dumps(decide([json.loads((AREA/(r['runId']+'.json')).read_text()) for r in ledger['attempts']]),ensure_ascii=False,indent=2));return 0
+        ledger=json.loads((AREA/spec['ledger']).read_text())
+        print(json.dumps(decide([json.loads((AREA/(r['runId']+'.json')).read_text()) for r in ledger['attempts']],spec['threshold']),ensure_ascii=False,indent=2));return 0
     launch.require(a.id and a.on,'run needs --id and --on')
-    value=run(a.id,a.on);print(json.dumps(value,ensure_ascii=False,indent=2))
+    value=run(a.id,a.on,a.round);print(json.dumps(value,ensure_ascii=False,indent=2))
     return 0 if value['status']=='SUCCEEDED' and value['taskState']=='PASS' else 2
 
 

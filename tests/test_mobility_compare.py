@@ -54,5 +54,16 @@ class LedgerTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError,'budget changed'):m.reserve(changed,'x','n',A,settled={})
 
 
+    def test_round_two_uses_its_own_budget_and_order(self):
+        wsl,ev='windows-metahumo-wsl','inspect-eval-01';order=m.THRESHOLD2['order']
+        ledger={'budget':dict(m.BUDGET2),'attempts':[]};settled={}
+        for key,node in zip(order,[wsl,ev,ev,wsl]):
+            ledger=m.reserve(ledger,key,node,A,settled=settled,budget=m.BUDGET2);settled[key]=100
+        with self.assertRaisesRegex(ValueError,'attempts exhausted'):m.reserve(ledger,'extra',ev,A,settled=settled,budget=m.BUDGET2)
+        runs=[self.rec(k,n,100 if n==wsl else 120) for k,n in zip(order,[wsl,ev,ev,wsl])]
+        self.assertEqual(m.decide(runs,m.THRESHOLD2)['decision'],'HOLD_BASELINE')
+        runs[1]['runId']='other'
+        with self.assertRaisesRegex(ValueError,'order differs'):m.decide(runs,m.THRESHOLD2)
+
 if __name__=='__main__':
     unittest.main()

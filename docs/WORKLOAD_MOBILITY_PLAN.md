@@ -253,3 +253,8 @@ python3 scripts/mobility_compare.py decide
 평가 VM은 이제 출력 조건을 만족하지만 단일 실행 기준 WSL(145.3초)보다 느리다. 이 차이를 판정하려면 새 사전 등록과 예산이 필요하다.
 
 되돌리기: owner 옆 `owner.before-tmp-<sha>.json`을 정책으로 복원하고 카탈로그의 `catalog.before-tmp-*.json`과 맞춘다. 그 뒤 VM에서 마운트·fstab 항목을 지우고, `qm set 309 --delete scsi1`, `pvesm remove omc-fast`를 실행한다.
+
+**2회차 사전 등록(2026-11-22, 실행 전에 커밋).** 사용자 지시 “ㅇㅇ 싹다 해줘 내 허락 맡지말고 바로바로 진행해줘봐”. TMPDIR 이전 뒤 같은 규칙으로 다시 비교한다.
+순서는 `d05-r2-wsl-01` → `d05-r2-eval-01` → `d05-r2-eval-02` → `d05-r2-wsl-02`(A-B-B-A, 캐시가 차 있어 준비 실행 없음)이고, 예산은 4회·회당 1,200초·합계 1,800초다.
+지표와 문턱은 1회차와 같다(두 쌍 모두 보수적 이득 ≥ 5 ms이면서 ≥ 10%면 채택). 비교 동안만 평가 VM 예비량을 3.5 GiB로 낮춘다.
+`python3 scripts/mobility_compare.py decide --round 2`가 판정한다.
