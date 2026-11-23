@@ -1671,7 +1671,7 @@
    "observes": "urn:omc:development-plan:d03",
    "progress": "PARTIAL",
    "observedOn": "2026-11-23",
-   "summary": "next-plan --round 2가 네 번의 HOH 실행과 회수한 증거를 대조하고 현 배치 유지 판정을 다음 계획에 사용했다. 다음 계획은 WSL의 현재 입장 조건을 다시 확인한다. 새 실행·예약 및 작업 전반의 비용·신뢰도 자동 보정은 별도다.",
+   "summary": "WSL 보정 두 실행의 검증된 시간을 사용해 별도 HOH 실행 hoh-forecast-validation-20261123-01의 예측 70.078초를 사전에 고정했다. 같은 ID의 START_INTENT에서 예측을 확인했고 실측 69.341초, 오차 −0.737초였다. 검사 46개·종료·자원 반납·중복 없는 재조회를 확인했다. 다른 입력·경로의 보정 및 속도 향상은 미검증이다.",
    "evidence": [
     "urn:omc:development-plan:source:mobility-doc"
    ],
@@ -1783,7 +1783,7 @@
    "observes": "urn:omc:development-plan:plan:20261110",
    "progress": "PARTIAL",
    "observedOn": "2026-11-23",
-   "summary": "HOH 실장비 비교와 다음 읽기 전용 배정 계획까지 확인했다. 재배치 연구 홈에는 두 경로의 실측이 기록돼 있다. 작업별 남은 수용 조건은 각 관측에 표시한다.",
+   "summary": "HOH 실장비 비교 후, 별도 WSL 검증에서 보정 두 건의 예측이 후속 실행에 쓰이고 실측과 연결되는 것까지 확인했다. 연구 홈에는 조건과 측정 결과를 기록한다. 작업별 남은 수용 조건은 각 관측에 표시한다.",
    "evidence": [
     "urn:omc:development-plan:source:obs-checks",
     "urn:omc:development-plan:source:plan-doc",
