@@ -2,8 +2,12 @@ import importlib.util
 import json
 from pathlib import Path
 import sqlite3
+import tempfile
+import threading
 import unittest
 from contextlib import contextmanager
+from urllib.error import HTTPError
+from urllib.request import Request, urlopen
 
 spec = importlib.util.spec_from_file_location('browser_contribution', Path(__file__).parents[1] / 'scripts/browser_contribution.py')
 api = importlib.util.module_from_spec(spec)
@@ -12,7 +16,7 @@ spec.loader.exec_module(api)
 
 class Ledger:
     def __init__(self):
-        self.db = sqlite3.connect(':memory:', isolation_level=None)
+        self.db = sqlite3.connect(':memory:', isolation_level=None, check_same_thread=False)
 
     @contextmanager
     def transaction(self):
@@ -24,6 +28,15 @@ class Ledger:
             self.db.execute('ROLLBACK')
             raise
 
+    def close(self):
+        self.db.close()
+
+
+class Broker(Ledger):
+    def __init__(self, *, root):
+        super().__init__()
+        self.root = root
+
 
 class BrowserTests(unittest.TestCase):
     def setUp(self):
@@ -33,6 +46,7 @@ class BrowserTests(unittest.TestCase):
         self.corpus = {'schema': 'omc-public-browser-corpus/1', 'documents': [self.doc]}
         self.service = api.BrowserContribution(self.ledger, self.corpus, lambda: self.time)
         self.p = 'a' * 64
+        self.addCleanup(self.ledger.close)
 
     def join(self, principal=None):
         return self.service.call('join', principal or self.p, {'policy': api.POLICY, 'accepted': True})
@@ -124,6 +138,61 @@ class BrowserTests(unittest.TestCase):
     def test_private_oversize_and_executable_fields_rejected(self):
         for doc in [{**self.doc, 'publicationScope': 'PRIVATE'}, {**self.doc, 'text': 'x' * 65537}, {**self.doc, 'code': 'bad'}]:
             with self.assertRaises(ValueError): api.BrowserContribution(self.ledger, {**self.corpus, 'documents': [doc]})
+
+
+class BrowserHTTPTests(unittest.TestCase):
+    def setUp(self):
+        self.temp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.temp.cleanup)
+        root = Path(self.temp.name)
+        self.owner = root / 'owner'
+        self.owner.mkdir()
+        token = root / 'token'
+        token.write_text('f' * 64)
+        token.chmod(0o600)
+        corpus = root / 'corpus.json'
+        self.document = {'id': 'public', 'title': '공개 합성 문서', 'text': 'public synthetic evidence',
+                         'publicationScope': 'PUBLIC_SHIPPABLE'}
+        corpus.write_text(json.dumps({'schema': 'omc-public-browser-corpus/1', 'documents': [self.document]}))
+        config = root / 'config.json'
+        config.write_text(json.dumps({'tokenFile': str(token), 'corpusFile': str(corpus), 'enabled': True}))
+        self.server = api.build_server(self.owner, config, 0, Broker)
+        self.addCleanup(self.server.browser_service.broker.close)
+        self.addCleanup(self.server.server_close)
+
+    def call(self, action, principal, body, expected=200):
+        payload = json.dumps({'principal': principal, 'body': body}).encode()
+        request = Request('http://127.0.0.1:%d/v1/browser/%s' % (self.server.server_port, action),
+                          data=payload, headers={'Authorization': 'Bearer ' + 'f' * 64, 'Content-Type': 'application/json'})
+        thread = threading.Thread(target=self.server.handle_request)
+        thread.start()
+        try:
+            with urlopen(request, timeout=2) as response:
+                self.assertEqual(response.status, expected)
+                return json.loads(response.read())
+        except HTTPError as error:
+            self.assertEqual(error.code, expected)
+            return json.loads(error.read())
+        finally:
+            thread.join(timeout=2)
+            self.assertFalse(thread.is_alive())
+
+    def test_http_owner_path_cancels_then_reassigns_public_audit(self):
+        first, second = 'a' * 64, 'b' * 64
+        self.assertTrue(self.call('join', first, {'policy': api.POLICY, 'accepted': True})['active'])
+        task = self.call('next', first, {})['task']
+        self.assertIsNotNone(task)
+        stopped = self.call('stop', first, {'workerTerminated': True})
+        self.assertEqual(stopped['state'], 'STOPPED')
+        late = {'jobId': task['jobId'], 'result': api.audit(task['text']), 'elapsedMs': 1}
+        self.assertEqual(self.call('result', first, late, expected=409)['error'], 'OMC_REQUEST_REJECTED')
+        self.call('join', second, {'policy': api.POLICY, 'accepted': True})
+        reassigned = self.call('next', second, {})['task']
+        self.assertIsNotNone(reassigned)
+        self.assertNotEqual(reassigned['jobId'], task['jobId'])
+        accepted = self.call('result', second, {'jobId': reassigned['jobId'],
+                                                 'result': api.audit(reassigned['text']), 'elapsedMs': 1})
+        self.assertEqual((accepted['accepted'], accepted['resultAuthority']), (1, 'OWNER_VERIFIED'))
 
 
 if __name__ == '__main__': unittest.main()

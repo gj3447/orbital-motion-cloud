@@ -172,24 +172,16 @@ class BrowserContribution:
                     'resultAuthority': 'OWNER_VERIFIED' if action == 'result' else 'OWNER_REPORTED'}
 
 
-def main():
-    parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument('--owner', required=True)
-    parser.add_argument('--config', required=True)
-    parser.add_argument('--port', type=int, default=19128)
-    args = parser.parse_args()
-    from rebalance_broker import verify_shared_owner
-    owner = Path(args.owner).resolve()
-    verify_shared_owner(owner)
-    sys.path.insert(0, str(owner / 'scripts'))
-    from resource_broker import Broker
-    config_path = Path(args.config)
+def build_server(owner, config_path, port, broker_factory):
+    """Build the loopback contribution endpoint over an already verified owner broker."""
+    owner = Path(owner).resolve()
+    config_path = Path(config_path)
     config = read_json(config_path, 8192)
     token_path = Path(config['tokenFile'])
     require(token_path.stat().st_mode & 0o777 == 0o600, 'Private token file required')
     token = token_path.read_text().strip()
     require(re.fullmatch(r'[a-f0-9]{64}', token) is not None, 'Invalid owner token')
-    service = BrowserContribution(Broker(root=owner), read_json(Path(config['corpusFile']), 8 * 1024 * 1024))
+    service = BrowserContribution(broker_factory(root=owner), read_json(Path(config['corpusFile']), 8 * 1024 * 1024))
 
     class Handler(BaseHTTPRequestHandler):
         def log_message(self, *_):
@@ -222,7 +214,23 @@ def main():
             self.end_headers()
             self.wfile.write(data)
 
-    HTTPServer(('127.0.0.1', args.port), Handler).serve_forever()
+    server = HTTPServer(('127.0.0.1', port), Handler)
+    server.browser_service = service
+    return server
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument('--owner', required=True)
+    parser.add_argument('--config', required=True)
+    parser.add_argument('--port', type=int, default=19128)
+    args = parser.parse_args()
+    from rebalance_broker import verify_shared_owner
+    owner = Path(args.owner).resolve()
+    verify_shared_owner(owner)
+    sys.path.insert(0, str(owner / 'scripts'))
+    from resource_broker import Broker
+    build_server(owner, args.config, args.port, Broker).serve_forever()
 
 
 if __name__ == '__main__':
