@@ -259,6 +259,17 @@ python3 scripts/mobility_compare.py decide
 지표와 문턱은 1회차와 같다(두 쌍 모두 보수적 이득 ≥ 5 ms이면서 ≥ 10%면 채택). 비교 동안만 평가 VM 예비량을 3.5 GiB로 낮춘다.
 `python3 scripts/mobility_compare.py decide --round 2`가 판정한다.
 
+2회차 판정은 다음 동일 HOH 작업의 읽기 전용 배정 계획으로 소비한다. 이 명령은 고정 ledger의
+네 실행 ID·예산·archive, 현재 HOH `package()`의 candidate digest, 두 물리 host, positive duration,
+각 cluster owner 영수증과 회수 artifact를 먼저 대조한다. 그 뒤 `HOLD_BASELINE` 또는
+`ADOPT_CANDIDATE`를 선택한 route와 함께 기존 `launch plan`에 명시적으로 전달한다. owner의 현재
+admission은 이때 다시 읽고, 예약이나 실행은 만들지 않는다. 어느 결속값이라도 다르면 계획을
+만들지 않는다. 1회차는 출력 PASS인 고정 A-B-B-A를 완성하지 못했으므로 다음 계획 입력으로 쓰지 않는다.
+
+```sh
+python3 scripts/mobility_compare.py next-plan --round 2
+```
+
 **2회차 결과(2026-11-22).** 네 실행 모두 PASS(브라우저 검사 46)였다. 사전 규칙대로 **HOLD_BASELINE**이다.
 
 | 쌍 | WSL | 평가 VM | 이득 |
@@ -268,3 +279,22 @@ python3 scripts/mobility_compare.py decide
 
 A2는 처음 제출 때 WSL owner가 다른 HOH CI 작업으로 입장을 거절해(`WAITING`, 시작 안 함) 같은 ID로 재개했다. 비교 뒤 평가 VM 예비량은 4 GiB로 복원했다.
 이 HOH 합성 검증 작업은 WSL에 두는 것이 맞다. 평가 VM은 CPU 2개분 cgroup, NFS 위 작업 공간 때문에 출력 조건을 지켜도 느리다. 이 결론은 이 작업·이 날짜의 두 쌍에 한정한다.
+
+### W08 실행 중 취소·동일 ID 재조회 관측 — 2026-11-23
+
+새 DW WSL run `w08-feedback-cancel-20261123-01`로 같은 고정 `feedback-browser` archive를 3 GiB 제한에서 실행했다.
+`START_INTENT`를 확인한 뒤 guarded cancel을 요청했지만, 실행 중 cluster owner의 `show` 조회가 `Cluster query failed`로 거절되어
+취소 marker는 owner에 전달되지 않았다. 이 결과를 취소 수용 성공으로 표시하지 않는다.
+
+owner가 반환한 실행은 `SUCCEEDED`, native 31.457초였고, 같은 ID의 `launch reconcile`은 종료된 systemd cgroup과
+`termination.confirmed=true`를 읽었다. 같은 입력과 ID를 다시 `launch run`으로 제출하면 `replayed=true`로 기존 결과를 돌려주며
+새 owner run을 만들지 않았다. 이 범위는 실제 완료·재조회·중복 방지 확인이다. 실행 중 취소 전달이 실패한 원인은 별도 W08 보완 항목으로 남긴다.
+
+후속 진단에서 첫 취소는 로컬 `START_INTENT`가 원격 owner의 `run.json`보다 먼저 생긴 handoff 구간에 `show`를 호출해
+원격의 `No such file or directory` 거절을 요약 오류로 잃은 경우임을 확인했다. `cluster_owner.query`는 이제 owner JSON의
+거절 사유를 보존하고, `cluster_owner.cancel`과 `launch cancel`은 이 특정 시작 구간에서만 최대 2초 동안 같은 ID를 재조회한다.
+회귀 검사는 첫 원격 record 부재 뒤 guarded cancel이 원래 guard로 전달되는 경우를 확인한다.
+
+이 보완 뒤 WSL의 새 W08 ID `w08-feedback-cancel-20261123-02`는 `Retained owner storage budget`으로 입장 전에
+`WAITING`이 되었고 실행하지 않았다. 평가 VM도 현재 3 GiB 작업에 `MEMORY_RESERVE`다. 보관 예산·보호 한도·다른 작업을
+바꾸지 않았으므로, 보완된 guarded cancel의 두 번째 실물 전달은 이 admission이 풀린 뒤 같은 고정 작업에서 다시 확인해야 한다.
