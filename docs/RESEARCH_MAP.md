@@ -98,6 +98,8 @@
 
 기초 근거 10편은 인용한 판본 기준 2013–2025년 자료다. 별도 최신성 점검에서는 2025년 1월부터 2026년 11월 23일까지 공개된 원문 9편을 검토했다. 단계별 배치 예측 오차, 보상 중 장애, 실행 기록으로 확인하는 도구 의존성, 토큰 예산별 성공률을 후속 시험 조건으로 정리했다. [최신성 점검과 9편의 원문 링크](../../THE_GREAT_FLOW/data/research-organization/verification-literature-update-20261123/HOW_TO.md)
 
+후속 [판본 검증 KG](../../THE_GREAT_FLOW/data/research-organization/verification-literature-graph-20261123/HOW_TO.ttl)는 이 9편의 원문과 조회한 PDF·HTML의 위치·해시를 연결한다. `τ²-Bench`는 2025년 초판과 2026년 ICML 논문집을 같은 연구의 두 판본으로 연결했다. 사례별 조회에서 원문의 관측, 입운구에 적용할 제안, 실제로 남은 판정 조건을 볼 수 있다. D07은 제한 검색의 범위와 인접 연구를 직접 근거로 채택하지 않은 이유를 반환한다.
+
 ## 기존 실측과 한계
 
 2026-10-18 [후속 실측](P2P_HSWM_MEASUREMENTS.md)은 두 파일시스템의 전송·해제·native replay 반복,
