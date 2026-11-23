@@ -300,6 +300,19 @@ HOH의 `python3 scripts/feedback-cluster.py plan --mode verify --measured-route`
 
 후속 제출 전 두 WSL 보정 작업의 총시간은 70.024초와 70.131초였고, 각각 브라우저 검사 46개·결과물 8개·종료와 빈 cgroup을 확인했다. `hoh-forecast-validation-20261123-01`의 예측은 준비 2.891초, 실행 65.465초, 회수 1.721초, 전체 **70.078초**로 고정했다. 검증 프로필 SHA-256은 `7f66758a89c0e5529d28448e043ea9f152c1766fce8ae0fa3576862ae0a66984`다. 두 과거 ID만 예측에 포함된다.
 
+**후속 실측은 통과했다.** 위 예측을 `84abb64`로 먼저 커밋했다. 새 실행의 `START_INTENT`를 읽었을 때 같은 두 근거 ID와 예측값이 이미 기록돼 있었다. 종료 뒤 동일한 실행 ID와 프로필, 입력 해시, 회수 자료를 다시 대조했다.
+
+| 조정기 기준 | 예측(초) | 실측(초) | 실측 − 예측(초) |
+|---|---:|---:|---:|
+| 준비 | 2.891 | 2.893 | +0.002 |
+| 실행 | 65.465 | 65.397 | −0.068 |
+| 회수 | 1.721 | 1.052 | −0.669 |
+| 전체 | **70.078** | **69.341** | **−0.737** |
+
+총시간은 예측보다 1.05% 짧았다. 브라우저 검사 46개와 집중 테스트·타입 검사가 통과했고, 결과물 8개(4,361,463 bytes)를 회수해 검증했다. 소유 실행기 내부 시간은 28.240초였고 `termination.confirmed`와 `cgroup_empty`가 모두 참이었다. 최초 호출은 시간 모듈 import 누락으로 전송·예약 전에 중단됐다. HOH `4eed435`에서 고친 뒤 같은 ID로 실행했고 새 부모 원장에는 한 건만 기록됐다. 이후 같은 ID 재호출은 `replayed=true`를 반환했고 원래 실행·예측·타이밍·예산 파일의 해시가 유지됐다.
+
+예측 원본은 OMC `.local/d05/wsl-validation-20261123-prediction.json`, 실측 원본은 HOH `.usl/local/feedback-20261110/remote/hoh-forecast-validation-20261123-01/timing-feedback.json`(SHA-256 `463d285fe4cd17568eef096e12ddfe3f896ad6e3a4e192b9b1d267d970635469`)이다. `python3 scripts/mobility_compare.py next-plan --round 3`은 같은 보정 자료로 현재 입장을 재조회한다. 1.05%는 이 WSL 판본에서 관측한 후속 실행 한 건의 오차다.
+
 ### W08 실행 중 취소·동일 ID 재조회 관측 — 2026-11-23
 
 새 DW WSL run `w08-feedback-cancel-20261123-01`로 같은 고정 `feedback-browser` archive를 3 GiB 제한에서 실행했다.
