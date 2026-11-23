@@ -261,13 +261,12 @@ python3 scripts/mobility_compare.py decide
 
 2회차 판정은 다음 동일 HOH 작업의 읽기 전용 배정 계획으로 소비한다. 이 명령은 고정 ledger의
 네 실행 ID·예산·archive, 현재 HOH `package()`의 candidate digest, 두 물리 host, positive duration,
-각 cluster owner 영수증과 회수 artifact를 먼저 대조한다. 그 뒤 `HOLD_BASELINE` 또는
-`ADOPT_CANDIDATE`를 선택한 route와 함께 기존 `launch plan`에 명시적으로 전달한다. owner의 현재
-admission은 이때 다시 읽고, 예약이나 실행은 만들지 않는다. 어느 결속값이라도 다르면 계획을
-만들지 않는다. 1회차는 출력 PASS인 고정 A-B-B-A를 완성하지 못했으므로 다음 계획 입력으로 쓰지 않는다.
+각 cluster owner 영수증과 회수 artifact를 먼저 대조한다. 과거 A-B-B-A의 판정은
+`selection.historical_decision`에 남는다. 현재 계획은 아래의 판본 대조 뒤 소유 실행기의
+입장 조건을 다시 조회한다. 1회차는 출력 PASS인 고정 A-B-B-A를 완성하지 못해 다음 계획 입력에서 제외한다.
 
 ```sh
-python3 scripts/mobility_compare.py next-plan --round 2
+python3 cli.py launch feedback-plan
 ```
 
 **2회차 결과(2026-11-22).** 네 실행 모두 PASS(브라우저 검사 46)였다. 사전 규칙대로 **HOLD_BASELINE**이다.
@@ -279,6 +278,19 @@ python3 scripts/mobility_compare.py next-plan --round 2
 
 A2는 처음 제출 때 WSL owner가 다른 HOH CI 작업으로 입장을 거절해(`WAITING`, 시작 안 함) 같은 ID로 재개했다. 비교 뒤 평가 VM 예비량은 4 GiB로 복원했다.
 이 HOH 합성 검증 작업은 WSL에 두는 것이 맞다. 평가 VM은 CPU 2개분 cgroup, NFS 위 작업 공간 때문에 출력 조건을 지켜도 느리다. 이 결론은 이 작업·이 날짜의 두 쌍에 한정한다.
+
+### 같은 판본의 단계별 시간 예측 — 2026-11-23
+
+조정기의 준비·실행·검증 자료 회수·전체 시간을 초 단위로 비교한다. 각 경로의 첫 실행이 끝난 후 시작한 두 번째 실행을 대상으로, 첫 번째 시간만 예측값으로 삼아 실제 시간에서 뺀다. 이 과거 기록 재계산은 예측 오차를 확인하는 용도다. 새 작업에 쓸 예상 시간은 동일 프로필 두 실행의 단계별 중앙값이다.
+
+| 경로 | 첫 실행으로 예상한 전체 시간 | 두 번째 실측 | 전체 오차 | 실행 구간 오차 |
+|---|---:|---:|---:|---:|
+| WSL | 141.108초 | 143.429초 | +2.321초 | +0.615초 |
+| 평가 VM | 173.926초 | 196.700초 | +22.774초 | +23.091초 |
+
+고정 입력·런타임·검증기와 원래 요청의 자원 한도를 대조하기 위해 실행 전에 보존된 요청과 종료 영수증을 함께 읽는다. 두 실행의 프로필 및 현재 프로그램·정책·실행기·자원 한도·장비 연결이 맞아야 `forecast_seconds`에 예상 시간을 넣는다. 과거와 일치하는 카탈로그로는 WSL 142.269초, 평가 VM 185.313초가 나온다. 11월 23일 현재 두 경로 모두 정책과 실행기가 바뀌어 `HOLD_UNCALIBRATED`와 빈 예측값을 반환했다. `plan.status`는 현재 장비 입장 가능 여부이며, `selection.measurement_applicable`이 해당 실측을 배정에 사용할 수 있는지 나타낸다. 같은 날짜의 두 표본에서 다른 날짜의 신뢰구간을 추정하지 않는다.
+
+HOH의 `python3 scripts/feedback-cluster.py plan --mode verify --measured-route`는 이 계획을 읽는다. 같은 모드의 `run`은 일치하는 예측과 검증 예산이 있을 때 해당 실행 ID의 배정 계획에 근거를 남기고 진행한다. 기존 D05 ID를 다시 조회하면 원래 단계별 측정 기록을 반환한다. [검증 조건의 연구 원문](../../THE_GREAT_FLOW/data/research-organization/verification-literature-graph-20261123/HOW_TO.ttl)
 
 ### W08 실행 중 취소·동일 ID 재조회 관측 — 2026-11-23
 
