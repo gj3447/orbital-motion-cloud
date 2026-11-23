@@ -82,6 +82,14 @@
 같은 입력·예산·기대 결과에서 조정기가 확인한 완료 시간과 재조회 공백을 비교한다. 첫 실장비 비교의 선행 조건, 실행 순서와 중단 기준을 담았다. 합성 시간 예시와 회귀 29개를 실행했고, HOH 작업의 장비 간 성능 차이는 미측정이다.
 인역강의 단일 HOW_TO 주제는 `omc-rebalancing-evaluation`이며, 첫 작업은 `omc-rebalancing-evaluation-20261121`이다.
 
+11월 22일 후속 실험에서는 같은 HOH 검증이 WSL과 평가 VM에서 모두 통과했고 평가 VM의 완료 시간이 두 쌍에서 각각 23.3%, 37.1% 길었다. 두 쌍 모두 사전 채택 기준에 미달해 이 작업은 WSL에 유지했다. 연구 홈에 `omc-d05-live-comparison-20261122`로 등록했다. [입운구 실측](WORKLOAD_MOBILITY_PLAN.md#d05-두-경로-비교--2026-11-22) · [인역강 후속 연구](../../THE_GREAT_FLOW/data/research-organization/omc-d05-live-comparison-20261122/HOW_TO.md)
+
+## 2026-11-23 미해결 항목의 후속 검증
+
+인역강에 단일 HOW_TO 연구 모듈 `cross-project-verification-gaps`를 만들었다. 사례 KG에서 D01–D08 각각의 작업 UID로 들어가면 확인한 동작, 그 근거의 판본, 다음 실험 또는 사용자 결정을 찾을 수 있다. 인역폭과 캐릭터 그래픽 연구에도 같은 질문을 적용했다. [연구 질문](../../THE_GREAT_FLOW/data/research-organization/cross-project-verification-gaps-20261123/HOW_TO.md) · [RDF 사례 원문과 SPARQL 예시](../../THE_GREAT_FLOW/data/research-organization/cross-project-verification-cases-20261123/HOW_TO.ttl)
+
+도구 재사용 실험(D06)에서 같은 질의의 답과 출처가 일치했다. 직접 조회와 편입 도구 CLI를 세 번씩 실행한 첫 측정에서 CLI 경로의 중앙값이 781 ms 더 길었다. 이 비용은 프로세스 시작과 저널 확인·기록을 포함한다. 공개 기여 실험(D07)에서는 로컬 HTTP에서 합성 참여자가 철회한 뒤 보낸 결과가 409로 거절됐고 다른 합성 참여자가 받은 새 작업은 검증을 통과했다. 동일 모델·토큰 예산의 네 조건 비교, 실제 외부 장비에서의 철회·종료와 지급은 후속 검증으로 남는다. [도구 실행 실험](CONTINUOUS_TOOL_GROWTH.md) · [철회 검증](../tests/test_browser_contribution.py)
+
 ## 기존 실측과 한계
 
 2026-10-18 [후속 실측](P2P_HSWM_MEASUREMENTS.md)은 두 파일시스템의 전송·해제·native replay 반복,
