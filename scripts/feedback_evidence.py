@@ -137,6 +137,68 @@ def _report(raw, report_sha, trace_sha):
             "source_digest_count": len(hashes), "source_digest": hashlib.sha256(json.dumps(hashes, sort_keys=True, separators=(",", ":")).encode()).hexdigest()}
 
 
+def _execution_profile(run_root, run, receipt, request, result, proof, selected):
+    """Return a stable profile only when the outbound owner request is preserved."""
+    from . import owner_receipt
+
+    owner = selected.get("observation", {}).get("owner_identity")
+    require(isinstance(owner, dict) and set(owner) == {"host_uid", "policy_sha256", "runner_sha256", "python_sha256"},
+            "Historical owner identity is incomplete")
+    host_uid = proof["host_uid"]
+    require(owner["host_uid"] == host_uid == run.get("execution_host_uid"), "Historical execution host differs")
+    for field in ("policy_sha256", "runner_sha256", "python_sha256"):
+        require(_sha(owner[field], "owner " + field) == _sha(receipt.get(field), "receipt " + field),
+                "Historical owner " + field + " differs")
+    require(request.get("binding_schema") == "omc-launch-intent/2" and
+            request.get("program") == "hoh-feedback-browser" and request.get("on") == run.get("node") and
+            request.get("input_present") is True and _sha(request.get("input_sha256"), "launch input digest") == proof["input_sha256"],
+            "Historical launch intent differs")
+    require(type(request.get("memory")) is int and request["memory"] > 0 and request["memory"] == receipt.get("memory_bytes"),
+            "Historical memory request differs")
+    require(all(type(receipt.get(field)) is int and receipt[field] > 0 for field in ("disk_bytes", "timeout_seconds")),
+            "Historical disk or timeout bound is unavailable")
+    require(receipt.get("task") == "feedback-browser" and receipt.get("archive_sha256") == proof["archive_sha256"] and
+            receipt.get("revision") == proof["revision"], "Historical task identity differs")
+    require(_sha(request.get("program_sha256"), "program digest") and _sha(request.get("execution_binding_sha256"), "execution binding digest"),
+            "Historical launch binding is unavailable")
+    for field in ("candidateDigest", "runtimeLockSha256", "browserSha256", "nodeSha256"):
+        _sha(result.get(field), field)
+    binding = run.get("native_request_binding")
+    require(isinstance(binding, dict), "Historical native request binding is unavailable")
+    encoded = json.dumps(binding, sort_keys=True, separators=(",", ":")).encode()
+    binding_sha256 = hashlib.sha256(encoded).hexdigest()
+    native_binding = _json(run_root / ("native-request-" + binding_sha256 + ".json"), "Historical native request binding")
+    require(native_binding == binding, "Historical native request binding differs")
+    expected = binding.get("expected", {})
+    expected_fields = {
+        "key", "task", "host_uid", "policy_sha256", "runner_sha256", "python_sha256",
+        "input_sha256", "request_sha256", "archive_sha256", "revision", "memory_bytes",
+        "disk_bytes", "timeout_seconds",
+    }
+    require(isinstance(expected, dict) and set(expected) == expected_fields,
+            "Historical native request expected fields are incomplete")
+    require(_sha(expected.get("request_sha256"), "native request digest"),
+            "Historical native request digest is unavailable")
+    try:
+        owner_receipt.verify(receipt, binding)
+    except (ValueError, KeyError, TypeError) as error:
+        raise Refused("Historical owner receipt does not match native request binding") from error
+    return {
+        "schema": "omc-feedback-execution-profile/1",
+        "host_uid": host_uid, "physical_host_uid": None,
+        "policy_sha256": owner["policy_sha256"], "runner_sha256": owner["runner_sha256"],
+        "python_sha256": owner["python_sha256"], "program": request["program"], "task": receipt["task"],
+        "input_sha256": proof["input_sha256"], "memory_bytes": receipt["memory_bytes"],
+        "disk_bytes": receipt["disk_bytes"], "timeout_seconds": receipt["timeout_seconds"],
+        "archive_sha256": proof["archive_sha256"], "revision": proof["revision"],
+        "candidate_sha256": result["candidateDigest"], "runtime_lock_sha256": result["runtimeLockSha256"],
+        "browser_sha256": result["browserSha256"], "node_sha256": result["nodeSha256"],
+        "verifier_sha256": VERIFIER_SHA256, "source_sha256": proof["source_digest"],
+        "program_sha256": request["program_sha256"], "execution_binding_sha256": request["execution_binding_sha256"],
+        "source_scope": result["sourceScope"],
+    }, binding_sha256, expected["request_sha256"]
+
+
 def audit(run_dir: Path, artifacts_dir: Path):
     """Return a compact, non-secret historical observation or raise Refused."""
     run_root, artifact_root = _direct_directory(run_dir, "Run directory"), _direct_directory(artifacts_dir, "Artifacts directory")
@@ -187,11 +249,24 @@ def audit(run_dir: Path, artifacts_dir: Path):
     selected = [row for row in plan["candidates"] if isinstance(row, dict) and row.get("node") == node]
     require(len(selected) == 1 and selected[0].get("host_uid") == host_uid and selected[0].get("eligible") is True,
             "Historical plan host identity mismatch")
+    selected = selected[0]
     report_sha, trace_sha, total, report_raw = _artifacts(result.get("artifacts"), artifact_root)
     report = _report(report_raw, report_sha, trace_sha)
     require(result["browserChecks"] == report["check_count"], "Browser check count does not match unique required checks")
-    return {"status": "HISTORICAL_VERIFIED", "sample_kind": "NATIVE_SINGLE_RUN_NOT_PAIRED_COORDINATOR_MEASUREMENT",
+    proof = {"status": "HISTORICAL_VERIFIED", "sample_kind": "NATIVE_SINGLE_RUN_NOT_PAIRED_COORDINATOR_MEASUREMENT",
             "run_id": run_id, "host_uid": receipt.get("host_uid"), "physical_host_binding": "UNVERIFIED_BY_THIS_AUDIT",
             "archive_sha256": result["archiveSha256"], "revision": result["baseCommit"], "candidate_digest": result["candidateDigest"],
+            "input_sha256": hashlib.sha256(input_raw).hexdigest(),
             "source_authority": "HOH_HISTORICAL_OWNER_OBSERVATION", "source_scope": result["sourceScope"],
             "runtime_lock_sha256": result["runtimeLockSha256"], "native_elapsed_seconds": receipt["elapsed_seconds"], "artifact_count": len(ARTIFACT_NAMES), "artifact_bytes": total, **report}
+    try:
+        profile, binding_sha256, request_sha256 = _execution_profile(
+            run_root, run, receipt, request, result, proof, selected
+        )
+        proof["execution_profile"] = profile
+        proof["native_request_binding_sha256"] = binding_sha256
+        proof["native_request_sha256"] = request_sha256
+    except (Refused, KeyError, TypeError, ValueError) as error:
+        proof["execution_profile"] = None
+        proof["execution_profile_reason"] = str(error)
+    return proof

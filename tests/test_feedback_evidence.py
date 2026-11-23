@@ -5,7 +5,7 @@ from pathlib import Path
 import tempfile
 import unittest
 
-from scripts import feedback_evidence as evidence
+from scripts import feedback_evidence as evidence, owner_receipt
 
 
 def sha(raw):
@@ -38,14 +38,33 @@ class FeedbackEvidenceTests(unittest.TestCase):
         (self.artifacts / "result.json").write_text(json.dumps(result))
         task = copy.deepcopy(result)
         input_raw = json.dumps({"archive_sha256": result["archiveSha256"], "revision": result["baseCommit"]}).encode()
+        native_request = {
+            "key": self.run_id, "task": "feedback-browser", "policy_sha256": "5" * 64,
+            "runner_sha256": "6" * 64, "archive_sha256": result["archiveSha256"],
+            "revision": result["baseCommit"], "memory_bytes": 3 * 1024**3,
+            "disk_bytes": 2 * 1024**3, "timeout_seconds": 1200,
+        }
+        binding = owner_receipt.bind({"uid": "host:fixture", "python_sha256": "7" * 64},
+                                     native_request, sha(input_raw), "cluster-job")
         receipt = {"schema": "omc-cluster-run/1", "key": self.run_id, "task": "feedback-browser", "status": "SUCCEEDED", "returncode": 0,
                    "host_uid": "host:fixture", "elapsed_seconds": 1.0, "input_sha256": sha(input_raw), "archive_sha256": result["archiveSha256"],
-                   "revision": result["baseCommit"], "task_result": task}
-        run = {"schema": "omc-program-run/1", "execution_owner": "cluster-job", "node": "fixture", "run_id": self.run_id, "status": "SUCCEEDED", "returncode": 0,
-               "transport_error": None, "request": {"program": "hoh-feedback-browser", "on": "fixture", "input_sha256": sha(input_raw)},
-               "plan": {"selected": "fixture", "candidates": [{"eligible": True, "node": "fixture", "host_uid": "host:fixture"}]}, "owner_receipt": receipt}
+                   "revision": result["baseCommit"], "task_result": task,
+                   "policy_sha256": "5" * 64, "runner_sha256": "6" * 64, "python_sha256": "7" * 64,
+                   "memory_bytes": 3 * 1024**3, "disk_bytes": 2 * 1024**3, "timeout_seconds": 1200,
+                   "request_sha256": binding["expected"]["request_sha256"]}
+        run = {"schema": "omc-program-run/1", "execution_owner": "cluster-job", "node": "fixture",
+               "execution_host_uid": "host:fixture", "run_id": self.run_id, "status": "SUCCEEDED", "returncode": 0,
+               "transport_error": None,
+               "request": {"binding_schema": "omc-launch-intent/2", "program": "hoh-feedback-browser", "on": "fixture",
+                           "input_present": True, "input_sha256": sha(input_raw), "memory": 3 * 1024**3,
+                           "program_sha256": "8" * 64, "execution_binding_sha256": "9" * 64},
+               "plan": {"selected": "fixture", "candidates": [{"eligible": True, "node": "fixture", "host_uid": "host:fixture",
+                        "observation": {"owner_identity": {"host_uid": "host:fixture", "policy_sha256": "5" * 64,
+                                                            "runner_sha256": "6" * 64, "python_sha256": "7" * 64}}}]},
+               "native_request_binding": binding, "owner_receipt": receipt}
         (self.run_dir / "run.json").write_text(json.dumps(run))
         (self.run_dir / "input").write_bytes(input_raw)
+        owner_receipt.persist(self.run_dir, binding)
 
     def tearDown(self):
         evidence.EXPECTED_CHECKS_SHA256 = self.original_check_digest
@@ -74,6 +93,47 @@ class FeedbackEvidenceTests(unittest.TestCase):
         self.assertEqual(value["check_count"], len(self.checks))
         self.assertEqual(value["native_elapsed_seconds"], 1.0)
         self.assertNotIn("sourceHashes", value)
+
+    def test_comparison_profile_binds_owner_workload_and_resource_identity(self):
+        value = self.audit()
+        profile = value["execution_profile"]
+        self.assertEqual(profile["host_uid"], "host:fixture")
+        self.assertIsNone(profile["physical_host_uid"])
+        self.assertEqual(profile["runner_sha256"], "6" * 64)
+        self.assertEqual({key: profile[key] for key in ("memory_bytes", "disk_bytes", "timeout_seconds")},
+                         {"memory_bytes": 3 * 1024**3, "disk_bytes": 2 * 1024**3, "timeout_seconds": 1200})
+        self.assertEqual(profile["input_sha256"], sha((self.run_dir / "input").read_bytes()))
+        self.assertEqual(profile["candidate_sha256"], "d" * 64)
+        self.assertEqual(len(value["native_request_binding_sha256"]), 64)
+        self.assertEqual(len(value["native_request_sha256"]), 64)
+
+    def test_legacy_evidence_stays_verified_but_has_no_comparison_profile(self):
+        run = json.loads((self.run_dir / "run.json").read_text())
+        run["owner_receipt"].pop("policy_sha256")
+        (self.run_dir / "run.json").write_text(json.dumps(run))
+        value = self.audit()
+        self.assertEqual(value["status"], "HISTORICAL_VERIFIED")
+        self.assertIsNone(value["execution_profile"])
+        self.assertIn("policy_sha256", value["execution_profile_reason"])
+
+    def test_comparison_profile_requires_the_embedded_and_persisted_native_binding(self):
+        run = json.loads((self.run_dir / "run.json").read_text())
+        binding = run.pop("native_request_binding")
+        (self.run_dir / "run.json").write_text(json.dumps(run))
+        self.assertIsNone(self.audit()["execution_profile"])
+        run["native_request_binding"] = binding
+        (self.run_dir / "run.json").write_text(json.dumps(run))
+        native = next(self.run_dir.glob("native-request-*.json"))
+        value = json.loads(native.read_text())
+        value["output_limit"] = 1
+        native.write_text(json.dumps(value))
+        self.assertIsNone(self.audit()["execution_profile"])
+
+    def test_comparison_profile_requires_the_complete_native_request_field_set(self):
+        run = json.loads((self.run_dir / "run.json").read_text())
+        run["native_request_binding"]["expected"].pop("timeout_seconds")
+        (self.run_dir / "run.json").write_text(json.dumps(run))
+        self.assertIsNone(self.audit()["execution_profile"])
 
     def test_rejects_run_identity_and_historical_pin_mutations(self):
         run = json.loads((self.run_dir / "run.json").read_text()); run["owner_receipt"]["key"] = "other"; (self.run_dir / "run.json").write_text(json.dumps(run))

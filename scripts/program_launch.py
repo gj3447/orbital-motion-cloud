@@ -764,6 +764,7 @@ def main(argv=None):
     compare = sub.add_parser('compare-plan', help='Observe eligible independent physical hosts for one registered program')
     compare.add_argument('name')
     compare.add_argument('--memory', type=size)
+    sub.add_parser('feedback-plan', help='Plan the fixed HOH feedback workload using verified route timings')
     feedback = sub.add_parser('verify-feedback', help='Recheck a saved HOH feedback browser run and its collected files')
     feedback.add_argument('id', help='Existing OMC launch run ID')
     feedback.add_argument('--artifacts', type=Path, required=True, help='HOH directory containing the collected result.json and artifacts')
@@ -841,6 +842,9 @@ def main(argv=None):
         elif a.action == 'compare-plan':
             from .comparison_routes import comparison_routes
             value = comparison_routes(c, a.name, memory=a.memory)
+        elif a.action == 'feedback-plan':
+            from .mobility_compare import plan_from_round_two
+            value = plan_from_round_two(c, run_root=state)
         elif a.action == 'show': value = load(run_directory(state,a.id,create=False) / 'run.json')
         elif a.action == 'maintain':
             from . import cluster_owner

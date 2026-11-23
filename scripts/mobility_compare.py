@@ -13,8 +13,10 @@ import hashlib
 import importlib.util
 import io
 import json
+import math
 from pathlib import Path
 import re
+from statistics import median
 import subprocess
 import sys
 import time
@@ -24,6 +26,8 @@ sys.path.insert(0,str(ROOT))
 from scripts import program_launch as launch,cluster_owner
 
 PROGRAM='hoh-feedback-browser'
+MEMORY_BYTES=3 * 1024**3
+PHASES=('stage','execute','collect','total')
 PINNED_ARCHIVE='4f6aea7a8c108ae19c791e7175c08dacdd785803abdacc18baf45a9106de66e5'
 AREA=ROOT/'.local/d05'
 # Pre-registered on 2026-11-22 before any result was read: A-B-B-A plus one excluded
@@ -46,6 +50,22 @@ ROUNDS={'1':{'ledger':'ledger.json','budget':BUDGET,'threshold':THRESHOLD},
 
 
 def digest(data):return hashlib.sha256(data).hexdigest()
+
+
+def timing_residual(predicted, actual):
+    """Signed coordinator error in seconds. Positive values mean the job took longer."""
+    for timing in (predicted, actual):
+        launch.require(isinstance(timing, dict) and set(timing) == set(PHASES) and
+                       all(type(v) in (int,float) and math.isfinite(v) and v >= 0 for v in timing.values()),
+                       'Expected stage, execute, collect and total seconds')
+    return {phase: round(actual[phase] - predicted[phase], 3) for phase in PHASES}
+
+
+def timing_profile_digest(profile, physical_host_uid):
+    """Bind audited execution parameters to the registered physical route."""
+    launch.require(isinstance(profile, dict) and profile and isinstance(physical_host_uid, str)
+                   and physical_host_uid.startswith('host:'), 'Missing execution profile or physical host')
+    return launch.digest({'execution':profile, 'physical_host_uid':physical_host_uid})
 
 
 def reserve(ledger, key, node, archive, *, settled, budget=BUDGET):
@@ -80,6 +100,152 @@ def decide(runs, threshold=THRESHOLD):
         pairs.append({'baseline':a['runId'],'candidate':b['runId'],'baselineSeconds':base,'candidateSeconds':cand,
                       'rawGainSeconds':round(raw,3),'conservativeGainSeconds':round(conservative,3),'gainFraction':round(raw/base,4),'passes':ok})
     return {'threshold':THRESHOLD,'pairs':pairs,'decision':'ADOPT_CANDIDATE' if all(p['passes'] for p in pairs) else 'HOLD_BASELINE'}
+
+
+def verified_runs(runs, ledger, catalog, threshold, budget, *, package=None,
+                  auditor=None, run_root=None, artifacts_root=None):
+    """Bind a completed comparison to the owner receipts it is allowed to use."""
+    from scripts import feedback_evidence
+    auditor = feedback_evidence.audit if auditor is None else auditor
+    run_root = launch.DEFAULT.parent / 'runs' if run_root is None else Path(run_root)
+    artifacts_root = AREA / 'artifacts' if artifacts_root is None else Path(artifacts_root)
+    order = threshold.get('order')
+    launch.require(isinstance(order, list) and len(order) == 4, 'This comparison round has no complete fixed order')
+    launch.require(isinstance(ledger, dict) and set(ledger) == {'budget','attempts'} and ledger['budget'] == budget,
+                   'Comparison ledger budget changed')
+    attempts = ledger['attempts']
+    launch.require(isinstance(attempts, list) and len(attempts) == len(order), 'Comparison ledger is incomplete')
+    launch.require([row.get('runId') for row in attempts if isinstance(row, dict)] == order and
+                   all(isinstance(row, dict) and set(row) == {'runId','node','archiveSha256'} and
+                       row['archiveSha256'] == PINNED_ARCHIVE for row in attempts), 'Comparison ledger identity changed')
+    launch.require(isinstance(runs, list) and len(runs) == len(order) and
+                   all(isinstance(row, dict) and row.get('runId') == key for row,key in zip(runs,order)),
+                   'Comparison records differ from the ledger')
+    package = hoh_package if package is None else package
+    metadata, _ = package()
+    candidate = metadata.get('candidateDigest')
+    launch.require(isinstance(candidate, str) and re.fullmatch(r'[a-f0-9]{64}', candidate), 'HOH candidate digest missing')
+    verified = []
+    for attempt, record in zip(attempts, runs):
+        launch.require(isinstance(record, dict) and record.get('schema') == 'omc-d05-attempt/1' and
+                       record.get('runId') == attempt['runId'] and record.get('node') == attempt['node'] and
+                       record.get('archiveSha256') == PINNED_ARCHIVE and record.get('candidateDigest') == candidate,
+                       'Comparison record identity changed')
+        launch.require(record.get('status') == 'SUCCEEDED' and record.get('taskState') == 'PASS' and
+                       type(record.get('nativeElapsedSeconds')) in (int,float) and
+                       math.isfinite(record['nativeElapsedSeconds']) and record['nativeElapsedSeconds'] > 0,
+                       'Comparison record is not a completed positive-duration pass')
+        timing = record.get('coordinatorSeconds')
+        launch.require(isinstance(timing, dict) and set(timing) == {'stage','execute','collect','total'} and
+                       all(type(x) in (int,float) and math.isfinite(x) and x >= 0 for x in timing.values()),
+                       'Comparison coordinator duration is invalid')
+        # Each of the three phases and the total is independently rounded to milliseconds.
+        phase_total = sum(timing[k] for k in ('stage','execute','collect'))
+        launch.require(timing['total'] > 0 and round(abs(timing['total'] - phase_total), 6) <= 0.002,
+                       'Comparison total differs from its phases')
+        node = catalog['nodes'].get(attempt['node'])
+        launch.require(isinstance(node, dict) and isinstance(record.get('physicalHost'), str) and
+                       record['physicalHost'] and record['physicalHost'] == node.get('physical_host_uid'),
+                       'Comparison physical host changed')
+        observed = auditor(run_root / attempt['runId'], artifacts_root / attempt['runId'])
+        launch.require(observed.get('status') == 'HISTORICAL_VERIFIED' and observed.get('run_id') == attempt['runId'] and
+                       observed.get('host_uid') == node.get('uid') and observed.get('archive_sha256') == PINNED_ARCHIVE and
+                       observed.get('candidate_digest') == candidate and observed.get('native_elapsed_seconds') == record['nativeElapsedSeconds'],
+                       'Owner evidence differs from comparison record')
+        profile = observed.get('execution_profile')
+        if profile is not None:
+            launch.require(profile['revision'] == metadata['baseCommit'] and
+                           profile['runtime_lock_sha256'] == metadata['files']['browser-runtime/package-lock.json'],
+                           'Comparison revision or runtime lock differs from current HOH input')
+            expected_input = {'archive_sha256': PINNED_ARCHIVE, 'revision': metadata['baseCommit']}
+            launch.require(profile['input_sha256'] == launch.digest(expected_input),
+                           'Comparison execution input differs from the fixed HOH request')
+        verified.append({**record, 'execution_profile': profile})
+    launch.require(len({row['physicalHost'] for row in verified}) == 2, 'Comparison needs two physical hosts')
+    return verified
+
+
+def route_timing(catalog, route, samples):
+    """Backtest on the later same-route run; forecast only for a compatible registration."""
+    first, later = samples
+    history = [first['runId'], later['runId']]
+    result = {'source_runs': history, 'retrospective': None, 'forecast_seconds': None}
+    profile = first['execution_profile']
+    if profile is None or later['execution_profile'] is None:
+        return {**result, 'status':'PROFILE_UNAVAILABLE'}
+    if profile != later['execution_profile']:
+        return {**result, 'status':'MIXED_HISTORICAL_PROFILES'}
+    starts = [sample.get('startedAtEpoch') for sample in samples]
+    if not all(type(t) in (int,float) and math.isfinite(t) and t > 0 for t in starts):
+        return {**result, 'status':'HISTORICAL_TIME_UNAVAILABLE'}
+    previous, actual = first['coordinatorSeconds'], later['coordinatorSeconds']
+    if starts[0] + previous['total'] > starts[1]:
+        return {**result, 'status':'HISTORICAL_RUNS_OVERLAP'}
+    result['retrospective'] = {
+        'predicted_from_run': history[0], 'evaluated_run': history[1],
+        'predicted_seconds': previous, 'actual_seconds': actual,
+        'actual_minus_predicted_seconds': timing_residual(previous, actual),
+    }
+    node = catalog['nodes'][route]
+    program = catalog['programs'][PROGRAM]
+    if node.get('disk_request_version') != 1 or type(node.get('max_run_bytes')) is not int:
+        return {**result, 'status':'CURRENT_DISK_BOUND_UNAVAILABLE'}
+    current = {
+        'host_uid': node['uid'], 'policy_sha256': node['policy_sha256'],
+        'runner_sha256': node['runner_sha256'], 'python_sha256': node['python_sha256'],
+        'program_sha256': launch.digest(program),
+        'execution_binding_sha256': launch.execution_binding(catalog, PROGRAM, route),
+        'memory_bytes': MEMORY_BYTES, 'timeout_seconds': program['timeout_seconds'],
+        'disk_bytes': min(program['max_disk_bytes'], node['max_run_bytes']),
+    }
+    result['changed_fields'] = sorted(key for key, value in current.items() if profile.get(key) != value)
+    result['profile_sha256'] = timing_profile_digest(profile, first['physicalHost'])
+    result['physical_host_uid'] = first['physicalHost']
+    if result['changed_fields']:
+        return {**result, 'status':'PROFILE_CHANGED'}
+    result['forecast_seconds'] = {p:round(median((previous[p], actual[p])), 3) for p in PHASES}
+    return {**result, 'status':'MATCHED'}
+
+
+def next_plan(runs, ledger, catalog, threshold=THRESHOLD, budget=BUDGET, planner=launch.plan, **verification):
+    """Consume one settled comparison when planning the next identical HOH job.
+
+    The comparison only chooses the route.  The existing launcher still makes
+    the fresh owner-admission observation and creates no reservation for this
+    read-only planning call.
+    """
+    runs = verified_runs(runs, ledger, catalog, threshold, budget, **verification)
+    decision = decide(runs, threshold)
+    routes = {}
+    for route in (threshold['baseline'], threshold['candidate']):
+        node = catalog['nodes'][route]
+        launch.require(node.get('authority') == 'Dimension Walker' and node.get('adapter') == 'cluster-job',
+                       'Comparison requires a personal cluster owner')
+        routes[route] = route_timing(catalog, route, [row for row in runs if row['node'] == route])
+    current = decision['decision'] if all(r['status']=='MATCHED' for r in routes.values()) else 'HOLD_UNCALIBRATED'
+    selected = threshold['candidate'] if current == 'ADOPT_CANDIDATE' else threshold['baseline']
+    value = planner(catalog, PROGRAM, MEMORY_BYTES, on=selected)
+    launch.require(isinstance(value, dict) and value.get('program') == PROGRAM and
+                   ((value.get('status') == 'READY' and value.get('selected') == selected) or
+                    (value.get('status') == 'WAITING' and value.get('selected') is None)),
+                   'Next plan program or destination mismatch')
+    return {'schema':'omc-d05-next-plan/1', 'status':value.get('status'),
+            'selection':{'decision':current, 'historical_decision':decision['decision'], 'route':selected,
+                         'measurement_applicable':current != 'HOLD_UNCALIBRATED',
+                         'source_runs':[row['runId'] for row in runs], 'pairs':decision['pairs']},
+            'timing_feedback':{'method':'PER_ROUTE_PHASE_MEDIAN', 'unit':'seconds',
+                               'scope':'Coordinator stage through verified collection, warm-cache round 2',
+                               'routes':routes},
+            'plan':value,
+            'scope':'READ_ONLY_NEXT_ASSIGNMENT_PLAN; owner admission is refreshed and no job is submitted'}
+
+
+def plan_from_round_two(catalog, *, run_root=None):
+    """Use the pre-registered comparison from the owner's local evidence store."""
+    spec = ROUNDS['2']
+    ledger = launch.load(AREA / spec['ledger'])
+    runs = [launch.load(AREA / (key + '.json')) for key in spec['threshold']['order']]
+    return next_plan(runs, ledger, catalog, spec['threshold'], spec['budget'], run_root=run_root)
 
 
 def hoh_package():
@@ -135,20 +301,80 @@ def settled_seconds(runs):
     return out
 
 
-def run(key, node_name, round_name='1'):
-    launch.token(key);AREA.mkdir(parents=True,exist_ok=True);spec=ROUNDS[round_name]
-    if spec['threshold'].get('order'):launch.require(key in spec['threshold']['order'],'Run ID is not in the pre-registered order')
-    c=launch.validate(launch.load(launch.DEFAULT));node=c['nodes'][node_name]
-    launch.require(node_name in c['programs'][PROGRAM]['profiles'],'Route has no profile for this program')
-    launch.require(node['authority']=='Dimension Walker' and node.get('physical_host_uid'),'Personal route with a known physical host')
-    runs=launch.DEFAULT.parent/'runs'
-    ledger_path=AREA/spec['ledger']
-    with ledger_path.with_suffix('.lock').open('a') as lock:
-        fcntl.flock(lock,fcntl.LOCK_EX)
-        ledger=json.loads(ledger_path.read_text()) if ledger_path.exists() else {'budget':spec['budget'],'attempts':[]}
-        ledger=reserve(ledger,key,node_name,PINNED_ARCHIVE,settled=settled_seconds(runs),budget=spec['budget'])
-        launch.atomic(ledger_path,ledger)
-    metadata,emit=hoh_package()
+def replayed_attempt(key, node_name, node, ledger, runs, round_name):
+    """Return a preserved terminal sample, or a safe state for an unfinished one.
+
+    D05 measurements are immutable observations.  A launcher's idempotent replay
+    is evidence retrieval, not another timed attempt, so it must never overwrite
+    the original phase timings.
+    """
+    attempt = [row for row in ledger['attempts'] if row.get('runId') == key]
+    run_path = runs / key / 'run.json'
+    sample_path = AREA / (key + '.json')
+    for name, spec in ROUNDS.items():
+        if name == round_name:
+            continue
+        other_path = AREA / spec['ledger']
+        if other_path.exists():
+            other = launch.load(other_path)
+            launch.require(all(row.get('runId') != key for row in other.get('attempts', [])),
+                           'Existing launch belongs to another comparison round')
+    launch.require(not run_path.is_symlink() and not sample_path.is_symlink(), 'Comparison evidence path changed')
+    if attempt or run_path.exists() or sample_path.exists():
+        launch.require(len(attempt) == 1 and attempt[0].get('node') == node_name and
+                       attempt[0].get('archiveSha256') == PINNED_ARCHIVE,
+                       'Existing launch is not bound to this comparison ledger')
+    if not run_path.exists() and not sample_path.exists():
+        return None  # No launcher intent; an interrupted package/stage can resume under the same ID.
+    owner = launch.load(run_path) if run_path.exists() else {}
+    sample = launch.load(sample_path) if sample_path.exists() else {}
+    request = owner.get('request', {})
+    if owner:
+        launch.require(owner.get('run_id') == key and request.get('program') == PROGRAM and
+                       request.get('on') == node_name and request.get('memory') == MEMORY_BYTES and
+                       request.get('input_present') is True, 'Original launch request differs')
+    if sample:
+        launch.require(sample.get('schema') == 'omc-d05-attempt/1' and sample.get('runId') == key and
+                       sample.get('node') == node_name and sample.get('archiveSha256') == PINNED_ARCHIVE and
+                       isinstance(sample.get('candidateDigest'), str) and launch.SHA.fullmatch(sample['candidateDigest']),
+                       'Stored measurement identity differs')
+    if owner.get('status') == 'WAITING':
+        plan = owner.get('plan') or {}
+        preplan_wait = (plan.get('status') == 'WAITING' and plan.get('selected') is None and not owner.get('node'))
+        launch.require((owner.get('execution_started') is False or
+                        (preplan_wait and 'execution_started' not in owner)) and owner.get('owner_receipt') is None and
+                       (not sample or sample.get('status') == 'WAITING'), 'Ambiguous prestart evidence')
+        return None
+    if not owner or not sample or owner['status'] not in SETTLED or sample.get('status') not in SETTLED:
+        return {'schema':'omc-d05-attempt-replay/1', 'runId':key, 'node':node_name,
+                'status':'RECONCILE_REQUIRED', 'replayed':True,
+                'reason':'Existing attempt has incomplete local evidence or an uncertain launch'}
+    launch.require(owner.get('node') == node_name and owner.get('execution_host_uid') == node['uid'] and
+                   owner.get('execution_owner') == 'cluster-job', 'Existing execution host differs')
+    receipt = owner.get('owner_receipt')
+    terminal_states = {'SUCCEEDED': {'SUCCEEDED'}, 'FAILED': {'FAILED','CANCELLED'}, 'CANCELLED': {'CANCELLED'}}
+    launch.require(isinstance(receipt, dict) and receipt.get('status') in SETTLED and
+                   receipt['status'] in terminal_states[owner['status']] and
+                   receipt.get('key') == key and receipt.get('archive_sha256') == PINNED_ARCHIVE and
+                   receipt.get('host_uid') == node.get('uid') and receipt.get('task') == 'feedback-browser' and
+                   receipt.get('input_sha256') == request.get('input_sha256'),
+                   'Terminal launch lacks a settled owner receipt')
+    task = receipt.get('task_result')
+    if task is None:
+        launch.require(owner['status'] != 'SUCCEEDED' and sample.get('taskState') is None,
+                       'Terminal receipt lacks a recorded task result')
+    else:
+        launch.require(isinstance(task, dict) and task.get('archiveSha256') == PINNED_ARCHIVE and
+                       task.get('candidateDigest') == sample['candidateDigest'] and
+                       task.get('state') == sample.get('taskState'),
+                       'Terminal receipt differs from the stored D05 measurement')
+    launch.require(sample.get('status') == owner['status'], 'Stored measurement differs from terminal launch state')
+    return {**sample, 'replayed':True, 'performance_sample_reused':owner['status']=='SUCCEEDED' and sample.get('taskState')=='PASS',
+            'owner_effect':'NONE_REPLAYED_TERMINAL_RUN'}
+
+
+def execute_reserved_attempt(key, node_name, catalog, runs, metadata, emit):
+    node = catalog['nodes'][node_name]
     before=pressure(node);start=time.monotonic();wall=time.time()
     stage=cluster_owner.stage(node,emit)
     launch.require(stage['sha256']==PINNED_ARCHIVE,'Staged archive differs')
@@ -157,7 +383,12 @@ def run(key, node_name, round_name='1'):
     body=json.dumps({'archive_sha256':stage['sha256'],'revision':metadata['baseCommit']},sort_keys=True,separators=(',',':')).encode()
     if request.exists():launch.require(request.read_bytes()==body,'Run input changed')
     else:request.write_bytes(body)
-    value=launch.run(c,PROGRAM,runs,key,request,memory=3*1024**3,on=node_name)
+    value=launch.run(catalog,PROGRAM,runs,key,request,memory=MEMORY_BYTES,on=node_name)
+    if value.get('replayed'):
+        return {'schema':'omc-d05-attempt-replay/1', 'runId':key, 'node':node_name,
+                'status':'RECONCILE_REQUIRED', 'replayed':True,
+                'reason':'Native run was already handled without a preserved D05 sample',
+                'next':'Use the existing OMC launch show/reconcile and feedback artifact paths before another D05 call.'}
     executed=time.monotonic()
     receipt=value.get('owner_receipt') or {}
     collected=collect(node,value) if receipt.get('task_result') else None
@@ -175,8 +406,27 @@ def run(key, node_name, round_name='1'):
     return record
 
 
+def run(key, node_name, round_name='1'):
+    launch.token(key);AREA.mkdir(parents=True,exist_ok=True);spec=ROUNDS[round_name]
+    if spec['threshold'].get('order'):launch.require(key in spec['threshold']['order'],'Run ID is not in the pre-registered order')
+    c=launch.validate(launch.load(launch.DEFAULT));node=c['nodes'][node_name]
+    launch.require(node_name in c['programs'][PROGRAM]['profiles'],'Route has no profile for this program')
+    launch.require(node['authority']=='Dimension Walker' and node.get('physical_host_uid'),'Personal route with a known physical host')
+    runs=launch.DEFAULT.parent/'runs'
+    ledger_path=AREA/spec['ledger']
+    with launch.run_lock(AREA / ('.attempt-' + key + '.lock')), ledger_path.with_suffix('.lock').open('a') as lock:
+        fcntl.flock(lock,fcntl.LOCK_EX)
+        ledger=json.loads(ledger_path.read_text()) if ledger_path.exists() else {'budget':spec['budget'],'attempts':[]}
+        replay=replayed_attempt(key,node_name,node,ledger,runs,round_name)
+        if replay is not None:return replay
+        ledger=reserve(ledger,key,node_name,PINNED_ARCHIVE,settled=settled_seconds(runs),budget=spec['budget'])
+        launch.atomic(ledger_path,ledger)
+        metadata,emit=hoh_package()
+        return execute_reserved_attempt(key,node_name,c,runs,metadata,emit)
+
+
 def main():
-    ap=argparse.ArgumentParser(description=__doc__);ap.add_argument('command',choices=['run','ledger','decide'])
+    ap=argparse.ArgumentParser(description=__doc__);ap.add_argument('command',choices=['run','ledger','decide','next-plan'])
     ap.add_argument('--id');ap.add_argument('--on');ap.add_argument('--round',choices=sorted(ROUNDS),default='1')
     a=ap.parse_args();spec=ROUNDS[a.round]
     if a.command=='ledger':
@@ -184,6 +434,10 @@ def main():
     if a.command=='decide':
         ledger=json.loads((AREA/spec['ledger']).read_text())
         print(json.dumps(decide([json.loads((AREA/(r['runId']+'.json')).read_text()) for r in ledger['attempts']],spec['threshold']),ensure_ascii=False,indent=2));return 0
+    if a.command=='next-plan':
+        launch.require(spec['threshold'].get('order'), 'Round 1 did not complete a fixed passing A-B-B-A comparison')
+        catalog=launch.validate(launch.load(launch.DEFAULT))
+        print(json.dumps(plan_from_round_two(catalog),ensure_ascii=False,indent=2));return 0
     launch.require(a.id and a.on,'run needs --id and --on')
     value=run(a.id,a.on,a.round);print(json.dumps(value,ensure_ascii=False,indent=2))
     return 0 if value['status']=='SUCCEEDED' and value['taskState']=='PASS' else 2
