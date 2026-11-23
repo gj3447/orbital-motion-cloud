@@ -110,6 +110,12 @@
  },
  "@graph": [
   {
+   "id": "urn:omc:agent:codex",
+   "type": "prov:SoftwareAgent",
+   "label": "Codex (진행 관측)",
+   "authority": "SECONDARY_AI"
+  },
+  {
    "id": "urn:omc:agent:claude",
    "type": "prov:SoftwareAgent",
    "label": "Claude: 계획 작성자",
@@ -1533,16 +1539,17 @@
   {
    "id": "urn:omc:development-plan:blocker:memory-pressure",
    "type": "Blocker",
-   "label": "dev-01 swap 84% 사용(일부 완화)",
+   "label": "반복 부하에서 dev-01 메모리 압박 재측정",
    "authority": "SECONDARY_AI",
    "blockerKind": "MEMORY_PRESSURE",
    "needsUserDecision": false,
    "actor": "urn:omc:memory-plan:owner:omc",
    "evidence": [
     "urn:omc:development-plan:source:obs-memory",
-    "urn:omc:development-plan:source:memory-plan-doc"
+    "urn:omc:development-plan:source:memory-plan-doc",
+    "urn:omc:development-plan:source:obs-dev01-scratch"
    ],
-   "detail": "승인된 세션 정리로 PSI가 1 아래로 내려갔다. D05 측정은 실행 중 PSI를 함께 기록해 swap 영향이 큰 표본을 가려낸다. 남은 정리는 메모리 계획 D01의 작업으로 진행한다.",
+   "detail": "11월 22일에는 swap 84%였고 23일 3 GiB scratch 입장 사전 조회는 통과했다. 동일 HOH 작업을 반복하면서 PSI와 예약·반납을 비교해야 한다.",
    "attributedTo": "urn:omc:agent:claude"
   },
   {
@@ -1570,7 +1577,8 @@
    "actor": "urn:omc:memory-plan:owner:omc",
    "evidence": [
     "urn:omc:development-plan:source:obs-compare-plan",
-    "urn:omc:development-plan:source:obs-eval-vm"
+    "urn:omc:development-plan:source:obs-eval-vm",
+    "urn:omc:development-plan:source:obs-dev01-scratch"
    ],
    "detail": "평가 VM 경로로 비교를 마쳤다(HOLD). 사용자가 고른 dev-01은 같은 owner 설치 전이라 세 번째 경로 비교를 시작할 수 없다.",
    "attributedTo": "urn:omc:agent:claude"
@@ -1627,16 +1635,17 @@
    "authority": "SECONDARY_AI",
    "observes": "urn:omc:development-plan:d01",
    "progress": "PARTIAL",
-   "observedOn": "2026-11-22",
-   "summary": "브라우저 메모리 회수가 기존 ops 루프에 연결돼 실제 요청 2건으로 수용됐다(11-11). 2026-11-22 사용자 승인 세션 정리로 swap 84%, PSI 1 미만이 됐다. 메모리 계획 19개 작업 전체는 미완이다.",
+   "observedOn": "2026-11-23",
+   "summary": "브라우저 회수는 실제 요청 두 건에서 확인했다. 11월 23일 dev-01의 3 GiB scratch 입장 사전 조회는 통과했다. 같은 HOH 작업을 장시간 반복한 전후 메모리 안정성은 아직 미측정이다.",
    "evidence": [
     "urn:omc:development-plan:source:memory-plan-doc",
-    "urn:omc:development-plan:source:obs-memory"
+    "urn:omc:development-plan:source:obs-memory",
+    "urn:omc:development-plan:source:obs-dev01-scratch"
    ],
    "blockedBy": [
     "urn:omc:development-plan:blocker:memory-pressure"
    ],
-   "attributedTo": "urn:omc:agent:claude"
+   "attributedTo": "urn:omc:agent:codex"
   },
   {
    "id": "urn:omc:development-plan:observation:d02",
@@ -1645,14 +1654,14 @@
    "authority": "SECONDARY_AI",
    "observes": "urn:omc:development-plan:d02",
    "progress": "PARTIAL",
-   "observedOn": "2026-11-21",
-   "summary": "개인 WSL에서 HOH 합성 검증이 준비→배치·실행→검증·회수를 한 번 통과했다(W01–W04·W07). 비용 기반 자동 선택 W05, 장애 캠페인 W08, main 통합 W10은 남았다.",
+   "observedOn": "2026-11-23",
+   "summary": "HOH 작업의 WSL·평가 VM 실행과 결과 회수를 확인했다. W08의 새 WSL 실행은 종료 확인 뒤 같은 ID로 재조회·재호출해 추가 실행 없이 기존 결과를 반환했다. 취소 시작 경쟁을 수정했다. 후속 실물 취소 요청은 WSL 보관 한도·평가 VM 메모리 예비량 때문에 입장 대기다. 전체 장애 수용과 HOH 운영 통합은 남았다.",
    "evidence": [
     "urn:omc:development-plan:source:mobility-doc",
     "urn:omc:development-plan:source:obs-feedback-run"
    ],
    "blockedBy": [],
-   "attributedTo": "urn:omc:agent:claude"
+   "attributedTo": "urn:omc:agent:codex"
   },
   {
    "id": "urn:omc:development-plan:observation:d03",
@@ -1660,14 +1669,14 @@
    "label": "D03 관측",
    "authority": "SECONDARY_AI",
    "observes": "urn:omc:development-plan:d03",
-   "progress": "NOT_STARTED",
-   "observedOn": "2026-11-21",
-   "summary": "선행 D02가 끝나지 않아 실측을 다음 선택에 반영하는 W09는 시작하지 않았다.",
+   "progress": "PARTIAL",
+   "observedOn": "2026-11-23",
+   "summary": "next-plan --round 2가 네 번의 HOH 실행과 회수한 증거를 대조하고 현 배치 유지 판정을 다음 계획에 사용했다. 다음 계획은 WSL의 현재 입장 조건을 다시 확인한다. 새 실행·예약 및 작업 전반의 비용·신뢰도 자동 보정은 별도다.",
    "evidence": [
     "urn:omc:development-plan:source:mobility-doc"
    ],
    "blockedBy": [],
-   "attributedTo": "urn:omc:agent:claude"
+   "attributedTo": "urn:omc:agent:codex"
   },
   {
    "id": "urn:omc:development-plan:observation:d04",
@@ -1675,16 +1684,17 @@
    "label": "D04 관측",
    "authority": "SECONDARY_AI",
    "observes": "urn:omc:development-plan:d04",
-   "progress": "NOT_STARTED",
-   "observedOn": "2026-11-21",
-   "summary": "MHC 로컬 시험 시장은 단일 운영자로 정산까지 동작하지만 OMC 실행 기록을 받는 정산 연결은 없다.",
+   "progress": "PARTIAL",
+   "observedOn": "2026-11-23",
+   "summary": "격리한 시험 원장에서 HOH 입력을 계약에 연결하고, 실행 전 예산 거절 시 10 TEST_CREDIT 전액 환불을 확인했다. 새 HOH 작업의 실물 성공·검증·지급·반납은 아직 미확인이다.",
    "evidence": [
-    "urn:omc:development-plan:source:obs-mhc"
+    "urn:omc:development-plan:source:obs-mhc",
+    "urn:omc:development-plan:source:obs-hoh-test-credit"
    ],
    "blockedBy": [
     "urn:omc:development-plan:blocker:mhc-uncommitted"
    ],
-   "attributedTo": "urn:omc:agent:claude"
+   "attributedTo": "urn:omc:agent:codex"
   },
   {
    "id": "urn:omc:development-plan:observation:d05",
@@ -1693,15 +1703,16 @@
    "authority": "SECONDARY_AI",
    "observes": "urn:omc:development-plan:d05",
    "progress": "PARTIAL",
-   "observedOn": "2026-11-22",
-   "summary": "사전 등록한 A-B-B-A 비교를 두 회차 실행했다. 2회차에서 네 실행이 모두 출력 검사를 통과했고, 평가 VM은 WSL보다 23~37% 느려 규칙대로 현 배치(WSL)를 유지한다. 이 작업은 WSL에 두는 것이 맞다는 측정 근거다. 일반화에는 다른 작업·날짜의 반복이 필요하다. 사용자가 고른 dev-01 경로는 root와 디스크 여유가 남았다.",
+   "observedOn": "2026-11-23",
+   "summary": "평가 VM·WSL 비교에서 두 번째 회차 네 실행이 통과했고, 이 작업은 평가 VM이 23~37% 느려 WSL 유지로 판정했다. 인역강의 기존 재배치 HOW_TO에 실측도 등록했다. dev-01은 scratch 자원 조회를 통과했으나 동일한 HOH 작업 실행 프로필이 없다.",
    "evidence": [
     "urn:omc:development-plan:source:mobility-doc",
     "urn:omc:development-plan:source:obs-d05-runs",
     "urn:omc:development-plan:source:obs-fsync",
     "urn:omc:development-plan:source:obs-compare-plan",
     "urn:omc:development-plan:source:obs-hoh-driver",
-    "urn:omc:development-plan:source:obs-dev01-access"
+    "urn:omc:development-plan:source:obs-dev01-access",
+    "urn:omc:development-plan:source:obs-dev01-scratch"
    ],
    "blockedBy": [
     "urn:omc:development-plan:blocker:route-choice",
@@ -1710,7 +1721,7 @@
     "urn:omc:development-plan:blocker:memory-pressure",
     "urn:omc:development-plan:blocker:eval-vm-capacity"
    ],
-   "attributedTo": "urn:omc:agent:claude"
+   "attributedTo": "urn:omc:agent:codex"
   },
   {
    "id": "urn:omc:development-plan:observation:d06",
@@ -1719,13 +1730,14 @@
    "authority": "SECONDARY_AI",
    "observes": "urn:omc:development-plan:d06",
    "progress": "NOT_STARTED",
-   "observedOn": "2026-11-21",
-   "summary": "선행 D02가 끝나지 않아 도구 증가 효능 비교는 시작하지 않았다.",
+   "observedOn": "2026-11-23",
+   "summary": "4조건 비교는 미실행이다. 로컬 질의 도구의 등록·재사용 검사는 있다. 기준 HOH 과제에서 네 조건이 동일하게 사용할 모델·토큰 예산, 격리된 도구 상태, 숨긴 평가 과제와 실행 연결이 필요하다.",
    "evidence": [
-    "urn:omc:development-plan:source:plan-doc"
+    "urn:omc:development-plan:source:plan-doc",
+    "urn:omc:development-plan:source:validation-doc"
    ],
    "blockedBy": [],
-   "attributedTo": "urn:omc:agent:claude"
+   "attributedTo": "urn:omc:agent:codex"
   },
   {
    "id": "urn:omc:development-plan:observation:d07",
@@ -1752,8 +1764,8 @@
    "authority": "SECONDARY_AI",
    "observes": "urn:omc:development-plan:d08",
    "progress": "PREPARED",
-   "observedOn": "2026-11-21",
-   "summary": "정의 그래프와 definition 조회 명령을 커밋했다(779706d). KG 반영 변경안은 사용자 결정 전이다.",
+   "observedOn": "2026-11-23",
+   "summary": "개발 계획에 사도와 프로젝트 UID, 모듈에 추가할 참조, 원문과 약칭 판정 이력을 명시한 공존안을 작성했다. 공존·대체 선택과 공유 KG 발행 결정이 남았다.",
    "evidence": [
     "urn:omc:development-plan:source:definition-graph",
     "urn:omc:development-plan:source:plan-doc"
@@ -1761,7 +1773,7 @@
    "blockedBy": [
     "urn:omc:development-plan:blocker:d08-decision"
    ],
-   "attributedTo": "urn:omc:agent:claude"
+   "attributedTo": "urn:omc:agent:codex"
   },
   {
    "id": "urn:omc:development-plan:observation:plan",
@@ -1770,14 +1782,15 @@
    "authority": "SECONDARY_AI",
    "observes": "urn:omc:development-plan:plan:20261110",
    "progress": "PARTIAL",
-   "observedOn": "2026-11-21",
-   "summary": "계획 그래프·모듈 검사가 통과하고 회귀는 지정 환경에서 모두 통과한다. 8개 작업 중 실행 관측이 있는 것은 D01·D02이며 어느 작업도 수용 판정을 받지 않았다.",
+   "observedOn": "2026-11-23",
+   "summary": "HOH 실장비 비교와 다음 읽기 전용 배정 계획까지 확인했다. 재배치 연구 홈에는 두 경로의 실측이 기록돼 있다. 작업별 남은 수용 조건은 각 관측에 표시한다.",
    "evidence": [
     "urn:omc:development-plan:source:obs-checks",
-    "urn:omc:development-plan:source:plan-doc"
+    "urn:omc:development-plan:source:plan-doc",
+    "urn:omc:development-plan:source:mobility-doc"
    ],
    "blockedBy": [],
-   "attributedTo": "urn:omc:agent:claude"
+   "attributedTo": "urn:omc:agent:codex"
   },
   {
    "id": "urn:omc:development-plan:option:dev01-after-d01",
@@ -1787,7 +1800,7 @@
    "forWork": "urn:omc:development-plan:d05",
    "optionStatus": "RECOMMENDED",
    "host": "dev-01 (Proxmox CT307)",
-   "reason": "Windows와 다른 물리 장비이고 동기 쓰기 2.31 ms로 평가 VM(146 ms)보다 이 작업에 맞는다. Node 24·Playwright가 있다. 같은 cluster-job owner 설치(root)와 디스크 여유 확보가 남았다.",
+   "reason": "Windows와 별도 물리 장비이고 3 GiB scratch 입장 사전 조회를 통과했다. 같은 HOH 작업의 검증·회수까지 제공하는 owner와 프로필이 필요하다.",
    "addresses": [
     "urn:omc:development-plan:blocker:memory-pressure",
     "urn:omc:development-plan:blocker:route-choice",
@@ -2029,16 +2042,39 @@
   {
    "id": "urn:omc:development-plan:blocker:dev01-disk",
    "type": "Blocker",
-   "label": "dev-01 root 디스크 97% 사용",
+   "label": "dev-01의 물리 thin pool 입장 차단",
    "authority": "SECONDARY_AI",
    "blockerKind": "HARDWARE_CAPACITY",
    "needsUserDecision": false,
    "actor": "urn:omc:memory-plan:owner:omc",
    "evidence": [
-    "urn:omc:development-plan:source:obs-fsync"
+    "urn:omc:development-plan:source:obs-fsync",
+    "urn:omc:development-plan:source:obs-dev01-scratch"
    ],
-   "detail": "여유 7.6 GB에 작업 공간 2 GiB와 Node·Playwright·브라우저 캐시가 들어가야 한다. owner 설치 전에 보관 경로를 정해야 한다.",
+   "detail": "11월 23일 게스트 루트는 약 10.1 GB 여유였지만, 물리 thin pool 사용률 99.16%에서 관리 실행을 시작하기 전에 거절됐다. 저장 owner가 실제 입장을 다시 허용해야 한다.",
    "attributedTo": "urn:omc:agent:claude"
+  },
+  {
+   "id": "urn:omc:development-plan:source:obs-dev01-scratch",
+   "type": "SourceArtifact",
+   "label": "개인 dev-01의 HOH 후보·scratch 입장 조건",
+   "authority": "SECONDARY_AI",
+   "sourceKind": "LIVE_OBSERVATION",
+   "sourceStatus": "POINT_IN_TIME",
+   "command": "proxmox-scratch jobs --for-label omc-d05-dev01 --ram-bytes 3221225472; df -B1 /; python3 cli.py launch list; proxmox-scratch status; proxmox-scratch run omc-development-check --ram-bytes 2147483648 --max-bytes 134217728 --timeout 300 -- python3 -B cli.py check",
+   "observedOn": "2026-11-23",
+   "result": "02:04 UTC 조회에서 3 GiB 입장 시도 가능, 슬롯 4개 여유, 예약과 대기 0건. 게스트 루트 여유 10,104,205,312 bytes. hoh-feedback-browser는 WSL과 평가 VM에만 등록됐다. 이후 물리 thin pool 사용률 99.16%에서 전체 검사 실행 요청은 시작 전에 Thin pool is critical로 거절됐다."
+  },
+  {
+   "id": "urn:omc:development-plan:source:obs-hoh-test-credit",
+   "type": "SourceArtifact",
+   "label": "HOH 예약·예산 거절·TEST_CREDIT 환불",
+   "authority": "SECONDARY_AI",
+   "sourceKind": "LIVE_OBSERVATION",
+   "sourceStatus": "POINT_IN_TIME",
+   "observedOn": "2026-11-23",
+   "command": "python3 ../metahumocoin/tools/hoh_feedback_test_credit.py --state <isolated-state> show hoh-credit-20261123-01",
+   "result": "개인 WSL 대상의 별도 시험 원장에서 10 TEST_CREDIT을 예약하고 시작했다. HOH 부모 검증 예산 소진으로 실행기 제출 전에 거절되어 계약을 취소했다. 상태 REFUNDED, 예약 잔액 0, 지급 영수증 없음."
   }
  ]
 }
