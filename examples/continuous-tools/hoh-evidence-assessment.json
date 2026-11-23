@@ -1,0 +1,5 @@
+{
+  "requestId": "hoh-evidence-request-one",
+  "verdict": "ACCEPT",
+  "reason": "원문 인용과 경로가 고정 후보의 기대값과 일치했다. HOH 서비스 실행이나 사용자 평가의 증거는 아니다."
+}

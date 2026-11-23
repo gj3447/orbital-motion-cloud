@@ -12,6 +12,8 @@ const checkout = process.env.OMC_TEST_HSWM_CHECKOUT;
 const example = async name => JSON.parse(await readFile(join(ROOT, 'examples/continuous-tools', `${name}.json`), 'utf8'));
 const candidate = await example('triad-roles');
 const request = await example('request');
+const hohRequest = await example('hoh-evidence-request');
+const hohAssessment = await example('hoh-evidence-assessment');
 const temporary = async action => {
   const root = await mkdtemp(join(tmpdir(), 'omc-query-tools-'));
   try { await action(root); } finally { await rm(root, { recursive: true, force: true }); }
@@ -43,6 +45,12 @@ test('new programs survive process restart; execution and assessment bind native
   const assessmentAtom = recovered.state.atoms.find(atom => atom.key.atomUid === feedback.key.atomUid);
   assert.deepEqual(runAtom.references, [{ referenceType: 'omc:tool-reference', role: 'program', target: first.key }]);
   assert.deepEqual(assessmentAtom.references, [{ referenceType: 'omc:tool-reference', role: 'outcome', target: run.key }]);
+  const hohRun = cli(directory, 'run', join(ROOT, 'examples/continuous-tools/hoh-evidence-request.json'));
+  assert.equal(hohRun.data.status, 'SUCCEEDED');
+  assert.equal(hohRun.data.request.toolId, hohRequest.toolId);
+  assert.equal(cli(directory, 'discover', undefined).find(tool => tool.id === 'hoh-evidence').executions, 1);
+  const hohFeedback = cli(directory, 'assess', join(ROOT, 'examples/continuous-tools/hoh-evidence-assessment.json'));
+  assert.equal(hohFeedback.data.requestId, hohAssessment.requestId);
   await withStore(directory, native, async store => {
     const before = store.baseline.state.revision;
     assert.deepEqual((await admit(store, candidate, checkout)).key, first.key);

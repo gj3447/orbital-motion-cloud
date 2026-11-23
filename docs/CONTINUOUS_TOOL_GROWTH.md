@@ -199,6 +199,34 @@ node --test tests/test_continuous_tools.mjs
 `eligible: false`이며 새로운 실행을 거절한다. 과거 요청 ID의 결과 재조회는 허용한다.
 이는 명시적인 가용성 규칙이며 Semantic Weight 학습이나 성능 최적화 알고리즘이 아니다.
 
+### 직접 질의와 승인 도구 실행의 제한된 비교
+
+2026-11-23에 `hoh-evidence`의 고정 SPARQL, 원문 digest와 기대 답을 A/B 모두에 사용했다.
+A는 evaluator로 직접 질의했고, B는 깨끗한 임시 store에 같은 도구를 편입한 뒤 별도 CLI
+프로세스가 도구 ID로 실행했다. 각 조건은 세 번 실행했고 답과 source/query digest가 모두 일치했다.
+두 조건의 프로세스·저널 경로가 달라 이 수치는 순수 query time이 아닌 각 경로의 총 실행 시간이다.
+
+| 측정 범위 | 중앙값 |
+| --- | ---: |
+| A. 직접 evaluator 질의 | 1,733.068 ms |
+| B. 승인 도구 CLI 실행 | 2,514.444 ms |
+| B−A | +781.376 ms |
+| B의 최초 tool admission | 2,624.981 ms |
+
+B에는 별도 Node 프로세스, local store 저널 재생과 immutable run 기록이 포함된다. 모델 호출과
+네트워크 호출은 0회였고 토큰은 계량하지 않았다. 따라서 이 결과는 이 고정 그래프 질의에서
+도구 카탈로그가 지연을 줄인다는 근거가 아니라, 재사용 경로의 정확한 비용 관측이다. HOH 작업
+품질, 사용자 효과, 자동 도구 생성, 리밸런싱 결합과 D06의 네 조건 효능은 평가하지 않았다.
+
+```sh
+cd /home/lagyeongjun/CD/orbital_motion_cloud
+node scripts/continuous_tool_reuse_experiment.mjs compare \
+  --candidate "$PWD/examples/continuous-tools/hoh-evidence.json" \
+  --request "$PWD/examples/continuous-tools/hoh-evidence-request.json" \
+  --repetitions 3
+node --test tests/test_continuous_tool_reuse_experiment.mjs
+```
+
 파일 기록은 writer lock, 임시 파일의 fsync·rename과 native 저널 재생을 사용한다.
 비정상 종료 후 lock이 남으면 자동 삭제하지 않는다. 해당 디렉터리를 쓰는 프로세스가 끝났는지
 확인한 뒤 `.lock`만 제거하고 `inspect`로 재생한다. `.pending-*`는 미완료 기록이며 재생에서 제외한다.
