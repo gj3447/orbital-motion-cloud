@@ -8,6 +8,7 @@ never retried.
 """
 import argparse
 import base64
+import copy
 import fcntl
 import hashlib
 import importlib.util
@@ -45,8 +46,13 @@ SETTLED={'SUCCEEDED','FAILED','CANCELLED'}
 # to NVMe, the same rule on A-B-B-A with warm caches and no excluded warm-up.
 BUDGET2={'maxAttempts':4,'maxSecondsEach':1200,'maxTotalSeconds':1800}
 THRESHOLD2={**THRESHOLD,'warmup':None,'order':['d05-r2-wsl-01','d05-r2-eval-01','d05-r2-eval-02','d05-r2-wsl-02']}
+WSL_ROUTE = THRESHOLD['baseline']
+WSL_CALIBRATION = {'design':'FIXED_ROUTE_CALIBRATION', 'baseline':WSL_ROUTE,
+                   'order':['wsl-cal-20261123-01','wsl-cal-20261123-02']}
+WSL_BUDGET = {'maxAttempts':2, 'maxSecondsEach':1200, 'maxTotalSeconds':2400}
 ROUNDS={'1':{'ledger':'ledger.json','budget':BUDGET,'threshold':THRESHOLD},
-        '2':{'ledger':'round-2-ledger.json','budget':BUDGET2,'threshold':THRESHOLD2}}
+        '2':{'ledger':'round-2-ledger.json','budget':BUDGET2,'threshold':THRESHOLD2},
+        '3':{'ledger':'wsl-calibration-20261123.json','budget':WSL_BUDGET,'threshold':WSL_CALIBRATION}}
 
 
 def digest(data):return hashlib.sha256(data).hexdigest()
@@ -103,14 +109,15 @@ def decide(runs, threshold=THRESHOLD):
 
 
 def verified_runs(runs, ledger, catalog, threshold, budget, *, package=None,
-                  auditor=None, run_root=None, artifacts_root=None):
+                  auditor=None, run_root=None, artifacts_root=None, fixed_route=None):
     """Bind a completed comparison to the owner receipts it is allowed to use."""
     from scripts import feedback_evidence
     auditor = feedback_evidence.audit if auditor is None else auditor
     run_root = launch.DEFAULT.parent / 'runs' if run_root is None else Path(run_root)
     artifacts_root = AREA / 'artifacts' if artifacts_root is None else Path(artifacts_root)
     order = threshold.get('order')
-    launch.require(isinstance(order, list) and len(order) == 4, 'This comparison round has no complete fixed order')
+    launch.require(isinstance(order, list) and len(order) == (2 if fixed_route else 4),
+                   'This comparison round has no complete fixed order')
     launch.require(isinstance(ledger, dict) and set(ledger) == {'budget','attempts'} and ledger['budget'] == budget,
                    'Comparison ledger budget changed')
     attempts = ledger['attempts']
@@ -161,7 +168,10 @@ def verified_runs(runs, ledger, catalog, threshold, budget, *, package=None,
             launch.require(profile['input_sha256'] == launch.digest(expected_input),
                            'Comparison execution input differs from the fixed HOH request')
         verified.append({**record, 'execution_profile': profile})
-    launch.require(len({row['physicalHost'] for row in verified}) == 2, 'Comparison needs two physical hosts')
+    if fixed_route:
+        launch.require(all(row['node'] == fixed_route for row in verified), 'Calibration route changed')
+    else:
+        launch.require(len({row['physicalHost'] for row in verified}) == 2, 'Comparison needs two physical hosts')
     return verified
 
 
@@ -246,6 +256,34 @@ def plan_from_round_two(catalog, *, run_root=None):
     ledger = launch.load(AREA / spec['ledger'])
     runs = [launch.load(AREA / (key + '.json')) for key in spec['threshold']['order']]
     return next_plan(runs, ledger, catalog, spec['threshold'], spec['budget'], run_root=run_root)
+
+
+def validation_catalog(catalog):
+    """Enforce the smaller per-job scratch cap used for this three-run WSL study."""
+    effective = copy.deepcopy(catalog)
+    program = effective['programs'][PROGRAM]
+    program['max_disk_bytes'] = min(program['max_disk_bytes'], 1024**3)
+    return effective
+
+
+def plan_from_wsl_calibration(catalog):
+    catalog = validation_catalog(catalog)
+    node = catalog['nodes'][WSL_ROUTE]
+    launch.require(node['authority'] == 'Dimension Walker' and node['adapter'] == 'cluster-job',
+                   'Personal WSL owner required')
+    ledger = launch.load(AREA / ROUNDS['3']['ledger'])
+    runs = [launch.load(AREA / (key + '.json')) for key in WSL_CALIBRATION['order']]
+    samples = verified_runs(runs, ledger, catalog, WSL_CALIBRATION, WSL_BUDGET, fixed_route=WSL_ROUTE)
+    timing = route_timing(catalog, WSL_ROUTE, samples)
+    matched = timing['status'] == 'MATCHED'
+    plan = launch.plan(catalog, PROGRAM, MEMORY_BYTES, on=WSL_ROUTE)
+    return {'schema':'omc-d05-next-plan/1', 'status':plan['status'], 'plan':plan,
+            'selection':{'route':WSL_ROUTE, 'decision':'FIXED_ROUTE_CALIBRATED' if matched else 'HOLD_UNCALIBRATED',
+                         'measurement_applicable':matched, 'cross_route_comparison':False,
+                         'source_runs':list(WSL_CALIBRATION['order'])},
+            'timing_feedback':{'method':'PER_ROUTE_PHASE_MEDIAN', 'unit':'seconds',
+                               'routes':{WSL_ROUTE:timing}, 'scope':'Fixed WSL calibration, coordinator stage through collection'},
+            'scope':'Read-only forecast for a single fixed route'}
 
 
 def hoh_package():
@@ -409,7 +447,11 @@ def execute_reserved_attempt(key, node_name, catalog, runs, metadata, emit):
 def run(key, node_name, round_name='1'):
     launch.token(key);AREA.mkdir(parents=True,exist_ok=True);spec=ROUNDS[round_name]
     if spec['threshold'].get('order'):launch.require(key in spec['threshold']['order'],'Run ID is not in the pre-registered order')
-    c=launch.validate(launch.load(launch.DEFAULT));node=c['nodes'][node_name]
+    c=launch.validate(launch.load(launch.DEFAULT))
+    if round_name == '3':
+        launch.require(node_name == WSL_ROUTE, 'Calibration requires the registered WSL route')
+        c = validation_catalog(c)
+    node=c['nodes'][node_name]
     launch.require(node_name in c['programs'][PROGRAM]['profiles'],'Route has no profile for this program')
     launch.require(node['authority']=='Dimension Walker' and node.get('physical_host_uid'),'Personal route with a known physical host')
     runs=launch.DEFAULT.parent/'runs'
@@ -417,6 +459,11 @@ def run(key, node_name, round_name='1'):
     with launch.run_lock(AREA / ('.attempt-' + key + '.lock')), ledger_path.with_suffix('.lock').open('a') as lock:
         fcntl.flock(lock,fcntl.LOCK_EX)
         ledger=json.loads(ledger_path.read_text()) if ledger_path.exists() else {'budget':spec['budget'],'attempts':[]}
+        if round_name == '3':
+            ids = [row['runId'] for row in ledger['attempts']]
+            if key not in ids:
+                launch.require(ids + [key] == WSL_CALIBRATION['order'][:len(ids)+1],
+                               'Calibration attempts must start in the registered order')
         replay=replayed_attempt(key,node_name,node,ledger,runs,round_name)
         if replay is not None:return replay
         ledger=reserve(ledger,key,node_name,PINNED_ARCHIVE,settled=settled_seconds(runs),budget=spec['budget'])
@@ -432,12 +479,14 @@ def main():
     if a.command=='ledger':
         path=AREA/spec['ledger'];print(path.read_text() if path.exists() else json.dumps({'budget':spec['budget'],'attempts':[]}));return 0
     if a.command=='decide':
+        launch.require(a.round != '3', 'Single-route calibration has no comparative decision; use next-plan')
         ledger=json.loads((AREA/spec['ledger']).read_text())
         print(json.dumps(decide([json.loads((AREA/(r['runId']+'.json')).read_text()) for r in ledger['attempts']],spec['threshold']),ensure_ascii=False,indent=2));return 0
     if a.command=='next-plan':
         launch.require(spec['threshold'].get('order'), 'Round 1 did not complete a fixed passing A-B-B-A comparison')
         catalog=launch.validate(launch.load(launch.DEFAULT))
-        print(json.dumps(plan_from_round_two(catalog),ensure_ascii=False,indent=2));return 0
+        value = plan_from_wsl_calibration(catalog) if a.round == '3' else plan_from_round_two(catalog)
+        print(json.dumps(value,ensure_ascii=False,indent=2));return 0
     launch.require(a.id and a.on,'run needs --id and --on')
     value=run(a.id,a.on,a.round);print(json.dumps(value,ensure_ascii=False,indent=2))
     return 0 if value['status']=='SUCCEEDED' and value['taskState']=='PASS' else 2

@@ -7,6 +7,15 @@ A=m.PINNED_ARCHIVE
 
 
 class LedgerTests(unittest.TestCase):
+    def test_single_route_budget_is_separate_and_shrinks_only_job_disk(self):
+        self.assertEqual(len(m.WSL_CALIBRATION['order']), m.WSL_BUDGET['maxAttempts'])
+        self.assertTrue(set(m.WSL_CALIBRATION['order']).isdisjoint(m.THRESHOLD2['order']))
+        original = {'programs': {m.PROGRAM: {'max_disk_bytes': 2 * 1024**3}}}
+        bounded = m.validation_catalog(original)
+        self.assertEqual(bounded['programs'][m.PROGRAM]['max_disk_bytes'],1024**3)
+        self.assertEqual(original['programs'][m.PROGRAM]['max_disk_bytes'],2 * 1024**3)
+        self.assertEqual(m.validation_catalog(bounded),bounded)
+
     def fresh(self):
         return {'budget':dict(m.BUDGET),'attempts':[]}
 

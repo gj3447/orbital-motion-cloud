@@ -292,6 +292,12 @@ A2는 처음 제출 때 WSL owner가 다른 HOH CI 작업으로 입장을 거절
 
 HOH의 `python3 scripts/feedback-cluster.py plan --mode verify --measured-route`는 이 계획을 읽는다. 같은 모드의 `run`은 일치하는 예측과 검증 예산이 있을 때 해당 실행 ID의 배정 계획에 근거를 남기고 진행한다. 기존 D05 ID를 다시 조회하면 원래 단계별 측정 기록을 반환한다. [검증 조건의 연구 원문](../../THE_GREAT_FLOW/data/research-organization/verification-literature-graph-20261123/HOW_TO.ttl)
 
+### WSL 시간 예측 실물 검증 사전등록 — 2026-11-23
+
+사용자가 다음 실물 검증을 요청했다. 14:32 UTC 조회에서 평가 VM의 SSH 경로가 끊어져 WSL 단일 경로의 예측 소비를 검증한다. OMC 비교 3회차는 같은 archive `4f6aea7a…`의 합성 HOH 작업을 `wsl-cal-20261123-01`, `wsl-cal-20261123-02` 순서로 실행한다. 두 실행이 검증을 통과하고 같은 실행 프로필일 때 단계별 중앙값을 예측으로 고정한다. 별도 HOH verify 예산 `forecast-20261123`은 새 ID `hoh-forecast-validation-20261123-01`을 한 번 실행하는 데 사용한다. 세 실행 모두 WSL, RAM 3 GiB, 실행 기한 1,200초, 동일 입력·검증기를 사용한다. 각 작업의 디스크 상한은 1 GiB다. 이전 동일 작업 두 건의 보존된 workspace 크기는 약 201 MiB였다. 기존 보관 한도와 여유 메모리는 owner가 매번 검사한다.
+
+완료 조건은 보정 영수증 두 건 재검증, 세 번째 실행 시작 전 계획의 예측 보존, 같은 ID의 브라우저 검사 46개·결과물 회수·종료 확인, 실제 단계 시간과 예측 오차의 되읽기다. 정확도는 부호 있는 초 단위 오차로 보고한다. timeout·거절·검증 실패 시 동일 ID의 상태를 확인하며, 실행 전 `WAITING`만 같은 ID로 재시도한다. 다른 호스트와의 성능 우위는 이번 실험 범위 밖이다.
+
 ### W08 실행 중 취소·동일 ID 재조회 관측 — 2026-11-23
 
 새 DW WSL run `w08-feedback-cancel-20261123-01`로 같은 고정 `feedback-browser` archive를 3 GiB 제한에서 실행했다.
