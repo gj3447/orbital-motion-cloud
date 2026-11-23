@@ -1,5 +1,7 @@
 import copy
 import unittest
+from pathlib import Path
+from unittest.mock import patch
 
 from scripts import mobility_compare as m
 
@@ -7,6 +9,144 @@ A=m.PINNED_ARCHIVE
 
 
 class LedgerTests(unittest.TestCase):
+    def wsl_calibration_fixture(self):
+        route = m.WSL_ROUTE
+        order = m.WSL_CALIBRATION['order']
+        catalog = {
+            'authority': 'OWNER_LOCAL_CONFIGURATION',
+            'programs': {m.PROGRAM: {'timeout_seconds': 1200, 'max_disk_bytes': 2**31}},
+            'nodes': {
+                route: {
+                    'uid': 'host:windows-metahumo-wsl',
+                    'physical_host_uid': 'host:windows-metahumo',
+                    'authority': 'Dimension Walker',
+                    'adapter': 'cluster-job',
+                    'runner_sha256': '1' * 64,
+                    'policy_sha256': '2' * 64,
+                    'python_sha256': '3' * 64,
+                    'disk_request_version': 1,
+                    'max_run_bytes': 2**31,
+                },
+            },
+        }
+        catalog['nodes']['inspect-eval-01'] = {
+            **catalog['nodes'][route],
+            'uid': 'host:inspect-eval-01',
+            'physical_host_uid': 'host:proxmox',
+        }
+        metadata = {
+            'baseCommit': 'c' * 40,
+            'candidateDigest': 'a' * 64,
+            'files': {'browser-runtime/package-lock.json': 'b' * 64},
+        }
+        input_sha = m.launch.digest({'archive_sha256': A, 'revision': metadata['baseCommit']})
+        bounded = m.validation_catalog(catalog)
+        profile = {
+            'host_uid': bounded['nodes'][route]['uid'],
+            'policy_sha256': '2' * 64,
+            'runner_sha256': '1' * 64,
+            'python_sha256': '3' * 64,
+            'program_sha256': m.launch.digest(bounded['programs'][m.PROGRAM]),
+            'execution_binding_sha256': m.launch.execution_binding(bounded, m.PROGRAM, route),
+            'memory_bytes': m.MEMORY_BYTES,
+            'disk_bytes': 1024**3,
+            'timeout_seconds': 1200,
+            'input_sha256': input_sha,
+            'revision': metadata['baseCommit'],
+            'runtime_lock_sha256': 'b' * 64,
+        }
+        runs, attempts, proofs = [], [], {}
+        for offset, (key, total) in enumerate(zip(order, (100, 106))):
+            item = self.rec(key, route, total)
+            item.update(
+                schema='omc-d05-attempt/1',
+                archiveSha256=A,
+                candidateDigest=metadata['candidateDigest'],
+                physicalHost=catalog['nodes'][route]['physical_host_uid'],
+                nativeElapsedSeconds=1.0,
+                startedAtEpoch=1000 + offset * 300,
+            )
+            runs.append(item)
+            attempts.append({'runId': key, 'node': route, 'archiveSha256': A})
+            proofs[key] = {
+                'status': 'HISTORICAL_VERIFIED',
+                'run_id': key,
+                'host_uid': catalog['nodes'][route]['uid'],
+                'archive_sha256': A,
+                'candidate_digest': metadata['candidateDigest'],
+                'native_elapsed_seconds': 1.0,
+                'execution_profile': dict(profile),
+            }
+        ledger = {'budget': dict(m.WSL_BUDGET), 'attempts': attempts}
+        def plan(current, program, memory, on=None):
+            return {'status': 'READY', 'program': program, 'selected': on}
+        loaded = []
+        def load(path):
+            path = Path(path)
+            loaded.append(path.name)
+            if path.name == m.ROUNDS['3']['ledger']:
+                return ledger
+            key = path.stem
+            return next(run for run in runs if run['runId'] == key)
+        return catalog, metadata, ledger, runs, proofs, plan, load, loaded
+
+    def test_wsl_calibration_requires_two_ordered_samples_and_excludes_holdout(self):
+        catalog, metadata, ledger, runs, proofs, plan, load, loaded = self.wsl_calibration_fixture()
+        holdout = self.rec('prospective-holdout', m.WSL_ROUTE, 999)
+        runs.append(holdout)
+        original = m.verified_runs
+        def verified(records, *args, **kwargs):
+            return original(records, *args, **kwargs, auditor=lambda run, artifacts: proofs[run.name])
+        with patch.object(m, 'hoh_package', return_value=(metadata, None)), \
+                patch.object(m.launch, 'load', side_effect=load), \
+                patch.object(m.launch, 'plan', side_effect=plan), \
+                patch.object(m, 'verified_runs', side_effect=verified):
+            result = m.plan_from_wsl_calibration(catalog)
+        timing = result['timing_feedback']['routes'][m.WSL_ROUTE]
+        self.assertEqual(result['selection']['decision'], 'FIXED_ROUTE_CALIBRATED')
+        self.assertEqual(timing['source_runs'], m.WSL_CALIBRATION['order'])
+        self.assertEqual(timing['forecast_seconds']['total'], 103)
+        self.assertEqual(timing['retrospective']['actual_minus_predicted_seconds']['total'], 6)
+        self.assertNotIn(holdout['runId'], result['selection']['source_runs'])
+        self.assertNotIn(holdout['runId'], timing['source_runs'])
+        self.assertNotIn(holdout['runId'] + '.json', loaded)
+
+    def test_wsl_calibration_rejects_wrong_route_or_order(self):
+        catalog, metadata, ledger, runs, proofs, plan, load, _ = self.wsl_calibration_fixture()
+        original = m.verified_runs
+        def invoke():
+            return original(runs, ledger, catalog, m.WSL_CALIBRATION, m.WSL_BUDGET,
+                            fixed_route=m.WSL_ROUTE, package=lambda: (metadata, None),
+                            auditor=lambda run, artifacts: proofs[run.name])
+        runs[1]['node'] = 'inspect-eval-01'
+        runs[1]['physicalHost'] = 'host:proxmox'
+        ledger['attempts'][1]['node'] = 'inspect-eval-01'
+        proofs[runs[1]['runId']]['host_uid'] = 'host:inspect-eval-01'
+        proofs[runs[1]['runId']]['execution_profile']['host_uid'] = 'host:inspect-eval-01'
+        with self.assertRaisesRegex(ValueError, 'route'):
+            invoke()
+        catalog, metadata, ledger, runs, proofs, plan, load, _ = self.wsl_calibration_fixture()
+        ledger['attempts'].reverse()
+        with self.assertRaisesRegex(ValueError, 'ledger identity'):
+            invoke()
+
+    def test_wsl_calibration_holds_when_current_profile_changes(self):
+        catalog, metadata, ledger, runs, proofs, plan, load, _ = self.wsl_calibration_fixture()
+        catalog['nodes'][m.WSL_ROUTE]['policy_sha256'] = '4' * 64
+        original = m.verified_runs
+        def verified(records, *args, **kwargs):
+            return original(records, *args, **kwargs, auditor=lambda run, artifacts: proofs[run.name])
+        with patch.object(m, 'hoh_package', return_value=(metadata, None)), \
+                patch.object(m.launch, 'load', side_effect=load), \
+                patch.object(m.launch, 'plan', side_effect=plan), \
+                patch.object(m, 'verified_runs', side_effect=verified):
+            result = m.plan_from_wsl_calibration(catalog)
+        timing = result['timing_feedback']['routes'][m.WSL_ROUTE]
+        self.assertEqual(result['selection']['decision'], 'HOLD_UNCALIBRATED')
+        self.assertFalse(result['selection']['measurement_applicable'])
+        self.assertIsNone(timing['forecast_seconds'])
+        self.assertIn('policy_sha256', timing['changed_fields'])
+
     def test_single_route_budget_is_separate_and_shrinks_only_job_disk(self):
         self.assertEqual(len(m.WSL_CALIBRATION['order']), m.WSL_BUDGET['maxAttempts'])
         self.assertTrue(set(m.WSL_CALIBRATION['order']).isdisjoint(m.THRESHOLD2['order']))
