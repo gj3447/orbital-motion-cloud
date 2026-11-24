@@ -1,4 +1,9 @@
+from contextlib import redirect_stdout
+import io
 import json
+from pathlib import Path
+import sys
+import tempfile
 import time
 import unittest
 from types import SimpleNamespace
@@ -9,6 +14,64 @@ GIB=1024**3
 
 
 class ClusterStorageAdmissionTests(unittest.TestCase):
+    def test_launch_cli_refresh_is_read_back_from_the_native_status(self):
+        # Run the native CLI in a temporary owner directory. Only the SSH hop is local.
+        with tempfile.TemporaryDirectory() as folder:
+            root = Path(folder).resolve()
+            (root / 'runs').mkdir()
+            (root / 'payload').write_bytes(b'x' * 4096)
+            runner, python = Path(job.__file__).resolve(), Path(sys.executable).resolve()
+            policy = {'schema': 'omc-cluster-owner/1', 'enabled': True, 'authority': 'Dimension Walker',
+                      'host_uid': 'host:inspect-eval-01', 'root': str(root), 'python': str(python),
+                      'python_sha256': job.sha(python), 'max_memory_bytes': GIB, 'reserve_bytes': 2*GIB,
+                      'cpu_cores': 1, 'max_seconds': 60, 'max_parallel': 1, 'max_run_bytes': GIB,
+                      'max_retained_bytes': 4*GIB, 'disk_reserve_bytes': 0, 'aggregate_memory_bytes': GIB}
+            config = root / 'owner.json'
+            config.write_text(json.dumps(policy))
+            node = {'uid': policy['host_uid'], 'adapter': 'cluster-job', 'authority': policy['authority'],
+                    'runner': str(runner), 'python': str(python), 'config': str(config),
+                    'state_root': str(root), 'policy_sha256': job.sha(config), 'runner_sha256': job.sha(runner),
+                    'python_sha256': policy['python_sha256'], 'source_ref': 'test:owner', 'ssh': ['fixture'],
+                    'reserve_bytes': 2*GIB, 'max_job_bytes': GIB, 'disk_request_version': 1, 'max_run_bytes': GIB}
+            catalog = root / 'catalog.json'
+            catalog.write_text(json.dumps({'schema': 'omc-program-catalog/1', 'authority': 'OWNER_LOCAL_CONFIGURATION',
+                                          'nodes': {'fixture': node}, 'programs': {}, 'source_refs': ['test:owner']}))
+            output = io.StringIO()
+            with patch.object(launch, 'remote', side_effect=lambda _, argv: argv):
+                with redirect_stdout(output):
+                    code = launch.main(['--catalog', str(catalog), 'refresh-retained', '--node', 'fixture'])
+                result = json.loads(output.getvalue())
+                self.assertEqual(code, 0, result)
+                self.assertEqual(result['source'], 'OWNER_SCAN')
+                observed = cluster_owner.query(node)
+                preflight = cluster_owner.retained_storage_preflight(observed, node)
+            self.assertEqual(preflight['status'], 'FITS')
+            self.assertEqual(preflight['retained_bytes'], result['retained_bytes'])
+            self.assertGreaterEqual(preflight['retained_bytes'], 4096)
+            self.assertEqual(list((root / 'runs').iterdir()), [])
+
+    def test_refresh_negotiates_before_sending_a_guarded_measurement(self):
+        node, observed = self.node(), self.owner(100)
+        for version in (None, True, 2):
+            with self.subTest(version=version), patch.object(cluster_owner, 'query', return_value={
+                    **observed, 'retained_refresh_version': version}) as query:
+                self.assertEqual(cluster_owner.refresh_retained(node)['reason'], 'OWNER_REFRESH_UNSUPPORTED')
+                query.assert_called_once_with(node)
+        result = {'schema': 'omc-retained-refresh/1', 'status': 'REFRESHED', 'source': 'OWNER_SCAN',
+                  'retained_bytes': 512}
+        with patch.object(cluster_owner, 'query', side_effect=[{**observed, 'retained_refresh_version': 1}, result]) as query:
+            self.assertEqual(cluster_owner.refresh_retained(node), result)
+            expected = {key: observed[key] for key in ('host_uid', 'policy_sha256', 'runner_sha256', 'python_sha256')}
+            query.assert_called_with(node, 'refresh-retained', guard=expected)
+
+    def test_plan_points_stale_sample_to_the_registered_refresh_capability(self):
+        owner = {**self.owner(100), 'retained_refresh_version': 1, 'disk_request_version': 1,
+                 'max_run_bytes': GIB, 'retained_bytes': None}
+        with patch.object(cluster_owner.time, 'time', return_value=100):
+            preview = cluster_owner.retained_storage_preflight(owner, {'max_run_bytes': GIB})
+        self.assertEqual(preview['status'], 'NEEDS_OWNER_MEASUREMENT')
+        self.assertEqual(preview['next_action'], 'REFRESH_RETAINED')
+
     def owner(self, observed):
         return {'observed_at_epoch': observed, 'active': 0, 'limits': {'max_parallel': 1, 'reserve_bytes': 4*GIB},
                 'available_bytes': 11*GIB, 'room_bytes': 4*GIB, 'enforcement': 'SYSTEMD_CGROUP',

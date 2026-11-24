@@ -13,6 +13,11 @@ FUTURE_OBSERVATION_CATCHUP_SECONDS = 1
 RETAINED_STORAGE_OBSERVATION_TTL_SECONDS = 300
 
 
+def supports_retained_refresh(status):
+    version = status.get('retained_refresh_version')
+    return type(version) is int and version == 1
+
+
 def retained_storage_preflight(value, node):
     """Describe retained-owner storage from the bounded status sample.
 
@@ -57,7 +62,7 @@ def retained_storage_preflight(value, node):
               'status_observation_elapsed_seconds': elapsed}
     if not valid:
         return {**result, 'status': 'NEEDS_OWNER_MEASUREMENT',
-                'next_action': 'OWNER_ADMISSION_RECHECK'}
+                'next_action': 'REFRESH_RETAINED' if supports_retained_refresh(value) else 'OWNER_ADMISSION_RECHECK'}
     available = max(0, fields['retained_limit_bytes'] - fields['retained_bytes'] - fields['reserved_disk_bytes'])
     if requested > available:
         return {**result, 'status': 'BLOCKED', 'available_bytes': available,
@@ -109,10 +114,11 @@ def verify(n, value):
 def query(n, action='status', key=None, *, timeout=None, archive_sha256=None, guard=None):
     from .program_launch import require
     args=['--key',key] if key else []
-    if action=='cancel':
-        require(guard is not None,'Cancellation requires the original execution guard')
+    if action in {'cancel', 'refresh-retained'}:
+        require(guard is not None, 'Cancellation requires the original execution guard' if action == 'cancel'
+                else 'Retained refresh requires the enrolled owner guard')
         args+=['--expected',json.dumps(guard,sort_keys=True,separators=(',',':'),allow_nan=False)]
-    else:require(guard is None,'Cancellation guard on a non-cancel action')
+    else:require(guard is None,'Unexpected owner guard')
     if archive_sha256:
         require(action in {'compact','repair-empty-stage'} and key is None,'Exact archive maintenance request required')
         args=['--sha256',archive_sha256]
@@ -120,6 +126,26 @@ def query(n, action='status', key=None, *, timeout=None, archive_sha256=None, gu
                      timeout=timeout or (180 if action in {'maintain','compact'} else 30))
     require(r.returncode==0 and len(r.stdout)<=20*1024**2,'Cluster query failed: '+r.stderr.decode(errors='replace')[-300:])
     value=json.loads(r.stdout);verify(n,value.get('current_owner',value));return value
+
+
+def refresh_retained(n):
+    """Refresh the enrolled owner's cached usage under its native measurement budget."""
+    from .program_launch import require
+    observed = query(n)
+    if not supports_retained_refresh(observed):
+        return {'schema': 'omc-retained-refresh/1', 'host_uid': n['uid'], 'status': 'UNAVAILABLE',
+                'reason': 'OWNER_REFRESH_UNSUPPORTED'}
+    guard = {k: observed[k] for k in ('host_uid', 'policy_sha256', 'runner_sha256', 'python_sha256')}
+    value = query(n, 'refresh-retained', guard=guard)
+    require(value.get('schema') == 'omc-retained-refresh/1' and value.get('status') in {'REFRESHED', 'INCOMPLETE'},
+            'Invalid retained storage refresh result')
+    if value['status'] == 'REFRESHED':
+        require(type(value.get('retained_bytes')) is int and value['retained_bytes'] >= 0
+                and value.get('source') in {'FRESH_CACHE', 'OWNER_SCAN'}, 'Missing complete retained storage sample')
+    else:
+        require(isinstance(value.get('reason'), str) and value['reason'] and 'retained_bytes' not in value,
+                'Incomplete retained refresh must report its blocker')
+    return value
 
 
 def cancel(n,value):

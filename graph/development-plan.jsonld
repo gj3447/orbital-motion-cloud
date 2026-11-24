@@ -1045,16 +1045,19 @@
    "implementsWork": "urn:omc:development-plan:d02",
    "unitOwner": "urn:omc:memory-plan:owner:omc",
    "unitDependsOn": [],
-   "implementationStatus": "IN_PROGRESS",
+   "implementationStatus": "IMPLEMENTED",
    "targetPaths": [
     "scripts/cluster_owner.py",
+    "scripts/cluster_job.py",
     "scripts/program_launch.py",
-    "tests/test_cluster_admission_storage.py"
+    "tests/test_cluster_admission_storage.py",
+    "tests/test_retained_refresh.py"
    ],
-   "completion": "계획은 기존 5분 owner 관측으로 충분·부족·재측정 필요(NEEDS_OWNER_MEASUREMENT)를 표시한다. 관측이 최신이 아니면 예산 안에서 계측을 갱신하는 bounded refresh 구현이 다음 단계로 남는다. owner stage의 lock 아래 재계산은 입장을 최종 결정하며, 관측이 없으면 계획 결과가 가용 저장공간을 추정 성공으로 표시하지 않는다.",
+   "completion": "최근 5분의 owner 보관량과 예약량으로 충분(FITS)·부족(BLOCKED)·재측정 필요(NEEDS_OWNER_MEASUREMENT)를 구분한다. launch refresh-retained는 판본이 일치하는 owner에 명시적으로 측정을 요청한다. 두 잠금을 확보하고 예산 안에서 측정을 마쳤을 때만 표본을 교체하며, 다음 plan이 그 값을 읽는다. 실제 입장 판단은 owner가 맡는다.",
    "evidence": [
     "urn:omc:development-plan:source:obs-wsl-retained",
-    "urn:omc:development-plan:source:launch-code"
+    "urn:omc:development-plan:source:launch-code",
+    "urn:omc:development-plan:source:retained-refresh-ci"
    ],
    "attributedTo": "urn:omc:agent:codex"
   },
@@ -1687,6 +1690,28 @@
    "result": "LOCAL_ANVIL_ALPHA, ONE_OPERATOR, HSWM_NOT_CONNECTED. 시험 크레딧 100이 provider-a 40·provider-b 60으로 로컬 정산. MHC 마지막 커밋 2026-10-26, 시장·계약·브리지 코드 다수가 미추적. Python 203개 중 4개는 부하 중 CPU 시간 한도로 실패 후 단독 재실행 통과, Node 46개 통과."
   },
   {
+   "id": "urn:omc:development-plan:source:obs-mhc-current",
+   "type": "SourceArtifact",
+   "label": "MHC 참여·정산 작업 트리 판본 관측",
+   "authority": "SECONDARY_AI",
+   "sourceKind": "LIVE_OBSERVATION",
+   "sourceStatus": "POINT_IN_TIME",
+   "command": "git -C ../metahumocoin status --short; rg -n 'P2P|trust|tier|public|공개|신뢰' ../metahumocoin/docs ../metahumocoin/graph",
+   "observedOn": "2026-11-24",
+   "result": "시장·계약·bridge·참여 관련 변경과 새 파일이 작업 트리에 있으나 커밋 판본으로 고정되지 않았다. 이 관측에는 사용자 공개 범위·trust tier를 새로 정한 원문이 없으므로 D07의 기존 사용자 결정을 바꾸지 않는다."
+  },
+  {
+   "id": "urn:omc:development-plan:source:obs-compare-plan-current",
+   "type": "SourceArtifact",
+   "label": "D05 현재 두 물리 경로 조회",
+   "authority": "SECONDARY_AI",
+   "sourceKind": "LIVE_OBSERVATION",
+   "sourceStatus": "POINT_IN_TIME",
+   "command": "python3 -B cli.py launch compare-plan hoh-feedback-browser",
+   "observedOn": "2026-11-24",
+   "result": "INSUFFICIENT_PHYSICAL_ROUTES, reservation_created=false. windows-metahumo-wsl만 적격 물리 호스트였고 inspect-eval-01은 SSH 연결 불가로 제외됐다. 이 결과는 현재 접근성 관측이며 과거의 평가 VM 메모리 측정을 대체하지 않는다."
+  },
+  {
    "id": "urn:omc:development-plan:source:obs-checks",
    "type": "SourceArtifact",
    "label": "OMC 모듈 검사와 회귀 상태",
@@ -1708,15 +1733,26 @@
    "quote": "OMC는 동일 조사 작업에 대해 worker 시간과 조정기가 완료를 확인한 시간을 따로 기록한다."
   },
   {
+   "id": "urn:omc:development-plan:source:retained-refresh-ci",
+   "type": "SourceArtifact",
+   "label": "Mac 전용 OMC CI에서 보관량 갱신 검사",
+   "authority": "SECONDARY_AI",
+   "sourceKind": "LIVE_OBSERVATION",
+   "sourceStatus": "POINT_IN_TIME",
+   "command": "python3 -B tests/cluster_core_regression.py --node mac-operator --state .local/ops/core-retained-refresh-20261124-01 --apply",
+   "observedOn": "2026-11-24",
+   "result": "omc-core-5bdee3efb50b0489, snapshot 5bdee3efb50b0489d56dfbdc5e52b5d09dc75af5. CI 197건 통과. 임시 owner에서 갱신한 값이 다음 native status와 배정 사전 조회로 이어졌다. WSL에 적용할 소스와 CI 영수증의 일치도 확인했다."
+  },
+  {
    "id": "urn:omc:development-plan:source:obs-wsl-retained",
    "type": "SourceArtifact",
    "label": "WSL retained-storage 사전 관측",
    "authority": "SECONDARY_AI",
    "sourceKind": "LIVE_OBSERVATION",
    "sourceStatus": "POINT_IN_TIME",
-   "command": "python3 -B cli.py launch plan hoh-feedback-browser --on windows-metahumo-wsl",
+   "command": "python3 -B cli.py launch plan hoh-feedback-browser --on windows-metahumo-wsl; python3 -B cli.py launch refresh-retained --node windows-metahumo-wsl; .local/launch/runs/*/run.json의 WAITING 요청 중 WSL 후보가 있고 request.execution_binding_sha256가 현재 program_launch.execution_binding과 같은 항목 조회",
    "observedOn": "2026-11-24",
-   "result": "계획은 READY였고 예약은 생성되지 않았다. WSL 보관 한도는 32 GiB, 요청은 2 GiB였다. 보관량 표본이 약 913초 전 값이어서 retained_bytes는 null이고 사전 조회 결과는 NEEDS_OWNER_MEASUREMENT였다."
+   "result": "계획은 READY였고 예약은 생성되지 않았다. WSL 보관 한도는 32 GiB, 요청은 2 GiB였다. 보관량 표본이 약 913초 전 값이어서 retained_bytes는 null이고 사전 조회 결과는 NEEDS_OWNER_MEASUREMENT였다. 설치된 owner는 OWNER_REFRESH_UNSUPPORTED를 반환했다. 당시 현재 설정과 결속이 일치하는 WSL 후보 대기 요청이 5건이었다."
   },
   {
    "id": "urn:omc:development-plan:source:plan-doc",
@@ -1787,25 +1823,42 @@
    "actor": "urn:omc:memory-plan:owner:omc",
    "evidence": [
     "urn:omc:development-plan:source:obs-compare-plan",
+    "urn:omc:development-plan:source:obs-compare-plan-current",
     "urn:omc:development-plan:source:obs-eval-vm",
     "urn:omc:development-plan:source:obs-dev01-scratch"
    ],
-   "detail": "평가 VM 경로로 비교를 마쳤다(HOLD). 사용자가 고른 dev-01은 같은 owner 설치 전이라 세 번째 경로 비교를 시작할 수 없다.",
+   "detail": "평가 VM 경로로 비교를 마쳤다(HOLD). 2026-11-24 현재는 평가 VM SSH 경로가 닿지 않아 WSL 하나만 조회 적격이다. 이 접근 불가는 2026-11-21의 메모리 용량 관측과 별개다. 사용자가 고른 dev-01은 같은 owner 설치 전이라 세 번째 경로 비교를 시작할 수 없다.",
    "attributedTo": "urn:omc:agent:claude"
+  },
+  {
+   "id": "urn:omc:development-plan:blocker:wsl-refresh-rollout",
+   "type": "Blocker",
+   "label": "WSL 실행기 교체 전 기존 판본의 대기 요청 처리",
+   "authority": "SECONDARY_AI",
+   "blockerKind": "OWNER_BOUNDARY",
+   "needsUserDecision": false,
+   "actor": "urn:omc:memory-plan:owner:omc",
+   "evidence": [
+    "urn:omc:development-plan:source:obs-wsl-retained",
+    "urn:omc:development-plan:source:retained-refresh-ci"
+   ],
+   "detail": "설치된 WSL 실행기는 보관량 갱신을 지원하지 않는다. 현재 판본과 일치하는 WAITING 요청 5건이 있어 지금 교체하면 같은 ID 재개가 거절된다. 처리 완료나 해당 요청 소유자의 재계획 여부를 확인한 뒤 전환한다.",
+   "attributedTo": "urn:omc:agent:codex"
   },
   {
    "id": "urn:omc:development-plan:blocker:mhc-uncommitted",
    "type": "Blocker",
-   "label": "MHC 시장·정산 코드 미커밋",
+   "label": "MHC 정산 판본 고정·owner 검토 필요",
    "authority": "SECONDARY_AI",
    "blockerKind": "OWNER_BOUNDARY",
    "needsUserDecision": false,
    "actor": "urn:omc:development-plan:owner:mhc",
    "evidence": [
     "urn:omc:development-plan:source:obs-mhc",
+    "urn:omc:development-plan:source:obs-mhc-current",
     "urn:omc:development-plan:source:commit-scope-decision"
    ],
-   "detail": "MHC 세션이 작업 중인 미커밋 코드다. 2026-11-22부터 OMC 세션도 MHC에 커밋할 수 있지만 다른 세션의 진행 중 작업을 대신 커밋하지 않는다. MHC 쪽에서 검토·커밋해야 D04가 판본을 고정해 소비할 수 있다.",
+   "detail": "현재 MHC 작업 트리에 시장·계약·bridge 변경이 있어 D04의 새 실물 수용은 검토된 판본을 먼저 지정해야 한다. 기존 격리 TEST_CREDIT 경로의 예산 거절·환불 관측은 유효하며, 이 상태가 과거 수용을 무효로 만들지는 않는다.",
    "attributedTo": "urn:omc:agent:claude"
   },
   {
@@ -1818,6 +1871,7 @@
    "actor": "urn:omc:memory-plan:owner:omc",
    "evidence": [
     "urn:omc:development-plan:source:plan-doc",
+    "urn:omc:development-plan:source:obs-mhc-current",
     "urn:omc:development-plan:source:metahumo-p2p-definition"
    ],
    "detail": "참여자가 누구인지는 정해졌다(METAHUMO = 서로 쓰는 일반인). 무엇을 밖에 공개할지와 공개 참여자의 신뢰 등급은 아직 정하지 않았다.",
@@ -1864,13 +1918,17 @@
    "authority": "SECONDARY_AI",
    "observes": "urn:omc:development-plan:d02",
    "progress": "PARTIAL",
-   "observedOn": "2026-11-23",
-   "summary": "HOH 작업의 WSL·평가 VM 실행과 결과 회수를 확인했다. W08의 새 WSL 실행은 종료 확인 뒤 같은 ID로 재조회·재호출해 추가 실행 없이 기존 결과를 반환했다. 취소 시작 경쟁을 수정했다. 후속 실물 취소 요청은 WSL 보관 한도·평가 VM 메모리 예비량 때문에 입장 대기다. 전체 장애 수용과 HOH 운영 통합은 남았다.",
+   "observedOn": "2026-11-24",
+   "summary": "HOH 작업의 WSL·평가 VM 실행과 결과 회수를 확인했다. W08의 새 WSL 실행은 종료 확인 뒤 같은 ID로 재조회·재호출해 추가 실행 없이 기존 결과를 반환했다. 취소 시작 경쟁을 수정했다. 후속 실물 취소 요청은 WSL 보관 한도·평가 VM 메모리 예비량 때문에 입장 대기다. 전체 장애 수용과 HOH 운영 통합은 남았다. 11월 24일 보관량 갱신과 후속 조회를 Mac의 전용 회귀 검사로 확인했다. WSL 운영 전환은 기존 판본에 묶인 대기 요청 처리가 남았다.",
    "evidence": [
     "urn:omc:development-plan:source:mobility-doc",
-    "urn:omc:development-plan:source:obs-feedback-run"
+    "urn:omc:development-plan:source:obs-feedback-run",
+    "urn:omc:development-plan:source:obs-wsl-retained",
+    "urn:omc:development-plan:source:retained-refresh-ci"
    ],
-   "blockedBy": [],
+   "blockedBy": [
+    "urn:omc:development-plan:blocker:wsl-refresh-rollout"
+   ],
    "attributedTo": "urn:omc:agent:codex"
   },
   {
@@ -1896,7 +1954,7 @@
    "observes": "urn:omc:development-plan:d04",
    "progress": "PARTIAL",
    "observedOn": "2026-11-23",
-   "summary": "격리한 시험 원장에서 HOH 입력을 계약에 연결하고, 실행 전 예산 거절 시 10 TEST_CREDIT 전액 환불을 확인했다. 새 HOH 작업의 실물 성공·검증·지급·반납은 아직 미확인이다.",
+   "summary": "격리한 시험 원장에서 HOH 입력을 계약에 연결하고, 실행 전 예산 거절 시 10 TEST_CREDIT 전액 환불을 확인했다. 이 거절 경로는 지급 영수증을 만들지 않았다. 기존 MHC 문서에는 별도 로컬 CPU 작업의 지급·재구매 사례가 있으나, 새 HOH 작업의 성공·검증·지급·반납 수용은 아직 미확인이다.",
    "evidence": [
     "urn:omc:development-plan:source:obs-mhc",
     "urn:omc:development-plan:source:obs-hoh-test-credit"
@@ -1913,13 +1971,14 @@
    "authority": "SECONDARY_AI",
    "observes": "urn:omc:development-plan:d05",
    "progress": "PARTIAL",
-   "observedOn": "2026-11-23",
-   "summary": "평가 VM·WSL 비교에서 두 번째 회차 네 실행이 통과했고, 이 작업은 평가 VM이 23~37% 느려 WSL 유지로 판정했다. 인역강의 기존 재배치 HOW_TO에 실측도 등록했다. dev-01은 scratch 자원 조회를 통과했으나 동일한 HOH 작업 실행 프로필이 없다.",
+   "observedOn": "2026-11-24",
+   "summary": "평가 VM·WSL 비교에서 두 번째 회차 네 실행이 통과했고, 이 작업은 평가 VM이 23~37% 느려 WSL 유지로 판정했다. 2026-11-24 조회는 평가 VM SSH 경로 불가로 WSL만 적격이었다. 이 접근 상태와 2026-11-21 평가 VM 메모리 관측은 분리한다. dev-01은 scratch 자원 조회를 통과했으나 동일한 HOH 작업 실행 프로필이 없다.",
    "evidence": [
     "urn:omc:development-plan:source:mobility-doc",
     "urn:omc:development-plan:source:obs-d05-runs",
     "urn:omc:development-plan:source:obs-fsync",
     "urn:omc:development-plan:source:obs-compare-plan",
+    "urn:omc:development-plan:source:obs-compare-plan-current",
     "urn:omc:development-plan:source:obs-hoh-driver",
     "urn:omc:development-plan:source:obs-dev01-access",
     "urn:omc:development-plan:source:obs-dev01-scratch"
@@ -1941,7 +2000,7 @@
    "observes": "urn:omc:development-plan:d06",
    "progress": "NOT_STARTED",
    "observedOn": "2026-11-23",
-   "summary": "4조건 비교는 미실행이다. 로컬 질의 도구의 등록·재사용 검사는 있다. 기준 HOH 과제에서 네 조건이 동일하게 사용할 모델·토큰 예산, 격리된 도구 상태, 숨긴 평가 과제와 실행 연결이 필요하다.",
+   "summary": "4조건 비교는 미실행이다. 로컬 질의 도구의 등록·재사용 검사는 있다. 실행 전에는 기준 HOH 과제마다 같은 모델·토큰 예산, 격리된 도구 상태, 숨긴 평가 과제, 조건별 실행·회수 기록을 준비해야 한다. 이는 현재의 구현·측정 준비물이며 권한 요청이나 공개 참여 결정은 아니다.",
    "evidence": [
     "urn:omc:development-plan:source:plan-doc",
     "urn:omc:development-plan:source:validation-doc"
@@ -1957,9 +2016,10 @@
    "observes": "urn:omc:development-plan:d07",
    "progress": "NOT_STARTED",
    "observedOn": "2026-11-22",
-   "summary": "참여자 범위는 사용자가 정했다(METAHUMO 공개 P2P, DW는 보호). 공개 범위 결정 전이라 착수하지 않았다.",
+   "summary": "참여자 범위는 사용자가 정했다(METAHUMO 공개 P2P, DW는 보호). 11월 24일 MHC 작업 트리에는 참여·시장 관련 변경이 있으나 미커밋 상태여서 새 사용자 공개 범위나 trust tier 결정으로 취급하지 않는다. 공개 범위 결정 전이라 착수하지 않았다.",
    "evidence": [
     "urn:omc:development-plan:source:plan-doc",
+    "urn:omc:development-plan:source:obs-mhc-current",
     "urn:omc:development-plan:source:metahumo-p2p-definition"
    ],
    "blockedBy": [
@@ -2109,6 +2169,7 @@
    "sparql": "PREFIX mp: <https://gj3447.github.io/orbital_motion_cloud/memory-plan/v1/> PREFIX dp: <https://gj3447.github.io/orbital_motion_cloud/development-plan/v1/> SELECT DISTINCT ?id WHERE { ?o a dp:StatusObservation ; dp:observes ?id ; dp:blockedBy ?b . ?id a mp:WorkItem }",
    "expectedIds": [
     "urn:omc:development-plan:d01",
+    "urn:omc:development-plan:d02",
     "urn:omc:development-plan:d04",
     "urn:omc:development-plan:d05",
     "urn:omc:development-plan:d07",

@@ -15,14 +15,14 @@ class DevelopmentPlanTests(unittest.TestCase):
  def test_real_plan_has_exact_answers_and_is_not_execution(self):
   result=p.check(self.model)
   self.assertEqual(result["status"],"PASS")
-  self.assertEqual(result["shacl"]["targets"],{"work":8,"implementation":5,"definition":13,"existing":3,"role":5,"observation":9,"blocker":8,"option":5})
+  self.assertEqual(result["shacl"]["targets"],{"work":8,"implementation":5,"definition":13,"existing":3,"role":5,"observation":9,"blocker":9,"option":5})
   self.assertEqual({k:result["roles"][k] for k in ("roles","externalWorks","externalPaths")},{"roles":5,"externalWorks":29,"externalPaths":20})
   self.assertEqual(result["questions"],17)
   self.assertEqual(result["delegatedWork"],12)
   self.assertEqual(result["execution"],"NOT_STARTED")
   self.assertFalse(result["runtimeEffects"])
   self.assertEqual([x["id"] for x in p.questions(self.model,"unrealized")[0]["answers"]],[p.NS+"def:dw-view",p.NS+"def:philosophy"])
-  self.assertEqual([x["id"] for x in p.questions(self.model,"blocked")[0]["answers"]],[p.NS+s for s in ("d01","d04","d05","d07","d08")])
+  self.assertEqual([x["id"] for x in p.questions(self.model,"blocked")[0]["answers"]],[p.NS+s for s in ("d01","d02","d04","d05","d07","d08")])
   self.assertEqual([x["id"] for x in p.questions(self.model,"recommended-route")[0]["answers"]],[p.NS+"option:dev01-after-d01"])
   self.assertEqual([x["id"] for x in p.questions(self.model,"implementation-ready")[0]["answers"]],[p.NS+"d01",p.NS+"d02"])
   self.assertEqual([x["id"] for x in p.questions(self.model,"implementation-focus")[0]["answers"]],[p.NS+"d02"])
@@ -43,7 +43,7 @@ class DevelopmentPlanTests(unittest.TestCase):
   self.assertEqual(rows[p.NS+"d02"]["output"]["requiredFields"],self.node("output:d02")["requiredFields"])
   self.assertEqual(rows[p.NS+"d02"]["acceptance"]["successCondition"],self.node("accept:d02")["successCondition"])
   self.assertEqual(rows[p.NS+"d02"]["sources"][0]["id"],self.node("d02")["evidence"][0])
-  self.assertEqual([u["status"] for u in rows[p.NS+"d02"]["implementationUnits"]],["IMPLEMENTED","IN_PROGRESS"])
+  self.assertEqual([u["status"] for u in rows[p.NS+"d02"]["implementationUnits"]],["IMPLEMENTED","IMPLEMENTED"])
   self.assertEqual(rows[p.NS+"d03"]["implementationUnits"][0]["status"],"IMPLEMENTED")
   self.assertEqual(rows[p.NS+"d03"]["implementationUnits"][-1]["status"],"PLANNED")
   feedback=rows[p.NS+"d03"]["implementationUnits"][1]
@@ -71,7 +71,7 @@ class DevelopmentPlanTests(unittest.TestCase):
   self.assertEqual(next(r for r in rows if r["work"]==p.NS+"d05")["progress"],"PARTIAL")
   for change,error in [
     (lambda: self.node("observation:d02").update(progress="DONE"),"Unproven completion"),
-    (lambda: self.node("observation:d02").update(progress="BLOCKED"),"Blocked without a blocker"),
+    (lambda: self.node("observation:d03").update(progress="BLOCKED"),"Blocked without a blocker"),
     (lambda: (self.model["@graph"].remove(self.node("observation:d06")),self.node("question:status")["expectedIds"].remove(p.NS+"observation:d06")),"Status coverage"),
     (lambda: self.model["@graph"].append(dict(self.node("observation:d06"),id=p.NS+"observation:d06-again")),"More than one current observation"),
     (lambda: self.node("observation:d02").update(observes=p.NS+"blocker:route-choice"),"reversed observes"),

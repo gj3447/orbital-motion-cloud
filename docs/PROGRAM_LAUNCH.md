@@ -19,6 +19,15 @@ python3 cli.py launch plan sha256-stdin --input ./input.bin \
 
 클러스터 후보의 `retained_storage`는 보관 중인 파일과 이미 약속한 디스크를 반영한 사전 조회다. 최근 5분 안의 소유자 표본으로 요청량을 수용하면 `FITS`, 공간이 모자라면 `BLOCKED`다. 현재 보관량을 확정할 수 없으면 `NEEDS_OWNER_MEASUREMENT`로 표시한다. 실제 입장 시에는 소유자가 잠금 안에서 다시 판단한다.
 
+`next_action`이 `REFRESH_RETAINED`면 등록한 노드를 지정해 보관량을 갱신한 뒤 원래 계획을 다시 조회한다.
+
+```sh
+python3 cli.py launch refresh-retained --node windows-metahumo-wsl
+python3 cli.py launch plan hoh-feedback-browser --on windows-metahumo-wsl
+```
+
+최근 표본을 재사용하면 `FRESH_CACHE`, 새로 재면 `OWNER_SCAN`을 반환한다. 소유자는 활성 작업과 입력 전송을 확인하고 최대 15초의 측정 예산과 20만 개 항목 한도를 적용한다. 경합이나 불완전한 측정에는 `INCOMPLETE`와 이유가 남고, 다음 계획은 기존 표본의 유효기간을 따른다. 갱신을 지원하는 판본이 설치되기 전에는 `OWNER_REFRESH_UNSUPPORTED`를 반환한다.
+
 ## 실행 신원과 탐색 변경 — 2026-11-11
 
 [적대적 검증 후속 수정](ADVERSARIAL_HARDCODING_AUDIT.md)에 따라 새 요청은

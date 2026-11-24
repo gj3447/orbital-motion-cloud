@@ -850,6 +850,8 @@ def main(argv=None):
     sub.add_parser('reconcile', help='Read a Windows owner result without submitting again').add_argument('id')
     sub.add_parser('cancel', help='Request cancellation of the exact Windows owner run').add_argument('id')
     sub.add_parser('retire', help='Release a confirmed edge systemd unit; preserve its files and local result').add_argument('id')
+    refresh = sub.add_parser('refresh-retained', help='Ask one enrolled cluster owner to measure its retained storage')
+    refresh.add_argument('--node', required=True)
     maintenance = sub.add_parser('maintain', help='Reclaim verified successful CI scratch on an enabled cluster owner; preserve run evidence')
     maintenance.add_argument('--node', required=True)
     maintenance.add_argument('--compact-archive', help='Losslessly compress one settled CI input by its original SHA-256; keep run evidence')
@@ -925,6 +927,10 @@ def main(argv=None):
             from .mobility_compare import plan_from_round_two
             value = plan_from_round_two(c, run_root=state)
         elif a.action == 'show': value = load(run_directory(state,a.id,create=False) / 'run.json')
+        elif a.action == 'refresh-retained':
+            from . import cluster_owner
+            require(a.node in c['nodes'] and c['nodes'][a.node]['adapter']=='cluster-job','Installed cluster owner required')
+            value = cluster_owner.refresh_retained(c['nodes'][a.node])
         elif a.action == 'maintain':
             from . import cluster_owner
             require(a.node in c['nodes'] and c['nodes'][a.node]['adapter']=='cluster-job','Installed cluster owner required')
@@ -1001,7 +1007,7 @@ def main(argv=None):
                             print(stream.read().decode(errors='replace'), file=sys.stderr)
                 return 0 if value['status'] == 'SUCCEEDED' else 2
         print(json.dumps(value, ensure_ascii=False, indent=2, allow_nan=False))
-        return 0 if value.get('status', 'OK') not in {'WAITING', 'FAILED', 'UNKNOWN', 'START_INTENT', 'UNAVAILABLE', 'AUTH_REQUIRED', 'INSUFFICIENT_PHYSICAL_ROUTES'} else 2
+        return 0 if value.get('status', 'OK') not in {'WAITING', 'FAILED', 'UNKNOWN', 'START_INTENT', 'UNAVAILABLE', 'INCOMPLETE', 'AUTH_REQUIRED', 'INSUFFICIENT_PHYSICAL_ROUTES'} else 2
     except (OSError, ValueError, KeyError, TypeError, subprocess.SubprocessError) as e:
         print(json.dumps({'status': 'REJECTED', 'reason': str(e)}, ensure_ascii=False)); return 2
 

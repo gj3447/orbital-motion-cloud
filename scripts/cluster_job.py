@@ -17,6 +17,7 @@ import re
 import resource
 import shutil
 import signal
+import stat
 import subprocess
 import sys
 import tarfile
@@ -31,6 +32,13 @@ DGX_CI_PROJECTS = ('gj3447/HOH', 'gj3447/HOH-Engine', 'gj3447/CHU', 'gj3447/CHU_
 APPROVED_DGX_SCOPES = (list(DGX_CI_PROJECTS[:2]), list(DGX_CI_PROJECTS))
 # Task results that maintenance may treat as a verified CI outcome.
 CI_RESULT_SCHEMAS = {'hoh-cluster-shard/1', 'omc-chu-check/1'}
+RETAINED_REFRESH_VERSION = 1
+RETAINED_REFRESH_MAX_SECONDS = 15
+RETAINED_REFRESH_MAX_ENTRIES = 200000
+RETAINED_REFRESH_MAX_DEPTH = 64
+RETAINED_REFRESH_MAX_RUN_RECORDS = 8192
+RETAINED_REFRESH_MAX_RECORD_BYTES = 16 * MIB
+RETAINED_REFRESH_MAX_CACHE_BYTES = 64 * 1024
 
 
 def validate_source_scope(authority,host,scope=None):
@@ -145,9 +153,15 @@ def memory_available():
 
 
 class Lock:
-    def __init__(self, path): self.path = path
+    def __init__(self, path, *, blocking=True): self.path,self.blocking = path,blocking
     def __enter__(self):
-        self.handle = self.path.open('a'); fcntl.flock(self.handle, fcntl.LOCK_EX); return self
+        self.handle = self.path.open('a')
+        try:
+            fcntl.flock(self.handle, fcntl.LOCK_EX | (0 if self.blocking else fcntl.LOCK_NB))
+        except BaseException:
+            self.handle.close()
+            raise
+        return self
     def __exit__(self, *args): self.handle.close()
 
 
@@ -234,14 +248,9 @@ def disk_admission(p, requested=None, commitments=0):
     if backing is not None and backing<required:blockers.append('Backing volume disk reserve')
     # Do not traverse legacy NTFS/NFS trees during a 30-second health query.
     # Admission below still measures synchronously under the owner lock.
-    retained=None; age=None
-    try:
-        sample=json.loads((Path(p['root'])/'storage-accounting.json').read_text())
-        age=time.time()-sample['observed_at_epoch']
-        if 0<=age<=300 and sample['policy_sha256']==p['policy_sha256']:
-            retained=sample['bytes']
-            require(type(retained) is int and retained>=0,'Invalid storage observation')
-    except (OSError,ValueError,KeyError,TypeError):retained=None
+    sample=cached_retained_sample(p,now=time.time())
+    age=sample['age_seconds'] if sample else None
+    retained=sample['bytes'] if sample and 0<=age<=300 else None
     if retained is not None and retained+budget+commitments>p['max_retained_bytes']:
         blockers.append('Retained owner storage budget')
     capacity=min([root,workspace]+([backing] if backing is not None else []))-p['disk_reserve_bytes']-commitments
@@ -259,6 +268,7 @@ def status(p, requested_disk=None):
     reserved = sum(row['memory_bytes'] for row in rows)
     storage=disk_admission(p,requested_disk,sum(row.get('disk_bytes',p['max_run_bytes']) for row in rows))
     return {'schema': 'omc-cluster-status/1', 'stage_accepts_expected_bytes': True, 'disk_request_version':1,
+            'retained_refresh_version': RETAINED_REFRESH_VERSION,
             'max_run_bytes':p['max_run_bytes'], **identity(p), 'observed_at_epoch': time.time(),
             'available_bytes': memory_available(), 'active': len(rows), 'reserved_bytes': reserved,
             'room_bytes': max(0, p['aggregate_memory_bytes']-reserved),
@@ -449,13 +459,191 @@ def tree_bytes(root):
     return total
 
 
-def retained_bytes(p):
+class RetainedRefreshIncomplete(Exception):
+    def __init__(self, reason):
+        self.reason = reason
+
+
+def retained_roots(p):
     roots=[Path(p['root'])]
     if p.get('cache_root'):
         native=Path(p['cache_root']).parent
         require(Path(p['work_root']).parent==native,'Native workspace/cache owner must match')
         if native!=roots[0] and roots[0] not in native.parents:roots.append(native)
-    return sum(tree_bytes(root) for root in roots)
+    return roots
+
+
+def retained_bytes(p):
+    return sum(tree_bytes(root) for root in retained_roots(p))
+
+
+def refresh_tick(deadline):
+    if time.monotonic()>deadline:
+        raise RetainedRefreshIncomplete('TIME_LIMIT')
+
+
+def bounded_tree_bytes(root, *, deadline, entry_limit):
+    root = Path(root)
+    require(root.is_dir() and not root.is_symlink() and root.resolve() == root, 'Retained root changed')
+    flags = os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW
+    total = entries = 0
+
+    def visit(directory_fd, depth):
+        nonlocal total, entries
+        if depth > RETAINED_REFRESH_MAX_DEPTH:
+            raise RetainedRefreshIncomplete('DEPTH_LIMIT')
+        with os.scandir(directory_fd) as directory:
+            for entry in directory:
+                refresh_tick(deadline)
+                entries += 1
+                if entries > entry_limit:
+                    raise RetainedRefreshIncomplete('ENTRY_LIMIT')
+                if entry.is_dir(follow_symlinks=False):
+                    child_fd = os.open(entry.name, flags, dir_fd=directory_fd)
+                    try:
+                        visit(child_fd, depth + 1)
+                    finally:
+                        os.close(child_fd)
+                elif not (entry.is_symlink() and entry.is_dir(follow_symlinks=True)):
+                    # tree_bytes skips links to directories and counts other links by lstat size.
+                    total += entry.stat(follow_symlinks=False).st_size
+
+    fd = os.open(root, flags)
+    try:
+        visit(fd, 0)
+        refresh_tick(deadline)
+    finally:
+        os.close(fd)
+    return total, entries
+
+
+def read_accounting_record(path, limit):
+    fd = os.open(path, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK)
+    with os.fdopen(fd, 'rb') as stream:
+        info = os.fstat(stream.fileno())
+        require(stat.S_ISREG(info.st_mode) and 0 <= info.st_size <= limit, 'Accounting record size or type')
+        raw = stream.read(info.st_size + 1)
+    require(len(raw) == info.st_size, 'Accounting record changed while reading')
+    value = json.loads(raw)
+    require(isinstance(value, dict), 'Accounting record must be an object')
+    return value, len(raw)
+
+
+def refresh_active_runs(p, *, deadline, entry_limit):
+    root=Path(p['root'])/'runs'
+    require(root.is_dir() and not root.is_symlink() and root.resolve()==root,'Run directory changed')
+    entries=0
+    remaining_bytes=RETAINED_REFRESH_MAX_RECORD_BYTES
+    try:
+        with os.scandir(root) as directory:
+            for entry in directory:
+                refresh_tick(deadline)
+                entries+=1
+                if entries>min(entry_limit, RETAINED_REFRESH_MAX_RUN_RECORDS):
+                    raise RetainedRefreshIncomplete('RUN_RECORD_LIMIT')
+                if not entry.is_dir(follow_symlinks=False):
+                    raise RetainedRefreshIncomplete('RUN_DIRECTORY_CHANGED')
+                record=Path(entry.path)/'run.json'
+                value,size=read_accounting_record(record,min(MIB,remaining_bytes))
+                remaining_bytes-=size
+                if value.get('status') not in TERMINAL:
+                    return True,entries
+    except (FileNotFoundError, json.JSONDecodeError, OSError, ValueError, TypeError):
+        raise RetainedRefreshIncomplete('RUN_STATE_UNAVAILABLE')
+    return False,entries
+
+
+def cached_retained_sample(p, *, now):
+    path=Path(p['root'])/'storage-accounting.json'
+    try:
+        value,_=read_accounting_record(path,RETAINED_REFRESH_MAX_CACHE_BYTES)
+        require(value['policy_sha256']==p['policy_sha256'],'Storage accounting policy changed')
+        require(type(value['bytes']) is int and value['bytes']>=0,'Storage accounting bytes')
+        require(type(value['observed_at_epoch']) in (int,float) and 0<=value['observed_at_epoch']<2**63,
+                'Invalid storage observation timestamp')
+        age=now-value['observed_at_epoch']
+        return {'bytes':value['bytes'],'observed_at_epoch':value['observed_at_epoch'],'age_seconds':age}
+    except (OSError,ValueError,KeyError,TypeError):
+        return None
+
+
+def save_retained_sample(path, value, deadline):
+    temporary=path.with_name(path.name+'.refresh-'+str(os.getpid())+'.writing')
+    try:
+        with temporary.open('x') as stream:
+            os.chmod(temporary,0o600)
+            json.dump(value,stream,sort_keys=True)
+            stream.flush()
+            os.fsync(stream.fileno())
+        refresh_tick(deadline)
+        os.replace(temporary,path)
+    finally:
+        temporary.unlink(missing_ok=True)
+
+
+def refresh_retained(p, expected):
+    """Refresh retained-owner bytes only through an explicit bounded action."""
+    root=Path(p['root'])
+    started=time.monotonic()
+    try:
+        # Maintenance takes these two locks in this order. The refresh shares
+        # that order and never queues behind a stage or a real owner action.
+        with Lock(root/'owner.lock',blocking=False), Lock(root/'stage.lock',blocking=False):
+            if '_path' in p:
+                require(sha(p['_path']) == p['policy_sha256'], 'Retained refresh owner policy changed')
+            try:
+                require_storage(p)
+            except ValueError:
+                return {'schema':'omc-retained-refresh/1','status':'INCOMPLETE',
+                        'reason':'STORAGE_BINDING_UNAVAILABLE',
+                        'retained_limit_bytes':p['max_retained_bytes'],
+                        'elapsed_seconds':round(time.monotonic()-started,3)}
+            current=identity(p)
+            fields=('host_uid','policy_sha256','runner_sha256','python_sha256')
+            require(isinstance(expected,dict) and set(expected)==set(fields) and
+                    all(expected[name]==current[name] for name in fields),
+                    'Retained refresh owner identity changed')
+            now=time.time()
+            cached=cached_retained_sample(p,now=now)
+            if cached is not None and 0<=cached['age_seconds']<=300:
+                return {**current,'schema':'omc-retained-refresh/1','status':'REFRESHED','source':'FRESH_CACHE',
+                        'retained_bytes':cached['bytes'],'retained_limit_bytes':p['max_retained_bytes'],
+                        'observed_at_epoch':cached['observed_at_epoch'],'age_seconds':cached['age_seconds'],
+                        'entries_scanned':0,'elapsed_seconds':round(time.monotonic()-started,3)}
+            deadline=started+RETAINED_REFRESH_MAX_SECONDS
+            active_runs,run_entries=refresh_active_runs(p,deadline=deadline,
+                                                        entry_limit=RETAINED_REFRESH_MAX_ENTRIES)
+            if active_runs:
+                return {**current,'schema':'omc-retained-refresh/1','status':'INCOMPLETE','reason':'ACTIVE_OWNER_RUN',
+                        'retained_limit_bytes':p['max_retained_bytes'],'entries_scanned':run_entries,
+                        'elapsed_seconds':round(time.monotonic()-started,3)}
+            total=0
+            entries=run_entries
+            for path in retained_roots(p):
+                remaining=RETAINED_REFRESH_MAX_ENTRIES-entries
+                value,count=bounded_tree_bytes(path,deadline=deadline,entry_limit=remaining)
+                total+=value;entries+=count
+            refresh_tick(deadline)
+            observed=time.time()
+            save_retained_sample(root/'storage-accounting.json',
+                                 {'bytes':total,'observed_at_epoch':observed,
+                                  'policy_sha256':p['policy_sha256']},deadline)
+            return {**current,'schema':'omc-retained-refresh/1','status':'REFRESHED','source':'OWNER_SCAN',
+                    'retained_bytes':total,'retained_limit_bytes':p['max_retained_bytes'],
+                    'observed_at_epoch':observed,'age_seconds':0,'entries_scanned':entries,
+                    'elapsed_seconds':round(time.monotonic()-started,3)}
+    except BlockingIOError:
+        return {'schema':'omc-retained-refresh/1','status':'INCOMPLETE','reason':'OWNER_OR_STAGE_BUSY',
+                'retained_limit_bytes':p['max_retained_bytes'],
+                'elapsed_seconds':round(time.monotonic()-started,3)}
+    except RetainedRefreshIncomplete as error:
+        return {'schema':'omc-retained-refresh/1','status':'INCOMPLETE','reason':error.reason,
+                'retained_limit_bytes':p['max_retained_bytes'],
+                'elapsed_seconds':round(time.monotonic()-started,3)}
+    except OSError:
+        return {'schema':'omc-retained-refresh/1','status':'INCOMPLETE','reason':'STORAGE_READ_ERROR',
+                'retained_limit_bytes':p['max_retained_bytes'],
+                'elapsed_seconds':round(time.monotonic()-started,3)}
 
 
 def maintenance(p):
@@ -894,12 +1082,15 @@ def cancel(p,run_key,expected):
 
 def main():
     ap=argparse.ArgumentParser(description=__doc__);ap.add_argument('--config',required=True)
-    ap.add_argument('action',choices=['status','stage','run','show','cancel','worker','maintain','compact','repair-empty-stage']);ap.add_argument('--sha256');ap.add_argument('--key');ap.add_argument('--expected-bytes',type=int)
+    ap.add_argument('action',choices=['status','stage','run','show','cancel','worker','maintain','compact','repair-empty-stage','refresh-retained']);ap.add_argument('--sha256');ap.add_argument('--key');ap.add_argument('--expected-bytes',type=int)
     ap.add_argument('--expected',help='Exact owner/input/request binding for cancellation')
     a=ap.parse_args()
     try:
         p=config(a.config)
         if a.action=='status': value=status(p)
+        elif a.action=='refresh-retained':
+            require(isinstance(a.expected,str) and len(a.expected)<=2048,'Retained refresh guard required')
+            value={**identity(p),**refresh_retained(p,json.loads(a.expected))}
         elif a.action=='maintain': value={**identity(p),**maintenance(p)}
         elif a.action=='compact': value={**identity(p),**compact_archive(p,a.sha256)}
         elif a.action=='repair-empty-stage': value={**identity(p),**repair_empty_stage(p,a.sha256)}
