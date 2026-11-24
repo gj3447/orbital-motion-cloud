@@ -1744,6 +1744,16 @@
    "result": "omc-core-5bdee3efb50b0489, snapshot 5bdee3efb50b0489d56dfbdc5e52b5d09dc75af5. CI 197건 통과. 임시 owner에서 갱신한 값이 다음 native status와 배정 사전 조회로 이어졌다. WSL에 적용할 소스와 CI 영수증의 일치도 확인했다."
   },
   {
+   "id": "urn:omc:development-plan:source:tgf-executor-rollout",
+   "type": "SourceArtifact",
+   "label": "인역강 대기 요청 판본 전환 연구의 오프라인 대조",
+   "authority": "SECONDARY_AI",
+   "sourceKind": "OWNER_DOCUMENT",
+   "sourceStatus": "INLINE_QUOTE",
+   "locator": "research:work:omc-executor-rollout-20261124:HOW_TO @ 283b71d019e34f300265f560200ad30d94030896 / sha256:d0705f875583011cf93e9f13218bd47abb593e399a9eae998edf9d43f8917c93",
+   "quote": "실행기 해시를 바꾼 조건에서 같은 의도로 판정된 요청은 0/5였다."
+  },
+  {
    "id": "urn:omc:development-plan:source:obs-wsl-retained",
    "type": "SourceArtifact",
    "label": "WSL retained-storage 사전 관측",
@@ -1840,7 +1850,8 @@
    "actor": "urn:omc:memory-plan:owner:omc",
    "evidence": [
     "urn:omc:development-plan:source:obs-wsl-retained",
-    "urn:omc:development-plan:source:retained-refresh-ci"
+    "urn:omc:development-plan:source:retained-refresh-ci",
+    "urn:omc:development-plan:source:tgf-executor-rollout"
    ],
    "detail": "설치된 WSL 실행기는 보관량 갱신을 지원하지 않는다. 현재 판본과 일치하는 WAITING 요청 5건이 있어 지금 교체하면 같은 ID 재개가 거절된다. 처리 완료나 해당 요청 소유자의 재계획 여부를 확인한 뒤 전환한다.",
    "attributedTo": "urn:omc:agent:codex"
