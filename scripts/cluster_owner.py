@@ -2,6 +2,7 @@
 import base64
 import hashlib
 import json
+import math
 from pathlib import Path
 import subprocess
 import time
@@ -9,6 +10,60 @@ import threading
 import tempfile
 
 FUTURE_OBSERVATION_CATCHUP_SECONDS = 1
+RETAINED_STORAGE_OBSERVATION_TTL_SECONDS = 300
+
+
+def retained_storage_preflight(value, node):
+    """Describe retained-owner storage from the bounded status sample.
+
+    This is a planning observation only.  The owner performs the final scan
+    under its admission lock, so an absent or stale sample cannot widen entry.
+    """
+    from .program_launch import require
+    require(value.get('disk_request_version') == 1, 'Disk protocol changed')
+    maximum = value.get('max_run_bytes')
+    require(type(maximum) is int and maximum >= 16 * 1024**2,
+            'Owner maximum disk bound unavailable')
+    require(node.get('max_run_bytes') == maximum, 'Disk protocol changed')
+    requested = node.get('launch_disk_bytes', maximum)
+    require(type(requested) is int and not isinstance(requested, bool) and requested > 0,
+            'Requested disk bound unavailable')
+    # The native request uses this same effective cap.  A program may declare a
+    # larger temporary bound than one enrolled owner accepts.
+    requested = min(requested, maximum)
+    raw_age = value.get('retained_observation_age_seconds')
+    age = raw_age if (type(raw_age) in (int, float) and not isinstance(raw_age, bool)
+                      and math.isfinite(raw_age) and raw_age >= 0) else None
+    status_at = value.get('observed_at_epoch')
+    elapsed = None
+    if type(status_at) in (int, float) and not isinstance(status_at, bool) and math.isfinite(status_at):
+        elapsed = max(0.0, time.time() - status_at)
+    if age is not None and elapsed is not None:
+        age += elapsed
+    elif age is not None:
+        age = None
+    fields = {name: value.get(name) for name in
+              ('retained_bytes', 'retained_limit_bytes', 'reserved_disk_bytes')}
+    fields = {name: amount if type(amount) is int and not isinstance(amount, bool) and amount >= 0 else None
+              for name, amount in fields.items()}
+    valid = (age is not None and age <= RETAINED_STORAGE_OBSERVATION_TTL_SECONDS and
+             all(amount is not None for amount in fields.values()))
+    result = {'schema': 'omc-retained-storage-preflight/1',
+              'requested_disk_bytes': requested,
+              'retained_bytes': fields['retained_bytes'],
+              'retained_limit_bytes': fields['retained_limit_bytes'],
+              'reserved_disk_bytes': fields['reserved_disk_bytes'],
+              'observation_age_seconds': age,
+              'status_observation_elapsed_seconds': elapsed}
+    if not valid:
+        return {**result, 'status': 'NEEDS_OWNER_MEASUREMENT',
+                'next_action': 'OWNER_ADMISSION_RECHECK'}
+    available = max(0, fields['retained_limit_bytes'] - fields['retained_bytes'] - fields['reserved_disk_bytes'])
+    if requested > available:
+        return {**result, 'status': 'BLOCKED', 'available_bytes': available,
+                'next_action': 'RELEASE_OWNER_STORAGE_OR_REDUCE_REQUEST'}
+    return {**result, 'status': 'FITS', 'available_bytes': available,
+            'next_action': 'OWNER_ADMISSION_RECHECK'}
 
 
 def command(n, action, *arguments):
@@ -90,7 +145,7 @@ def cancel(n,value):
 
 
 def observation(n):
-    from .program_launch import require
+    from .program_launch import AdmissionBlocked, require
     value=query(n)
     observed = value['observed_at_epoch']
     age = time.time() - observed
@@ -106,11 +161,23 @@ def observation(n):
     disk={}
     if n.get('disk_request_version')==1:
         require(value.get('disk_request_version')==1 and value['max_run_bytes']==n['max_run_bytes'],'Disk protocol changed')
+        retained = retained_storage_preflight(value, n)
         # Capacity blockers are decided with this program's effective bound by
         # eligibility; identity/unknown observation blockers remain absolute.
         blockers=[b for b in blockers if b not in {'DISK_RESERVE','Workspace disk reserve',
                     'Backing volume disk reserve','Retained owner storage budget'}]
         disk={'owner_disk_room_bytes':value['disk_capacity_bytes'],'owner_max_disk_bytes':value['max_run_bytes']}
+        if retained['status'] == 'BLOCKED':
+            raise AdmissionBlocked('Retained owner storage budget', {'retained_storage': retained})
+        disk['retained_storage'] = retained
+    elif 'launch_disk_bytes' in n:
+        retained = {'schema': 'omc-retained-storage-preflight/1',
+                    'status': 'NEEDS_OWNER_MEASUREMENT', 'requested_disk_bytes': None,
+                    'next_action': 'OWNER_ADMISSION_RECHECK'}
+        if 'Retained owner storage budget' in blockers:
+            retained.update(status='BLOCKED', next_action='RELEASE_OWNER_STORAGE_OR_REDUCE_REQUEST')
+            raise AdmissionBlocked('Retained owner storage budget', {'retained_storage': retained})
+        disk['retained_storage'] = retained
     require(not blockers,'OWNER_DISK_ADMISSION: '+', '.join(blockers))
     return {**disk,'at':value['observed_at_epoch'],'ttl':30,'available_bytes':value['available_bytes'],
             'owner_reserve_bytes':value['limits']['reserve_bytes'],'owner_room_bytes':value['room_bytes'],

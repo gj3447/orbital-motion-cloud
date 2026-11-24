@@ -15,15 +15,54 @@ class DevelopmentPlanTests(unittest.TestCase):
  def test_real_plan_has_exact_answers_and_is_not_execution(self):
   result=p.check(self.model)
   self.assertEqual(result["status"],"PASS")
-  self.assertEqual(result["shacl"]["targets"],{"work":8,"definition":13,"existing":3,"role":5,"observation":9,"blocker":8,"option":5})
+  self.assertEqual(result["shacl"]["targets"],{"work":8,"implementation":5,"definition":13,"existing":3,"role":5,"observation":9,"blocker":8,"option":5})
   self.assertEqual({k:result["roles"][k] for k in ("roles","externalWorks","externalPaths")},{"roles":5,"externalWorks":29,"externalPaths":20})
-  self.assertEqual(result["questions"],14)
+  self.assertEqual(result["questions"],17)
   self.assertEqual(result["delegatedWork"],12)
   self.assertEqual(result["execution"],"NOT_STARTED")
   self.assertFalse(result["runtimeEffects"])
   self.assertEqual([x["id"] for x in p.questions(self.model,"unrealized")[0]["answers"]],[p.NS+"def:dw-view",p.NS+"def:philosophy"])
   self.assertEqual([x["id"] for x in p.questions(self.model,"blocked")[0]["answers"]],[p.NS+s for s in ("d01","d04","d05","d07","d08")])
   self.assertEqual([x["id"] for x in p.questions(self.model,"recommended-route")[0]["answers"]],[p.NS+"option:dev01-after-d01"])
+  self.assertEqual([x["id"] for x in p.questions(self.model,"implementation-ready")[0]["answers"]],[p.NS+"d01",p.NS+"d02"])
+  self.assertEqual([x["id"] for x in p.questions(self.model,"implementation-focus")[0]["answers"]],[p.NS+"d02"])
+  self.assertEqual([x["id"] for x in p.questions(self.model,"implementation-units")[0]["answers"]],
+                   [p.NS+"unit:fixed-feedback-timing",p.NS+"unit:generic-route-feedback",
+                    p.NS+"unit:generic-route-timing",p.NS+"unit:generic-stage-verification-retrieval-timing",
+                    p.NS+"unit:retained-storage-preflight"])
+
+ def test_development_view_keeps_implementation_measurement_and_decision_separate(self):
+  value=p.development(self.model)
+  self.assertEqual([x["id"] for x in value["firstProductImplementation"]],[p.NS+"d02"])
+  self.assertEqual([x["id"] for x in value["implementationReady"]],[p.NS+"d01",p.NS+"d02"])
+  rows={x["id"]:x for x in value["items"]}
+  self.assertEqual(rows[p.NS+"d02"]["category"],"IMPLEMENTATION")
+  self.assertEqual(rows[p.NS+"d03"]["category"],"IMPLEMENTATION")
+  self.assertEqual(rows[p.NS+"d05"]["category"],"MEASUREMENT")
+  self.assertEqual(rows[p.NS+"d07"]["category"],"USER_DECISION")
+  self.assertEqual(rows[p.NS+"d02"]["output"]["requiredFields"],self.node("output:d02")["requiredFields"])
+  self.assertEqual(rows[p.NS+"d02"]["acceptance"]["successCondition"],self.node("accept:d02")["successCondition"])
+  self.assertEqual(rows[p.NS+"d02"]["sources"][0]["id"],self.node("d02")["evidence"][0])
+  self.assertEqual([u["status"] for u in rows[p.NS+"d02"]["implementationUnits"]],["IMPLEMENTED","IN_PROGRESS"])
+  self.assertEqual(rows[p.NS+"d03"]["implementationUnits"][0]["status"],"IMPLEMENTED")
+  self.assertEqual(rows[p.NS+"d03"]["implementationUnits"][-1]["status"],"PLANNED")
+  feedback=rows[p.NS+"d03"]["implementationUnits"][1]
+  self.assertIn("INCOMPLETE_ROUTE_COVERAGE",feedback["completion"])
+  self.assertNotIn("HOLD_UNCALIBRATED",feedback["completion"])
+  retained=rows[p.NS+"d02"]["implementationUnits"][1]
+  self.assertIn("NEEDS_OWNER_MEASUREMENT",retained["completion"])
+  self.assertIn("tests/test_cluster_admission_storage.py",retained["targetPaths"])
+
+ def test_implementation_units_reject_owner_drift_status_promotion_and_broken_dependency(self):
+  for change,error in [
+    (lambda: self.node("unit:generic-route-timing").update(unitOwner=p.NS+"owner:mhc"),"owner differs"),
+    (lambda: self.node("unit:generic-route-timing").update(implementationStatus="DONE"),"Implementation status"),
+    (lambda: self.node("unit:generic-route-feedback").update(unitDependsOn=[p.NS+"unit:generic-route-feedback"]),"dependency cycle"),
+    (lambda: self.node("d02").update(implementationUnits=[p.NS+"unit:generic-route-timing"]),"coverage differs"),
+  ]:
+   with self.subTest(error=error):
+    self.model=p.load();change()
+    with self.assertRaisesRegex(ValueError,error):p.model_check(self.model)
  def test_status_sits_beside_the_plan_and_never_claims_completion(self):
   # The plan's own nodes keep their design state; observations carry what happened.
   self.assertTrue(all(n["status"]=="PLANNED" for n in self.model["@graph"] if n["type"]=="WorkItem"))
@@ -125,6 +164,10 @@ class DevelopmentPlanTests(unittest.TestCase):
   result=p.shape_check(Graph().parse(data=json.dumps(self.model),format="json-ld"))
   self.assertFalse(result["conforms"])
   self.assertIn("executionClass",result["report"]);self.assertIn("wasDerivedFrom",result["report"])
+  self.model=p.load();self.node("unit:generic-route-timing")["implementationStatus"]="DONE"
+  result=p.shape_check(Graph().parse(data=json.dumps(self.model),format="json-ld"))
+  self.assertFalse(result["conforms"])
+  self.assertIn("implementationStatus",result["report"])
   with self.assertRaisesRegex(ValueError,"target coverage"):p.shape_check(Graph())
 
  def role_tree(self, tmp, mutate=lambda graphs: None):

@@ -20,6 +20,7 @@
   "OutputContract": "mp:OutputContract",
   "AcceptanceCriterion": "mp:AcceptanceCriterion",
   "CompetencyQuestion": "mp:CompetencyQuestion",
+  "ImplementationUnit": "dp:ImplementationUnit",
   "assignedTo": {
    "@id": "mp:assignedTo",
    "@type": "@id"
@@ -105,6 +106,22 @@
   },
   "decidedBy": {
    "@id": "dp:decidedBy",
+   "@type": "@id"
+  },
+  "implementationUnits": {
+   "@id": "dp:implementationUnits",
+   "@type": "@id"
+  },
+  "implementsWork": {
+   "@id": "dp:implementsWork",
+   "@type": "@id"
+  },
+  "unitOwner": {
+   "@id": "dp:unitOwner",
+   "@type": "@id"
+  },
+  "unitDependsOn": {
+   "@id": "dp:unitDependsOn",
    "@type": "@id"
   }
  },
@@ -484,6 +501,24 @@
    "path": "docs/RESOURCE_SELECTION.md"
   },
   {
+   "id": "urn:omc:development-plan:source:launch-code",
+   "type": "SourceArtifact",
+   "label": "등록 batch 실행·계획 코드",
+   "authority": "SECONDARY_AI",
+   "sourceKind": "OWNER_DOCUMENT",
+   "sourceStatus": "LIVE_PATH",
+   "path": "scripts/program_launch.py"
+  },
+  {
+   "id": "urn:omc:development-plan:source:timing-code",
+   "type": "SourceArtifact",
+   "label": "HOH 고정 작업의 단계 시간 코드",
+   "authority": "SECONDARY_AI",
+   "sourceKind": "OWNER_DOCUMENT",
+   "sourceStatus": "LIVE_PATH",
+   "path": "scripts/mobility_compare.py"
+  },
+  {
    "id": "urn:omc:development-plan:source:rebalancer-doc",
    "type": "SourceArtifact",
    "label": "리밸런서 설계와 실측",
@@ -843,6 +878,10 @@
     "owner 입장 거절"
    ],
    "userDecision": "NONE",
+   "implementationUnits": [
+    "urn:omc:development-plan:unit:generic-route-timing",
+    "urn:omc:development-plan:unit:retained-storage-preflight"
+   ],
    "delegatesTo": [
     "urn:omc:development-plan:existing:mobility-loop"
    ]
@@ -919,6 +958,11 @@
     "D02 결과 계약 불일치"
    ],
    "userDecision": "NONE",
+   "implementationUnits": [
+    "urn:omc:development-plan:unit:fixed-feedback-timing",
+    "urn:omc:development-plan:unit:generic-route-feedback",
+    "urn:omc:development-plan:unit:generic-stage-verification-retrieval-timing"
+   ],
    "delegatesTo": [
     "urn:omc:development-plan:existing:mobility-feedback"
    ]
@@ -950,6 +994,116 @@
     "검증 안 된 결과를 신뢰도에 반영",
     "미관측을 0으로 채움"
    ]
+  },
+  {
+   "id": "urn:omc:development-plan:unit:fixed-feedback-timing",
+   "type": "ImplementationUnit",
+   "label": "고정 HOH 작업의 판본 결속 시간 예측",
+   "authority": "SECONDARY_AI",
+   "implementsWork": "urn:omc:development-plan:d03",
+   "unitOwner": "urn:omc:memory-plan:owner:omc",
+   "unitDependsOn": [],
+   "implementationStatus": "IMPLEMENTED",
+   "targetPaths": [
+    "scripts/mobility_compare.py",
+    "scripts/feedback_evidence.py"
+   ],
+   "completion": "고정 archive·입력·owner 영수증·실행 판본이 맞는 두 WSL 실행의 단계별 중앙값을 다음 HOH 실행 전에 저장하고, holdout의 실제 시간·종료 영수증·재호출을 대조한다.",
+   "evidence": [
+    "urn:omc:development-plan:source:mobility-doc",
+    "urn:omc:development-plan:source:timing-code"
+   ],
+   "attributedTo": "urn:omc:agent:codex"
+  },
+  {
+   "id": "urn:omc:development-plan:unit:generic-route-timing",
+   "type": "ImplementationUnit",
+   "label": "일반 등록 batch의 경로별 dispatch 시간 수집",
+   "authority": "SECONDARY_AI",
+   "implementsWork": "urn:omc:development-plan:d02",
+   "unitOwner": "urn:omc:memory-plan:owner:omc",
+   "unitDependsOn": [],
+   "implementationStatus": "IMPLEMENTED",
+   "targetPaths": [
+    "scripts/program_launch.py",
+    "scripts/launch_timing.py",
+    "tests/test_launch_timing.py"
+   ],
+   "completion": "같은 stdin·RAM·프로그램·경로의 성공 실행을 실행 ID와 dispatch부터 adapter 반환까지의 경과시간으로 저장한다. 최근 7일의 적격 경로별 성공 표본 두 건 이상만 중앙값 후보가 된다.",
+   "evidence": [
+    "urn:omc:development-plan:source:launch-code",
+    "urn:omc:development-plan:source:selection-doc",
+    "urn:omc:development-plan:source:tgf-rebalancing-evaluation"
+   ],
+   "attributedTo": "urn:omc:agent:codex"
+  },
+  {
+   "id": "urn:omc:development-plan:unit:retained-storage-preflight",
+   "type": "ImplementationUnit",
+   "label": "owner retained-storage 관측의 계획 반영",
+   "authority": "SECONDARY_AI",
+   "implementsWork": "urn:omc:development-plan:d02",
+   "unitOwner": "urn:omc:memory-plan:owner:omc",
+   "unitDependsOn": [],
+   "implementationStatus": "IN_PROGRESS",
+   "targetPaths": [
+    "scripts/cluster_owner.py",
+    "scripts/program_launch.py",
+    "tests/test_cluster_admission_storage.py"
+   ],
+   "completion": "계획은 기존 5분 owner 관측으로 충분·부족·재측정 필요(NEEDS_OWNER_MEASUREMENT)를 표시한다. 관측이 최신이 아니면 예산 안에서 계측을 갱신하는 bounded refresh 구현이 다음 단계로 남는다. owner stage의 lock 아래 재계산은 입장을 최종 결정하며, 관측이 없으면 계획 결과가 가용 저장공간을 추정 성공으로 표시하지 않는다.",
+   "evidence": [
+    "urn:omc:development-plan:source:obs-wsl-retained",
+    "urn:omc:development-plan:source:launch-code"
+   ],
+   "attributedTo": "urn:omc:agent:codex"
+  },
+  {
+   "id": "urn:omc:development-plan:unit:generic-route-feedback",
+   "type": "ImplementationUnit",
+   "label": "일반 batch 시간 표본을 다음 비용 선택에 반영",
+   "authority": "SECONDARY_AI",
+   "implementsWork": "urn:omc:development-plan:d03",
+   "unitOwner": "urn:omc:memory-plan:owner:omc",
+   "unitDependsOn": [
+    "urn:omc:development-plan:unit:generic-route-timing"
+   ],
+   "implementationStatus": "IMPLEMENTED",
+   "targetPaths": [
+    "scripts/program_launch.py",
+    "scripts/launch_timing.py",
+    "tests/test_launch_timing.py"
+   ],
+   "completion": "현재 요청의 입력·자원 한도·프로그램 판본·경로가 표본과 일치할 때만 최근 dispatch부터 adapter 반환까지의 중앙값을 비용 후보에 사용한다. 모든 현재 적격 경로마다 성공 표본 두 건이 있어야 적용하고, 하나의 적격 경로도 매칭 표본 두 건이면 예상값을 낸다. 하나라도 부족하면 timing_selection.applied=false, reason=INCOMPLETE_ROUTE_COVERAGE로 기존 선택을 보존한다.",
+   "evidence": [
+    "urn:omc:development-plan:source:selection-doc",
+    "urn:omc:development-plan:source:launch-code",
+    "urn:omc:development-plan:source:tgf-rebalancing-evaluation"
+   ],
+   "attributedTo": "urn:omc:agent:codex"
+  },
+  {
+   "id": "urn:omc:development-plan:unit:generic-stage-verification-retrieval-timing",
+   "type": "ImplementationUnit",
+   "label": "일반 경로의 archive stage·검증·결과 회수 계측",
+   "authority": "SECONDARY_AI",
+   "implementsWork": "urn:omc:development-plan:d03",
+   "unitOwner": "urn:omc:memory-plan:owner:omc",
+   "unitDependsOn": [
+    "urn:omc:development-plan:unit:generic-route-feedback"
+   ],
+   "implementationStatus": "PLANNED",
+   "targetPaths": [
+    "scripts/program_launch.py",
+    "tests/test_program_launch.py"
+   ],
+   "completion": "일반 등록 batch마다 archive stage, 검증, 결과 회수의 단계별 시작·종료와 실패를 판본·입력·경로에 결속해 기록하고, 다음 선택·효능 측정이 해당 기록을 구분하여 읽는다.",
+   "evidence": [
+    "urn:omc:development-plan:source:launch-code",
+    "urn:omc:development-plan:source:selection-doc",
+    "urn:omc:development-plan:source:tgf-rebalancing-evaluation"
+   ],
+   "attributedTo": "urn:omc:agent:codex"
   },
   {
    "id": "urn:omc:development-plan:d04",
@@ -1416,6 +1570,41 @@
    ]
   },
   {
+   "id": "urn:omc:development-plan:question:implementation-ready",
+   "type": "CompetencyQuestion",
+   "label": "사용자 결정 없이 바로 이어갈 구현 작업은?",
+   "authority": "SECONDARY_AI",
+   "sparql": "PREFIX mp: <https://gj3447.github.io/orbital_motion_cloud/memory-plan/v1/> PREFIX dp: <https://gj3447.github.io/orbital_motion_cloud/development-plan/v1/> SELECT DISTINCT ?id WHERE { ?id a mp:WorkItem ; dp:executionClass ?class ; dp:userDecision \"NONE\" . FILTER(?class = \"DELEGATED_PLAN\" || ?class = \"OWNER_RUNTIME_CHANGE\") FILTER NOT EXISTS { ?id mp:dependsOn ?p } }",
+   "expectedIds": [
+    "urn:omc:development-plan:d01",
+    "urn:omc:development-plan:d02"
+   ]
+  },
+  {
+   "id": "urn:omc:development-plan:question:implementation-focus",
+   "type": "CompetencyQuestion",
+   "label": "일반 등록 프로그램의 비용 기반 경로 선택을 구현할 첫 작업은?",
+   "authority": "SECONDARY_AI",
+   "sparql": "PREFIX mp: <https://gj3447.github.io/orbital_motion_cloud/memory-plan/v1/> PREFIX dp: <https://gj3447.github.io/orbital_motion_cloud/development-plan/v1/> SELECT DISTINCT ?id WHERE { ?id a mp:WorkItem ; dp:realizes <urn:omc:development-plan:def:selection> ; dp:executionClass \"DELEGATED_PLAN\" ; dp:userDecision \"NONE\" . FILTER NOT EXISTS { ?id mp:dependsOn ?p } }",
+   "expectedIds": [
+    "urn:omc:development-plan:d02"
+   ]
+  },
+  {
+   "id": "urn:omc:development-plan:question:implementation-units",
+   "type": "CompetencyQuestion",
+   "label": "현재 구현 단위와 남은 일반 경로 개발은?",
+   "authority": "SECONDARY_AI",
+   "sparql": "PREFIX dp: <https://gj3447.github.io/orbital_motion_cloud/development-plan/v1/> SELECT DISTINCT ?id WHERE { ?id a dp:ImplementationUnit }",
+   "expectedIds": [
+    "urn:omc:development-plan:unit:fixed-feedback-timing",
+    "urn:omc:development-plan:unit:generic-route-timing",
+    "urn:omc:development-plan:unit:retained-storage-preflight",
+    "urn:omc:development-plan:unit:generic-route-feedback",
+    "urn:omc:development-plan:unit:generic-stage-verification-retrieval-timing"
+   ]
+  },
+  {
    "id": "urn:omc:development-plan:plan:20261110",
    "type": "Plan",
    "label": "입운구 정의를 한 바퀴의 동작으로 옮기는 개발 순서",
@@ -1507,6 +1696,27 @@
    "command": "python3 cli.py check; python3 -B -m unittest tests.test_*",
    "observedOn": "2026-11-21",
    "result": "모듈 검사 ok. 회귀 1,111개 중 실패 6개는 모두 실행 환경 원인이며 지정 그래프 환경·agent-runtime venv·tests 디렉터리 실행에서 통과. main은 origin/main보다 5개 커밋 앞서며 푸시하지 않았다."
+  },
+  {
+   "id": "urn:omc:development-plan:source:tgf-rebalancing-evaluation",
+   "type": "SourceArtifact",
+   "label": "인역강 OMC 재배치 연구의 측정 경계",
+   "authority": "SECONDARY_AI",
+   "sourceKind": "OWNER_DOCUMENT",
+   "sourceStatus": "INLINE_QUOTE",
+   "locator": "THE_GREAT_FLOW@30d8f9399cd9dc82b59f32986f7a9306c2e71ccc:data/research-organization/omc-rebalancing-evaluation-20261121/HOW_TO.md",
+   "quote": "OMC는 동일 조사 작업에 대해 worker 시간과 조정기가 완료를 확인한 시간을 따로 기록한다."
+  },
+  {
+   "id": "urn:omc:development-plan:source:obs-wsl-retained",
+   "type": "SourceArtifact",
+   "label": "WSL retained-storage 사전 관측",
+   "authority": "SECONDARY_AI",
+   "sourceKind": "LIVE_OBSERVATION",
+   "sourceStatus": "POINT_IN_TIME",
+   "command": "python3 -B cli.py launch plan hoh-feedback-browser --on windows-metahumo-wsl",
+   "observedOn": "2026-11-24",
+   "result": "계획은 READY였고 예약은 생성되지 않았다. WSL 보관 한도는 32 GiB, 요청은 2 GiB였다. 보관량 표본이 약 913초 전 값이어서 retained_bytes는 null이고 사전 조회 결과는 NEEDS_OWNER_MEASUREMENT였다."
   },
   {
    "id": "urn:omc:development-plan:source:plan-doc",

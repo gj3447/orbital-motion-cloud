@@ -35,6 +35,8 @@ from .execution_observation import observe
 ROOT = Path(__file__).resolve().parents[1]
 DEFAULT = ROOT / '.local/launch/catalog.json'
 GIB = 1024**3
+MAX_TIMING_RUNS = 32
+DISPATCH_TIMING_SCHEMA = 'omc-launch-dispatch-timing/1'
 NAME = re.compile(r'[a-zA-Z0-9][a-zA-Z0-9_.-]{0,63}\Z')
 SHA = re.compile(r'[a-f0-9]{64}\Z')
 SSH = ['ssh', '-T', '-o', 'BatchMode=yes', '-o', 'StrictHostKeyChecking=yes',
@@ -422,6 +424,17 @@ def eligibility(n, p, o, memory, now):
     return None
 
 
+def candidate_rank(c, row, prefer='auto'):
+    node = c['nodes'][row['node']]
+    if prefer == 'auto':
+        # Portable programs already enrolled on the personal worker offload
+        # there first. A busy/changed owner fails eligibility, then falls back.
+        order={'windows-job':0,'cluster-job':0,'scratch':1,'systemd-edge':2,'ailab-batch':3}
+        return (node['authority'] != 'Dimension Walker', order[node['adapter']],
+                -row['observation']['available_bytes'], row['node'])
+    return (row['node'] != prefer, -row['observation']['available_bytes'], row['node'])
+
+
 def plan(c, name, memory=None, on=None, prefer='auto', probe=observation, pinner=pin,
          admission_label='omc-program-launch'):
     require(name in c['programs'], 'Program not registered')
@@ -443,6 +456,8 @@ def plan(c, name, memory=None, on=None, prefer='auto', probe=observation, pinner
             n.update(launch_cwd=profile['cwd'], launch_label=admission_label,
                      launch_ram_bytes=memory,
                      **({'launch_storage_profile': profile['storage_profile']} if 'storage_profile' in profile else {}))
+        if n['adapter'] == 'cluster-job' and 'max_disk_bytes' in p:
+            n['launch_disk_bytes'] = p['max_disk_bytes']
         if n['adapter'] == 'windows-job': n['requested_task']=profile['argv'][3]
         row = {'node': host, 'host_uid': n['uid'], 'eligible': False}
         if memory > n['max_job_bytes']:
@@ -462,16 +477,7 @@ def plan(c, name, memory=None, on=None, prefer='auto', probe=observation, pinner
     for row in rows:
         if row['eligible'] and not 0 <= time.time() - row['observation']['at'] <= row['observation']['ttl']:
             row.update(eligible=False, reason='STALE_OBSERVATION')
-    def rank(row):
-        node = c['nodes'][row['node']]
-        if prefer == 'auto':
-            # Portable programs already enrolled on the personal worker offload
-            # there first. A busy/changed owner fails eligibility, then falls back.
-            order={'windows-job':0,'cluster-job':0,'scratch':1,'systemd-edge':2,'ailab-batch':3}
-            return (node['authority'] != 'Dimension Walker', order[node['adapter']],
-                    -row['observation']['available_bytes'], row['node'])
-        return (row['node'] != prefer, -row['observation']['available_bytes'], row['node'])
-    choices = sorted((x for x in rows if x['eligible']), key=rank)
+    choices = sorted((x for x in rows if x['eligible']), key=lambda row: candidate_rank(c, row, prefer))
     return {'schema': 'omc-program-plan/1', 'program': name, 'catalog_sha256': digest(c), 'memory_bytes': memory,
             'status': 'READY' if choices else 'WAITING', 'selected': choices[0]['node'] if choices else None,
             'candidates': rows, 'reservation_created': False,
@@ -615,22 +621,78 @@ def original_node(c,value):
     return found[0]
 
 
+def workload_input(program, input_path):
+    if input_path is None:
+        return b''
+    require(program['stdin'] == 'workload-data', 'Program does not accept input')
+    from .rebalance_corpus import read_bytes
+    return read_bytes(Path(input_path).absolute(), limit=1024**2)
+
+
+def timing_ids(ids, on, prefer):
+    require(isinstance(ids, (tuple, list)) and len(ids) <= MAX_TIMING_RUNS,
+            f'At most {MAX_TIMING_RUNS} timing runs may be supplied')
+    require(not ids or (on is None and prefer == 'auto'), 'Timing selection requires automatic placement')
+    names = sorted(token(key) for key in ids)
+    require(len(set(names)) == len(names), 'Duplicate timing run ID')
+    return names
+
+
+def timing_records(root, ids):
+    records = []
+    for key in ids:
+        record = load(run_directory(root, key, create=False) / 'run.json')
+        require(isinstance(record, dict) and record.get('run_id') == key, 'Timing run ID differs from saved record')
+        records.append(record)
+    return records
+
+
+def plan_with_timing(c, name, root, timing_runs, input_path=None, memory=None, on=None, prefer='auto'):
+    ids = timing_ids(timing_runs, on, prefer)
+    data = workload_input(c['programs'][name], input_path)
+    records = timing_records(root, ids)
+    decision = plan(c, name, memory, on, prefer)
+    if not ids:
+        return decision
+    from .launch_timing import choose
+    return choose(c, name, decision, records, input_sha256=sha(data),
+                  input_present=input_path is not None, now=time.time())
+
+
+def fresh_dispatch_result(adapter, result, sent_at, observed_at, elapsed):
+    # These two owners may return the stored result for an existing key.
+    # Only use a receipt consistent with work performed during this dispatch.
+    if adapter not in {'windows-job', 'cluster-job'}:
+        return True
+    receipt = result.get('owner_receipt') or {}
+    duration = receipt.get('elapsed_seconds')
+    finished = receipt.get('finished_at_epoch' if adapter == 'cluster-job' else 'at')
+    if type(duration) not in (int, float) or type(finished) not in (int, float):
+        return False
+    if not (0 <= duration <= elapsed + 0.001 and sent_at <= finished <= observed_at):
+        return False
+    if adapter == 'cluster-job':
+        started = receipt.get('started_at_epoch')
+        return type(started) in (int, float) and sent_at <= started <= finished
+    return finished - duration >= sent_at - 0.001
+
+
 def run(c, name, root, key, input_path=None, memory=None, on=None, prefer='auto', planner=plan, executor=execute,
-        expected_input_sha256=None):
+        expected_input_sha256=None, *, timing_runs=()):
+    ids = timing_ids(timing_runs, on, prefer)
+    require(key not in ids, 'A run cannot use itself as timing evidence')
     directory=run_directory(root,key);root=directory.parent
     with run_lock(directory/'.lock'):
         p = c['programs'][name]; require(p['kind'] == 'batch', 'Batch required')
-        data = b''
-        if input_path:
-            require(p['stdin'] == 'workload-data', 'Program does not accept input')
-            from .rebalance_corpus import read_bytes
-            data = read_bytes(Path(input_path).absolute(), limit=1024**2)
+        data = workload_input(p, input_path)
         if expected_input_sha256 is not None:
             require(isinstance(expected_input_sha256, str) and SHA.fullmatch(expected_input_sha256)
                     and sha(data) == expected_input_sha256, 'Approved input changed before dispatch')
         request = {'program': name, 'program_sha256': digest(p), 'catalog_sha256': digest(c),
                    'input_sha256': sha(data), 'input_present': bool(input_path), 'memory': memory, 'on': on, 'prefer': prefer,
                    'binding_schema':'omc-launch-intent/2','execution_binding_sha256':execution_binding(c,name,on)}
+        if ids:
+            request['timing_run_ids'] = ids
         record = directory / 'run.json'
         refusals=[]
         if record.exists():
@@ -647,8 +709,13 @@ def run(c, name, root, key, input_path=None, memory=None, on=None, prefer='auto'
         if deferred:
             planning=copy.deepcopy(c)
             planning['programs'][name]['profiles']={k:v for k,v in p['profiles'].items() if k not in deferred}
+        records = timing_records(root, ids)
         decision = (planner(planning, name, memory, on, prefer, admission_label=owner_label(key))
                     if planner is plan else planner(planning, name, memory, on, prefer))
+        if ids:
+            from .launch_timing import choose
+            decision = choose(c, name, decision, records, input_sha256=request['input_sha256'],
+                              input_present=request['input_present'], now=time.time())
         if deferred:decision['deferred_prestart_nodes']=sorted(deferred)
         value = {'schema': 'omc-program-run/1', 'run_id': key, 'request': request, 'plan': decision,
                  'status': decision['status'], 'updated_at': time.time()}
@@ -678,6 +745,8 @@ def run(c, name, root, key, input_path=None, memory=None, on=None, prefer='auto'
             value['native_request_binding']=binding
         atomic(record, value)
         try:
+            sent_at = time.time()
+            started = time.monotonic()
             if n['adapter'] == 'cluster-job':
                 from . import cluster_owner
                 result = cluster_owner.execute(n, p, profile, key, decision['memory_bytes'], data, directory)
@@ -691,11 +760,17 @@ def run(c, name, root, key, input_path=None, memory=None, on=None, prefer='auto'
                 argv = command(n, p, profile, key, decision['memory_bytes'])
                 result = executor(argv, profile['cwd'] if n['adapter'] == 'scratch' else ROOT,
                                   stdin if input_path else None, directory, p['timeout_seconds'], p['max_output_bytes'])
+            elapsed = time.monotonic() - started
+            observed_at = time.time()
             unknown = result['transport_error'] or (n.get('ssh') and result['returncode'] == 255)
             value.update(result, status='UNKNOWN' if unknown else ('SUCCEEDED' if result['returncode'] == 0 else 'FAILED'))
             if result.get('admission_refused'):
                 value.update(status='WAITING',reason=result['admission_refused'],execution_started=False)
                 value['prestart_refusals']=(refusals+[{'node':host,'reason':result['admission_refused'],'at':time.time()}])[-16:]
+            elif value['status'] == 'SUCCEEDED' and fresh_dispatch_result(n['adapter'], result, sent_at, observed_at, elapsed):
+                value['dispatch_timing'] = {'schema': DISPATCH_TIMING_SCHEMA,
+                                            'elapsed_seconds': elapsed, 'observed_at': observed_at,
+                                            'route_binding_sha256': execution_binding(c, name, host)}
         except (OSError, ValueError, subprocess.SubprocessError, KeyboardInterrupt) as e:
             value.update(status='UNKNOWN', reason=str(e)[:500])
         value.update(updated_at=time.time(), stdout=str(directory / 'stdout'), stderr=str(directory / 'stderr'))
@@ -758,8 +833,11 @@ def main(argv=None):
     for name in ('plan', 'run'):
         cmd = sub.add_parser(name); cmd.add_argument('name'); cmd.add_argument('--memory', type=size)
         cmd.add_argument('--on'); cmd.add_argument('--prefer', default='auto')
+        cmd.add_argument('--input', type=Path)
+        cmd.add_argument('--timing-run', action='append', default=[], metavar='RUN_ID',
+                         help='Compare eligible routes using recent successful runs of this exact input (repeatable)')
         if name == 'run':
-            cmd.add_argument('--input', type=Path); cmd.add_argument('--id', default=None)
+            cmd.add_argument('--id', default=None)
             cmd.add_argument('--wait-seconds', type=int, default=0)
     compare = sub.add_parser('compare-plan', help='Observe eligible independent physical hosts for one registered program')
     compare.add_argument('name')
@@ -838,7 +916,8 @@ def main(argv=None):
         elif a.action == 'check': value = {'status': 'VALID', 'programs': len(c['programs']), 'nodes': len(c['nodes']), 'catalog_sha256': digest(c)}
         elif a.action == 'list':
             value = {name: {'kind': p['kind'], 'nodes': list(p['profiles']) if p['kind'] == 'batch' else [p['node']]} for name, p in c['programs'].items()}
-        elif a.action == 'plan': value = plan(c, a.name, a.memory, a.on, a.prefer)
+        elif a.action == 'plan':
+            value = plan_with_timing(c, a.name, state, a.timing_run, a.input, a.memory, a.on, a.prefer)
         elif a.action == 'compare-plan':
             from .comparison_routes import comparison_routes
             value = comparison_routes(c, a.name, memory=a.memory)
@@ -904,7 +983,8 @@ def main(argv=None):
                     else: atomic(binding, c); binding.chmod(0o600)
             deadline = time.monotonic() + a.wait_seconds
             while True:
-                value = run(c, a.name, state, key, a.input, a.memory, a.on, a.prefer)
+                value = run(c, a.name, state, key, a.input, a.memory, a.on, a.prefer,
+                            timing_runs=getattr(a, 'timing_run', ()))
                 if value['status'] != 'WAITING' or time.monotonic() + 30 > deadline: break
                 time.sleep(30)
                 if a.action != 'exec': c = validate(load(a.catalog))

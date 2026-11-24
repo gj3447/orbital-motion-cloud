@@ -1,3 +1,4 @@
+import json
 import time
 import unittest
 from types import SimpleNamespace
@@ -78,6 +79,112 @@ class ClusterStorageAdmissionTests(unittest.TestCase):
         windows=next(row for row in value['candidates'] if row['node']=='windows')
         self.assertFalse(windows['eligible'])
         self.assertIn('Backing volume disk reserve',windows['reason'])
+
+    def test_legacy_owner_keeps_its_admission_and_exposes_unknown_request_accounting(self):
+        node = {**self.node(), 'launch_disk_bytes': GIB}
+        owner = self.owner(100)
+        with patch.object(cluster_owner, 'query', return_value=owner), \
+                patch.object(cluster_owner.time, 'time', return_value=100):
+            preview = cluster_owner.observation(node)['retained_storage']
+            self.assertEqual(preview['status'], 'NEEDS_OWNER_MEASUREMENT')
+            self.assertIsNone(preview['requested_disk_bytes'])
+            owner['admission_blockers'] = ['Retained owner storage budget']
+            with self.assertRaisesRegex(ValueError, 'Retained owner storage budget') as blocked:
+                cluster_owner.observation(node)
+            self.assertEqual(blocked.exception.diagnostic['retained_storage']['status'], 'BLOCKED')
+
+    def test_retained_storage_preflight_reports_fit_without_reservation(self):
+        value = self.owner(100)
+        value.update(disk_request_version=1, max_run_bytes=8*GIB, disk_capacity_bytes=8*GIB,
+                     retained_bytes=3*GIB, retained_limit_bytes=10*GIB, reserved_disk_bytes=2*GIB,
+                     retained_observation_age_seconds=2)
+        node = {**self.node(), 'disk_request_version': 1, 'max_run_bytes': 8*GIB,
+                'launch_disk_bytes': 4*GIB}
+        with patch.object(cluster_owner, 'query', return_value=value), \
+                patch.object(cluster_owner.time, 'time', return_value=100):
+            observation = cluster_owner.observation(node)
+        retained = observation['retained_storage']
+        self.assertEqual(retained['status'], 'FITS')
+        self.assertEqual(retained['available_bytes'], 5*GIB)
+        self.assertEqual(retained['requested_disk_bytes'], 4*GIB)
+        self.assertEqual(observation['reservation'], False)
+
+    def test_retained_storage_known_shortfall_is_authoritative_but_stale_is_not(self):
+        value = self.owner(100)
+        value.update(disk_request_version=1, max_run_bytes=8*GIB, disk_capacity_bytes=8*GIB,
+                     retained_bytes=5*GIB, retained_limit_bytes=10*GIB, reserved_disk_bytes=2*GIB,
+                     retained_observation_age_seconds=2)
+        node = {**self.node(), 'disk_request_version': 1, 'max_run_bytes': 8*GIB,
+                'launch_disk_bytes': 4*GIB}
+        with patch.object(cluster_owner, 'query', return_value=value), \
+                patch.object(cluster_owner.time, 'time', return_value=100):
+            with self.assertRaisesRegex(ValueError, 'Retained owner storage budget') as blocked:
+                cluster_owner.observation(node)
+        self.assertEqual(blocked.exception.diagnostic['retained_storage']['status'], 'BLOCKED')
+        self.assertEqual(blocked.exception.diagnostic['retained_storage']['available_bytes'], 3*GIB)
+
+        stale = {**value, 'retained_bytes': None, 'retained_observation_age_seconds': 301}
+        with patch.object(cluster_owner, 'query', return_value=stale), \
+                patch.object(cluster_owner.time, 'time', return_value=100):
+            observation = cluster_owner.observation(node)
+        self.assertEqual(observation['retained_storage']['status'], 'NEEDS_OWNER_MEASUREMENT')
+        self.assertNotIn('available_bytes', observation['retained_storage'])
+        malformed = {**value, 'retained_bytes': b'bad', 'retained_observation_age_seconds': float('nan')}
+        with patch.object(cluster_owner, 'query', return_value=malformed), \
+                patch.object(cluster_owner.time, 'time', return_value=100):
+            observation = cluster_owner.observation(node)
+        self.assertEqual(observation['retained_storage']['status'], 'NEEDS_OWNER_MEASUREMENT')
+        json.dumps(observation, allow_nan=False)
+
+    def test_launch_plan_keeps_retained_shortfall_as_owner_diagnostic(self):
+        value = self.owner(time.time())
+        value.update(disk_request_version=1, max_run_bytes=8*GIB, disk_capacity_bytes=8*GIB,
+                     retained_bytes=5*GIB, retained_limit_bytes=10*GIB, reserved_disk_bytes=2*GIB,
+                     retained_observation_age_seconds=2)
+        node = {**self.node(), 'adapter': 'cluster-job', 'authority': 'Dimension Walker',
+                'max_job_bytes': 4*GIB, 'reserve_bytes': 4*GIB, 'disk_request_version': 1,
+                'max_run_bytes': 8*GIB}
+        program = {'kind': 'batch', 'memory_bytes': 2*GIB, 'max_disk_bytes': 4*GIB,
+                   'profiles': {'eval': {'argv': ['/usr/bin/python3', '/owner.py', '--task', 'check'],
+                                         'cwd': '/state', 'executable_sha256': 'd'*64}}}
+        with patch.object(cluster_owner, 'query', return_value=value):
+            plan = launch.plan({'nodes': {'eval': node}, 'programs': {'check': program}}, 'check',
+                               probe=cluster_owner.observation, pinner=lambda *_: 'd'*64)
+        row = plan['candidates'][0]
+        self.assertEqual(plan['status'], 'WAITING')
+        self.assertEqual(row['reason'], 'Retained owner storage budget')
+        self.assertEqual(row['owner_admission']['retained_storage']['status'], 'BLOCKED')
+
+    def test_launch_plan_exposes_fitting_retained_preflight_on_candidate(self):
+        value = self.owner(time.time())
+        value.update(disk_request_version=1, max_run_bytes=8*GIB, disk_capacity_bytes=8*GIB,
+                     retained_bytes=2*GIB, retained_limit_bytes=10*GIB, reserved_disk_bytes=2*GIB,
+                     retained_observation_age_seconds=2)
+        node = {**self.node(), 'adapter': 'cluster-job', 'authority': 'Dimension Walker',
+                'max_job_bytes': 4*GIB, 'reserve_bytes': 4*GIB, 'disk_request_version': 1,
+                'max_run_bytes': 8*GIB}
+        program = {'kind': 'batch', 'memory_bytes': 2*GIB, 'max_disk_bytes': 4*GIB,
+                   'profiles': {'eval': {'argv': ['/usr/bin/python3', '/owner.py', '--task', 'check'],
+                                         'cwd': '/state', 'executable_sha256': 'd'*64}}}
+        with patch.object(cluster_owner, 'query', return_value=value):
+            plan = launch.plan({'nodes': {'eval': node}, 'programs': {'check': program}}, 'check',
+                               probe=cluster_owner.observation, pinner=lambda *_: 'd'*64)
+        retained = plan['candidates'][0]['observation']['retained_storage']
+        self.assertEqual(plan['selected'], 'eval')
+        self.assertEqual(retained['status'], 'FITS')
+        self.assertEqual(retained['requested_disk_bytes'], 4*GIB)
+
+    def test_preflight_uses_native_effective_disk_cap(self):
+        value = self.owner(100)
+        value.update(disk_request_version=1, max_run_bytes=8*GIB, disk_capacity_bytes=8*GIB,
+                     retained_bytes=0, retained_limit_bytes=10*GIB, reserved_disk_bytes=2*GIB,
+                     retained_observation_age_seconds=2)
+        node = {**self.node(), 'disk_request_version': 1, 'max_run_bytes': 8*GIB,
+                'launch_disk_bytes': 12*GIB}
+        with patch.object(cluster_owner.time, 'time', return_value=100):
+            retained = cluster_owner.retained_storage_preflight(value, node)
+        self.assertEqual(retained['status'], 'FITS')
+        self.assertEqual(retained['requested_disk_bytes'], 8*GIB)
 
 
 if __name__=='__main__':unittest.main()

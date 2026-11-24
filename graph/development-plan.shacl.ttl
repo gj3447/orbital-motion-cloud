@@ -28,7 +28,21 @@ dp:WorkShape a sh:NodeShape ; sh:targetClass mp:WorkItem ;
  sh:property [ sh:path dp:budget ; sh:minCount 1 ; sh:maxCount 1 ; sh:minLength 1 ] ;
  sh:property [ sh:path dp:onFailure ; sh:minCount 1 ; sh:maxCount 1 ; sh:minLength 1 ] ;
  sh:property [ sh:path dp:stopWhen ; sh:minCount 1 ; sh:datatype xsd:string ; sh:minLength 1 ] ;
- sh:property [ sh:path dp:userDecision ; sh:minCount 1 ; sh:maxCount 1 ; sh:minLength 1 ] .
+ sh:property [ sh:path dp:userDecision ; sh:minCount 1 ; sh:maxCount 1 ; sh:minLength 1 ] ;
+ sh:property [ sh:path dp:implementationUnits ; sh:class dp:ImplementationUnit ] .
+
+dp:ImplementationUnitShape a sh:NodeShape ; sh:targetClass dp:ImplementationUnit ;
+ sh:property [ sh:path rdfs:label ; sh:minCount 1 ; sh:maxCount 1 ; sh:minLength 1 ] ;
+ sh:property [ sh:path dp:authority ; sh:hasValue "SECONDARY_AI" ; sh:maxCount 1 ] ;
+ sh:property [ sh:path dp:implementsWork ; sh:minCount 1 ; sh:maxCount 1 ; sh:class mp:WorkItem ] ;
+ sh:property [ sh:path dp:unitOwner ; sh:minCount 1 ; sh:maxCount 1 ; sh:class mp:Owner ] ;
+ sh:property [ sh:path dp:unitDependsOn ; sh:class dp:ImplementationUnit ] ;
+ sh:property [ sh:path dp:implementationStatus ; sh:minCount 1 ; sh:maxCount 1 ;
+  sh:in ( "IMPLEMENTED" "IN_PROGRESS" "PLANNED" ) ] ;
+ sh:property [ sh:path dp:targetPaths ; sh:minCount 1 ; sh:datatype xsd:string ; sh:minLength 1 ] ;
+ sh:property [ sh:path dp:completion ; sh:minCount 1 ; sh:maxCount 1 ; sh:minLength 1 ] ;
+ sh:property [ sh:path mp:evidence ; sh:minCount 1 ; sh:class mp:SourceArtifact ] ;
+ sh:property [ sh:path prov:wasAttributedTo ; sh:minCount 1 ; sh:maxCount 1 ; sh:class prov:SoftwareAgent ] .
 
 dp:ElementShape a sh:NodeShape ; sh:targetClass dp:DefinitionElement ;
  sh:property [ sh:path rdfs:label ; sh:minCount 1 ; sh:maxCount 1 ; sh:minLength 1 ] ;

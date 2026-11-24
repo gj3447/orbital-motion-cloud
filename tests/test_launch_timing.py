@@ -1,0 +1,207 @@
+import copy
+import hashlib
+import time
+import json
+from pathlib import Path
+import tempfile
+import unittest
+from unittest.mock import patch
+
+from scripts import program_launch as launch
+
+
+EXECUTABLE = "a" * 64
+
+
+def catalog():
+    nodes = {}
+    profiles = {}
+    for name in ("worker-a", "worker-b"):
+        nodes[name] = {
+            "uid": "host:" + name,
+            "adapter": "scratch",
+            "authority": "Dimension Walker",
+            "runner": "/bin/scratch",
+            "reserve_bytes": launch.GIB,
+            "max_job_bytes": 8 * launch.GIB,
+            "source_ref": "test:owner",
+        }
+        profiles[name] = {"argv": ["/bin/true"], "cwd": "/", "executable_sha256": EXECUTABLE}
+    return {
+        "schema": "omc-program-catalog/1",
+        "authority": "OWNER_LOCAL_CONFIGURATION",
+        "nodes": nodes,
+        "programs": {
+            "unit": {
+                "kind": "batch", "memory_bytes": launch.GIB, "timeout_seconds": 10,
+                "max_output_bytes": 1024, "max_disk_bytes": 1024 * 1024,
+                "stdin": "workload-data", "source_ref": "test:contract", "profiles": profiles,
+            }
+        },
+        "source_refs": ["test:owner"],
+    }
+
+
+def probe(_node):
+    return {"at": time.time(), "ttl": 30, "available_bytes": 8 * launch.GIB,
+            "owner_room_bytes": 8 * launch.GIB, "reservation": False, "owner_state": "TEST"}
+
+
+def base_plan(catalog_value):
+    return launch.plan(catalog_value, "unit", probe=probe, pinner=lambda *_: EXECUTABLE)
+
+
+def record(catalog_value, node, elapsed, *, input_data=b"fixed", at=None, status="SUCCEEDED",
+           returncode=0, binding=None):
+    program = catalog_value["programs"]["unit"]
+    input_sha = hashlib.sha256(input_data).hexdigest()
+    return {
+        "schema": "omc-program-run/1", "run_id": node + str(elapsed), "status": status,
+        "returncode": returncode, "transport_error": None, "node": node, "execution_host_uid": catalog_value["nodes"][node]["uid"],
+        "execution_owner": "scratch", "request": {
+            "program": "unit", "program_sha256": launch.digest(program), "input_sha256": input_sha,
+            "input_present": True, "memory": program["memory_bytes"],
+            # A normal auto run binds its request to the whole eligible route set.
+            "execution_binding_sha256": launch.execution_binding(catalog_value, "unit"),
+        },
+        "plan": {"program": "unit", "selected": node, "memory_bytes": program["memory_bytes"]},
+        "dispatch_timing": {
+            "schema": "omc-launch-dispatch-timing/1", "elapsed_seconds": elapsed,
+            "observed_at": time.time() if at is None else at,
+            "route_binding_sha256": launch.execution_binding(catalog_value, "unit", node) if binding is None else binding,
+        },
+    }
+
+
+class LaunchTimingTests(unittest.TestCase):
+    def test_native_cached_result_or_clock_skew_cannot_calibrate_a_new_dispatch(self):
+        for adapter, receipt in (
+                ("cluster-job", {"started_at_epoch": 101, "finished_at_epoch": 103, "elapsed_seconds": 1.5}),
+                ("windows-job", {"at": 103, "elapsed_seconds": 1.5})):
+            with self.subTest(adapter=adapter):
+                result = {"owner_receipt": receipt}
+                self.assertTrue(launch.fresh_dispatch_result(adapter, result, 100, 104, 4))
+                self.assertFalse(launch.fresh_dispatch_result(adapter, result, 110, 114, 4))
+                self.assertFalse(launch.fresh_dispatch_result(adapter, result, 100, 102, 2))
+                self.assertFalse(launch.fresh_dispatch_result(adapter, {}, 100, 104, 4))
+
+    def choose(self, records):
+        from scripts.launch_timing import choose
+        c = catalog()
+        return choose(c, "unit", base_plan(c), records,
+                      input_sha256=hashlib.sha256(b"fixed").hexdigest(), input_present=True, now=time.time())
+
+    def test_complete_matching_measurements_select_lower_median(self):
+        c = catalog()
+        records = [record(c, "worker-a", 8), record(c, "worker-a", 10),
+                   record(c, "worker-b", 3), record(c, "worker-b", 5)]
+        result = self.choose(records)
+        self.assertEqual(result["selected"], "worker-b")
+        self.assertEqual(result["selection_policy"], "MEASURED_DISPATCH_MEDIAN")
+        self.assertTrue(result["timing_selection"]["applied"])
+        self.assertEqual(result["timing_selection"]["schema"], "omc-launch-timing-selection/1")
+
+    def test_missing_or_non_matching_evidence_preserves_admission_selection(self):
+        c = catalog()
+        incomplete = [record(c, "worker-a", 3), record(c, "worker-a", 4), record(c, "worker-b", 100)]
+        result = self.choose(incomplete)
+        self.assertEqual(result["selected"], "worker-a")
+        self.assertFalse(result["timing_selection"]["applied"])
+
+        wrong_input = [record(c, "worker-a", 3), record(c, "worker-a", 4),
+                       record(c, "worker-b", 100), record(c, "worker-b", 101)]
+        wrong_input[0]["request"]["input_sha256"] = "0" * 64
+        result = self.choose(wrong_input)
+        self.assertEqual(result["selected"], "worker-a")
+        self.assertFalse(result["timing_selection"]["applied"])
+
+    def test_failed_stale_and_changed_route_records_are_not_measurements(self):
+        c = catalog()
+        now = time.time()
+        records = [record(c, "worker-a", 2), record(c, "worker-a", 3, status="FAILED", returncode=1),
+                   record(c, "worker-b", 50), record(c, "worker-b", 51, at=now - 8 * 24 * 3600)]
+        result = self.choose(records)
+        self.assertFalse(result["timing_selection"]["applied"])
+
+        records = [record(c, "worker-a", 2), record(c, "worker-a", 3),
+                   record(c, "worker-b", 50), record(c, "worker-b", 51, binding="changed")]
+        result = self.choose(records)
+        self.assertFalse(result["timing_selection"]["applied"])
+
+    def test_equal_medians_keep_original_eligible_order(self):
+        c = catalog()
+        records = [record(c, "worker-a", 4), record(c, "worker-a", 6),
+                   record(c, "worker-b", 4), record(c, "worker-b", 6)]
+        result = self.choose(records)
+        self.assertEqual(result["selected"], "worker-a")
+        self.assertTrue(result["timing_selection"]["applied"])
+
+    def test_run_uses_saved_evidence_records_then_replays_without_reopening_them(self):
+        c = catalog()
+
+        def planner(catalog_value, name, memory=None, on=None, prefer='auto'):
+            return launch.plan(catalog_value, name, memory, on, prefer, probe=probe, pinner=lambda *_: EXECUTABLE)
+
+        def executor(_argv, _cwd, _source, directory, _timeout, _limit):
+            (directory / "stdout").write_bytes(b"ok")
+            (directory / "stderr").write_bytes(b"")
+            return {"returncode": 0, "transport_error": None}
+
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp) / "runs"
+            identifiers = []
+            source = Path(tmp) / "input"
+            source.write_bytes(b"fixed")
+            samples = [("worker-a", 8), ("worker-a", 10), ("worker-b", 2), ("worker-b", 4)]
+            for number, (host, elapsed) in enumerate(samples):
+                key = "sample-" + str(number)
+                with patch.object(launch.time, "monotonic", side_effect=[20, 20 + elapsed]):
+                    sample = launch.run(c, "unit", root, key, source, on=host, planner=planner, executor=executor)
+                self.assertEqual(sample["dispatch_timing"]["elapsed_seconds"], elapsed)
+                identifiers.append(key)
+            with patch.object(launch, "plan", return_value=base_plan(c)):
+                preview = launch.plan_with_timing(c, "unit", root, identifiers, source)
+            self.assertEqual(preview["selected"], "worker-b")
+            self.assertEqual(preview["timing_selection"]["routes"]["worker-b"]["median_dispatch_seconds"], 3)
+            result = launch.run(c, "unit", root, "measured", source, planner=planner,
+                                executor=executor, timing_runs=tuple(reversed(identifiers)))
+            self.assertEqual(result["status"], "SUCCEEDED")
+            self.assertEqual(result["node"], "worker-b")
+            self.assertEqual(result["request"]["timing_run_ids"], sorted(identifiers))
+            self.assertTrue(result["plan"]["timing_selection"]["applied"])
+            self.assertEqual(result["dispatch_timing"]["route_binding_sha256"],
+                             launch.execution_binding(c, "unit", "worker-b"))
+
+            for key in identifiers:
+                (root / key / "run.json").unlink()
+            replayed = launch.run(c, "unit", root, "measured", source, planner=planner,
+                                  executor=executor, timing_runs=tuple(identifiers))
+            self.assertTrue(replayed["replayed"])
+            with self.assertRaisesRegex(ValueError, "different request"):
+                launch.run(c, "unit", root, "measured", source, planner=planner,
+                           executor=executor, timing_runs=())
+
+    def test_timing_id_validation_precedes_execution(self):
+        c = catalog()
+        with tempfile.TemporaryDirectory() as tmp:
+            source = Path(tmp) / "input"; source.write_bytes(b"fixed")
+            with self.assertRaisesRegex(ValueError, "Duplicate timing run ID"):
+                launch.run(c, "unit", Path(tmp) / "runs", "new", source,
+                           timing_runs=("same", "same"))
+            with self.assertRaisesRegex(ValueError, "automatic placement"):
+                launch.run(c, "unit", Path(tmp) / "runs", "new", source,
+                           on="worker-a", timing_runs=("sample",))
+
+    def test_plan_cli_passes_input_and_repeated_timing_ids_to_wrapper(self):
+        c = catalog()
+        with tempfile.TemporaryDirectory() as tmp:
+            catalog_path = Path(tmp) / "catalog.json"
+            catalog_path.write_text(json.dumps(c))
+            source = Path(tmp) / "input"; source.write_bytes(b"fixed")
+            expected = {"status": "READY", "selected": "worker-a"}
+            with patch.object(launch, "plan_with_timing", return_value=expected) as wrapper:
+                self.assertEqual(launch.main(["--catalog", str(catalog_path), "plan", "unit", "--input", str(source),
+                                               "--timing-run", "second", "--timing-run", "first"]), 0)
+            self.assertEqual(wrapper.call_args.args[1], "unit")
+            self.assertEqual(wrapper.call_args.args[3], ["second", "first"])
+            self.assertEqual(wrapper.call_args.args[4], source)

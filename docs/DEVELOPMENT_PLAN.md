@@ -1,8 +1,20 @@
 # 입운구 개발 순서 계획
 
 2026-11-10 · SECONDARY_AI 설계(Claude). 독자: 사용자와 OMC 작업을 시작하는 담당자.
-**계획 그래프와 검사·조회만 만들었다. D01–D08은 모두 PLANNED이며 구현·운영·효과를 뜻하지 않는다.**
-실제 진행은 [현재 상황 관측](#현재-상황-관측--2026-11-21)의 관측 노드에 따로 있다.
+**D01–D08의 상위 수용 판정은 열려 있다.** 구현한 기능과 남은 개발은 `python3 cli.py development`에서, 장비에서 확인한 결과와 막힌 조건은 `python3 cli.py development status`에서 조회한다.
+
+## 먼저 진행할 개발
+
+| 순서 | 담당 작업 | 구현한 범위와 남은 일 |
+|---|---|---|
+| 1 | D02 · OMC 배정 | 등록 batch의 `launch plan/run`에 실측 시간으로 경로를 고르는 기능을 연결했다. 클러스터 후보는 기존 보관량 관측에서 여유·부족·재측정 필요를 보여준다. 다음 구현은 WSL에 최신 표본이 없을 때 제한된 비용으로 보관량을 갱신하는 것이다. |
+| 2 | D03 · OMC 실측 반영 | 일반 실행 기록에 조정기가 실행을 요청하고 결과를 받을 때까지의 시간을 남긴다. 입력 archive를 미리 올리는 시간과 나중에 검증 자료를 회수하는 시간을 같은 작업으로 묶는 기능이 남았다. |
+| 병행 | D01 · OMC 메모리 | 장비의 RAM 입장 조회와 브라우저 회수는 일부 확인했다. 같은 장시간 작업을 반복했을 때의 메모리 안정성을 확인해야 한다. |
+| 연계 | D04 · MHC 정산 | 격리 원장의 예산 거절·환불 경로를 확인했다. 같은 HOH 작업의 성공 영수증부터 시험 크레딧 지급·반납까지 연결한 실물 수용이 남았다. |
+| 측정 준비 | D05 · OMC 재배치 / D06 · OMC 도구 효과 | D05의 다음 비교 장비에는 같은 HOH 실행 프로필이 필요하다. D06은 네 조건이 같은 모델·예산·숨긴 과제를 쓰는 실행 환경을 갖춘 뒤 측정한다. |
+| 사용자 결정 | D07 · 외부 참여 / D08 · 정의 | D07은 METAHUMO 공개 자료와 신뢰 조건, D08은 기존 정의와의 공존·대체 및 공유 KG 발행 여부를 정해야 한다. |
+
+배정 비용을 먼저 연결한 것은 OMC의 개발 우선순위 판단이다. 인역강의 두 경로 비교와 고정 HOH 작업의 후속 실행에서는 실측을 다음 선택에 쓸 수 있음을 확인했다. 일반 실행기의 시간 표본은 측정 구간이 같을 때만 재사용한다. [인역강 재배치 연구](../../THE_GREAT_FLOW/data/research-organization/omc-rebalancing-evaluation-20261121/HOW_TO.md) · [기존 실물 비교](WORKLOAD_MOBILITY_PLAN.md#d05-두-경로-비교--2026-11-22) · [일반 실행기 사용법](PROGRAM_LAUNCH.md#실측-시간으로-실행-경로-선택)
 
 사용자 요청: “파편화 된거 묶어주고 어케 그 개발을 진행해야할지 감좀 잡아줄수 있겟냐 ㅇㅇ?”,
 “일단 작업 계획 표준그래프 엔지니어링으로 계획 수립해줘봐봐 ㅇㅇ”.
@@ -154,8 +166,8 @@ python3 scripts/development_plan.py query unrealized  # 작업에 연결하지 �
 python3 scripts/development_plan.py show d05
 ```
 
-나머지 질의는 delegated, new, decision, effect, rebalancing, settlement와 위 관측 질의 5개다. `scripts/development_plan.py`는
-check/query/show/export만 제공하며 작업을 시작하지 않는다. 기존 인역강 graph-engineering의 잠긴 Python 환경을 재사용한다.
+`python3 cli.py development query implementation-focus`는 우선 개발 대상을 반환한다.
+`python3 cli.py development check`는 인역강의 고정 Python 환경에서 RDF·SHACL, 질의 결과, 출처와 소유 경계를 검사한다.
 
 검사 범위: 126개 노드·1,208 triples, 실제 SHACL(작업 8·정의 요소 13·기존 작업 참조 3·역할 5·관측 9·막힘 9·경로 후보 5), SPARQL 14개 질문의 정확한 UID 답,
 고정 원문 13개의 바이트 대조, 위임한 작업 UID 12개의 존재 확인, 위임한 계획의 작업 29개·경로 20개의 역할 경계.

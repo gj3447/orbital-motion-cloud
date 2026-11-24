@@ -20,7 +20,8 @@ FIELDS = {
  "SourceArtifact": {"sourceKind","sourceStatus","path","sha256","bytes","locator","quote","command","observedOn","result"},
  "DefinitionElement": {"elementKind","developmentScope","derivedFrom"},
  "ExistingWork": {"graphPath","externalPlan","externalIds","identityMerge"},
- "WorkItem": {"status","relationshipStatus","ordinal","assignedTo","dependsOn","realizes","delegatesTo","evidence","derivedFrom","attributedTo","executionClass","targetPaths","inputContract","expectsOutput","requiresOutput","acceptance","budget","onFailure","stopWhen","userDecision"},
+ "WorkItem": {"status","relationshipStatus","ordinal","assignedTo","dependsOn","realizes","delegatesTo","evidence","derivedFrom","attributedTo","executionClass","targetPaths","inputContract","expectsOutput","requiresOutput","acceptance","budget","onFailure","stopWhen","userDecision","implementationUnits"},
+ "ImplementationUnit": {"implementsWork","unitOwner","unitDependsOn","implementationStatus","targetPaths","completion","evidence","attributedTo"},
  "OutputContract": {"status","expectedProducer","assignedTo","requiredFields"},
  "AcceptanceCriterion": {"status","successCondition","negativeCases"},
  "CompetencyQuestion": {"sparql","expectedIds"},
@@ -33,10 +34,12 @@ FIELDS = {
 REFS = {"assignedTo":"Owner","dependsOn":"WorkItem","realizes":"DefinitionElement","delegatesTo":"ExistingWork",
  "acceptance":"AcceptanceCriterion","evidence":"SourceArtifact","expectsOutput":"OutputContract","requiresOutput":"OutputContract",
  "expectedProducer":"WorkItem","workItems":"WorkItem","derivedFrom":"SourceArtifact","attributedTo":"prov:SoftwareAgent","owner":"Owner",
+ "implementationUnits":"ImplementationUnit","implementsWork":"WorkItem","unitOwner":"Owner","unitDependsOn":"ImplementationUnit",
  "blockedBy":"Blocker","forWork":"WorkItem","addresses":"Blocker","conflictsWith":"SourceArtifact","actor":"Owner","decidedBy":"SourceArtifact"}
 # A source keeps the authority of what it is; a label or summary never raises it.
 SOURCE_AUTHORITY = {"USER_MESSAGE":"USER_PRIMARY","ARCHIVE_DOCUMENT":"SOURCE_DOCUMENT","RECORD_WITH_USER_QUOTE":"SECONDARY_AI","OWNER_DOCUMENT":"SECONDARY_AI","LIVE_OBSERVATION":"SECONDARY_AI"}
 CLASSES = {"DELEGATED_PLAN","OWNER_RUNTIME_CHANGE","MEASUREMENT","PROPOSAL"}
+IMPLEMENTATION_STATUS = {"IMPLEMENTED","IN_PROGRESS","PLANNED"}
 # Progress is observed, never accepted: completion needs an evaluated acceptance this plan does not hold.
 PROGRESS = {"NOT_STARTED","PREPARED","PARTIAL","BLOCKED"}
 BLOCKER_KINDS = {"MEMORY_PRESSURE","HARDWARE_CAPACITY","USER_DECISION","OWNER_BOUNDARY"}
@@ -128,6 +131,30 @@ def model_check(model):
   resp,excl=r.get("responsibilities"),r.get("excludes")
   require(isinstance(resp,list) and resp and isinstance(excl,list) and excl and not set(resp)&set(excl),"Role responsibilities")
   require(any(nodes[s]["authority"]=="USER_PRIMARY" for s in r.get("derivedFrom",[])),"Role boundary without the user's decision")
+ units=[n for n in rows if n["type"]=="ImplementationUnit"]
+ unit_by_work={}
+ unit_active=set();unit_done=set()
+ def visit_unit(uid):
+  require(uid not in unit_active,"Implementation dependency cycle")
+  if uid in unit_done:return
+  unit_active.add(uid)
+  for dep in nodes[uid].get("unitDependsOn",[]):visit_unit(dep)
+  unit_active.remove(uid);unit_done.add(uid)
+ for unit in units:
+  work=unit.get("implementsWork")
+  require(work in nodes and nodes[work]["type"]=="WorkItem","Implementation work relation")
+  owner=unit.get("unitOwner")
+  require(owner==nodes[work]["assignedTo"],"Implementation owner differs from work")
+  require(unit.get("implementationStatus") in IMPLEMENTATION_STATUS,"Implementation status")
+  require(unit.get("targetPaths") and unit.get("completion") and unit.get("evidence") and unit.get("attributedTo"),
+          "Implementation contract")
+  for path in unit["targetPaths"]:
+   require(inside(path,roles[owner]["checkout"]),"Implementation target outside owner checkout")
+  unit_by_work.setdefault(work,[]).append(unit["id"])
+  visit_unit(unit["id"])
+ for work in works:
+  require(set(work.get("implementationUnits",[]))==set(unit_by_work.get(work["id"],[])),
+          "Implementation unit coverage differs")
  for w in works:
   for path in w["targetPaths"]:
    require(inside(path,roles[w["assignedTo"]]["checkout"]),"Role boundary: "+w["id"]+" targets "+path+" outside its owner's checkout")
@@ -139,7 +166,7 @@ def model_check(model):
    require((n["developmentScope"]=="IN_PLAN")==(n["id"] in realized),"Definition coverage: "+n["id"])
    require(n.get("derivedFrom"),"Definition without source")
    used_sources.update(n["derivedFrom"])
-  if kind in {"WorkItem","Plan","RoleBoundary"}:
+  if kind in {"WorkItem","Plan","RoleBoundary","ImplementationUnit"}:
    used_sources.update(n.get("evidence",[]));used_sources.update(n.get("derivedFrom",[]))
   if kind=="OutputContract":
    require(n.get("status")=="EXPECTED" and n.get("requiredFields") and len(n["requiredFields"])==len(set(n["requiredFields"])),"Output contract")
@@ -309,7 +336,7 @@ def shape_check(data, shapes=ROOT/SHAPES):
  from rdflib import Graph,URIRef,RDF
  from pyshacl import validate
  schema=Graph().parse(shapes,format="turtle")
- targets={name:len(set(data.subjects(RDF.type,URIRef(iri)))) for name,iri in (("work",MP+"WorkItem"),("definition",VOCAB+"DefinitionElement"),("existing",VOCAB+"ExistingWork"),("role",VOCAB+"RoleBoundary"),
+ targets={name:len(set(data.subjects(RDF.type,URIRef(iri)))) for name,iri in (("work",MP+"WorkItem"),("implementation",VOCAB+"ImplementationUnit"),("definition",VOCAB+"DefinitionElement"),("existing",VOCAB+"ExistingWork"),("role",VOCAB+"RoleBoundary"),
   ("observation",VOCAB+"StatusObservation"),("blocker",VOCAB+"Blocker"),("option",VOCAB+"RouteOption"))}
  require(all(targets.values()),"SHACL target coverage")
  conforms,_,report=validate(data,shacl_graph=schema,inference="none",advanced=False,do_owl_imports=False)
@@ -338,15 +365,54 @@ def status(model):
    "blockers":[{"id":b,"label":nodes[b]["label"],"kind":nodes[b]["blockerKind"],"needsUserDecision":nodes[b]["needsUserDecision"]} for b in n["blockedBy"]],
    "options":[{"id":o["id"],"label":o["label"],"status":o["optionStatus"],"decidedByUser":bool(o.get("decidedBy")),"reason":o["reason"]} for o in nodes.values() if o["type"]=="RouteOption" and o["forWork"]==target["id"]]})
  return {"scope":"RECORDED_OBSERVATIONS; rerun the cited commands for a current reading","items":rows}
+
+def development(model):
+ """List owner-scoped implementation, measurement and decision work with its contract."""
+ nodes=model_check(model)
+ observations={row["observes"]:row for row in nodes.values() if row["type"]=="StatusObservation"}
+ def source(uid):
+  value=nodes[uid]
+  result={"id":uid,"label":value["label"],"authority":value["authority"],"status":value["sourceStatus"]}
+  for key in ("path","locator","observedOn"):
+   if key in value:result[key]=value[key]
+  return result
+ items=[]
+ for work in sorted((row for row in nodes.values() if row["type"]=="WorkItem"),key=lambda row:row["ordinal"]):
+  observation=observations[work["id"]]
+  if work["userDecision"]!="NONE":category="USER_DECISION"
+  elif work["executionClass"]=="MEASUREMENT":category="MEASUREMENT"
+  elif work["executionClass"]=="PROPOSAL":category="PROPOSAL"
+  else:category="IMPLEMENTATION"
+  output,acceptance=nodes[work["expectsOutput"]],nodes[work["acceptance"]]
+  owner=nodes[work["assignedTo"]]
+  items.append({"id":work["id"],"ordinal":work["ordinal"],"label":work["label"],"category":category,
+    "executionClass":work["executionClass"],"owner":{"id":owner["id"],"label":owner["label"],"repository":owner["repository"]},
+    "dependsOn":work["dependsOn"],"targetPaths":work["targetPaths"],
+    "output":{"id":output["id"],"label":output["label"],"requiredFields":output["requiredFields"]},
+    "acceptance":{"id":acceptance["id"],"successCondition":acceptance["successCondition"],"negativeCases":acceptance["negativeCases"]},
+    "observation":{"progress":observation["progress"],"observedOn":observation["observedOn"],"summary":observation["summary"]},
+    "blockers":[{"id":uid,"label":nodes[uid]["label"],"needsUserDecision":nodes[uid]["needsUserDecision"]} for uid in observation["blockedBy"]],
+    "sources":[source(uid) for uid in work["evidence"]],
+    "implementationUnits":[{"id":uid,"label":nodes[uid]["label"],"status":nodes[uid]["implementationStatus"],
+      "targetPaths":nodes[uid]["targetPaths"],"completion":nodes[uid]["completion"],
+      "dependsOn":nodes[uid].get("unitDependsOn",[]),"sources":[source(src) for src in nodes[uid]["evidence"]]}
+      for uid in work.get("implementationUnits",[])]})
+ focus=questions(model,"implementation-focus")[0]["answers"]
+ ready=questions(model,"implementation-ready")[0]["answers"]
+ return {"schema":"omc-development-list/1","scope":"PLAN_AND_RECORDED_OBSERVATIONS; output and acceptance remain expected",
+  "firstProductImplementation":focus,"implementationReady":ready,
+  "implementationUnits":questions(model,"implementation-units")[0]["answers"],"items":items}
+
 def main():
  parser=argparse.ArgumentParser(description=__doc__)
- parser.add_argument("command",choices=["check","query","show","status","export"])
+ parser.add_argument("command",choices=["check","query","show","status","development","export"])
  parser.add_argument("name",nargs="?")
  parser.add_argument("--graph",type=Path,default=ROOT/GRAPH)
  args=parser.parse_args();model=load(args.graph)
  if args.command=="check":value=check(model)
  elif args.command=="query":value=questions(model,args.name)
  elif args.command=="status":value=status(model)
+ elif args.command=="development":value=development(model)
  elif args.command=="show":
   nodes=model_check(model);require(NS+str(args.name) in nodes,"Unknown node");value=nodes[NS+args.name]
  else:
