@@ -1,9 +1,13 @@
 import copy
+from contextlib import redirect_stdout
+import io
 import json
 from pathlib import Path
 import shutil
+import sys
 import tempfile
 import unittest
+from unittest.mock import patch
 
 from scripts import development_plan as p
 
@@ -15,14 +19,14 @@ class DevelopmentPlanTests(unittest.TestCase):
  def test_real_plan_has_exact_answers_and_is_not_execution(self):
   result=p.check(self.model)
   self.assertEqual(result["status"],"PASS")
-  self.assertEqual(result["shacl"]["targets"],{"work":8,"implementation":5,"definition":13,"existing":3,"role":5,"observation":9,"blocker":9,"option":5})
+  self.assertEqual(result["shacl"]["targets"],{"work":8,"implementation":5,"definition":13,"existing":3,"role":5,"observation":9,"blocker":12,"diagnosis":12,"option":5})
   self.assertEqual({k:result["roles"][k] for k in ("roles","externalWorks","externalPaths")},{"roles":5,"externalWorks":29,"externalPaths":20})
-  self.assertEqual(result["questions"],17)
+  self.assertEqual(result["questions"],21)
   self.assertEqual(result["delegatedWork"],12)
   self.assertEqual(result["execution"],"NOT_STARTED")
   self.assertFalse(result["runtimeEffects"])
   self.assertEqual([x["id"] for x in p.questions(self.model,"unrealized")[0]["answers"]],[p.NS+"def:dw-view",p.NS+"def:philosophy"])
-  self.assertEqual([x["id"] for x in p.questions(self.model,"blocked")[0]["answers"]],[p.NS+s for s in ("d01","d02","d04","d05","d07","d08")])
+  self.assertEqual([x["id"] for x in p.questions(self.model,"blocked")[0]["answers"]],[p.NS+s for s in ("d02","d05","d07","d08")])
   self.assertEqual([x["id"] for x in p.questions(self.model,"recommended-route")[0]["answers"]],[p.NS+"option:dev01-after-d01"])
   self.assertEqual([x["id"] for x in p.questions(self.model,"implementation-ready")[0]["answers"]],[p.NS+"d01",p.NS+"d02"])
   self.assertEqual([x["id"] for x in p.questions(self.model,"implementation-focus")[0]["answers"]],[p.NS+"d02"])
@@ -52,6 +56,87 @@ class DevelopmentPlanTests(unittest.TestCase):
   retained=rows[p.NS+"d02"]["implementationUnits"][1]
   self.assertIn("NEEDS_OWNER_MEASUREMENT",retained["completion"])
   self.assertIn("tests/test_cluster_admission_storage.py",retained["targetPaths"])
+
+ def test_blocker_diagnoses_keep_current_unknown_and_historical_scopes_separate(self):
+  value=p.diagnose(self.model)
+  self.assertEqual(value["schema"],"omc-blocker-diagnosis/1")
+  self.assertEqual(len(value["items"]),8)
+  self.assertEqual([row["work"] for row in value["items"]],[p.NS+"d%02d"%i for i in range(1,9)])
+  rows={row["work"]:row for row in value["items"]}
+  self.assertEqual(rows[p.NS+"d02"]["blockers"][0]["basisKind"],"REPRODUCED")
+  self.assertIn("CAUSE_UNKNOWN",{row["basisKind"] for row in rows[p.NS+"d05"]["blockers"]})
+  self.assertTrue(rows[p.NS+"d06"]["verificationGaps"])
+  self.assertTrue(rows[p.NS+"d05"]["historicalBlockers"])
+  for row in value["items"]:
+   for field in ("blockers","verificationGaps","historicalBlockers"):
+    for diagnosis in row[field]:
+     required={"id","diagnosis","basisKind","timeScope","asOf","affectedOperation",
+               "symptom","nextCheck","clearWhen","owner","evidence"}
+     optional={"mechanism","comparisonEvidence","label","needsUserDecision","authority"}
+     self.assertTrue(required<=set(diagnosis)<=required|optional)
+     self.assertEqual("comparisonEvidence" in diagnosis,diagnosis["basisKind"]=="REPRODUCED")
+     self.assertEqual(diagnosis["owner"]["id"],self.node(diagnosis["id"].removeprefix(p.NS))["actor"])
+     self.assertTrue(diagnosis["evidence"])
+  self.assertEqual(p.diagnose(self.model,"d02")["items"],[rows[p.NS+"d02"]])
+  self.assertEqual(p.diagnose(self.model,p.NS+"d02")["items"],[rows[p.NS+"d02"]])
+  with self.assertRaisesRegex(ValueError,"Unknown work"):p.diagnose(self.model,"missing")
+  output=io.StringIO()
+  with patch.object(sys,"argv",["development_plan.py","diagnose","d02"]),redirect_stdout(output):
+   self.assertEqual(p.main(),0)
+  self.assertEqual(json.loads(output.getvalue())["items"],[rows[p.NS+"d02"]])
+
+ def test_blocker_diagnosis_questions_and_negative_cases(self):
+  result=p.check(self.model)
+  self.assertEqual(result["shacl"]["targets"]["diagnosis"],12)
+  self.assertEqual(result["questions"],21)
+  nodes=p.model_check(self.model)
+  diagnoses=[n for n in nodes.values() if n["type"]=="BlockerDiagnosis"]
+  by_basis={}
+  for diagnosis in diagnoses:by_basis.setdefault(diagnosis["basisKind"],[]).append(diagnosis["diagnoses"])
+  self.assertEqual([x["id"] for x in p.questions(self.model,"reproduced-blockers")[0]["answers"]],sorted(by_basis["REPRODUCED"]))
+  self.assertEqual([x["id"] for x in p.questions(self.model,"unknown-causes")[0]["answers"]],sorted(by_basis["CAUSE_UNKNOWN"]))
+  self.assertEqual([x["id"] for x in p.questions(self.model,"verification-gaps")[0]["answers"]],sorted(by_basis["EVIDENCE_GAP"]))
+  historical=[n["diagnoses"] for n in diagnoses if n["timeScope"]=="HISTORICAL_ONLY"]
+  self.assertEqual([x["id"] for x in p.questions(self.model,"historical-blockers")[0]["answers"]],sorted(historical))
+  binding=self.node("source:obs-rolling-bindings-1325")
+  self.assertEqual({key:binding[key] for key in ("comparedRequests","originalMatches","runnerChangeMatches","metadataControlMatches")},
+                   {"comparedRequests":6,"originalMatches":6,"runnerChangeMatches":0,"metadataControlMatches":6})
+  reproduced=next(n for n in diagnoses if n["basisKind"]=="REPRODUCED")
+  unknown=next(n for n in diagnoses if n["basisKind"]=="CAUSE_UNKNOWN")
+  decision=next(n for n in diagnoses if n["basisKind"]=="DECISION_REQUIRED")
+  historical_node=next(n for n in diagnoses if n["timeScope"]=="HISTORICAL_ONLY")
+  reproduced_id=reproduced["id"].removeprefix(p.NS)
+  unknown_id=unknown["id"].removeprefix(p.NS)
+  decision_id=decision["id"].removeprefix(p.NS)
+  historical_blocker=historical_node["diagnoses"]
+  for change,error in [
+    (lambda: self.node(reproduced_id).pop("mechanism"),"Reproduced diagnosis needs mechanism"),
+    (lambda: self.node(unknown_id).update(mechanism="guessed"),"Only reproduced diagnosis"),
+    (lambda: self.node(reproduced_id).update(comparisonEvidence=p.NS+"source:plan-doc",
+                                               evidence=[*self.node(reproduced_id)["evidence"],p.NS+"source:plan-doc"]),"Diagnosis evidence"),
+    (lambda: self.node(decision_id).update(basisKind="EVIDENCE_GAP"),"Decision diagnosis"),
+    (lambda: next(n for n in self.model["@graph"] if historical_blocker in n.get("historicalBlockers",[])).update(blockedBy=[historical_blocker]),"Observation blocker scope overlaps"),
+    (lambda: self.node(unknown_id).update(diagnoses=self.node(reproduced_id)["diagnoses"],
+                                            evidence=self.node(reproduced_id)["evidence"]),"Every blocker needs one diagnosis"),
+   ]:
+   with self.subTest(error=error):
+    self.model=p.load();change()
+    with self.assertRaisesRegex(ValueError,error):p.model_check(self.model)
+  self.model=p.load();reproduced=self.node(reproduced_id)
+  reproduced.pop("mechanism")
+  from rdflib import Graph
+  shape=p.shape_check(Graph().parse(data=json.dumps(self.model),format="json-ld"))
+  self.assertFalse(shape["conforms"]);self.assertIn("BlockerDiagnosis",shape["report"])
+  self.model=p.load();self.node("source:obs-rolling-bindings-1325").update(runnerChangeMatches=7)
+  with self.assertRaisesRegex(ValueError,"Invalid binding comparison counts"):p.model_check(self.model)
+  shape=p.shape_check(Graph().parse(data=json.dumps(self.model),format="json-ld"))
+  self.assertFalse(shape["conforms"]);self.assertIn("LessThanOrEquals",shape["report"])
+  for field,count in (("runnerChangeMatches",6),("metadataControlMatches",0)):
+   with self.subTest(field=field):
+    self.model=p.load();self.node("source:obs-rolling-bindings-1325")[field]=count
+    with self.assertRaisesRegex(ValueError,"does not isolate"):p.model_check(self.model)
+    shape=p.shape_check(Graph().parse(data=json.dumps(self.model),format="json-ld"))
+    self.assertFalse(shape["conforms"]);self.assertIn("does not isolate",shape["report"])
 
  def test_implementation_units_reject_owner_drift_status_promotion_and_broken_dependency(self):
   for change,error in [

@@ -3,13 +3,26 @@
 2026-11-10 · SECONDARY_AI 설계(Claude). 독자: 사용자와 OMC 작업을 시작하는 담당자.
 **D01–D08의 상위 수용 판정은 열려 있다.** 구현한 기능과 남은 개발은 `python3 cli.py development`에서, 장비에서 확인한 결과와 막힌 조건은 `python3 cli.py development status`에서 조회한다.
 
+## 막힘의 원인과 해제 조건
+
+`python3 cli.py development diagnose d02`는 막힌 작업 단계, 관측된 증상, 진단 근거, 책임 소유자, 다음 확인, 해제 조건을 한 번에 보여준다. 작업 ID를 빼면 D01–D08 전체를 읽는다. 결과는 저장된 관측의 시점에 묶인다.
+
+| 질문 | 명령 | 판정 범위 |
+|---|---|---|
+| 어떤 원인을 대조로 재현했나? | `python3 cli.py development query reproduced-blockers` | D02에서 실행기 해시만 바꾼 경우의 요청 결속 불일치 |
+| 어떤 증상의 원인이 아직 불명인가? | `python3 cli.py development query unknown-causes` | D05 평가 VM의 SSH 도달 실패. 끊어진 지점은 후속 진단 대상이다. |
+| 개발하면서 어떤 검증을 준비할 수 있나? | `python3 cli.py development query verification-gaps` | D01 반복 부하, D03 단계 계측, D04 성공 정산, D06 네 조건 대조 |
+| 과거에 관측한 제한은 무엇인가? | `python3 cli.py development query historical-blockers` | 당시 입장 거절을 현재 경로의 동작과 독립적으로 조회한다. |
+
+`StatusObservation`은 막힌 단계의 `Blocker`를 가리킨다. `BlockerDiagnosis`는 같은 막힘 ID에 진단 하나를 연결한다. 재현 진단에는 비교 근거와 설명이 필요하다. 원인이 미확인인 진단은 증상과 다음 확인을 반환한다. `clearWhen`은 해소를 판정할 조건이며, 실제 충족 여부는 새 소유자 관측으로 확인한다. 판본 교체의 초기 5건과 13:25 UTC의 6건이 각각의 출처에 남아 있다. 인역강 연구레포는 같은 막힘 ID를 사용해 판본 일관성·네트워크 진단 등 필요한 분야를 연결한다. [연구 분야와 결합하는 SPARQL](../../THE_GREAT_FLOW/data/research-organization/omc-blocker-diagnosis-20261124/HOW_TO.ttl)
+
 ## 먼저 진행할 개발
 
 [인역강 판본 전환 연구](../../THE_GREAT_FLOW/data/research-organization/omc-executor-rollout-20261124/HOW_TO.md)에서 대기 요청 5건을 대조했다. 실행기 해시만 바꾸면 0건, 경로와 무관한 출처 설명만 바꾸면 5건이 같은 요청으로 판정됐다. 같은 연구에서 D01–D08에 필요한 연구 분야와 다음 판정 조건을 조회할 수 있다.
 
 | 순서 | 담당 작업 | 구현한 범위와 남은 일 |
 |---|---|---|
-| 1 | D02 · OMC 배정 | 등록 batch의 `launch plan/run`에 실측 시간으로 경로를 고르는 기능을 연결했다. 클러스터 후보는 기존 보관량 관측에서 여유·부족·재측정 필요를 보여준다. `launch refresh-retained --node`는 owner 결속과 시간·용량 한도 안에서만 표본을 갱신하며, 경합·예산 초과·부분 계측은 기존 표본을 남긴다. Mac 전용 회귀 검사 197건을 통과했다. WSL 전환은 기존 실행기 판본에 묶인 대기 요청 5건을 처리한 뒤 진행한다. |
+| 1 | D02 · OMC 배정 | 등록 batch의 `launch plan/run`에 실측 시간으로 경로를 고르는 기능을 연결했다. 클러스터 후보는 기존 보관량 관측에서 여유·부족·재측정 필요를 보여준다. `launch refresh-retained --node`는 owner 결속과 시간·용량 한도 안에서만 표본을 갱신하며, 경합·예산 초과·부분 계측은 기존 표본을 남긴다. Mac 전용 회귀 검사 197건을 통과했다. 11월 24일 13:25 UTC 기준으로 구판에 묶인 대기 요청은 6건이다. 기존 요청의 구판 재개를 보존하거나 소유자가 승인한 처리 결과를 확인한 뒤 전환할 수 있다. |
 | 2 | D03 · OMC 실측 반영 | 일반 실행 기록에 조정기가 실행을 요청하고 결과를 받을 때까지의 시간을 남긴다. 입력 archive를 미리 올리는 시간과 나중에 검증 자료를 회수하는 시간을 같은 작업으로 묶는 기능이 남았다. |
 | 병행 | D01 · OMC 메모리 | 장비의 RAM 입장 조회와 브라우저 회수는 일부 확인했다. 같은 장시간 작업을 반복했을 때의 메모리 안정성을 확인해야 한다. |
 | 연계 | D04 · MHC 정산 | 격리 원장의 예산 거절·환불 경로를 확인했다. 새 HOH 성공 영수증에서 시험 크레딧 지급·반납까지 연결한 수용이 남았다. 현재 MHC 변경은 검토할 판본을 정한 뒤 연결한다. |

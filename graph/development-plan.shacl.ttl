@@ -83,6 +83,15 @@ dp:SourceShape a sh:NodeShape ; sh:targetClass mp:SourceArtifact ;
  sh:property [ sh:path dp:observedOn ; sh:maxCount 1 ; sh:datatype xsd:date ] ;
  sh:property [ sh:path dp:sha256 ; sh:maxCount 1 ; sh:pattern "^[a-f0-9]{64}$" ] .
 
+dp:BindingComparisonShape a sh:NodeShape ;
+ sh:targetSubjectsOf dp:comparedRequests, dp:originalMatches, dp:runnerChangeMatches, dp:metadataControlMatches ;
+ sh:class mp:SourceArtifact ;
+ sh:property [ sh:path dp:sourceKind ; sh:hasValue "LIVE_OBSERVATION" ] ;
+ sh:property [ sh:path dp:comparedRequests ; sh:minCount 1 ; sh:maxCount 1 ; sh:datatype xsd:integer ; sh:minInclusive 0 ] ;
+ sh:property [ sh:path dp:originalMatches ; sh:minCount 1 ; sh:maxCount 1 ; sh:datatype xsd:integer ; sh:minInclusive 0 ; sh:lessThanOrEquals dp:comparedRequests ] ;
+ sh:property [ sh:path dp:runnerChangeMatches ; sh:minCount 1 ; sh:maxCount 1 ; sh:datatype xsd:integer ; sh:minInclusive 0 ; sh:lessThanOrEquals dp:comparedRequests ] ;
+ sh:property [ sh:path dp:metadataControlMatches ; sh:minCount 1 ; sh:maxCount 1 ; sh:datatype xsd:integer ; sh:minInclusive 0 ; sh:lessThanOrEquals dp:comparedRequests ] .
+
 dp:RoleShape a sh:NodeShape ; sh:targetClass dp:RoleBoundary ;
  sh:property [ sh:path rdfs:label ; sh:minCount 1 ; sh:maxCount 1 ; sh:minLength 1 ] ;
  sh:property [ sh:path dp:authority ; sh:hasValue "SECONDARY_AI" ; sh:maxCount 1 ] ;
@@ -92,6 +101,10 @@ dp:RoleShape a sh:NodeShape ; sh:targetClass dp:RoleBoundary ;
  sh:property [ sh:path dp:excludes ; sh:minCount 1 ; sh:datatype xsd:string ; sh:minLength 1 ] ;
  sh:property [ sh:path dp:ownsPaths ; sh:nodeKind sh:IRI ] ;
  sh:property [ sh:path prov:wasDerivedFrom ; sh:minCount 1 ; sh:class mp:SourceArtifact ] .
+
+dp:DiagnosisPrefixes
+ sh:declare [ sh:prefix "dp" ; sh:namespace "https://gj3447.github.io/orbital_motion_cloud/development-plan/v1/"^^xsd:anyURI ] ;
+ sh:declare [ sh:prefix "mp" ; sh:namespace "https://gj3447.github.io/orbital_motion_cloud/memory-plan/v1/"^^xsd:anyURI ] .
 
 dp:ObservationShape a sh:NodeShape ; sh:targetClass dp:StatusObservation ;
  sh:property [ sh:path rdfs:label ; sh:minCount 1 ; sh:maxCount 1 ; sh:minLength 1 ] ;
@@ -103,17 +116,98 @@ dp:ObservationShape a sh:NodeShape ; sh:targetClass dp:StatusObservation ;
  sh:property [ sh:path dp:summary ; sh:minCount 1 ; sh:maxCount 1 ; sh:minLength 1 ] ;
  sh:property [ sh:path mp:evidence ; sh:minCount 1 ; sh:class mp:SourceArtifact ] ;
  sh:property [ sh:path dp:blockedBy ; sh:class dp:Blocker ] ;
- sh:property [ sh:path prov:wasAttributedTo ; sh:minCount 1 ; sh:maxCount 1 ; sh:class prov:SoftwareAgent ] .
+ sh:property [ sh:path dp:verificationGaps ; sh:class dp:Blocker ] ;
+ sh:property [ sh:path dp:historicalBlockers ; sh:class dp:Blocker ] ;
+ sh:property [ sh:path prov:wasAttributedTo ; sh:minCount 1 ; sh:maxCount 1 ; sh:class prov:SoftwareAgent ] ;
+ sh:sparql [
+  sh:prefixes dp:DiagnosisPrefixes ;
+  sh:message "Observation blocker scopes may not overlap." ;
+  sh:select """SELECT $this WHERE {
+   { $this dp:blockedBy ?b ; dp:verificationGaps ?b } UNION
+   { $this dp:blockedBy ?b ; dp:historicalBlockers ?b } UNION
+   { $this dp:verificationGaps ?b ; dp:historicalBlockers ?b }
+  }""" ] ;
+ sh:sparql [
+  sh:prefixes dp:DiagnosisPrefixes ;
+  sh:message "Current, verification, and historical blockers need matching diagnosis scopes." ;
+  sh:select """SELECT $this WHERE {
+   { $this dp:blockedBy ?b . ?d dp:diagnoses ?b ; dp:timeScope ?scope . FILTER(?scope != "AS_OF_RECORD") }
+   UNION { $this dp:verificationGaps ?b . ?d dp:diagnoses ?b ; dp:basisKind ?kind ; dp:timeScope ?scope . FILTER(?kind != "EVIDENCE_GAP" || ?scope != "AS_OF_RECORD") }
+   UNION { $this dp:historicalBlockers ?b . ?d dp:diagnoses ?b ; dp:timeScope ?scope . FILTER(?scope != "HISTORICAL_ONLY") }
+  }""" ] .
 
 dp:BlockerShape a sh:NodeShape ; sh:targetClass dp:Blocker ;
  sh:property [ sh:path rdfs:label ; sh:minCount 1 ; sh:maxCount 1 ; sh:minLength 1 ] ;
  sh:property [ sh:path dp:authority ; sh:hasValue "SECONDARY_AI" ; sh:maxCount 1 ] ;
  sh:property [ sh:path dp:blockerKind ; sh:minCount 1 ; sh:maxCount 1 ;
-  sh:in ( "MEMORY_PRESSURE" "HARDWARE_CAPACITY" "USER_DECISION" "OWNER_BOUNDARY" ) ] ;
+  sh:in ( "MEMORY_PRESSURE" "HARDWARE_CAPACITY" "USER_DECISION" "OWNER_BOUNDARY" "ROUTE_REACHABILITY" "VERIFICATION_PREREQUISITE" ) ] ;
  sh:property [ sh:path dp:needsUserDecision ; sh:minCount 1 ; sh:maxCount 1 ; sh:datatype xsd:boolean ] ;
  sh:property [ sh:path dp:actor ; sh:minCount 1 ; sh:maxCount 1 ; sh:class mp:Owner ] ;
  sh:property [ sh:path mp:evidence ; sh:minCount 1 ; sh:class mp:SourceArtifact ] ;
  sh:property [ sh:path dp:detail ; sh:minCount 1 ; sh:maxCount 1 ; sh:minLength 1 ] .
+
+dp:DiagnosisCoverageShape a sh:NodeShape ; sh:targetClass dp:Blocker ;
+ sh:property [ sh:path [ sh:inversePath dp:diagnoses ] ; sh:minCount 1 ; sh:maxCount 1 ;
+  sh:class dp:BlockerDiagnosis ] .
+
+dp:BlockerDiagnosisShape a sh:NodeShape ; sh:targetClass dp:BlockerDiagnosis ;
+ sh:property [ sh:path rdfs:label ; sh:minCount 1 ; sh:maxCount 1 ; sh:minLength 1 ] ;
+ sh:property [ sh:path dp:authority ; sh:hasValue "SECONDARY_AI" ; sh:maxCount 1 ] ;
+ sh:property [ sh:path dp:diagnoses ; sh:minCount 1 ; sh:maxCount 1 ; sh:class dp:Blocker ] ;
+ sh:property [ sh:path dp:basisKind ; sh:minCount 1 ; sh:maxCount 1 ;
+  sh:in ( "REPRODUCED" "OBSERVED_GATE" "CAUSE_UNKNOWN" "EVIDENCE_GAP" "DECISION_REQUIRED" ) ] ;
+ sh:property [ sh:path dp:timeScope ; sh:minCount 1 ; sh:maxCount 1 ;
+  sh:in ( "AS_OF_RECORD" "HISTORICAL_ONLY" ) ] ;
+ sh:property [ sh:path dp:asOf ; sh:minCount 1 ; sh:maxCount 1 ; sh:datatype xsd:date ] ;
+ sh:property [ sh:path dp:affectedOperation ; sh:minCount 1 ; sh:maxCount 1 ; sh:minLength 1 ] ;
+ sh:property [ sh:path dp:symptom ; sh:minCount 1 ; sh:maxCount 1 ; sh:minLength 1 ] ;
+ sh:property [ sh:path dp:nextCheck ; sh:minCount 1 ; sh:maxCount 1 ; sh:minLength 1 ] ;
+ sh:property [ sh:path dp:clearWhen ; sh:minCount 1 ; sh:maxCount 1 ; sh:minLength 1 ] ;
+ sh:property [ sh:path mp:evidence ; sh:minCount 1 ; sh:class mp:SourceArtifact ] ;
+ sh:property [ sh:path prov:wasAttributedTo ; sh:minCount 1 ; sh:maxCount 1 ; sh:class prov:SoftwareAgent ] ;
+ sh:property [ sh:path dp:mechanism ; sh:datatype xsd:string ; sh:minLength 1 ; sh:maxCount 1 ] ;
+ sh:property [ sh:path dp:comparisonEvidence ; sh:class mp:SourceArtifact ; sh:maxCount 1 ] ;
+ sh:or ( [ sh:property [ sh:path dp:basisKind ; sh:hasValue "REPRODUCED" ] ;
+           sh:property [ sh:path dp:mechanism ; sh:minCount 1 ] ;
+           sh:property [ sh:path dp:comparisonEvidence ; sh:minCount 1 ] ]
+         [ sh:not [ sh:property [ sh:path dp:basisKind ; sh:hasValue "REPRODUCED" ] ] ;
+           sh:property [ sh:path dp:mechanism ; sh:maxCount 0 ] ;
+           sh:property [ sh:path dp:comparisonEvidence ; sh:maxCount 0 ] ] ) ;
+ sh:sparql [
+  sh:prefixes dp:DiagnosisPrefixes ;
+  sh:message "Binding comparison does not isolate runner change." ;
+  sh:select """SELECT $this WHERE {
+    $this dp:comparisonEvidence ?sample .
+    ?sample dp:comparedRequests ?n ; dp:originalMatches ?baseline ;
+            dp:runnerChangeMatches ?changed ; dp:metadataControlMatches ?control .
+    FILTER(?baseline != ?n || ?control != ?baseline || ?changed >= ?baseline)
+  }""" ] ;
+ sh:sparql [
+  sh:prefixes dp:DiagnosisPrefixes ;
+  sh:message "Diagnosis cites a later observation." ;
+  sh:select """SELECT $this WHERE {
+    $this dp:asOf ?asOf ; mp:evidence ?source . ?source dp:observedOn ?day .
+    FILTER(?day > ?asOf)
+  }""" ] ;
+ sh:sparql [
+  sh:prefixes dp:DiagnosisPrefixes ;
+  sh:message "Comparison evidence must be one of the diagnosis evidence." ;
+  sh:select """SELECT $this WHERE {
+   $this dp:comparisonEvidence ?e . FILTER NOT EXISTS { $this mp:evidence ?e }
+  }""" ] ;
+ sh:sparql [
+  sh:prefixes dp:DiagnosisPrefixes ;
+  sh:message "Diagnosis evidence must be cited by its blocker." ;
+  sh:select """SELECT $this WHERE {
+   $this dp:diagnoses ?b ; mp:evidence ?e . FILTER NOT EXISTS { ?b mp:evidence ?e }
+  }""" ] ;
+ sh:sparql [
+  sh:prefixes dp:DiagnosisPrefixes ;
+  sh:message "Decision requirement must match the blocker." ;
+  sh:select """SELECT $this WHERE {
+   $this dp:diagnoses ?b ; dp:basisKind ?kind . ?b dp:needsUserDecision ?needs .
+   FILTER((?kind = "DECISION_REQUIRED" && ?needs != true) || (?kind != "DECISION_REQUIRED" && ?needs = true))
+  }""" ] .
 
 dp:RouteOptionShape a sh:NodeShape ; sh:targetClass dp:RouteOption ;
  sh:property [ sh:path rdfs:label ; sh:minCount 1 ; sh:maxCount 1 ; sh:minLength 1 ] ;

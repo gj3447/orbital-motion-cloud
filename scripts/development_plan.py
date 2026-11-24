@@ -1,5 +1,6 @@
 """Read-only development plan checks and queries. Never starts work or grants authority."""
 import argparse
+from datetime import date
 import hashlib
 import json
 import os
@@ -14,10 +15,11 @@ NS = "urn:omc:development-plan:"
 VOCAB = "https://gj3447.github.io/orbital_motion_cloud/development-plan/v1/"
 MP = "https://gj3447.github.io/orbital_motion_cloud/memory-plan/v1/"
 COMMON = {"id", "type", "label", "authority"}
+BINDING_COUNTS = ("comparedRequests", "originalMatches", "runnerChangeMatches", "metadataControlMatches")
 FIELDS = {
  "prov:SoftwareAgent": set(),
  "Owner": {"repository"},
- "SourceArtifact": {"sourceKind","sourceStatus","path","sha256","bytes","locator","quote","command","observedOn","result"},
+ "SourceArtifact": {"sourceKind","sourceStatus","path","sha256","bytes","locator","quote","command","observedOn","result",*BINDING_COUNTS},
  "DefinitionElement": {"elementKind","developmentScope","derivedFrom"},
  "ExistingWork": {"graphPath","externalPlan","externalIds","identityMerge"},
  "WorkItem": {"status","relationshipStatus","ordinal","assignedTo","dependsOn","realizes","delegatesTo","evidence","derivedFrom","attributedTo","executionClass","targetPaths","inputContract","expectsOutput","requiresOutput","acceptance","budget","onFailure","stopWhen","userDecision","implementationUnits"},
@@ -27,22 +29,26 @@ FIELDS = {
  "CompetencyQuestion": {"sparql","expectedIds"},
  "Plan": {"status","executionStatus","runtimeEffects","recordedAt","workItems","derivedFrom","attributedTo","scope","description"},
  "RoleBoundary": {"owner","checkout","responsibilities","excludes","ownsPaths","derivedFrom"},
- "StatusObservation": {"observes","progress","observedOn","summary","evidence","blockedBy","attributedTo"},
+ "StatusObservation": {"observes","progress","observedOn","summary","evidence","blockedBy","verificationGaps","historicalBlockers","attributedTo"},
  "Blocker": {"blockerKind","needsUserDecision","actor","evidence","detail","attributedTo"},
+ "BlockerDiagnosis": {"diagnoses","basisKind","timeScope","asOf","affectedOperation","symptom","mechanism","comparisonEvidence","nextCheck","clearWhen","evidence","attributedTo"},
  "RouteOption": {"forWork","optionStatus","host","reason","addresses","conflictsWith","decidedBy","attributedTo"},
 }
 REFS = {"assignedTo":"Owner","dependsOn":"WorkItem","realizes":"DefinitionElement","delegatesTo":"ExistingWork",
  "acceptance":"AcceptanceCriterion","evidence":"SourceArtifact","expectsOutput":"OutputContract","requiresOutput":"OutputContract",
  "expectedProducer":"WorkItem","workItems":"WorkItem","derivedFrom":"SourceArtifact","attributedTo":"prov:SoftwareAgent","owner":"Owner",
  "implementationUnits":"ImplementationUnit","implementsWork":"WorkItem","unitOwner":"Owner","unitDependsOn":"ImplementationUnit",
- "blockedBy":"Blocker","forWork":"WorkItem","addresses":"Blocker","conflictsWith":"SourceArtifact","actor":"Owner","decidedBy":"SourceArtifact"}
+ "blockedBy":"Blocker","verificationGaps":"Blocker","historicalBlockers":"Blocker","forWork":"WorkItem","addresses":"Blocker","conflictsWith":"SourceArtifact","actor":"Owner","decidedBy":"SourceArtifact",
+ "diagnoses":"Blocker","comparisonEvidence":"SourceArtifact"}
 # A source keeps the authority of what it is; a label or summary never raises it.
 SOURCE_AUTHORITY = {"USER_MESSAGE":"USER_PRIMARY","ARCHIVE_DOCUMENT":"SOURCE_DOCUMENT","RECORD_WITH_USER_QUOTE":"SECONDARY_AI","OWNER_DOCUMENT":"SECONDARY_AI","LIVE_OBSERVATION":"SECONDARY_AI"}
 CLASSES = {"DELEGATED_PLAN","OWNER_RUNTIME_CHANGE","MEASUREMENT","PROPOSAL"}
 IMPLEMENTATION_STATUS = {"IMPLEMENTED","IN_PROGRESS","PLANNED"}
 # Progress is observed, never accepted: completion needs an evaluated acceptance this plan does not hold.
 PROGRESS = {"NOT_STARTED","PREPARED","PARTIAL","BLOCKED"}
-BLOCKER_KINDS = {"MEMORY_PRESSURE","HARDWARE_CAPACITY","USER_DECISION","OWNER_BOUNDARY"}
+BLOCKER_KINDS = {"MEMORY_PRESSURE","HARDWARE_CAPACITY","USER_DECISION","OWNER_BOUNDARY","ROUTE_REACHABILITY","VERIFICATION_PREREQUISITE"}
+BASIS_KINDS = {"REPRODUCED","OBSERVED_GATE","CAUSE_UNKNOWN","EVIDENCE_GAP","DECISION_REQUIRED"}
+TIME_SCOPES = {"AS_OF_RECORD","HISTORICAL_ONLY"}
 OPTION_STATUS = {"RECOMMENDED","ALTERNATIVE","NOT_RECOMMENDED","EXCLUDED"}
 def require(ok, message):
  if not ok: raise ValueError(message)
@@ -71,7 +77,7 @@ def model_check(model):
  for k,v in context.items():
   require(not isinstance(v,list),"Context arrays unsupported")
   if isinstance(v,dict):require(set(v)<={"@id","@type"},"Remote/nested context forbidden")
- rows=model["@graph"];require(isinstance(rows,list) and 1<=len(rows)<=150,"Node bound")
+ rows=model["@graph"];require(isinstance(rows,list) and 1<=len(rows)<=256,"Node bound")
  nodes={}
  for row in rows:
   require(isinstance(row,dict),"Node object")
@@ -176,6 +182,9 @@ def model_check(model):
    require(n.get("identityMerge") is False and n.get("externalIds") and isinstance(n.get("externalPlan"),str),"Existing work reference")
   if kind=="SourceArtifact":
    status=n.get("sourceStatus")
+   if any(key in n for key in BINDING_COUNTS):
+    require(n.get("sourceKind")=="LIVE_OBSERVATION" and all(type(n.get(k)) is int for k in BINDING_COUNTS)
+            and all(0 <= n[k] <= n["comparedRequests"] for k in BINDING_COUNTS), "Invalid binding comparison counts")
    require(status in {"PINNED_BYTES","LIVE_PATH","INLINE_QUOTE","POINT_IN_TIME"},"Source status")
    if status=="INLINE_QUOTE":require(n.get("quote") and "path" not in n,"Inline quote")
    elif status!="POINT_IN_TIME":
@@ -187,11 +196,15 @@ def model_check(model):
    q=n.get("sparql","")
    require("SELECT" in q and not re.search(r"\b(SERVICE|FROM|LOAD|INSERT|DELETE|CREATE|CLEAR|DROP|MOVE|COPY|ADD)\b",q,re.I),"Read-only bounded SELECT required")
    require(isinstance(n.get("expectedIds"),list) and set(n["expectedIds"])<=nodes.keys(),"Question answers")
- status_check(rows,nodes,plan,used_sources)
+ diagnosis_profile="BlockerDiagnosis" in context
+ if not diagnosis_profile:
+  require(not any(n["type"]=="BlockerDiagnosis" or "verificationGaps" in n or "historicalBlockers" in n for n in rows),
+          "Diagnosis context missing")
+ status_check(rows,nodes,plan,used_sources,diagnosis_profile)
  require({n["id"] for n in rows if n["type"]=="SourceArtifact"}==used_sources,"Unused source")
  return nodes
 
-def status_check(rows, nodes, plan, used_sources):
+def status_check(rows, nodes, plan, used_sources, diagnosis_profile):
  """Observed state stays beside the plan: it never edits a work's PLANNED status or its acceptance."""
  observed={}
  for n in rows:
@@ -202,7 +215,7 @@ def status_check(rows, nodes, plan, used_sources):
    require(re.fullmatch(r"\d{4}-\d{2}-\d{2}",n.get("observedOn","")),"Observation day")
   elif kind=="SourceArtifact":
    require(not {"command","result","observedOn"}&set(n) and n["sourceStatus"]!="POINT_IN_TIME","Only a live observation is point-in-time")
-  if kind in {"StatusObservation","Blocker","RouteOption"}:
+  if kind in {"StatusObservation","Blocker","BlockerDiagnosis","RouteOption"}:
    require(n.get("attributedTo"),"Unattributed "+kind)
   if kind=="StatusObservation":
    target=n.get("observes")
@@ -210,13 +223,40 @@ def status_check(rows, nodes, plan, used_sources):
    require(target not in observed,"More than one current observation: "+target);observed[target]=n
    require(n.get("progress") in PROGRESS,"Unproven completion: "+n["id"])
    require(re.fullmatch(r"\d{4}-\d{2}-\d{2}",n.get("observedOn","")) and n.get("summary") and n.get("evidence"),"Observation day/summary/evidence")
-   require(isinstance(n.get("blockedBy"),list),"Observation blockers")
+   for field in ("blockedBy","verificationGaps","historicalBlockers"):
+    require(isinstance(n.get(field,[]),list),"Observation blockers")
+   current=set(n["blockedBy"]);gaps=set(n.get("verificationGaps",[]));historical=set(n.get("historicalBlockers",[]))
+   require(not (current&gaps or current&historical or gaps&historical),"Observation blocker scope overlaps")
    require((n["progress"]=="BLOCKED")<=bool(n["blockedBy"]),"Blocked without a blocker: "+n["id"])
    used_sources.update(n["evidence"])
   if kind=="Blocker":
    require(n.get("blockerKind") in BLOCKER_KINDS and isinstance(n.get("needsUserDecision"),bool),"Blocker kind")
    require(n["blockerKind"]!="USER_DECISION" or n["needsUserDecision"],"User decision blocker must wait for the user")
    require(n.get("actor") and n.get("evidence") and n.get("detail"),"Blocker actor/evidence/detail")
+   used_sources.update(n["evidence"])
+  if kind=="BlockerDiagnosis":
+   blocker=n.get("diagnoses")
+   require(isinstance(blocker,str) and blocker in nodes and nodes[blocker]["type"]=="Blocker","Diagnosis blocker")
+   basis=n.get("basisKind");scope=n.get("timeScope")
+   require(basis in BASIS_KINDS and scope in TIME_SCOPES,"Diagnosis basis or time scope")
+   require(re.fullmatch(r"\d{4}-\d{2}-\d{2}",n.get("asOf","")),"Diagnosis day")
+   as_of=date.fromisoformat(n["asOf"])
+   for field in ("affectedOperation","symptom","nextCheck","clearWhen"):
+    require(isinstance(n.get(field),str) and n[field].strip(),"Diagnosis "+field)
+   require(isinstance(n.get("evidence"),list) and n["evidence"],"Diagnosis evidence")
+   require(set(n["evidence"])<=set(nodes[blocker]["evidence"]),"Diagnosis evidence must be blocker evidence")
+   require(all(date.fromisoformat(nodes[k]["observedOn"])<=as_of for k in n["evidence"] if "observedOn" in nodes[k]),
+           "Diagnosis cites a later observation")
+   mechanism=n.get("mechanism");comparison=n.get("comparisonEvidence")
+   if basis=="REPRODUCED":
+    require(isinstance(mechanism,str) and mechanism.strip() and comparison in n["evidence"],"Reproduced diagnosis needs mechanism and comparison")
+    sample=nodes[comparison]
+    if "comparedRequests" in sample:
+     require(sample["originalMatches"]==sample["metadataControlMatches"]==sample["comparedRequests"]
+             and sample["runnerChangeMatches"]<sample["originalMatches"],"Binding comparison does not isolate runner change")
+   else:
+    require("mechanism" not in n and "comparisonEvidence" not in n,"Only reproduced diagnosis carries mechanism")
+   require((basis=="DECISION_REQUIRED")==nodes[blocker]["needsUserDecision"],"Decision diagnosis must match blocker")
    used_sources.update(n["evidence"])
   if kind=="RouteOption":
    require(n.get("optionStatus") in OPTION_STATUS and n.get("forWork") and n.get("addresses") and n.get("reason") and n.get("host"),"Route option")
@@ -232,10 +272,23 @@ def status_check(rows, nodes, plan, used_sources):
  works={n["id"] for n in rows if n["type"]=="WorkItem"}
  require(set(observed)==works|{plan["id"]},"Status coverage")
  blockers={n["id"] for n in rows if n["type"]=="Blocker"}
- cited={b for n in observed.values() for b in n["blockedBy"]}|{b for n in rows if n["type"]=="RouteOption" for b in n["addresses"]}
+ diagnosis_rows=[n for n in rows if n["type"]=="BlockerDiagnosis"]
+ diagnoses={n["diagnoses"]:n for n in diagnosis_rows}
+ if diagnosis_profile:
+  require(set(diagnoses)==blockers and len(diagnosis_rows)==len(blockers),"Every blocker needs one diagnosis")
+ cited={b for n in observed.values() for field in ("blockedBy","verificationGaps","historicalBlockers") for b in n.get(field,[])}|{b for n in rows if n["type"]=="RouteOption" for b in n["addresses"]}
  require(blockers==cited,"Unused blocker")
  for option in (n for n in rows if n["type"]=="RouteOption"):
-  require(set(option["addresses"])<=set(observed[option["forWork"]]["blockedBy"]),"Option addresses a blocker its work does not have: "+option["id"])
+  scope=observed[option["forWork"]]
+  known={uid for field in ("blockedBy","verificationGaps","historicalBlockers") for uid in scope.get(field,[])}
+  require(set(option["addresses"])<=known,"Option addresses a blocker its work does not have: "+option["id"])
+ for observation in (observed.values() if diagnosis_profile else ()):
+  for blocker in observation["blockedBy"]:
+   require(diagnoses[blocker]["timeScope"]=="AS_OF_RECORD","Current blocker must have current diagnosis")
+  for blocker in observation.get("verificationGaps",[]):
+   require(diagnoses[blocker]["basisKind"]=="EVIDENCE_GAP" and diagnoses[blocker]["timeScope"]=="AS_OF_RECORD","Verification gap diagnosis")
+  for blocker in observation.get("historicalBlockers",[]):
+   require(diagnoses[blocker]["timeScope"]=="HISTORICAL_ONLY","Historical blocker diagnosis")
  for work in works:
   recommended=[n for n in rows if n["type"]=="RouteOption" and n["forWork"]==work and n["optionStatus"]=="RECOMMENDED"]
   require(len(recommended)<=1,"More than one recommended option: "+work)
@@ -332,12 +385,17 @@ def dataset(model):
  model_check(model)
  # No remote contexts, imports or SPARQL SERVICE are accepted by model_check.
  return Graph().parse(data=json.dumps(model),format="json-ld")
-def shape_check(data, shapes=ROOT/SHAPES):
+def shape_check(data, shapes=ROOT/SHAPES, *, diagnosis_profile=True):
  from rdflib import Graph,URIRef,RDF
+ from rdflib.namespace import SH
  from pyshacl import validate
  schema=Graph().parse(shapes,format="turtle")
  targets={name:len(set(data.subjects(RDF.type,URIRef(iri)))) for name,iri in (("work",MP+"WorkItem"),("implementation",VOCAB+"ImplementationUnit"),("definition",VOCAB+"DefinitionElement"),("existing",VOCAB+"ExistingWork"),("role",VOCAB+"RoleBoundary"),
-  ("observation",VOCAB+"StatusObservation"),("blocker",VOCAB+"Blocker"),("option",VOCAB+"RouteOption"))}
+  ("observation",VOCAB+"StatusObservation"),("blocker",VOCAB+"Blocker"),("diagnosis",VOCAB+"BlockerDiagnosis"),("option",VOCAB+"RouteOption"))}
+ if not diagnosis_profile:
+  # Earlier snapshots had blocker records without a diagnosis contract.
+  targets.pop("diagnosis")
+  schema.remove((URIRef(VOCAB+"DiagnosisCoverageShape"),SH.targetClass,URIRef(VOCAB+"Blocker")))
  require(all(targets.values()),"SHACL target coverage")
  conforms,_,report=validate(data,shacl_graph=schema,inference="none",advanced=False,do_owl_imports=False)
  return {"conforms":bool(conforms),"targets":targets,"triples":len(data),"report":str(report) if not conforms else None}
@@ -352,7 +410,7 @@ def questions(model, name=None):
  require(answers,"Unknown query")
  return answers
 def check(model, root=ROOT):
- nodes=model_check(model);shapes=shape_check(dataset(model))
+ nodes=model_check(model);shapes=shape_check(dataset(model),diagnosis_profile="BlockerDiagnosis" in model["@context"])
  require(shapes["conforms"],shapes["report"])
  return {"status":"PASS","scope":"LOCAL_PLAN_STRUCTURE_RDF_SHACL_EXACT_QUERY_ANSWERS_SOURCE_BYTES_DELEGATED_UIDS_ROLE_PATHS_AND_RECORDED_STATUS; observations are not re-read live","nodes":len(nodes),"shacl":shapes,
   "questions":len(questions(model)),"sources":verify_sources(model,root),"delegatedWork":verify_delegations(model,root),"roles":verify_roles(model,root),"execution":"NOT_STARTED","runtimeEffects":False}
@@ -363,8 +421,49 @@ def status(model):
   target=nodes[n["observes"]]
   rows.append({"work":target["id"],"label":target["label"],"progress":n["progress"],"observedOn":n["observedOn"],"summary":n["summary"],
    "blockers":[{"id":b,"label":nodes[b]["label"],"kind":nodes[b]["blockerKind"],"needsUserDecision":nodes[b]["needsUserDecision"]} for b in n["blockedBy"]],
+   "verificationGaps":n.get("verificationGaps",[]),"historicalBlockers":n.get("historicalBlockers",[]),
    "options":[{"id":o["id"],"label":o["label"],"status":o["optionStatus"],"decidedByUser":bool(o.get("decidedBy")),"reason":o["reason"]} for o in nodes.values() if o["type"]=="RouteOption" and o["forWork"]==target["id"]]})
  return {"scope":"RECORDED_OBSERVATIONS; rerun the cited commands for a current reading","items":rows}
+
+def diagnose(model, name=None):
+ """Resolve each scoped blocker back to its diagnosis, clearance test and source records."""
+ nodes = model_check(model)
+ require("BlockerDiagnosis" in model["@context"], "This plan revision predates recorded diagnoses; use status")
+ works = sorted((n for n in nodes.values() if n["type"] == "WorkItem"), key=lambda n: n["ordinal"])
+ if name is not None:
+  works = [work for work in works if name in (work["id"], work["id"].removeprefix(NS))]
+  require(works, "Unknown work item: " + name)
+ observations = {n["observes"]: n for n in nodes.values() if n["type"] == "StatusObservation"}
+ findings = {n["diagnoses"]: n for n in nodes.values() if n["type"] == "BlockerDiagnosis"}
+
+ def describe(uid):
+  blocker = nodes[uid]
+  finding = findings[uid]
+  owner = nodes[blocker["actor"]]
+  row = {"id": uid, "label": blocker["label"], "diagnosis": finding["id"],
+         "owner": {"id": owner["id"], "label": owner["label"]},
+         "needsUserDecision": blocker["needsUserDecision"], "authority": finding["authority"]}
+  for key in ("basisKind", "timeScope", "asOf", "affectedOperation", "symptom", "mechanism",
+              "nextCheck", "clearWhen", "comparisonEvidence"):
+   if key in finding:
+    row[key] = finding[key]
+  row["evidence"] = [{key: nodes[src][key] for key in
+                      ("id", "label", "sourceStatus", "authority", "observedOn", "path", "locator",
+                       "sha256", "command", "result", "quote", *BINDING_COUNTS) if key in nodes[src]}
+                     for src in finding["evidence"]]
+  return row
+
+ items = []
+ for work in works:
+  observation = observations[work["id"]]
+  item = {"work": work["id"], "label": work["label"], "progress": observation["progress"],
+          "observationDate": observation["observedOn"]}
+  for output, relation in (("blockers", "blockedBy"), ("verificationGaps", "verificationGaps"),
+                           ("historicalBlockers", "historicalBlockers")):
+   item[output] = [describe(uid) for uid in observation.get(relation, [])]
+  items.append(item)
+ return {"schema": "omc-blocker-diagnosis/1", "scope": "RECORDED_DIAGNOSES", "items": items}
+
 
 def development(model):
  """List owner-scoped implementation, measurement and decision work with its contract."""
@@ -392,6 +491,7 @@ def development(model):
     "acceptance":{"id":acceptance["id"],"successCondition":acceptance["successCondition"],"negativeCases":acceptance["negativeCases"]},
     "observation":{"progress":observation["progress"],"observedOn":observation["observedOn"],"summary":observation["summary"]},
     "blockers":[{"id":uid,"label":nodes[uid]["label"],"needsUserDecision":nodes[uid]["needsUserDecision"]} for uid in observation["blockedBy"]],
+    "verificationGaps":observation.get("verificationGaps",[]),"historicalBlockers":observation.get("historicalBlockers",[]),
     "sources":[source(uid) for uid in work["evidence"]],
     "implementationUnits":[{"id":uid,"label":nodes[uid]["label"],"status":nodes[uid]["implementationStatus"],
       "targetPaths":nodes[uid]["targetPaths"],"completion":nodes[uid]["completion"],
@@ -405,13 +505,14 @@ def development(model):
 
 def main():
  parser=argparse.ArgumentParser(description=__doc__)
- parser.add_argument("command",choices=["check","query","show","status","development","export"])
+ parser.add_argument("command",choices=["check","query","show","status","development","diagnose","export"])
  parser.add_argument("name",nargs="?")
  parser.add_argument("--graph",type=Path,default=ROOT/GRAPH)
  args=parser.parse_args();model=load(args.graph)
  if args.command=="check":value=check(model)
  elif args.command=="query":value=questions(model,args.name)
  elif args.command=="status":value=status(model)
+ elif args.command=="diagnose":value=diagnose(model,args.name)
  elif args.command=="development":value=development(model)
  elif args.command=="show":
   nodes=model_check(model);require(NS+str(args.name) in nodes,"Unknown node");value=nodes[NS+args.name]
