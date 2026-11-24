@@ -24,6 +24,8 @@ export const CONTEXT={
  basedOn:{'@type':'@id'},needs:{'@type':'@id'},evaluatedBy:{'@type':'@id'},realizedBy:{'@type':'@id'},
  component:{'@type':'@id'},capability:{'@type':'@id'},owner:{'@type':'@id'},
  from:{'@type':'@id'},to:{'@type':'@id'},guard:{'@type':'@id'},targets:{'@type':'@id'},
+ system:{'@type':'@id'},atLevel:{'@type':'@id'},appliesTo:{'@type':'@id'},
+ interfacesWith:{'@type':'@id'},informs:{'@type':'@id'},
  bytes:{'@type':'xsd:integer'},recordedAt:{'@type':'xsd:dateTime'},expectedRows:{'@type':'@json'}
 };
 const COMMON=['id','type','label','authority','status','derivedFrom','attributedTo'];
@@ -31,7 +33,7 @@ const FIELDS={
  Architecture:['version','scope','executionAuthorized','runtimeIntegrated','effectValidated','liveKgPublished','recordedAt'],
  Agent:['role'],Owner:['ownerKey','repository'],
  SourceArtifact:['artifactKind','storedBy','path','sha256','bytes','ownerWorkId','ownerArtifactKind','ownerCommit'],
- Statement:['quote','quotedFrom'],
+ Statement:['quote','quotedFrom','recordedAt'],
  ExistingClaim:['projectionOf','originalType','qualification'],
  Motivation:['audience','benefit','condition','alternative','basedOn','needs','evaluatedBy'],
  Component:['externalUid','selection'],Capability:['integrationState','effectState','realizedBy','evaluatedBy'],
@@ -41,16 +43,59 @@ const FIELDS={
  Evaluation:['baseline','metric','criterion','falsifier'],
  Gap:['targets','detail','nextAction','evaluatedBy'],
  DesignDecision:['component','decision','rationale','basedOn'],
+ SystemScope:['component','model','scope','integrationState','basedOn'],
+ OperatingLevel:['system','levelKind','scope','basedOn'],
+ ParticipationDomain:['system','domainKind','permissionState','condition','guard','basedOn'],
+ OperatingContract:['atLevel','component','interfacesWith','appliesTo','needs','guard','evaluatedBy','rationale','basedOn'],
+ ResearchReference:['paperId','uri','pageRange','sha256','informs','rationale','basedOn'],
+ ReportedObservation:['excerpt','scope','informs','basedOn'],
  CompetencyQuestion:['sparql','expectedRows']
 };
 const TYPES=Object.keys(FIELDS);
 const REF_TYPES={
  derivedFrom:['SourceArtifact'],attributedTo:['Agent'],storedBy:['Owner'],quotedFrom:['SourceArtifact'],projectionOf:['SourceArtifact'],
  basedOn:['SourceArtifact','Statement','ExistingClaim'],needs:['Capability'],evaluatedBy:['Evaluation'],realizedBy:['SourceArtifact'],
- component:['Component'],capability:['Capability'],owner:['Owner'],from:['Capability'],to:['Capability'],guard:['Invariant'],targets:['Capability']
+ component:['Component'],capability:['Capability'],owner:['Owner'],from:['Capability'],to:['Capability'],guard:['Invariant'],targets:['Capability'],
+ system:['SystemScope'],atLevel:['OperatingLevel'],appliesTo:['ParticipationDomain'],
+ interfacesWith:['Component'],informs:['OperatingContract']
 };
-const ONE=new Set(['storedBy','quotedFrom','projectionOf','component','capability','owner','from','to']);
+const ONE=new Set(['storedBy','quotedFrom','projectionOf','component','capability','owner','from','to','system','atLevel']);
 const AI_TYPES=new Set(TYPES.filter(t=>!['SourceArtifact','Statement'].includes(t)));
+const LEVEL_KINDS=['HOST','PEER','CLUSTER','MESH'];
+const DOMAIN_PERMISSIONS={DW_PRIVATE:'EXPLICIT_SCOPED_DECISION',METAHUMO_COMPANY:'OWNER_POLICY_REQUIRED',METAHUMO_PUBLIC:'USER_DECISION_OPEN'};
+const nonempty=value=>typeof value==='string'&&value.trim().length>0;
+
+function validateOsModel(nodes){
+ const scopes=[...nodes.values()].filter(n=>n.type==='SystemScope');
+ assert.equal(scopes.length,1,'Exactly one OS definition');
+ const [scope]=scopes;
+ const [assertion]=list(scope.basedOn);
+ assert(nodes.get(scope.component)?.externalUid==='github:repo:1403344489'&&scope.model==='MULTI_CLUSTER_P2P_OS'&&
+  scope.status==='USER_DEFINED_SCOPE'&&nonempty(scope.scope)&&scope.integrationState==='NOT_VERIFIED'&&
+  list(scope.basedOn).length===1&&nodes.get(assertion)?.type==='Statement'&&nodes.get(assertion)?.authority==='USER_PRIMARY',
+ 'OS definition requires the OMC identity and its primary statement');
+ const scoped=(type,key)=>[...nodes.values()].filter(n=>n.type===type).map(n=>{
+  assert(n.system===scope.id&&n.status==='PROPOSED'&&list(n.basedOn).length,'OS scope reference required');
+  return n[key];
+ }).sort();
+ assert.deepEqual(scoped('OperatingLevel','levelKind'),[...LEVEL_KINDS].sort(),'Operating levels must be complete and distinct');
+ assert.deepEqual(scoped('ParticipationDomain','domainKind'),Object.keys(DOMAIN_PERMISSIONS).sort(),'Participation domains must be complete and distinct');
+ for(const n of nodes.values()){
+  if(n.type==='OperatingLevel')assert(nonempty(n.scope),'Operating level scope required');
+  if(n.type==='ParticipationDomain')assert(n.permissionState===DOMAIN_PERMISSIONS[n.domainKind]&&nonempty(n.condition)&&list(n.guard).length,
+   'Participation boundary is not an access grant');
+  if(n.type==='OperatingContract')assert(n.status==='PROPOSED'&&n.atLevel&&n.component&&nonempty(n.rationale)&&
+   ['appliesTo','needs','guard','evaluatedBy','basedOn'].every(p=>list(n[p]).length),'Incomplete OS contract');
+  if(['ResearchReference','ReportedObservation'].includes(n.type)){
+   const [source]=list(n.basedOn);
+   assert(n.status==='SOURCE_REPORTED'&&list(n.basedOn).length===1&&nodes.get(source)?.artifactKind==='RESEARCH'&&
+    list(n.informs).length,'OS evidence must reference a pinned research artifact and a contract');
+  }
+  if(n.type==='ResearchReference')assert(/^P\d{2}$/.test(n.paperId)&&/^https:\/\/[^\s()]+#page=[1-9]\d*$/.test(n.uri)&&
+   /^[a-f0-9]{64}$/.test(n.sha256)&&nonempty(n.pageRange)&&nonempty(n.rationale),'Invalid paper reference');
+  if(n.type==='ReportedObservation')assert(nonempty(n.excerpt)&&nonempty(n.scope),'Observation requires excerpt and scope');
+ }
+}
 export function validateModel(m){
  assert.deepEqual(Object.keys(m).sort(),['@context','@graph'],'Unknown envelope');
  assert.deepEqual(m['@context'],CONTEXT,'Only the inline owner context is accepted');
@@ -101,6 +146,7 @@ export function validateModel(m){
    assert(Array.isArray(n.expectedRows)&&n.expectedRows.length&&n.expectedRows.every(r=>r.id&&Object.values(r).every(v=>typeof v==='string')),'Exact question answers required');
   }
  }
+ validateOsModel(nodes);
  return nodes;
 }
 export async function loadModel(root=ROOT){const bytes=await readFile(join(root,GRAPH));assert(bytes.length<=1024*1024,'Model byte bound');const m=JSON.parse(bytes);validateModel(m);return m;}
@@ -127,6 +173,15 @@ export async function verifySources(m,roots=ownerRoots()){
    const old=JSON.parse(raw.get(n.projectionOf));const candidates=old.nodes.filter(x=>x.uid===n.id);assert(candidates.length===1,'Prior identity missing or duplicated');const a=candidates[0];
    assert(a.label===n.label&&a.type===n.originalType&&a.authority===n.authority&&a.epistemic_state===n.status&&(a.qualification||a.text)===n.qualification,'Prior claim projection changed meaning: '+n.id);
   }
+  if(n.type==='ResearchReference'){
+   const source=raw.get(list(n.basedOn)[0]).toString('utf8');
+   const rows=source.split('\n').filter(row=>row.startsWith('| '+n.paperId+' |'));
+   const expected='| '+n.paperId+' | '+n.label+' | '+n.pageRange+' | [PDF]('+n.uri+') |';
+   assert(rows.length===2&&rows.includes(expected)&&rows.some(row=>row.endsWith('| `'+n.sha256+'` |')),
+    'Paper reference differs from pinned literature: '+n.id);
+  }
+  if(n.type==='ReportedObservation')assert(raw.get(list(n.basedOn)[0]).toString('utf8').includes(n.excerpt),
+   'Reported observation differs from source: '+n.id);
  }
  return {status:'MATCH',files:raw.size,bytes:size};
 }
@@ -157,12 +212,14 @@ export async function check(m,root=ROOT){
   scope:'OWNER_LOCAL_JSONLD_RDF_SHACL_SPARQL_AND_SOURCE_PINS; NOT_RUNTIME_OR_EFFECT_PROOF',executionAuthorized:false,runtimeIntegrated:false,liveKgPublished:false};
 }
 export function explain(m,id){
- const nodes=validateModel(m),target=nodes.get(id)||nodes.get(NS+'reason:'+id)||nodes.get(NS+'decision:'+id);assert(target,'Unknown subject');
+ const nodes=validateModel(m),target=nodes.get(id)||nodes.get(NS+id)||nodes.get(NS+'reason:'+id)||nodes.get(NS+'decision:'+id);assert(target,'Unknown subject');
  const seen=new Set(),queue=[target.id];
  while(queue.length){
   const key=queue.shift();if(seen.has(key))continue;seen.add(key);const n=nodes.get(key);
-  for(const p of ['basedOn','quotedFrom','projectionOf','needs','evaluatedBy','realizedBy','derivedFrom','storedBy','owner','component','capability'])queue.push(...list(n[p]));
+  for(const p of ['basedOn','quotedFrom','projectionOf','needs','evaluatedBy','realizedBy','derivedFrom','storedBy','owner','component',
+   'capability','system','atLevel','appliesTo','interfacesWith','guard','informs'])queue.push(...list(n[p]));
   if(n.type==='Capability')queue.push(...[...nodes.values()].filter(x=>x.type==='RoleBinding'&&x.capability===n.id).map(x=>x.id));
+  if(n.type==='OperatingContract')queue.push(...[...nodes.values()].filter(x=>list(x.informs).includes(n.id)).map(x=>x.id));
  }
  return {subject:target,records:[...seen].sort().map(k=>nodes.get(k)),executionAuthorized:false};
 }

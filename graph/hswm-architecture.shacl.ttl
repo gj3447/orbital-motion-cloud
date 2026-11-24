@@ -12,15 +12,22 @@ ag:Statement rdfs:subClassOf prov:Entity .
 ag:Agent rdfs:subClassOf prov:Agent .
 ag:quotedFrom rdfs:domain ag:Statement ; rdfs:range ag:SourceArtifact .
 ag:projectionOf rdfs:domain ag:ExistingClaim ; rdfs:range ag:SourceArtifact .
-ag:needs rdfs:domain ag:Motivation ; rdfs:range ag:Capability .
+ag:needs rdfs:range ag:Capability .
 ag:from rdfs:domain ag:Interaction ; rdfs:range ag:Capability .
 ag:to rdfs:domain ag:Interaction ; rdfs:range ag:Capability .
-ag:guard rdfs:domain ag:Interaction ; rdfs:range ag:Invariant .
+ag:guard rdfs:range ag:Invariant .
+ag:system rdfs:range ag:SystemScope .
+ag:atLevel rdfs:domain ag:OperatingContract ; rdfs:range ag:OperatingLevel .
+ag:appliesTo rdfs:domain ag:OperatingContract ; rdfs:range ag:ParticipationDomain .
+ag:interfacesWith rdfs:domain ag:OperatingContract ; rdfs:range ag:Component .
+ag:informs rdfs:range ag:OperatingContract .
 
 ag:CommonShape a sh:NodeShape ;
  sh:targetClass ag:Architecture, ag:Agent, ag:Owner, ag:SourceArtifact, ag:Statement,
   ag:ExistingClaim, ag:Motivation, ag:Component, ag:Capability, ag:RoleBinding,
-  ag:Interaction, ag:Invariant, ag:Evaluation, ag:Gap, ag:DesignDecision, ag:CompetencyQuestion ;
+  ag:Interaction, ag:Invariant, ag:Evaluation, ag:Gap, ag:DesignDecision, ag:CompetencyQuestion,
+  ag:SystemScope, ag:OperatingLevel, ag:ParticipationDomain, ag:OperatingContract,
+  ag:ResearchReference, ag:ReportedObservation ;
  sh:nodeKind sh:IRI ;
  sh:property [ sh:path rdfs:label ; sh:datatype xsd:string ; sh:minLength 1 ; sh:minCount 1 ; sh:maxCount 1 ] ;
  sh:property [ sh:path ag:authority ; sh:in ("USER_PRIMARY" "SOURCE_DOCUMENT" "SECONDARY_AI") ; sh:minCount 1 ; sh:maxCount 1 ] ;
@@ -30,7 +37,9 @@ ag:CommonShape a sh:NodeShape ;
 ag:InterpretationShape a sh:NodeShape ;
  sh:targetClass ag:Architecture, ag:Agent, ag:Owner, ag:ExistingClaim, ag:Motivation,
   ag:Component, ag:Capability, ag:RoleBinding, ag:Interaction, ag:Invariant,
-  ag:Evaluation, ag:Gap, ag:DesignDecision, ag:CompetencyQuestion ;
+  ag:Evaluation, ag:Gap, ag:DesignDecision, ag:CompetencyQuestion,
+  ag:SystemScope, ag:OperatingLevel, ag:ParticipationDomain, ag:OperatingContract,
+  ag:ResearchReference, ag:ReportedObservation ;
  sh:property [ sh:path ag:authority ; sh:hasValue "SECONDARY_AI" ; sh:maxCount 1 ] .
 
 ag:ArchitectureShape a sh:NodeShape ; sh:targetClass ag:Architecture ;
@@ -57,6 +66,7 @@ ag:SourceShape a sh:NodeShape ; sh:targetClass ag:SourceArtifact ;
 ag:StatementShape a sh:NodeShape ; sh:targetClass ag:Statement ;
  sh:property [ sh:path ag:quotedFrom ; sh:class ag:SourceArtifact ; sh:minCount 1 ; sh:maxCount 1 ] ;
  sh:property [ sh:path ag:quote ; sh:datatype xsd:string ; sh:minLength 1 ; sh:minCount 1 ; sh:maxCount 1 ] ;
+ sh:property [ sh:path ag:recordedAt ; sh:datatype xsd:dateTime ; sh:maxCount 1 ] ;
  sh:property [ sh:path ag:status ; sh:hasValue "SOURCE_ASSERTED" ; sh:maxCount 1 ] .
 
 ag:PriorShape a sh:NodeShape ; sh:targetClass ag:ExistingClaim ;
@@ -66,7 +76,8 @@ ag:PriorShape a sh:NodeShape ; sh:targetClass ag:ExistingClaim ;
  sh:property [ sh:path ag:qualification ; sh:datatype xsd:string ; sh:minLength 1 ; sh:minCount 1 ; sh:maxCount 1 ] .
 
 ag:EvidenceShape a sh:NodeShape ;
- sh:targetClass ag:Motivation, ag:RoleBinding, ag:Interaction, ag:DesignDecision ;
+ sh:targetClass ag:Motivation, ag:RoleBinding, ag:Interaction, ag:DesignDecision,
+  ag:OperatingLevel, ag:ParticipationDomain, ag:OperatingContract ;
  sh:property [ sh:path ag:basedOn ; sh:minCount 1 ; sh:or (
   [ sh:class ag:SourceArtifact ] [ sh:class ag:Statement ] [ sh:class ag:ExistingClaim ] ) ] .
 
@@ -131,3 +142,61 @@ ag:DecisionShape a sh:NodeShape ; sh:targetClass ag:DesignDecision ;
 ag:QuestionShape a sh:NodeShape ; sh:targetClass ag:CompetencyQuestion ;
  sh:property [ sh:path ag:sparql ; sh:datatype xsd:string ; sh:pattern "^SELECT" ; sh:minCount 1 ; sh:maxCount 1 ] ;
  sh:property [ sh:path ag:expectedRows ; sh:datatype rdf:JSON ; sh:minCount 1 ; sh:maxCount 1 ] .
+
+ag:SystemScopeShape a sh:NodeShape ; sh:targetClass ag:SystemScope ;
+ sh:property [ sh:path ag:component ; sh:class ag:Component ; sh:minCount 1 ; sh:maxCount 1 ] ;
+ sh:property [ sh:path ag:model ; sh:hasValue "MULTI_CLUSTER_P2P_OS" ; sh:maxCount 1 ] ;
+ sh:property [ sh:path ag:status ; sh:hasValue "USER_DEFINED_SCOPE" ; sh:maxCount 1 ] ;
+ sh:property [ sh:path ag:integrationState ; sh:hasValue "NOT_VERIFIED" ; sh:maxCount 1 ] ;
+ sh:property [ sh:path ag:scope ; sh:datatype xsd:string ; sh:minLength 1 ; sh:minCount 1 ; sh:maxCount 1 ] ;
+ sh:property [ sh:path ag:basedOn ; sh:minCount 1 ; sh:maxCount 1 ; sh:node [
+  sh:class ag:Statement ; sh:property [ sh:path ag:authority ; sh:hasValue "USER_PRIMARY" ] ] ] .
+
+ag:OperatingScopeShape a sh:NodeShape ; sh:targetClass ag:OperatingLevel, ag:ParticipationDomain ;
+ sh:property [ sh:path ag:system ; sh:class ag:SystemScope ; sh:minCount 1 ; sh:maxCount 1 ] ;
+ sh:property [ sh:path ag:status ; sh:hasValue "PROPOSED" ; sh:maxCount 1 ] .
+
+ag:OperatingLevelShape a sh:NodeShape ; sh:targetClass ag:OperatingLevel ;
+ sh:property [ sh:path ag:levelKind ; sh:in ("HOST" "PEER" "CLUSTER" "MESH") ; sh:minCount 1 ; sh:maxCount 1 ] ;
+ sh:property [ sh:path ag:scope ; sh:datatype xsd:string ; sh:minLength 1 ; sh:minCount 1 ; sh:maxCount 1 ] .
+
+ag:ParticipationDomainShape a sh:NodeShape ; sh:targetClass ag:ParticipationDomain ;
+ sh:property [ sh:path ag:domainKind ; sh:maxCount 1 ] ;
+ sh:property [ sh:path ag:permissionState ; sh:maxCount 1 ] ;
+ sh:or (
+  [ sh:property [ sh:path ag:domainKind ; sh:hasValue "DW_PRIVATE" ] ;
+    sh:property [ sh:path ag:permissionState ; sh:hasValue "EXPLICIT_SCOPED_DECISION" ] ]
+  [ sh:property [ sh:path ag:domainKind ; sh:hasValue "METAHUMO_COMPANY" ] ;
+    sh:property [ sh:path ag:permissionState ; sh:hasValue "OWNER_POLICY_REQUIRED" ] ]
+  [ sh:property [ sh:path ag:domainKind ; sh:hasValue "METAHUMO_PUBLIC" ] ;
+    sh:property [ sh:path ag:permissionState ; sh:hasValue "USER_DECISION_OPEN" ] ] ) ;
+ sh:property [ sh:path ag:condition ; sh:datatype xsd:string ; sh:minLength 1 ; sh:minCount 1 ; sh:maxCount 1 ] ;
+ sh:property [ sh:path ag:guard ; sh:class ag:Invariant ; sh:minCount 1 ] .
+
+ag:OperatingContractShape a sh:NodeShape ; sh:targetClass ag:OperatingContract ;
+ sh:property [ sh:path ag:status ; sh:hasValue "PROPOSED" ; sh:maxCount 1 ] ;
+ sh:property [ sh:path ag:atLevel ; sh:class ag:OperatingLevel ; sh:minCount 1 ; sh:maxCount 1 ] ;
+ sh:property [ sh:path ag:component ; sh:class ag:Component ; sh:minCount 1 ; sh:maxCount 1 ] ;
+ sh:property [ sh:path ag:interfacesWith ; sh:class ag:Component ] ;
+ sh:property [ sh:path ag:appliesTo ; sh:class ag:ParticipationDomain ; sh:minCount 1 ] ;
+ sh:property [ sh:path ag:needs ; sh:class ag:Capability ; sh:minCount 1 ] ;
+ sh:property [ sh:path ag:guard ; sh:class ag:Invariant ; sh:minCount 1 ] ;
+ sh:property [ sh:path ag:evaluatedBy ; sh:class ag:Evaluation ; sh:minCount 1 ] ;
+ sh:property [ sh:path ag:rationale ; sh:datatype xsd:string ; sh:minLength 1 ; sh:minCount 1 ] .
+
+ag:ReportedEvidenceShape a sh:NodeShape ; sh:targetClass ag:ResearchReference, ag:ReportedObservation ;
+ sh:property [ sh:path ag:status ; sh:hasValue "SOURCE_REPORTED" ; sh:maxCount 1 ] ;
+ sh:property [ sh:path ag:informs ; sh:class ag:OperatingContract ; sh:minCount 1 ] ;
+ sh:property [ sh:path ag:basedOn ; sh:minCount 1 ; sh:maxCount 1 ; sh:node [
+  sh:class ag:SourceArtifact ; sh:property [ sh:path ag:artifactKind ; sh:hasValue "RESEARCH" ] ] ] .
+
+ag:ResearchReferenceShape a sh:NodeShape ; sh:targetClass ag:ResearchReference ;
+ sh:property [ sh:path ag:paperId ; sh:pattern "^P[0-9]{2}$" ; sh:minCount 1 ; sh:maxCount 1 ] ;
+ sh:property [ sh:path ag:uri ; sh:pattern "^https://.+#page=[1-9][0-9]*$" ; sh:minCount 1 ; sh:maxCount 1 ] ;
+ sh:property [ sh:path ag:sha256 ; sh:pattern "^[a-f0-9]{64}$" ; sh:minCount 1 ; sh:maxCount 1 ] ;
+ sh:property [ sh:path ag:pageRange ; sh:datatype xsd:string ; sh:minLength 1 ; sh:minCount 1 ; sh:maxCount 1 ] ;
+ sh:property [ sh:path ag:rationale ; sh:datatype xsd:string ; sh:minLength 1 ; sh:minCount 1 ; sh:maxCount 1 ] .
+
+ag:ReportedObservationShape a sh:NodeShape ; sh:targetClass ag:ReportedObservation ;
+ sh:property [ sh:path ag:excerpt ; sh:datatype xsd:string ; sh:minLength 1 ; sh:minCount 1 ; sh:maxCount 1 ] ;
+ sh:property [ sh:path ag:scope ; sh:datatype xsd:string ; sh:minLength 1 ; sh:minCount 1 ; sh:maxCount 1 ] .

@@ -16,6 +16,8 @@ Position 8 apostle module. This repository preserves the source-attested identit
 
 **입운구는 agent 시대의 cloud다.** The user's [project definition](records/2026-10-17/continuous-tool-growth/user-agent-cloud.txt) connects OMC with HSWM, HOH and the existing research. Continuous tool growth, persistent state, execution, resources and participation belong to this wider project. See [their connections](docs/CONTINUOUS_TOOL_GROWTH.md).
 
+**입운구는 전체 컴퓨터가 피어로 참여하는 멀티클러스터 기반 운영체제다.** [사용자 원문](records/2026-11-24/multicluster-p2p-os/user-verbatim.txt)과 [OS 지식 그래프](docs/HSWM_ARCHITECTURE_GRAPH.md#multicluster-p2p-os)에서 정의, DW·METAHUMO 경계, 소유 실행 계약과 인역강 연구의 근거를 조회할 수 있다. `python3 cli.py definition query --facet 멀티클러스터OS` 또는 `python3 cli.py architecture query os-scope`에서 시작한다.
+
 **컴퓨팅·메모리·디스크·AI 토큰은 느슨하게 결합하고, 물리 하드웨어·데이터 이동 속도·기기 신뢰도를 함께 계산해 최적화한다. 그 자원 경제의 기반은 MHC(메타휴모코인)다.** [2026-11-10 사용자 원문](records/2026-11-10/physical-resource-mhc/README.md#user-source)과 [운영 요구사항](docs/OMC_OPERATING_MODEL.md#physical-resource-mhc)에 보존하며, 문서 반영과 런타임 구현 상태를 구분한다.
 
 [물리 자원·신뢰도·MHC 구현 연구](docs/PHYSICAL_RESOURCE_MHC_RESEARCH.md)는 Helix·TENT·Mooncake·Golem·Akash 등 논문·공식 소스와 15개 저장소의 고정 판본을 비교한다. 기존 OMC 실행기와 MHC TEST_CREDIT bridge를 재사용하는 구현 순서와 미실행 비교 실험을 제안한다.

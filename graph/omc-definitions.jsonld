@@ -604,7 +604,7 @@
       "id": "urn:omc:definition:source:instant",
       "type": "Source",
       "path": "docs/ORBITAL_MOTION_CLOUD_ARCHITECTURE.md",
-      "sha256": "f82e98b65ef4b825bd0ddbf9a0e5f1b25409fe1c106baf107ca253036076dfed",
+      "sha256": "09ee1c9e170594eaa2bfcbfd2a6bb5e1bff2307948dd12be2e9a3dc51a16d789",
       "authority": "SECONDARY_AI"
     },
     {
@@ -613,7 +613,7 @@
       "authority": "USER_PRIMARY",
       "derivedFrom": "urn:omc:definition:source:instant",
       "quote": "각각의 데이터에 맞게 하드웨어에 맞게 분산해서 소프트웨어를 분산시켜서 가장 최적의 하드웨어 맞춤 모양으로 즉석 소프트웨어들이 동작하는거지 ai 의 유연함을 통해서",
-      "locator": "L63",
+      "locator": "L68",
       "date": "2026-10-14",
       "attribution": "USER_QUOTED"
     },
@@ -982,7 +982,7 @@
       "authority": "SECONDARY_AI",
       "derivedFrom": "urn:omc:definition:source:instant",
       "quote": "더 유용한 공동 지능은 다시 이용하고 기여할 이유를 만들고, 새로운 기여는 다음 활동을 위한 자원이 된다.",
-      "locator": "L51"
+      "locator": "L56"
     },
     {
       "id": "urn:omc:definition:claim:flywheel",
@@ -1007,7 +1007,7 @@
       "authority": "SECONDARY_AI",
       "derivedFrom": "urn:omc:definition:source:instant",
       "quote": "이 구상에서 CHU는 Computable Hyper Universe, 곧 계산가능한 것을 포괄하는 개념이다. 인지능력은 그 필수조건이 아니다. CHU_OS는 이 관점을 컴퓨터에서 구체화하는 운영체제 구현이며, HSWM은 지속적인 의미·관계와 인지 활동을 조직하는 경로다. 입체운행구름은 이 컴퓨터 구현이 실제 장비들의 조건에 맞춰 작동하도록 자원과 실행을 연결한다. HOH는 사람이 그 활동에 요청을 넣고 결과를 받고 평가하는 접점이 된다.",
-      "locator": "L45"
+      "locator": "L50"
     },
     {
       "id": "urn:omc:definition:source:chu",
@@ -1171,6 +1171,38 @@
       "derivedFrom": [
         "urn:omc:definition:excerpt:omd",
         "urn:omc:definition:excerpt:abbreviation"
+      ]
+    },
+    {
+      "id": "urn:omc:definition:source:multicluster-p2p-os",
+      "type": "Source",
+      "path": "records/2026-11-24/multicluster-p2p-os/user-verbatim.txt",
+      "sha256": "5afda07fc499195e1db93602a331ec793e90e4c070ad9a529da2e1e9ab9a04c9",
+      "authority": "USER_PRIMARY"
+    },
+    {
+      "id": "urn:omc:definition:excerpt:multicluster-p2p-os",
+      "type": "Excerpt",
+      "authority": "USER_PRIMARY",
+      "derivedFrom": "urn:omc:definition:source:multicluster-p2p-os",
+      "quote": "kg 로 꼼꼼하게 구축해줘봐 그 입운구는 그 멀티 클러스터 기반의 os 야 전체 컴퓨터 p2p 의 ㅇㅇ",
+      "locator": "L1",
+      "date": "2026-11-24"
+    },
+    {
+      "id": "urn:omc:definition:claim:multicluster-p2p-os",
+      "type": "Claim",
+      "label": "입운구는 전체 컴퓨터가 피어로 참여하는 멀티클러스터 기반 운영체제다.",
+      "authority": "SECONDARY_AI",
+      "about": "omc:continuous:omc",
+      "facet": "멀티클러스터OS",
+      "status": "DOCUMENTED",
+      "derivedFrom": [
+        "urn:omc:definition:excerpt:multicluster-p2p-os"
+      ],
+      "relatedUid": [
+        "omc:architecture:scope:multicluster-p2p-os",
+        "github:repo:1403344489"
       ]
     }
   ]

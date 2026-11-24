@@ -35,6 +35,17 @@ class DefinitionGraphTests(unittest.TestCase):
         self.assertTrue(any("역할중 하나" in e["quote"] and e["date"] == "2026-10-10"
                             for e in placement["evidence"]))
 
+    def test_os_definition_applies_to_the_project_and_retains_user_attribution(self):
+        claims = definitions.query(self.graph, facet="멀티클러스터OS", name=definitions.CONCEPT)["claims"]
+        self.assertEqual(len(claims), 1)
+        claim = claims[0]
+        self.assertIn("omc:architecture:scope:multicluster-p2p-os", claim["relatedUid"])
+        self.assertEqual(claim["authority"], "SECONDARY_AI")
+        self.assertEqual(claim["evidence"][0]["authority"], "USER_PRIMARY")
+        self.assertIn("멀티 클러스터 기반의 os", claim["evidence"][0]["quote"])
+        self.assertEqual(definitions.query(
+            self.graph, facet="멀티클러스터OS", name=definitions.SUBJECT)["claims"], [])
+
     def test_perspectives_and_quoted_philosophy_keep_authority(self):
         views = definitions.query(self.graph, name=definitions.SUBJECT, facet="관점")["claims"]
         self.assertEqual({v["id"] for v in views if v["status"] == "OPEN"},

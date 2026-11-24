@@ -71,6 +71,33 @@ test('source bytes, exact quotations, preserved claim IDs and research publicati
  assert.equal(find(model,'omc:flywheel:claim:premise').status,'HYPOTHESIS');
 });
 
+test('multicluster OS links the user definition and retains distinct participation permissions',async()=>{
+ const [definition]= (await query(model,'os-scope',compiled)).rows;
+ assert.equal(definition.model,'MULTI_CLUSTER_P2P_OS');
+ assert.equal(definition.integrationState,'NOT_VERIFIED');
+ assert.match(definition.quote,/멀티 클러스터 기반의 os 야 전체 컴퓨터 p2p/);
+ assert.equal(definition.quotedFrom,NS+'source:os-user');
+ const domains=Object.fromEntries((await query(model,'os-domains',compiled)).rows.map(row=>[row.domainKind,row.permissionState]));
+ assert.deepEqual(domains,{
+  DW_PRIVATE:'EXPLICIT_SCOPED_DECISION',
+  METAHUMO_COMPANY:'OWNER_POLICY_REQUIRED',
+  METAHUMO_PUBLIC:'USER_DECISION_OPEN'
+ });
+});
+
+test('placement explains its CHU_OS interface, observed inputs, and unexecuted comparisons',()=>{
+ const packet=explain(model,'contract:placement');
+ const records=new Map(packet.records.map(record=>[record.id,record]));
+ assert.equal(packet.subject.status,'PROPOSED');
+ assert(records.has(NS+'component:chu-os'));
+ assert(records.has(NS+'component:hoh'));
+ assert(records.has(NS+'source:os-user'));
+ assert.equal(records.get(NS+'paper:os-p08').status,'SOURCE_REPORTED');
+ assert.equal(records.get(NS+'observation:os-d05-hold-baseline').status,'SOURCE_REPORTED');
+ assert.equal(records.get(NS+'eval:os-hardware').status,'NOT_EXECUTED');
+ assert.equal(packet.executionAuthorized,false);
+});
+
 const invalid=(name,mutate,pattern)=>test(name,()=>{const m=copy();mutate(m);assert.throws(()=>validateModel(m),pattern);});
 invalid('duplicates rejected before RDF coalesces identities',m=>m['@graph'].push({...m['@graph'][0]}),/Duplicate/);
 invalid('dangling needs are rejected',m=>find(m,'reason:better-answers').needs.push(NS+'missing'),/Dangling/);
@@ -88,6 +115,12 @@ invalid('unknown fields cannot disappear in JSON-LD',m=>find(m,'reason:better-an
 invalid('remote contexts cannot fetch external documents',m=>m['@context']='https://example.invalid/context',/inline owner context/);
 invalid('source path traversal is rejected',m=>find(m,'source:request').path='../other',/source path/);
 invalid('SPARQL cannot reach external endpoints',m=>find(m,'question:why').sparql='SELECT ?id WHERE { SERVICE <https://example.invalid/> {?id ?p ?o} }',/local SELECT/);
+invalid('OS scope cannot substitute an AI summary for the defining user statement',
+ m=>find(m,'scope:multicluster-p2p-os').basedOn=[NS+'source:os-operating-boundary'],/OS definition/);
+invalid('corporate owner policy cannot replace the open public-eligibility decision',
+ m=>find(m,'domain:public').permissionState='OWNER_POLICY_REQUIRED',/not an access grant/);
+invalid('OS contracts need a real level rather than a capability or source',
+ m=>find(m,'contract:recovery').atLevel=NS+'cap:execution',/mistyped atLevel/);
 
 test('a forged quote is rejected even if its graph structure is valid',async()=>{
  const m=copy();find(m,'statement:contribution').quote+=' 원문에 없는 보장';
@@ -104,6 +137,14 @@ test('matching node count does not excuse source drift',async()=>{
 test('a different registered research commit is not silently substituted',async()=>{
  const m=copy();find(m,'research:work:omc-hswm-p2p-333-review-20261108:HOW_TO').ownerCommit='0'.repeat(40);
  await assert.rejects(verifySources(m),/publication pin mismatch/);
+});
+test('the right paper digest cannot be used with another paper URL',async()=>{
+ const m=copy();find(m,'paper:os-p04').uri=find(m,'paper:os-p05').uri;
+ await assert.rejects(verifySources(m),/Paper reference differs/);
+});
+test('an observation cannot claim an invented sentence of its cited report',async()=>{
+ const m=copy();find(m,'observation:os-thp-variation').excerpt='공개 P2P 실행에서 지연이 줄었다.';
+ await assert.rejects(verifySources(m),/Reported observation differs/);
 });
 test('source symlinks cannot escape the declared owner root',async()=>{
  const dir=await mkdtemp(join(tmpdir(),'omc-architecture-'));
@@ -137,6 +178,9 @@ test('SHACL itself rejects promotion of an unexecuted evaluation',async()=>{
 });
 test('SHACL itself rejects user authority for an AI interpretation',async()=>{
  assert.equal((await shacl(modifiedRdf(NS+'decision:333',V+'authority','USER_PRIMARY'))).conforms,false);
+});
+test('SHACL itself rejects putting public participants under corporate owner permission',async()=>{
+ assert.equal((await shacl(modifiedRdf(NS+'domain:public',V+'permissionState','OWNER_POLICY_REQUIRED'))).conforms,false);
 });
 test('CLI exposes actual query and refuses unknown questions',()=>{
  const p=spawnSync('python3',['cli.py','architecture','query','333'],{cwd:ROOT,encoding:'utf8',timeout:15000});

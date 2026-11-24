@@ -1,6 +1,11 @@
 # 입체운행구름 아키텍쳐
 
-**입운구는 agent 시대의 cloud다.** [최신 사용자 정의](../records/2026-10-17/continuous-tool-growth/user-agent-cloud.txt)는
+**입운구는 전체 컴퓨터가 피어로 참여하는 멀티클러스터 기반 운영체제다.** [2026-11-24 사용자 원문](../records/2026-11-24/multicluster-p2p-os/user-verbatim.txt)을
+기준으로 [OS 지식 그래프](HSWM_ARCHITECTURE_GRAPH.md#multicluster-p2p-os)가 호스트 OS·컴퓨터 피어·클러스터·P2P 연합을 연결한다.
+컴퓨터를 피어로 다루되 실제 사용 가능한 자원·작업·데이터 범위는 해당 소유자의 승인으로 정한다.
+공개 P2P는 METAHUMO, 사용자에게 비공개로 남아야 할 영역은 DW라는 기존 권한 조건도 함께 적용한다.
+
+**입운구는 agent 시대의 cloud다.** [2026-10-17 사용자 정의](../records/2026-10-17/continuous-tool-growth/user-agent-cloud.txt)는
 HSWM·HOH·기존 연구들이 이 프로젝트로 연결되는 범위를 명시한다. 도구 증가, 지속 상태,
 실행·자원 배치와 참여 경제는 그 안에서 함께 구성되는 문제다.
 

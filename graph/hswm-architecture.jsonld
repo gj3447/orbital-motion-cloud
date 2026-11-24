@@ -67,6 +67,21 @@
     },
     "expectedRows": {
       "@type": "@json"
+    },
+    "system": {
+      "@type": "@id"
+    },
+    "atLevel": {
+      "@type": "@id"
+    },
+    "appliesTo": {
+      "@type": "@id"
+    },
+    "interfacesWith": {
+      "@type": "@id"
+    },
+    "informs": {
+      "@type": "@id"
     }
   },
   "@graph": [
@@ -312,8 +327,8 @@
       "artifactKind": "CODE",
       "storedBy": "omc:architecture:owner:the_great_flow",
       "path": "scripts/research_workflow.py",
-      "sha256": "3344903e5003777b480916509adc468f2b55e6b3c54cd9fd6d0524a598bdc7a6",
-      "bytes": 48220
+      "sha256": "5b77bebe9b8666b96e742cff4935018169efbc4ab5753071546b29d75402b109",
+      "bytes": 48357
     },
     {
       "id": "omc:architecture:source:tools",
@@ -1562,6 +1577,16 @@
           "id": "omc:architecture:statement:entry",
           "authority": "SOURCE_DOCUMENT",
           "quotedFrom": "omc:source:architecture"
+        },
+        {
+          "id": "omc:architecture:statement:multicluster-os",
+          "authority": "USER_PRIMARY",
+          "quotedFrom": "omc:architecture:source:os-user"
+        },
+        {
+          "id": "omc:architecture:statement:p2p-participation-domains",
+          "authority": "USER_PRIMARY",
+          "quotedFrom": "omc:architecture:source:os-domains-user"
         }
       ]
     },
@@ -1744,6 +1769,16 @@
           "id": "omc:architecture:gap:dw-local-principal-isolation",
           "label": "동일 DW OS 계정의 프로세스 격리",
           "status": "OPEN"
+        },
+        {
+          "id": "omc:architecture:gap:os-federation",
+          "label": "멀티클러스터 공개 P2P 가입·철회와 접근 범위",
+          "status": "OPEN"
+        },
+        {
+          "id": "omc:architecture:gap:os-partition",
+          "label": "멀티클러스터 분할과 단일 종결의 통합 검증",
+          "status": "OPEN"
         }
       ]
     },
@@ -1807,6 +1842,26 @@
           "id": "omc:architecture:eval:transport",
           "label": "현재 전송과 WAN 후보 비교",
           "status": "NOT_EXECUTED"
+        },
+        {
+          "id": "omc:architecture:eval:os-hardware",
+          "label": "서로 다른 컴퓨터의 호환성과 실행 비용",
+          "status": "NOT_EXECUTED"
+        },
+        {
+          "id": "omc:architecture:eval:os-partition",
+          "label": "클러스터 단절과 응답 유실 뒤 복구",
+          "status": "NOT_EXECUTED"
+        },
+        {
+          "id": "omc:architecture:eval:os-federation",
+          "label": "공개 피어·회사·DW의 접근과 철회",
+          "status": "NOT_EXECUTED"
+        },
+        {
+          "id": "omc:architecture:eval:os-durability",
+          "label": "그래프 판본의 게시·장애 복구",
+          "status": "NOT_EXECUTED"
         }
       ]
     },
@@ -1862,7 +1917,7 @@
     {
       "id": "omc:architecture:question:research",
       "type": "CompetencyQuestion",
-      "label": "직전 인역강 연구의 판본과 역할은 무엇인가?",
+      "label": "어떤 인역강 연구의 고정 판본을 재사용하는가?",
       "authority": "SECONDARY_AI",
       "sparql": "SELECT ?id ?ownerWorkId ?ownerArtifactKind ?ownerCommit WHERE { ?id a ag:SourceArtifact; ag:ownerWorkId ?ownerWorkId; ag:ownerArtifactKind ?ownerArtifactKind; ag:ownerCommit ?ownerCommit. }",
       "expectedRows": [
@@ -1877,6 +1932,24 @@
           "ownerWorkId": "omc-hswm-p2p-333-review-20261108",
           "ownerArtifactKind": "HOW_TO",
           "ownerCommit": "2ac98a7aaae3c304684bce4cf667304fb9ea1b98"
+        },
+        {
+          "id": "research:work:os-architecture-primary-literature-20261124:HOW_TO",
+          "ownerWorkId": "os-architecture-primary-literature-20261124",
+          "ownerArtifactKind": "HOW_TO",
+          "ownerCommit": "1c02ff58aa3c8c1fad49dea93f7cce05f6621c5d"
+        },
+        {
+          "id": "research:work:os-computer-architecture-20261124:HOW_TO",
+          "ownerWorkId": "os-computer-architecture-20261124",
+          "ownerArtifactKind": "HOW_TO",
+          "ownerCommit": "2d66967564d7b2705c1c32ced0be387bdd1a684c"
+        },
+        {
+          "id": "research:work:omc-d05-live-comparison-20261122:HOW_TO",
+          "ownerWorkId": "omc-d05-live-comparison-20261122",
+          "ownerArtifactKind": "HOW_TO",
+          "ownerCommit": "9ef6045ad1b6c3940f70e199015893e813e44b5f"
         }
       ]
     },
@@ -1966,8 +2039,8 @@
       "artifactKind": "AI_DOCUMENT",
       "storedBy": "omc:architecture:owner:mhc",
       "path": "docs/OMC_TEST_CREDIT_BRIDGE.md",
-      "sha256": "25935235198b462fc6e2964e018c9caa7c3e47b3c2e0ad6c53fc63e0164ce586",
-      "bytes": 6604
+      "sha256": "64f129d5ddc13b33d8d06914426e8132660ba6d774f51a964cf6027f626339f0",
+      "bytes": 7639
     },
     {
       "id": "omc:architecture:source:mhc-market",
@@ -2197,6 +2270,1560 @@
       "path": "tools/market_refresh.py",
       "sha256": "5489fb762d93d95e10f9b37e97ff74630399090a53f3cd999ea00b7860821c40",
       "bytes": 5132
+    },
+    {
+      "id": "omc:architecture:source:os-user",
+      "type": "SourceArtifact",
+      "label": "멀티클러스터·전체 컴퓨터 P2P OS 사용자 원문",
+      "authority": "USER_PRIMARY",
+      "status": "PINNED_BYTES",
+      "artifactKind": "USER_MESSAGE",
+      "storedBy": "omc:architecture:owner:omc",
+      "path": "records/2026-11-24/multicluster-p2p-os/user-verbatim.txt",
+      "sha256": "5afda07fc499195e1db93602a331ec793e90e4c070ad9a529da2e1e9ab9a04c9",
+      "bytes": 126
+    },
+    {
+      "id": "omc:architecture:source:os-domains-user",
+      "type": "SourceArtifact",
+      "label": "METAHUMO 공개 P2P·DW 비공개 사용자 원문",
+      "authority": "USER_PRIMARY",
+      "status": "PINNED_BYTES",
+      "artifactKind": "USER_MESSAGE",
+      "storedBy": "omc:architecture:owner:omc",
+      "path": "records/2026-11-22/metahumo-public-p2p-dw-private/user-verbatim.txt",
+      "sha256": "f0356e60cf1766ac5bc7b1174789f2ef6b340871b06be3c84b52d768a03d482e",
+      "bytes": 344
+    },
+    {
+      "id": "omc:architecture:source:os-operating-boundary",
+      "type": "SourceArtifact",
+      "label": "입운구 헌법의 자원·권한 경계",
+      "authority": "SECONDARY_AI",
+      "status": "PINNED_BYTES",
+      "artifactKind": "AI_DOCUMENT",
+      "storedBy": "omc:architecture:owner:omc",
+      "path": "docs/OMC_CONSTITUTION.md",
+      "sha256": "568ef0b43f3542bb429e86be0c60b7d5f8bb72fe06fd4e45a0b4f301cbaea87b",
+      "bytes": 8685
+    },
+    {
+      "id": "omc:architecture:source:os-distributed-contract",
+      "type": "SourceArtifact",
+      "label": "서버 클라이언트 이후의 OMC 설계 과제",
+      "authority": "SECONDARY_AI",
+      "status": "PINNED_BYTES",
+      "artifactKind": "AI_DOCUMENT",
+      "storedBy": "omc:architecture:owner:omc",
+      "path": "docs/POST_CLIENT_SERVER_KNOWLEDGE_PLAN.md",
+      "sha256": "ffddfc8902406d035437e283766227f913857a79c6b39c70b4d160e1950ff874",
+      "bytes": 15834
+    },
+    {
+      "id": "omc:architecture:source:os-chu-boundary",
+      "type": "SourceArtifact",
+      "label": "CHU_OS·HSWM·입운구·HOH의 소유 경계",
+      "authority": "SECONDARY_AI",
+      "status": "PINNED_BYTES",
+      "artifactKind": "AI_DOCUMENT",
+      "storedBy": "omc:architecture:owner:omc",
+      "path": "docs/HSWM_GRAPH_CHU_OS_BOUNDARY.md",
+      "sha256": "59cb1f28b1d8a9b89cf8480acc9f5e4b0abadd896c74753307b0b2a01400e8bd",
+      "bytes": 7754
+    },
+    {
+      "id": "omc:architecture:statement:multicluster-os",
+      "type": "Statement",
+      "label": "사용자가 정의한 입운구의 OS 범위",
+      "authority": "USER_PRIMARY",
+      "status": "SOURCE_ASSERTED",
+      "quote": "kg 로 꼼꼼하게 구축해줘봐 그 입운구는 그 멀티 클러스터 기반의 os 야 전체 컴퓨터 p2p 의 ㅇㅇ",
+      "quotedFrom": "omc:architecture:source:os-user",
+      "recordedAt": "2026-11-24T05:56:40Z"
+    },
+    {
+      "id": "omc:architecture:statement:p2p-participation-domains",
+      "type": "Statement",
+      "label": "공개 P2P와 사용자가 지킬 DW 공간",
+      "authority": "USER_PRIMARY",
+      "status": "SOURCE_ASSERTED",
+      "quote": "메타휴모는 그 일반인들에게 입체운행구름이 서로 그 되는거야 뭔말인지 아냐? 입체운행구름은 p2p 인 부분있고 나만의 딱 그 지켜야하는게 DW 에 있어야하는거야 ㅇㅇ",
+      "quotedFrom": "omc:architecture:source:os-domains-user"
+    },
+    {
+      "id": "research:work:os-architecture-primary-literature-20261124:HOW_TO",
+      "type": "SourceArtifact",
+      "label": "논문으로 읽는 운영체제와 컴퓨터 구조",
+      "authority": "SECONDARY_AI",
+      "status": "PINNED_BYTES",
+      "storedBy": "omc:architecture:owner:the_great_flow",
+      "artifactKind": "RESEARCH",
+      "path": "data/research-organization/os-architecture-primary-literature-20261124/HOW_TO.md",
+      "ownerWorkId": "os-architecture-primary-literature-20261124",
+      "ownerArtifactKind": "HOW_TO",
+      "ownerCommit": "1c02ff58aa3c8c1fad49dea93f7cce05f6621c5d",
+      "sha256": "c9552b732d5a53ed6bd6ade6d8f1ec410e3ffb1bc83721ddc7aaf89350a9b229",
+      "bytes": 25230
+    },
+    {
+      "id": "research:work:os-computer-architecture-20261124:HOW_TO",
+      "type": "SourceArtifact",
+      "label": "운영체제와 컴퓨터 구조가 작업 실행에 만나는 지점",
+      "authority": "SECONDARY_AI",
+      "status": "PINNED_BYTES",
+      "storedBy": "omc:architecture:owner:the_great_flow",
+      "artifactKind": "RESEARCH",
+      "path": "data/research-organization/os-computer-architecture-20261124/HOW_TO.md",
+      "ownerWorkId": "os-computer-architecture-20261124",
+      "ownerArtifactKind": "HOW_TO",
+      "ownerCommit": "2d66967564d7b2705c1c32ced0be387bdd1a684c",
+      "sha256": "cc9c4705e272977c1e2e2c52472e7c871e7ec3c965794fc5461b886409b848ee",
+      "bytes": 15186
+    },
+    {
+      "id": "research:work:omc-d05-live-comparison-20261122:HOW_TO",
+      "type": "SourceArtifact",
+      "label": "HOH 합성 검증의 WSL·평가 VM 실장비 비교 결과와 다음 비교 조건",
+      "authority": "SECONDARY_AI",
+      "status": "PINNED_BYTES",
+      "storedBy": "omc:architecture:owner:the_great_flow",
+      "artifactKind": "RESEARCH",
+      "path": "data/research-organization/omc-d05-live-comparison-20261122/HOW_TO.md",
+      "ownerWorkId": "omc-d05-live-comparison-20261122",
+      "ownerArtifactKind": "HOW_TO",
+      "ownerCommit": "9ef6045ad1b6c3940f70e199015893e813e44b5f",
+      "sha256": "bbb3faa0accb78b5e8119bbe14192453e1653777145c019e35a3b18e91b6ce85",
+      "bytes": 2166
+    },
+    {
+      "id": "omc:architecture:component:chu-os",
+      "type": "Component",
+      "label": "CHU_OS · 컴퓨터 기반 그래프 작업환경과 소유 실행 계약",
+      "authority": "SECONDARY_AI",
+      "externalUid": "https://github.com/gj3447/CHU_OS",
+      "selection": "CORE",
+      "derivedFrom": [
+        "omc:architecture:source:os-chu-boundary"
+      ],
+      "attributedTo": [
+        "omc:architecture:codex"
+      ]
+    },
+    {
+      "id": "omc:architecture:component:hoh",
+      "type": "Component",
+      "label": "HOH · 사람 접점·검사 묶음·합격 조건",
+      "authority": "SECONDARY_AI",
+      "externalUid": "https://github.com/gj3447/HOH",
+      "selection": "CORE",
+      "derivedFrom": [
+        "omc:architecture:source:os-operating-boundary",
+        "omc:architecture:source:os-chu-boundary"
+      ],
+      "attributedTo": [
+        "omc:architecture:codex"
+      ]
+    },
+    {
+      "id": "omc:architecture:scope:multicluster-p2p-os",
+      "type": "SystemScope",
+      "label": "입체운행구름 · 멀티클러스터 기반의 전체 컴퓨터 P2P 운영체제",
+      "authority": "SECONDARY_AI",
+      "component": "omc:architecture:component:omc",
+      "model": "MULTI_CLUSTER_P2P_OS",
+      "status": "USER_DEFINED_SCOPE",
+      "scope": "컴퓨터가 피어로 참여하는 P2P 망에 여러 클러스터를 연결하고, 허용된 데이터·프로그램·자원을 작업 단위로 배치하고 실행·회수하는 OS 범위다.",
+      "integrationState": "NOT_VERIFIED",
+      "basedOn": [
+        "omc:architecture:statement:multicluster-os"
+      ],
+      "derivedFrom": [
+        "omc:architecture:source:os-user"
+      ],
+      "attributedTo": [
+        "omc:architecture:codex"
+      ]
+    },
+    {
+      "id": "omc:architecture:level:host",
+      "type": "OperatingLevel",
+      "label": "호스트 OS와 하드웨어",
+      "authority": "SECONDARY_AI",
+      "status": "PROPOSED",
+      "system": "omc:architecture:scope:multicluster-p2p-os",
+      "levelKind": "HOST",
+      "scope": "한 컴퓨터의 커널·드라이버·프로세스 격리와 ISA·ABI·CPU·메모리·저장 진단을 담당하는 범위다.",
+      "basedOn": [
+        "omc:architecture:statement:multicluster-os",
+        "omc:architecture:source:os-distributed-contract",
+        "omc:architecture:source:os-operating-boundary"
+      ],
+      "attributedTo": [
+        "omc:architecture:codex"
+      ]
+    },
+    {
+      "id": "omc:architecture:level:peer",
+      "type": "OperatingLevel",
+      "label": "전체 컴퓨터 피어",
+      "authority": "SECONDARY_AI",
+      "status": "PROPOSED",
+      "system": "omc:architecture:scope:multicluster-p2p-os",
+      "levelKind": "PEER",
+      "scope": "컴퓨터를 참여 단위로 식별한다. 피어는 조건에 따라 요청·실행·저장·검증 역할을 맡고, 공유할 능력·기간·예산은 소유자가 정한다.",
+      "basedOn": [
+        "omc:architecture:statement:multicluster-os",
+        "omc:architecture:source:os-distributed-contract",
+        "omc:architecture:source:os-operating-boundary"
+      ],
+      "attributedTo": [
+        "omc:architecture:codex"
+      ]
+    },
+    {
+      "id": "omc:architecture:level:cluster",
+      "type": "OperatingLevel",
+      "label": "클러스터",
+      "authority": "SECONDARY_AI",
+      "status": "PROPOSED",
+      "system": "omc:architecture:scope:multicluster-p2p-os",
+      "levelKind": "CLUSTER",
+      "scope": "서로 관련된 호스트와 실행 경로를 현재 자원·정책·장애 범위에 따라 묶고, 예약과 실행을 해당 owner의 경로에서 처리한다.",
+      "basedOn": [
+        "omc:architecture:statement:multicluster-os",
+        "omc:architecture:source:os-distributed-contract",
+        "omc:architecture:source:os-operating-boundary"
+      ],
+      "attributedTo": [
+        "omc:architecture:codex"
+      ]
+    },
+    {
+      "id": "omc:architecture:level:mesh",
+      "type": "OperatingLevel",
+      "label": "클러스터 간 P2P 연합",
+      "authority": "SECONDARY_AI",
+      "status": "PROPOSED",
+      "system": "omc:architecture:scope:multicluster-p2p-os",
+      "levelKind": "MESH",
+      "scope": "여러 클러스터와 허용된 컴퓨터 피어를 연결하고 탐색·경로 선택·데이터 교환·부분 실패 처리를 협력한다. 조정자·중계·합의 방식은 선택할 설계 변수다.",
+      "basedOn": [
+        "omc:architecture:statement:multicluster-os",
+        "omc:architecture:source:os-distributed-contract",
+        "omc:architecture:source:os-operating-boundary"
+      ],
+      "attributedTo": [
+        "omc:architecture:codex"
+      ]
+    },
+    {
+      "id": "omc:architecture:rule:dw-boundary",
+      "type": "Invariant",
+      "label": "DW 자료의 외부 공개·전송 경계",
+      "authority": "SECONDARY_AI",
+      "status": "REQUIRED",
+      "rule": "DW의 작업·입력·키·내부망은 목적과 범위에 대한 명시 결정과 소유 실행기의 검사를 만족한 경우만 해당 승인의 경로로 이동할 수 있다.",
+      "negativeCase": "더 빠르거나 공개적으로 연결된 피어를 발견했다는 이유로 비공개 입력·키를 자동 전송한다.",
+      "derivedFrom": [
+        "omc:architecture:source:os-operating-boundary"
+      ],
+      "attributedTo": [
+        "omc:architecture:codex"
+      ]
+    },
+    {
+      "id": "omc:architecture:rule:peer-consent",
+      "type": "Invariant",
+      "label": "피어의 자원 제공과 철회",
+      "authority": "SECONDARY_AI",
+      "status": "REQUIRED",
+      "rule": "피어 식별과 인증을 자원 제공 동의, 임의 코드 실행 허가, 기기 전체 제어 권한과 구별한다. 제공자·범위·기한·철회를 확인한다.",
+      "negativeCase": "같은 METAHUMO 연결이거나 컴퓨터 피어로 발견됐다는 이유로 회사와 공개 피어를 같은 trust tier로 처리한다.",
+      "derivedFrom": [
+        "omc:architecture:source:os-operating-boundary"
+      ],
+      "attributedTo": [
+        "omc:architecture:codex"
+      ]
+    },
+    {
+      "id": "omc:architecture:rule:resource-scope",
+      "type": "Invariant",
+      "label": "물리·게스트·런타임의 자원 계량",
+      "authority": "SECONDARY_AI",
+      "status": "REQUIRED",
+      "rule": "물리 장치 ID와 게스트, cpuset, cgroup, GPU 메모리 종류와 관측 시각을 구분한다. 예약과 재관찰 뒤 owner가 실행을 확정한다.",
+      "negativeCase": "게스트에서 보이는 CPU, 호스트 CPU, UMA를 합산하거나 남은 메모리를 예약 완료로 사용한다.",
+      "derivedFrom": [
+        "omc:architecture:source:os-operating-boundary"
+      ],
+      "attributedTo": [
+        "omc:architecture:codex"
+      ]
+    },
+    {
+      "id": "omc:architecture:rule:partition-recovery",
+      "type": "Invariant",
+      "label": "부분 실패 뒤 같은 작업의 종결",
+      "authority": "SECONDARY_AI",
+      "status": "REQUIRED",
+      "rule": "시작·완료 응답을 잃으면 기존 operation/attempt를 조회한다. 소유 경계의 확정 판본과 lease/세대 조건을 지켜 오래된 접근·중복 커밋·중복 지급을 막는다.",
+      "negativeCase": "망이 끊겼다는 이유만으로 같은 작업을 다시 제출해 이전 실행과 새 실행이 모두 최종 결과를 쓴다.",
+      "derivedFrom": [
+        "omc:architecture:source:os-operating-boundary"
+      ],
+      "attributedTo": [
+        "omc:architecture:codex"
+      ]
+    },
+    {
+      "id": "omc:architecture:domain:dw",
+      "type": "ParticipationDomain",
+      "label": "DW 비공개 공간",
+      "authority": "SECONDARY_AI",
+      "status": "PROPOSED",
+      "system": "omc:architecture:scope:multicluster-p2p-os",
+      "domainKind": "DW_PRIVATE",
+      "permissionState": "EXPLICIT_SCOPED_DECISION",
+      "condition": "사용자가 지켜야 할 원천·키·작업이 있는 공간이다. 외부 사용 시 명시한 목적·입력·상대·한도를 실제 owner가 검사한다.",
+      "guard": [
+        "omc:architecture:rule:authority",
+        "omc:architecture:rule:dw-boundary"
+      ],
+      "basedOn": [
+        "omc:architecture:statement:p2p-participation-domains",
+        "omc:architecture:source:os-operating-boundary"
+      ],
+      "attributedTo": [
+        "omc:architecture:codex"
+      ]
+    },
+    {
+      "id": "omc:architecture:domain:company",
+      "type": "ParticipationDomain",
+      "label": "METAHUMO 회사 운영 영역",
+      "authority": "SECONDARY_AI",
+      "status": "PROPOSED",
+      "system": "omc:architecture:scope:multicluster-p2p-os",
+      "domainKind": "METAHUMO_COMPANY",
+      "permissionState": "OWNER_POLICY_REQUIRED",
+      "condition": "회사는 자기 장비와 서비스를 자기 운영·접수 계약에 따라 제어한다. 공개 참여와 회사 시스템 사이의 trust tier는 별도 정책 결정이다.",
+      "guard": [
+        "omc:architecture:rule:authority",
+        "omc:architecture:rule:peer-consent"
+      ],
+      "basedOn": [
+        "omc:architecture:statement:p2p-participation-domains",
+        "omc:architecture:source:os-operating-boundary"
+      ],
+      "attributedTo": [
+        "omc:architecture:codex"
+      ]
+    },
+    {
+      "id": "omc:architecture:domain:public",
+      "type": "ParticipationDomain",
+      "label": "METAHUMO 공개 컴퓨터 P2P",
+      "authority": "SECONDARY_AI",
+      "status": "PROPOSED",
+      "system": "omc:architecture:scope:multicluster-p2p-os",
+      "domainKind": "METAHUMO_PUBLIC",
+      "permissionState": "USER_DECISION_OPEN",
+      "condition": "일반 참여자가 허용한 자원을 주고받는 부분이다. 공개할 자료·신뢰 등급·가입과 철회 조건은 D07 사용자 결정 대상으로 남는다.",
+      "guard": [
+        "omc:architecture:rule:authority",
+        "omc:architecture:rule:peer-consent"
+      ],
+      "basedOn": [
+        "omc:architecture:statement:p2p-participation-domains",
+        "omc:architecture:source:os-operating-boundary"
+      ],
+      "attributedTo": [
+        "omc:architecture:codex"
+      ]
+    },
+    {
+      "id": "omc:architecture:eval:os-hardware",
+      "type": "Evaluation",
+      "label": "서로 다른 컴퓨터의 호환성과 실행 비용",
+      "authority": "SECONDARY_AI",
+      "status": "NOT_EXECUTED",
+      "baseline": "같은 고정 작업·출력 계약의 기존 적격 네이티브 경로",
+      "metric": "ISA/ABI·실제 cgroup, 첫 접근/재접근, 실제 THP와 페이지 폴트, CPU·I/O 지연, 준비→회수 전체 시간",
+      "criterion": "출력 합격을 먼저 충족하고 단일 변수 비교로 원인을 판별한 뒤 기존 D05 기준으로 후보를 결정한다.",
+      "falsifier": "다른 커널 설정이나 캐시 상태를 그대로 장비의 성능 효과로 귀속하거나 출력 불일치를 허용한다.",
+      "derivedFrom": [
+        "omc:architecture:source:os-distributed-contract"
+      ],
+      "attributedTo": [
+        "omc:architecture:codex"
+      ]
+    },
+    {
+      "id": "omc:architecture:eval:os-partition",
+      "type": "Evaluation",
+      "label": "클러스터 단절과 응답 유실 뒤 복구",
+      "authority": "SECONDARY_AI",
+      "status": "NOT_EXECUTED",
+      "baseline": "통신 정상 상태의 단일 소유 실행기·정상 결과 확정",
+      "metric": "operation/attempt 식별자·lease 세대·결과 다이제스트·중복 효과·자원 해제",
+      "criterion": "승인된 두 클러스터 샌드박스에서 실행 중 단절·응답 유실을 나누고 동일 ID로 복구해 결과는 한 번 확정한다.",
+      "falsifier": "단절된 실행자가 재연결 후 최신 결과를 덮거나 환불·지급이 중복된다.",
+      "derivedFrom": [
+        "omc:architecture:source:os-distributed-contract"
+      ],
+      "attributedTo": [
+        "omc:architecture:codex"
+      ]
+    },
+    {
+      "id": "omc:architecture:eval:os-federation",
+      "type": "Evaluation",
+      "label": "공개 피어·회사·DW의 접근과 철회",
+      "authority": "SECONDARY_AI",
+      "status": "NOT_EXECUTED",
+      "baseline": "등록된 각 owner의 기본 거절 및 명시 허용 fixture",
+      "metric": "질의·예약·전송·실행별 허용과 거절, 승인된 데이터 범위, 철회 뒤 신규 작업 상태",
+      "criterion": "공개 범위·trust tier 결정 뒤 각 영역에서 동의·철회·기한과 DW 보호를 양성·음성으로 확인한다.",
+      "falsifier": "서비스 도달 또는 피어 등록만으로 DW 원천·회사 경로를 쓸 수 있다.",
+      "derivedFrom": [
+        "omc:architecture:source:os-distributed-contract"
+      ],
+      "attributedTo": [
+        "omc:architecture:codex"
+      ]
+    },
+    {
+      "id": "omc:architecture:eval:os-durability",
+      "type": "Evaluation",
+      "label": "그래프 판본의 게시·장애 복구",
+      "authority": "SECONDARY_AI",
+      "status": "NOT_EXECUTED",
+      "baseline": "같은 작업·입력·동기화·정상 결과 확정",
+      "metric": "실패 지점별 복구 root CID·관계·역할·출처·외부 효과의 개수",
+      "criterion": "승인된 환경에서 게시 전후와 복구 중 중단을 별도로 가해 이전 상태 또는 유효한 새 상태를 재조회한다.",
+      "falsifier": "일부 참조가 누락된 중간 상태, 변경된 역할, 같은 효과의 중복 게시 중 하나라도 드러난다.",
+      "derivedFrom": [
+        "omc:architecture:source:os-distributed-contract"
+      ],
+      "attributedTo": [
+        "omc:architecture:codex"
+      ]
+    },
+    {
+      "id": "omc:architecture:contract:peer-membership",
+      "type": "OperatingContract",
+      "label": "컴퓨터 피어 식별·등록·역할과 철회",
+      "authority": "SECONDARY_AI",
+      "status": "PROPOSED",
+      "atLevel": "omc:architecture:level:peer",
+      "component": "omc:architecture:component:omc",
+      "appliesTo": [
+        "omc:architecture:domain:dw",
+        "omc:architecture:domain:company",
+        "omc:architecture:domain:public"
+      ],
+      "needs": [
+        "omc:architecture:cap:transport",
+        "omc:architecture:cap:entry"
+      ],
+      "guard": [
+        "omc:architecture:rule:identity",
+        "omc:architecture:rule:peer-consent"
+      ],
+      "evaluatedBy": [
+        "omc:architecture:eval:os-federation"
+      ],
+      "rationale": "컴퓨터의 지속 신원, 실행기 키, 관측·권한·역할을 결속한다. 같은 컴퓨터도 작업마다 요청자·실행자·저장자·검증자가 될 수 있다.",
+      "basedOn": [
+        "omc:architecture:source:os-distributed-contract",
+        "omc:architecture:source:os-operating-boundary"
+      ],
+      "attributedTo": [
+        "omc:architecture:codex"
+      ]
+    },
+    {
+      "id": "omc:architecture:contract:admission",
+      "type": "OperatingContract",
+      "label": "권한 경계와 작업 접수",
+      "authority": "SECONDARY_AI",
+      "status": "PROPOSED",
+      "atLevel": "omc:architecture:level:mesh",
+      "component": "omc:architecture:component:omc",
+      "appliesTo": [
+        "omc:architecture:domain:dw",
+        "omc:architecture:domain:company",
+        "omc:architecture:domain:public"
+      ],
+      "needs": [
+        "omc:architecture:cap:execution",
+        "omc:architecture:cap:entry"
+      ],
+      "guard": [
+        "omc:architecture:rule:authority",
+        "omc:architecture:rule:dw-boundary",
+        "omc:architecture:rule:peer-consent"
+      ],
+      "evaluatedBy": [
+        "omc:architecture:eval:os-federation",
+        "omc:architecture:eval:os-partition"
+      ],
+      "rationale": "경로 선택 전 영역·owner 정책·입력 공개 범위·기기 기여 계약·실행 권한을 판정하고 실행 직전에 다시 확인한다.",
+      "basedOn": [
+        "omc:architecture:source:os-distributed-contract",
+        "omc:architecture:source:os-operating-boundary"
+      ],
+      "attributedTo": [
+        "omc:architecture:codex"
+      ],
+      "interfacesWith": [
+        "omc:architecture:component:hoh"
+      ]
+    },
+    {
+      "id": "omc:architecture:contract:host-resources",
+      "type": "OperatingContract",
+      "label": "실제 하드웨어·OS 자원 관측과 호환성",
+      "authority": "SECONDARY_AI",
+      "status": "PROPOSED",
+      "atLevel": "omc:architecture:level:host",
+      "component": "omc:architecture:component:omc",
+      "appliesTo": [
+        "omc:architecture:domain:dw",
+        "omc:architecture:domain:company",
+        "omc:architecture:domain:public"
+      ],
+      "needs": [
+        "omc:architecture:cap:execution"
+      ],
+      "guard": [
+        "omc:architecture:rule:authority",
+        "omc:architecture:rule:resource-scope"
+      ],
+      "evaluatedBy": [
+        "omc:architecture:eval:os-hardware"
+      ],
+      "rationale": "ISA·ABI, CPU/cgroup, RAM·THP·NUMA, GPU·DMA·I/O의 관측 범위와 TTL을 보존한다. 관측을 예약과 구별하고 동일 출력을 만족하는 경로에서만 비용을 비교한다.",
+      "basedOn": [
+        "omc:architecture:source:os-distributed-contract",
+        "omc:architecture:source:os-operating-boundary",
+        "omc:architecture:source:os-chu-boundary"
+      ],
+      "attributedTo": [
+        "omc:architecture:codex"
+      ],
+      "interfacesWith": [
+        "omc:architecture:component:chu-os"
+      ]
+    },
+    {
+      "id": "omc:architecture:contract:placement",
+      "type": "OperatingContract",
+      "label": "클러스터 내·간 작업 배치와 리밸런싱",
+      "authority": "SECONDARY_AI",
+      "status": "PROPOSED",
+      "atLevel": "omc:architecture:level:cluster",
+      "component": "omc:architecture:component:omc",
+      "appliesTo": [
+        "omc:architecture:domain:dw",
+        "omc:architecture:domain:company",
+        "omc:architecture:domain:public"
+      ],
+      "needs": [
+        "omc:architecture:cap:context",
+        "omc:architecture:cap:execution",
+        "omc:architecture:cap:verification"
+      ],
+      "guard": [
+        "omc:architecture:rule:identity",
+        "omc:architecture:rule:resource-scope",
+        "omc:architecture:rule:authority"
+      ],
+      "evaluatedBy": [
+        "omc:architecture:eval:adaptation",
+        "omc:architecture:eval:os-hardware"
+      ],
+      "rationale": "요구량·데이터 위치·프로그램 변형·망 비용·장애 범위를 조합한다. 준비·전송·연산·검증·회수 시간을 포함해 기준 배치와 대조한다.",
+      "basedOn": [
+        "omc:architecture:source:os-distributed-contract",
+        "omc:architecture:source:os-operating-boundary",
+        "omc:architecture:source:os-chu-boundary"
+      ],
+      "attributedTo": [
+        "omc:architecture:codex"
+      ],
+      "interfacesWith": [
+        "omc:architecture:component:chu-os",
+        "omc:architecture:component:hswm",
+        "omc:architecture:component:hoh"
+      ]
+    },
+    {
+      "id": "omc:architecture:contract:transport",
+      "type": "OperatingContract",
+      "label": "피어 간 전송과 경로 선택",
+      "authority": "SECONDARY_AI",
+      "status": "PROPOSED",
+      "atLevel": "omc:architecture:level:mesh",
+      "component": "omc:architecture:component:omc",
+      "appliesTo": [
+        "omc:architecture:domain:dw",
+        "omc:architecture:domain:company",
+        "omc:architecture:domain:public"
+      ],
+      "needs": [
+        "omc:architecture:cap:transport",
+        "omc:architecture:cap:verification"
+      ],
+      "guard": [
+        "omc:architecture:rule:identity",
+        "omc:architecture:rule:authority",
+        "omc:architecture:rule:dw-boundary"
+      ],
+      "evaluatedBy": [
+        "omc:architecture:eval:transport",
+        "omc:architecture:eval:os-partition"
+      ],
+      "rationale": "인증·접근 범위와 입력·결과 다이제스트, 전송 시도·재개·검증·복사 위치를 결속한다. libp2p 기준선의 범위에서 WAN·relay 후보를 비교한다.",
+      "basedOn": [
+        "omc:architecture:source:os-distributed-contract",
+        "omc:architecture:source:os-operating-boundary"
+      ],
+      "attributedTo": [
+        "omc:architecture:codex"
+      ],
+      "interfacesWith": [
+        "omc:architecture:component:libp2p",
+        "omc:architecture:component:iroh"
+      ]
+    },
+    {
+      "id": "omc:architecture:contract:semantics",
+      "type": "OperatingContract",
+      "label": "작업 계약·출력·의미 관계의 지속",
+      "authority": "SECONDARY_AI",
+      "status": "PROPOSED",
+      "atLevel": "omc:architecture:level:cluster",
+      "component": "omc:architecture:component:omc",
+      "appliesTo": [
+        "omc:architecture:domain:dw",
+        "omc:architecture:domain:company",
+        "omc:architecture:domain:public"
+      ],
+      "needs": [
+        "omc:architecture:cap:context",
+        "omc:architecture:cap:execution",
+        "omc:architecture:cap:verification",
+        "omc:architecture:cap:provenance",
+        "omc:architecture:cap:learning"
+      ],
+      "guard": [
+        "omc:architecture:rule:identity",
+        "omc:architecture:rule:learning",
+        "omc:architecture:rule:evidence"
+      ],
+      "evaluatedBy": [
+        "omc:architecture:eval:integration",
+        "omc:architecture:eval:os-durability"
+      ],
+      "rationale": "CHU_OS의 내용 주소·판본·관계, HSWM의 선택·의미·학습, HOH가 정한 합격 기준을 보존한다. 입운구는 현재 물리 경로에 그 계약을 결속하고 결과·반납을 증명한다.",
+      "basedOn": [
+        "omc:architecture:source:os-distributed-contract",
+        "omc:architecture:source:os-operating-boundary",
+        "omc:architecture:source:os-chu-boundary"
+      ],
+      "attributedTo": [
+        "omc:architecture:codex"
+      ],
+      "interfacesWith": [
+        "omc:architecture:component:chu-os",
+        "omc:architecture:component:hswm",
+        "omc:architecture:component:hoh",
+        "omc:architecture:component:river"
+      ]
+    },
+    {
+      "id": "omc:architecture:contract:recovery",
+      "type": "OperatingContract",
+      "label": "부분 실패·재시작·결과 게시와 폐기",
+      "authority": "SECONDARY_AI",
+      "status": "PROPOSED",
+      "atLevel": "omc:architecture:level:mesh",
+      "component": "omc:architecture:component:omc",
+      "appliesTo": [
+        "omc:architecture:domain:dw",
+        "omc:architecture:domain:company",
+        "omc:architecture:domain:public"
+      ],
+      "needs": [
+        "omc:architecture:cap:execution",
+        "omc:architecture:cap:verification",
+        "omc:architecture:cap:provenance"
+      ],
+      "guard": [
+        "omc:architecture:rule:partition-recovery",
+        "omc:architecture:rule:identity",
+        "omc:architecture:rule:reservations"
+      ],
+      "evaluatedBy": [
+        "omc:architecture:eval:os-partition",
+        "omc:architecture:eval:os-durability"
+      ],
+      "rationale": "오류·타임아웃·입장 실패를 명시하고 같은 실행 ID로 복구해 결과의 소유와 최신 판본을 지킨다. 오래된 경로가 다이제스트나 권한의 새 판정을 덮지 못해야 한다.",
+      "basedOn": [
+        "omc:architecture:source:os-distributed-contract",
+        "omc:architecture:source:os-operating-boundary",
+        "omc:architecture:source:os-chu-boundary"
+      ],
+      "attributedTo": [
+        "omc:architecture:codex"
+      ],
+      "interfacesWith": [
+        "omc:architecture:component:chu-os",
+        "omc:architecture:component:hoh"
+      ]
+    },
+    {
+      "id": "omc:architecture:contract:accounting",
+      "type": "OperatingContract",
+      "label": "검증된 기여와 MHC 정산 경계",
+      "authority": "SECONDARY_AI",
+      "status": "PROPOSED",
+      "atLevel": "omc:architecture:level:cluster",
+      "component": "omc:architecture:component:omc",
+      "appliesTo": [
+        "omc:architecture:domain:company",
+        "omc:architecture:domain:public"
+      ],
+      "needs": [
+        "omc:architecture:cap:budget",
+        "omc:architecture:cap:verification",
+        "omc:architecture:cap:settlement"
+      ],
+      "guard": [
+        "omc:architecture:rule:settlement",
+        "omc:architecture:rule:reservations",
+        "omc:architecture:rule:peer-consent"
+      ],
+      "evaluatedBy": [
+        "omc:architecture:eval:economy",
+        "omc:architecture:eval:integration"
+      ],
+      "rationale": "입운구는 허용된 실행의 사용량·결과·반납 증거를 연결하고, MHC는 자금 예약과 지급·환불을 소유한다. 등록이나 바쁜 CPU만으로 지급을 확정하지 않는다.",
+      "basedOn": [
+        "omc:architecture:source:os-distributed-contract",
+        "omc:architecture:source:os-operating-boundary"
+      ],
+      "attributedTo": [
+        "omc:architecture:codex"
+      ],
+      "interfacesWith": [
+        "omc:architecture:component:mhc"
+      ]
+    },
+    {
+      "id": "omc:architecture:gap:os-federation",
+      "type": "Gap",
+      "label": "멀티클러스터 공개 P2P 가입·철회와 접근 범위",
+      "authority": "SECONDARY_AI",
+      "status": "OPEN",
+      "targets": [
+        "omc:architecture:cap:entry",
+        "omc:architecture:cap:transport",
+        "omc:architecture:cap:execution"
+      ],
+      "detail": "D07 공개 범위와 trust tier 결정, 독립 컴퓨터 피어의 가입·철회·DW 보호 검증이 남아 있다.",
+      "nextAction": "기존 owner 실행 경로와 분리된 샌드박스에서 공개·회사·DW 권한 및 전송 거절을 대조한다.",
+      "evaluatedBy": [
+        "omc:architecture:eval:os-federation"
+      ],
+      "derivedFrom": [
+        "omc:architecture:source:os-operating-boundary",
+        "omc:architecture:source:os-distributed-contract"
+      ],
+      "attributedTo": [
+        "omc:architecture:codex"
+      ]
+    },
+    {
+      "id": "omc:architecture:gap:os-partition",
+      "type": "Gap",
+      "label": "멀티클러스터 분할과 단일 종결의 통합 검증",
+      "authority": "SECONDARY_AI",
+      "status": "OPEN",
+      "targets": [
+        "omc:architecture:cap:execution",
+        "omc:architecture:cap:verification",
+        "omc:architecture:cap:settlement"
+      ],
+      "detail": "기존 로컬 결과·정산과 둘 이상의 클러스터에서 단절·복구·중복 방지를 함께 확인할 조건은 다르다.",
+      "nextAction": "동일 입력과 실행 ID에 응답 유실·재연결·재시작을 가해 결과와 자원 및 정산의 정확한 상태를 확인한다.",
+      "evaluatedBy": [
+        "omc:architecture:eval:os-partition",
+        "omc:architecture:eval:os-durability"
+      ],
+      "derivedFrom": [
+        "omc:architecture:source:os-operating-boundary",
+        "omc:architecture:source:os-distributed-contract"
+      ],
+      "attributedTo": [
+        "omc:architecture:codex"
+      ]
+    },
+    {
+      "id": "omc:architecture:paper:os-p01",
+      "type": "ResearchReference",
+      "label": "Patterson & Ditzel, The Case for the Reduced Instruction Set Computer, 1980 · 10.1145/641914.641917",
+      "authority": "SECONDARY_AI",
+      "status": "SOURCE_REPORTED",
+      "paperId": "P01",
+      "uri": "https://people.eecs.berkeley.edu/~culler/courses/cs252-s05/papers/p25-patterson.pdf#page=1",
+      "pageRange": "도입 및 마지막 설계 제안, PDF 1·7–8쪽",
+      "sha256": "2a9d5872b7dcabc5f66a2a8cb054836bf02213a5b460d4b6648d886ded1d1dd0",
+      "rationale": "ISA와 구현 비용의 역사적 논증이다. 현재 장비의 순위를 판정하려면 구현과 workload 조건을 통제한다.",
+      "informs": [
+        "omc:architecture:contract:host-resources"
+      ],
+      "basedOn": [
+        "research:work:os-architecture-primary-literature-20261124:HOW_TO"
+      ],
+      "attributedTo": [
+        "omc:architecture:codex"
+      ]
+    },
+    {
+      "id": "omc:architecture:paper:os-p02",
+      "type": "ResearchReference",
+      "label": "Blem, Menon & Sankaralingam, Power Struggles: Revisiting the RISC vs. CISC Debate on Contemporary ARM and x86 Architectures, HPCA 2013 · 10.1109/HPCA.2013.6522351",
+      "authority": "SECONDARY_AI",
+      "status": "SOURCE_REPORTED",
+      "paperId": "P02",
+      "uri": "https://research.cs.wisc.edu/vertical/papers/2013/hpca13-isa-power-struggles.pdf#page=4",
+      "pageRange": "Tables 2–3, §6 및 Table 10, PDF 4·11쪽",
+      "sha256": "c6b95b885565f5014287166cddecbba1c3f3b215ffa386d2ff1ac91b6eeabc0e",
+      "rationale": "ARMv7·x86 실측은 ISA 외 변수를 확인할 근거다. 해당 장비 세대 밖으로 수치를 일반화하지 않는다.",
+      "informs": [
+        "omc:architecture:contract:host-resources",
+        "omc:architecture:contract:placement"
+      ],
+      "basedOn": [
+        "research:work:os-architecture-primary-literature-20261124:HOW_TO"
+      ],
+      "attributedTo": [
+        "omc:architecture:codex"
+      ]
+    },
+    {
+      "id": "omc:architecture:paper:os-p03",
+      "type": "ResearchReference",
+      "label": "Denning, The Working Set Model for Program Behavior, CACM 11(5), 1968 · 10.1145/363095.363141",
+      "authority": "SECONDARY_AI",
+      "status": "SOURCE_REPORTED",
+      "paperId": "P03",
+      "uri": "https://denninginstitute.com/pjd/PUBS/WSModel_1968.pdf#page=4",
+      "pageRange": "Fig. 2와 작업집합 정의, PDF 4쪽",
+      "sha256": "3585991156b07c7e878ea9dff16ef7721401adff09ee328f5ee247b016289e0f",
+      "rationale": "참조 구간의 작업집합으로 초기화와 정상 상태를 해석한다. RSS는 같은 종류의 계량값으로 쓰지 않는다.",
+      "informs": [
+        "omc:architecture:contract:host-resources",
+        "omc:architecture:contract:placement"
+      ],
+      "basedOn": [
+        "research:work:os-architecture-primary-literature-20261124:HOW_TO"
+      ],
+      "attributedTo": [
+        "omc:architecture:codex"
+      ]
+    },
+    {
+      "id": "omc:architecture:paper:os-p04",
+      "type": "ResearchReference",
+      "label": "Navarro, Iyer, Druschel & Cox, Practical, Transparent Operating System Support for Superpages, OSDI 2002",
+      "authority": "SECONDARY_AI",
+      "status": "SOURCE_REPORTED",
+      "paperId": "P04",
+      "uri": "https://www.usenix.org/legacy/events/osdi02/tech/full_papers/navarro/navarro.pdf#page=5",
+      "pageRange": "§4 및 §6 Table 1, PDF 5·12쪽",
+      "sha256": "59609c47294da60044e4fb05aa2650696724402b7b0f670d96df953453dfa476",
+      "rationale": "FreeBSD/Alpha의 큰 페이지 배치·promotion을 검토한다. Linux에서는 매핑과 fault, TLB 성능을 각각 계측한다.",
+      "informs": [
+        "omc:architecture:contract:host-resources"
+      ],
+      "basedOn": [
+        "research:work:os-architecture-primary-literature-20261124:HOW_TO"
+      ],
+      "attributedTo": [
+        "omc:architecture:codex"
+      ]
+    },
+    {
+      "id": "omc:architecture:paper:os-p05",
+      "type": "ResearchReference",
+      "label": "Williams, Waterman & Patterson, Roofline, UCB/EECS-2008-134 · CACM 2009 판 10.1145/1498765.1498785",
+      "authority": "SECONDARY_AI",
+      "status": "SOURCE_REPORTED",
+      "paperId": "P05",
+      "uri": "https://www2.eecs.berkeley.edu/Pubs/TechRpts/2008/Archive/EECS-2008-134.pdf#page=3",
+      "pageRange": "§3–4 및 Fig. 1, 기술보고서 PDF 3–4쪽",
+      "sha256": "c92f852eed1070b140302114339271dc1a4d6d665814ac9000be6ce06a7d6bcb",
+      "rationale": "FLOP/DRAM byte와 대역폭의 상한을 해당 계산 커널에 적용한다. 그래프 작업 전체는 단계별 비용을 비교한다.",
+      "informs": [
+        "omc:architecture:contract:host-resources",
+        "omc:architecture:contract:placement"
+      ],
+      "basedOn": [
+        "research:work:os-architecture-primary-literature-20261124:HOW_TO"
+      ],
+      "attributedTo": [
+        "omc:architecture:codex"
+      ]
+    },
+    {
+      "id": "omc:architecture:paper:os-p06",
+      "type": "ResearchReference",
+      "label": "Stoica & Abdel-Wahab, Earliest Eligible Virtual Deadline First, ODU TR 95-22, 1995 (PDF 개정 1996-01-26)",
+      "authority": "SECONDARY_AI",
+      "status": "SOURCE_REPORTED",
+      "paperId": "P06",
+      "uri": "https://people.eecs.berkeley.edu/~istoica/papers/eevdf-tr-95.pdf#page=6",
+      "pageRange": "§3 식 (8), §6 Theorem 1, PDF 6–7·18쪽",
+      "sha256": "b44b71a76f6a4b27f1c476282732c69498c86e7ec253f3cdd96ca66684f2aa97",
+      "rationale": "가상 마감과 lag는 CPU 배분을 검토하는 근거다. 응답 기한은 cgroup과 대기·I/O를 포함해 따로 검증한다.",
+      "informs": [
+        "omc:architecture:contract:placement"
+      ],
+      "basedOn": [
+        "research:work:os-architecture-primary-literature-20261124:HOW_TO"
+      ],
+      "attributedTo": [
+        "omc:architecture:codex"
+      ]
+    },
+    {
+      "id": "omc:architecture:paper:os-p07",
+      "type": "ResearchReference",
+      "label": "Blagodurov, Zhuravlev, Dashti & Fedorova, A Case for NUMA-aware Contention Management on Multicore Systems, USENIX ATC 2011",
+      "authority": "SECONDARY_AI",
+      "status": "SOURCE_REPORTED",
+      "paperId": "P07",
+      "uri": "https://www.usenix.org/legacy/event/atc11/tech/final_files/Blagodurov.pdf#page=5",
+      "pageRange": "§1–2 및 DINO 설계 §3, PDF 1–2·5–7쪽",
+      "sha256": "4cf09a7b12095783f70ef8a10be0f6efa1a6fccbfa63f25ec06fbb8cc435df91",
+      "rationale": "스레드 이동과 실제 메모리 위치를 함께 비교해 공유 캐시·컨트롤러 경합을 조사한다.",
+      "informs": [
+        "omc:architecture:contract:placement"
+      ],
+      "basedOn": [
+        "research:work:os-architecture-primary-literature-20261124:HOW_TO"
+      ],
+      "attributedTo": [
+        "omc:architecture:codex"
+      ]
+    },
+    {
+      "id": "omc:architecture:paper:os-p08",
+      "type": "ResearchReference",
+      "label": "Lepers, Quéma & Fedorova, Thread and Memory Placement on NUMA Systems: Asymmetry Matters, USENIX ATC 2015",
+      "authority": "SECONDARY_AI",
+      "status": "SOURCE_REPORTED",
+      "paperId": "P08",
+      "uri": "https://files.usenix.org/s3fs-public/cdn/atc15-paper-lepers.pdf#page=5",
+      "pageRange": "Fig. 1 및 Tables 1–2, PDF 4–5쪽",
+      "sha256": "b581e4cf02afb395631693deadceca2adac88096f840b5ab5276e8a979772f8c",
+      "rationale": "NUMA 노드 간 거리와 링크 대역폭, 실제 작업의 메모리 경로를 대조한다.",
+      "informs": [
+        "omc:architecture:contract:placement"
+      ],
+      "basedOn": [
+        "research:work:os-architecture-primary-literature-20261124:HOW_TO"
+      ],
+      "attributedTo": [
+        "omc:architecture:codex"
+      ]
+    },
+    {
+      "id": "omc:architecture:paper:os-p09",
+      "type": "ResearchReference",
+      "label": "Baumann et al., The Multikernel: A new OS architecture for scalable multicore systems, SOSP 2009",
+      "authority": "SECONDARY_AI",
+      "status": "SOURCE_REPORTED",
+      "paperId": "P09",
+      "uri": "https://www.microsoft.com/en-us/research/wp-content/uploads/2009/10/paper.pdf#page=10",
+      "pageRange": "§3 원칙 및 §5.1 Figs. 6–7, PDF 4·10쪽",
+      "sha256": "54ac4c0dc3e92852cfdc608396ef999a57d08c823318953e8fc73c7107f6fb46",
+      "rationale": "코어 간 명시적 통신과 복제 상태를 참고한다. 호스트 내부 TLB 연구의 수치를 WAN으로 옮기지 않는다.",
+      "informs": [
+        "omc:architecture:contract:placement",
+        "omc:architecture:contract:recovery"
+      ],
+      "basedOn": [
+        "research:work:os-architecture-primary-literature-20261124:HOW_TO"
+      ],
+      "attributedTo": [
+        "omc:architecture:codex"
+      ]
+    },
+    {
+      "id": "omc:architecture:paper:os-p10",
+      "type": "ResearchReference",
+      "label": "Bjørling, Axboe, Nellans & Bonnet, Linux Block IO: Introducing Multi-queue SSD Access on Multi-core Systems, SYSTOR 2013 · 10.1145/2485732.2485740",
+      "authority": "SECONDARY_AI",
+      "status": "SOURCE_REPORTED",
+      "paperId": "P10",
+      "uri": "https://kernel.dk/blk-mq.pdf#page=4",
+      "pageRange": "§3 및 §5의 null block 실험, PDF 4·6–8쪽",
+      "sha256": "37f61f6ac548afedd0854231e6d4ff63f1d0ec92f681b71eca249804dbc47ddc",
+      "rationale": "소프트웨어 큐·장치 큐와 전송 병목을 구별한다. null block 수치는 장치 영속성을 평가하지 않는다.",
+      "informs": [
+        "omc:architecture:contract:host-resources",
+        "omc:architecture:contract:transport"
+      ],
+      "basedOn": [
+        "research:work:os-architecture-primary-literature-20261124:HOW_TO"
+      ],
+      "attributedTo": [
+        "omc:architecture:codex"
+      ]
+    },
+    {
+      "id": "omc:architecture:paper:os-p11",
+      "type": "ResearchReference",
+      "label": "Pillai et al., All File Systems Are Not Created Equal: On the Complexity of Crafting Crash-Consistent Applications, OSDI 2014",
+      "authority": "SECONDARY_AI",
+      "status": "SOURCE_REPORTED",
+      "paperId": "P11",
+      "uri": "https://files.usenix.org/s3fs-public/cdn/osdi14-paper-pillai.pdf#page=5",
+      "pageRange": "§2–3 및 Table 2, PDF 4–8쪽",
+      "sha256": "44dd92938871b09d3233a09ca1234313e920c451863eb85e5cc719b61ccfc18b",
+      "rationale": "파일시스템에 따라 달라지는 영속성 조건을 그래프 커밋의 부분 실패 사례로 연결한다.",
+      "informs": [
+        "omc:architecture:contract:recovery"
+      ],
+      "basedOn": [
+        "research:work:os-architecture-primary-literature-20261124:HOW_TO"
+      ],
+      "attributedTo": [
+        "omc:architecture:codex"
+      ]
+    },
+    {
+      "id": "omc:architecture:paper:os-p12",
+      "type": "ResearchReference",
+      "label": "Chen et al., Using Crash Hoare Logic for Certifying the FSCQ File System, SOSP 2015 · 10.1145/2815400.2815402",
+      "authority": "SECONDARY_AI",
+      "status": "SOURCE_REPORTED",
+      "paperId": "P12",
+      "uri": "https://pdos.csail.mit.edu/papers/fscq:sosp15.pdf#page=4",
+      "pageRange": "§3 및 Fig. 3, PDF 4–5쪽",
+      "sha256": "24a77431800f9d771a97d7647039b3880b7aebdaa5814c78706786a3048c3613",
+      "rationale": "Crash Hoare Logic의 장애·복구 조건을 owner 판본의 CID·관계 보존 검증에 대응시킨다.",
+      "informs": [
+        "omc:architecture:contract:recovery",
+        "omc:architecture:contract:semantics"
+      ],
+      "basedOn": [
+        "research:work:os-architecture-primary-literature-20261124:HOW_TO"
+      ],
+      "attributedTo": [
+        "omc:architecture:codex"
+      ]
+    },
+    {
+      "id": "omc:architecture:paper:os-p13",
+      "type": "ResearchReference",
+      "label": "Klein et al., Comprehensive Formal Verification of an OS Microkernel, TOCS 32(1), 2014 · 10.1145/2560537",
+      "authority": "SECONDARY_AI",
+      "status": "SOURCE_REPORTED",
+      "paperId": "P13",
+      "uri": "https://www.sel4.systems/Research/pdfs/comprehensive-formal-verification-os-microkernel.pdf#page=42",
+      "pageRange": "보증 범위 서론 및 §5.4, PDF 4·42쪽",
+      "sha256": "a7180c9cf6a5c8da455fdf3809e0fc8b8bbfb15f68c2e44ad74b676bf6b3bbb3",
+      "rationale": "권한·접근 보증을 대상 구성·코드 판본·하드웨어 가정과 함께 판단한다.",
+      "informs": [
+        "omc:architecture:contract:admission",
+        "omc:architecture:contract:semantics"
+      ],
+      "basedOn": [
+        "research:work:os-architecture-primary-literature-20261124:HOW_TO"
+      ],
+      "attributedTo": [
+        "omc:architecture:codex"
+      ]
+    },
+    {
+      "id": "omc:architecture:observation:os-first-touch",
+      "type": "ReportedObservation",
+      "label": "8 MiB 익명 매핑의 첫 쓰기와 재쓰기",
+      "authority": "SECONDARY_AI",
+      "status": "SOURCE_REPORTED",
+      "excerpt": "첫 쓰기와 재쓰기의 페이지 폴트 판정은 7회 모두 통과했다.",
+      "scope": "로컬 x86_64 Linux의 기본 페이지 첫 쓰기 minor fault 중앙값 2,048건, 재쓰기 0건이다. TLB·NUMA·WAN 실측과는 범위가 다르다.",
+      "informs": [
+        "omc:architecture:contract:host-resources",
+        "omc:architecture:contract:placement"
+      ],
+      "basedOn": [
+        "research:work:os-computer-architecture-20261124:HOW_TO"
+      ],
+      "attributedTo": [
+        "omc:architecture:codex"
+      ]
+    },
+    {
+      "id": "omc:architecture:observation:os-thp-variation",
+      "type": "ReportedObservation",
+      "label": "큰 페이지 힌트와 실제 매핑량의 차이",
+      "authority": "SECONDARY_AI",
+      "status": "SOURCE_REPORTED",
+      "excerpt": "두 번째 묶음에서 B의 실제 THP 적용량은 0·0·2·2 MiB였고, minor fault는 2,048·2,048·1,537·1,537건이었다.",
+      "scope": "로컬 8 MiB 매핑 두 묶음에서 fault와 실제 큰 페이지 적용량을 비교했다. 배치 효과 평가는 남아 있다.",
+      "informs": [
+        "omc:architecture:contract:host-resources",
+        "omc:architecture:contract:placement"
+      ],
+      "basedOn": [
+        "research:work:os-architecture-primary-literature-20261124:HOW_TO"
+      ],
+      "attributedTo": [
+        "omc:architecture:codex"
+      ]
+    },
+    {
+      "id": "omc:architecture:observation:os-d05-hold-baseline",
+      "type": "ReportedObservation",
+      "label": "같은 HOH 작업의 WSL·평가 VM 비교",
+      "authority": "SECONDARY_AI",
+      "status": "SOURCE_REPORTED",
+      "excerpt": "따라서 이 작업·날짜·두 경로에 한해 `HOLD_BASELINE`으로 판정했고, WSL 배치를 유지했다.",
+      "scope": "2026-11-22의 네 실행은 출력 검사를 통과했다. 이 비교는 두 운영 경로의 합산 비용 관측이며 공개 P2P 통합의 증거 범위 밖이다.",
+      "informs": [
+        "omc:architecture:contract:placement",
+        "omc:architecture:contract:semantics"
+      ],
+      "basedOn": [
+        "research:work:omc-d05-live-comparison-20261122:HOW_TO"
+      ],
+      "attributedTo": [
+        "omc:architecture:codex"
+      ]
+    },
+    {
+      "id": "omc:architecture:question:os-scope",
+      "type": "CompetencyQuestion",
+      "label": "입운구의 정의·사용자 발화·범위와 통합 상태는 무엇인가?",
+      "authority": "SECONDARY_AI",
+      "sparql": "SELECT ?id ?model ?scope ?quote ?quotedFrom ?integrationState WHERE { ?id a ag:SystemScope; ag:model ?model; ag:scope ?scope; ag:integrationState ?integrationState; ag:basedOn ?statement. ?statement a ag:Statement; ag:authority 'USER_PRIMARY'; ag:quote ?quote; ag:quotedFrom ?quotedFrom. }",
+      "expectedRows": [
+        {
+          "id": "omc:architecture:scope:multicluster-p2p-os",
+          "model": "MULTI_CLUSTER_P2P_OS",
+          "scope": "컴퓨터가 피어로 참여하는 P2P 망에 여러 클러스터를 연결하고, 허용된 데이터·프로그램·자원을 작업 단위로 배치하고 실행·회수하는 OS 범위다.",
+          "integrationState": "NOT_VERIFIED",
+          "quote": "kg 로 꼼꼼하게 구축해줘봐 그 입운구는 그 멀티 클러스터 기반의 os 야 전체 컴퓨터 p2p 의 ㅇㅇ",
+          "quotedFrom": "omc:architecture:source:os-user"
+        }
+      ]
+    },
+    {
+      "id": "omc:architecture:question:os-levels",
+      "type": "CompetencyQuestion",
+      "label": "호스트 OS·컴퓨터 피어·클러스터·P2P 연합의 책임은 무엇인가?",
+      "authority": "SECONDARY_AI",
+      "sparql": "SELECT ?id ?levelKind ?scope WHERE { ?id a ag:OperatingLevel; ag:system ?os; ag:levelKind ?levelKind; ag:scope ?scope. ?os a ag:SystemScope. }",
+      "expectedRows": [
+        {
+          "id": "omc:architecture:level:host",
+          "levelKind": "HOST",
+          "scope": "한 컴퓨터의 커널·드라이버·프로세스 격리와 ISA·ABI·CPU·메모리·저장 진단을 담당하는 범위다."
+        },
+        {
+          "id": "omc:architecture:level:peer",
+          "levelKind": "PEER",
+          "scope": "컴퓨터를 참여 단위로 식별한다. 피어는 조건에 따라 요청·실행·저장·검증 역할을 맡고, 공유할 능력·기간·예산은 소유자가 정한다."
+        },
+        {
+          "id": "omc:architecture:level:cluster",
+          "levelKind": "CLUSTER",
+          "scope": "서로 관련된 호스트와 실행 경로를 현재 자원·정책·장애 범위에 따라 묶고, 예약과 실행을 해당 owner의 경로에서 처리한다."
+        },
+        {
+          "id": "omc:architecture:level:mesh",
+          "levelKind": "MESH",
+          "scope": "여러 클러스터와 허용된 컴퓨터 피어를 연결하고 탐색·경로 선택·데이터 교환·부분 실패 처리를 협력한다. 조정자·중계·합의 방식은 선택할 설계 변수다."
+        }
+      ]
+    },
+    {
+      "id": "omc:architecture:question:os-domains",
+      "type": "CompetencyQuestion",
+      "label": "DW, 회사 METAHUMO, 공개 P2P에는 어떤 권한 조건이 있는가?",
+      "authority": "SECONDARY_AI",
+      "sparql": "SELECT ?id ?domainKind ?permissionState ?condition ?userSource WHERE { ?id a ag:ParticipationDomain; ag:domainKind ?domainKind; ag:permissionState ?permissionState; ag:condition ?condition; ag:basedOn ?userSource. ?userSource a ag:Statement; ag:authority 'USER_PRIMARY'. }",
+      "expectedRows": [
+        {
+          "id": "omc:architecture:domain:dw",
+          "domainKind": "DW_PRIVATE",
+          "permissionState": "EXPLICIT_SCOPED_DECISION",
+          "condition": "사용자가 지켜야 할 원천·키·작업이 있는 공간이다. 외부 사용 시 명시한 목적·입력·상대·한도를 실제 owner가 검사한다.",
+          "userSource": "omc:architecture:statement:p2p-participation-domains"
+        },
+        {
+          "id": "omc:architecture:domain:company",
+          "domainKind": "METAHUMO_COMPANY",
+          "permissionState": "OWNER_POLICY_REQUIRED",
+          "condition": "회사는 자기 장비와 서비스를 자기 운영·접수 계약에 따라 제어한다. 공개 참여와 회사 시스템 사이의 trust tier는 별도 정책 결정이다.",
+          "userSource": "omc:architecture:statement:p2p-participation-domains"
+        },
+        {
+          "id": "omc:architecture:domain:public",
+          "domainKind": "METAHUMO_PUBLIC",
+          "permissionState": "USER_DECISION_OPEN",
+          "condition": "일반 참여자가 허용한 자원을 주고받는 부분이다. 공개할 자료·신뢰 등급·가입과 철회 조건은 D07 사용자 결정 대상으로 남는다.",
+          "userSource": "omc:architecture:statement:p2p-participation-domains"
+        }
+      ]
+    },
+    {
+      "id": "omc:architecture:question:os-contracts",
+      "type": "CompetencyQuestion",
+      "label": "어느 운영 층에서 어떤 OS 책임과 검증 기준을 요구하는가?",
+      "authority": "SECONDARY_AI",
+      "sparql": "SELECT ?id ?label ?levelKind ?component ?evaluation ?status WHERE { ?id a ag:OperatingContract; rdfs:label ?label; ag:atLevel ?level; ag:component ?component; ag:evaluatedBy ?evaluation; ag:status ?status. ?level ag:levelKind ?levelKind. }",
+      "expectedRows": [
+        {
+          "id": "omc:architecture:contract:peer-membership",
+          "label": "컴퓨터 피어 식별·등록·역할과 철회",
+          "component": "omc:architecture:component:omc",
+          "status": "PROPOSED",
+          "levelKind": "PEER",
+          "evaluation": "omc:architecture:eval:os-federation"
+        },
+        {
+          "id": "omc:architecture:contract:admission",
+          "label": "권한 경계와 작업 접수",
+          "component": "omc:architecture:component:omc",
+          "status": "PROPOSED",
+          "levelKind": "MESH",
+          "evaluation": "omc:architecture:eval:os-federation"
+        },
+        {
+          "id": "omc:architecture:contract:admission",
+          "label": "권한 경계와 작업 접수",
+          "component": "omc:architecture:component:omc",
+          "status": "PROPOSED",
+          "levelKind": "MESH",
+          "evaluation": "omc:architecture:eval:os-partition"
+        },
+        {
+          "id": "omc:architecture:contract:host-resources",
+          "label": "실제 하드웨어·OS 자원 관측과 호환성",
+          "component": "omc:architecture:component:omc",
+          "status": "PROPOSED",
+          "levelKind": "HOST",
+          "evaluation": "omc:architecture:eval:os-hardware"
+        },
+        {
+          "id": "omc:architecture:contract:placement",
+          "label": "클러스터 내·간 작업 배치와 리밸런싱",
+          "component": "omc:architecture:component:omc",
+          "status": "PROPOSED",
+          "levelKind": "CLUSTER",
+          "evaluation": "omc:architecture:eval:adaptation"
+        },
+        {
+          "id": "omc:architecture:contract:placement",
+          "label": "클러스터 내·간 작업 배치와 리밸런싱",
+          "component": "omc:architecture:component:omc",
+          "status": "PROPOSED",
+          "levelKind": "CLUSTER",
+          "evaluation": "omc:architecture:eval:os-hardware"
+        },
+        {
+          "id": "omc:architecture:contract:transport",
+          "label": "피어 간 전송과 경로 선택",
+          "component": "omc:architecture:component:omc",
+          "status": "PROPOSED",
+          "levelKind": "MESH",
+          "evaluation": "omc:architecture:eval:transport"
+        },
+        {
+          "id": "omc:architecture:contract:transport",
+          "label": "피어 간 전송과 경로 선택",
+          "component": "omc:architecture:component:omc",
+          "status": "PROPOSED",
+          "levelKind": "MESH",
+          "evaluation": "omc:architecture:eval:os-partition"
+        },
+        {
+          "id": "omc:architecture:contract:semantics",
+          "label": "작업 계약·출력·의미 관계의 지속",
+          "component": "omc:architecture:component:omc",
+          "status": "PROPOSED",
+          "levelKind": "CLUSTER",
+          "evaluation": "omc:architecture:eval:integration"
+        },
+        {
+          "id": "omc:architecture:contract:semantics",
+          "label": "작업 계약·출력·의미 관계의 지속",
+          "component": "omc:architecture:component:omc",
+          "status": "PROPOSED",
+          "levelKind": "CLUSTER",
+          "evaluation": "omc:architecture:eval:os-durability"
+        },
+        {
+          "id": "omc:architecture:contract:recovery",
+          "label": "부분 실패·재시작·결과 게시와 폐기",
+          "component": "omc:architecture:component:omc",
+          "status": "PROPOSED",
+          "levelKind": "MESH",
+          "evaluation": "omc:architecture:eval:os-partition"
+        },
+        {
+          "id": "omc:architecture:contract:recovery",
+          "label": "부분 실패·재시작·결과 게시와 폐기",
+          "component": "omc:architecture:component:omc",
+          "status": "PROPOSED",
+          "levelKind": "MESH",
+          "evaluation": "omc:architecture:eval:os-durability"
+        },
+        {
+          "id": "omc:architecture:contract:accounting",
+          "label": "검증된 기여와 MHC 정산 경계",
+          "component": "omc:architecture:component:omc",
+          "status": "PROPOSED",
+          "levelKind": "CLUSTER",
+          "evaluation": "omc:architecture:eval:economy"
+        },
+        {
+          "id": "omc:architecture:contract:accounting",
+          "label": "검증된 기여와 MHC 정산 경계",
+          "component": "omc:architecture:component:omc",
+          "status": "PROPOSED",
+          "levelKind": "CLUSTER",
+          "evaluation": "omc:architecture:eval:integration"
+        }
+      ]
+    },
+    {
+      "id": "omc:architecture:question:os-papers",
+      "type": "CompetencyQuestion",
+      "label": "논문 원문과 확인 범위는 입운구의 어떤 OS 계약으로 이어지는가?",
+      "authority": "SECONDARY_AI",
+      "sparql": "SELECT ?id ?paperId ?uri ?pageRange ?sha256 ?contract WHERE { ?id a ag:ResearchReference; ag:paperId ?paperId; ag:uri ?uri; ag:pageRange ?pageRange; ag:sha256 ?sha256; ag:informs ?contract. ?contract a ag:OperatingContract. }",
+      "expectedRows": [
+        {
+          "id": "omc:architecture:paper:os-p01",
+          "paperId": "P01",
+          "uri": "https://people.eecs.berkeley.edu/~culler/courses/cs252-s05/papers/p25-patterson.pdf#page=1",
+          "pageRange": "도입 및 마지막 설계 제안, PDF 1·7–8쪽",
+          "sha256": "2a9d5872b7dcabc5f66a2a8cb054836bf02213a5b460d4b6648d886ded1d1dd0",
+          "contract": "omc:architecture:contract:host-resources"
+        },
+        {
+          "id": "omc:architecture:paper:os-p02",
+          "paperId": "P02",
+          "uri": "https://research.cs.wisc.edu/vertical/papers/2013/hpca13-isa-power-struggles.pdf#page=4",
+          "pageRange": "Tables 2–3, §6 및 Table 10, PDF 4·11쪽",
+          "sha256": "c6b95b885565f5014287166cddecbba1c3f3b215ffa386d2ff1ac91b6eeabc0e",
+          "contract": "omc:architecture:contract:host-resources"
+        },
+        {
+          "id": "omc:architecture:paper:os-p02",
+          "paperId": "P02",
+          "uri": "https://research.cs.wisc.edu/vertical/papers/2013/hpca13-isa-power-struggles.pdf#page=4",
+          "pageRange": "Tables 2–3, §6 및 Table 10, PDF 4·11쪽",
+          "sha256": "c6b95b885565f5014287166cddecbba1c3f3b215ffa386d2ff1ac91b6eeabc0e",
+          "contract": "omc:architecture:contract:placement"
+        },
+        {
+          "id": "omc:architecture:paper:os-p03",
+          "paperId": "P03",
+          "uri": "https://denninginstitute.com/pjd/PUBS/WSModel_1968.pdf#page=4",
+          "pageRange": "Fig. 2와 작업집합 정의, PDF 4쪽",
+          "sha256": "3585991156b07c7e878ea9dff16ef7721401adff09ee328f5ee247b016289e0f",
+          "contract": "omc:architecture:contract:host-resources"
+        },
+        {
+          "id": "omc:architecture:paper:os-p03",
+          "paperId": "P03",
+          "uri": "https://denninginstitute.com/pjd/PUBS/WSModel_1968.pdf#page=4",
+          "pageRange": "Fig. 2와 작업집합 정의, PDF 4쪽",
+          "sha256": "3585991156b07c7e878ea9dff16ef7721401adff09ee328f5ee247b016289e0f",
+          "contract": "omc:architecture:contract:placement"
+        },
+        {
+          "id": "omc:architecture:paper:os-p04",
+          "paperId": "P04",
+          "uri": "https://www.usenix.org/legacy/events/osdi02/tech/full_papers/navarro/navarro.pdf#page=5",
+          "pageRange": "§4 및 §6 Table 1, PDF 5·12쪽",
+          "sha256": "59609c47294da60044e4fb05aa2650696724402b7b0f670d96df953453dfa476",
+          "contract": "omc:architecture:contract:host-resources"
+        },
+        {
+          "id": "omc:architecture:paper:os-p05",
+          "paperId": "P05",
+          "uri": "https://www2.eecs.berkeley.edu/Pubs/TechRpts/2008/Archive/EECS-2008-134.pdf#page=3",
+          "pageRange": "§3–4 및 Fig. 1, 기술보고서 PDF 3–4쪽",
+          "sha256": "c92f852eed1070b140302114339271dc1a4d6d665814ac9000be6ce06a7d6bcb",
+          "contract": "omc:architecture:contract:host-resources"
+        },
+        {
+          "id": "omc:architecture:paper:os-p05",
+          "paperId": "P05",
+          "uri": "https://www2.eecs.berkeley.edu/Pubs/TechRpts/2008/Archive/EECS-2008-134.pdf#page=3",
+          "pageRange": "§3–4 및 Fig. 1, 기술보고서 PDF 3–4쪽",
+          "sha256": "c92f852eed1070b140302114339271dc1a4d6d665814ac9000be6ce06a7d6bcb",
+          "contract": "omc:architecture:contract:placement"
+        },
+        {
+          "id": "omc:architecture:paper:os-p06",
+          "paperId": "P06",
+          "uri": "https://people.eecs.berkeley.edu/~istoica/papers/eevdf-tr-95.pdf#page=6",
+          "pageRange": "§3 식 (8), §6 Theorem 1, PDF 6–7·18쪽",
+          "sha256": "b44b71a76f6a4b27f1c476282732c69498c86e7ec253f3cdd96ca66684f2aa97",
+          "contract": "omc:architecture:contract:placement"
+        },
+        {
+          "id": "omc:architecture:paper:os-p07",
+          "paperId": "P07",
+          "uri": "https://www.usenix.org/legacy/event/atc11/tech/final_files/Blagodurov.pdf#page=5",
+          "pageRange": "§1–2 및 DINO 설계 §3, PDF 1–2·5–7쪽",
+          "sha256": "4cf09a7b12095783f70ef8a10be0f6efa1a6fccbfa63f25ec06fbb8cc435df91",
+          "contract": "omc:architecture:contract:placement"
+        },
+        {
+          "id": "omc:architecture:paper:os-p08",
+          "paperId": "P08",
+          "uri": "https://files.usenix.org/s3fs-public/cdn/atc15-paper-lepers.pdf#page=5",
+          "pageRange": "Fig. 1 및 Tables 1–2, PDF 4–5쪽",
+          "sha256": "b581e4cf02afb395631693deadceca2adac88096f840b5ab5276e8a979772f8c",
+          "contract": "omc:architecture:contract:placement"
+        },
+        {
+          "id": "omc:architecture:paper:os-p09",
+          "paperId": "P09",
+          "uri": "https://www.microsoft.com/en-us/research/wp-content/uploads/2009/10/paper.pdf#page=10",
+          "pageRange": "§3 원칙 및 §5.1 Figs. 6–7, PDF 4·10쪽",
+          "sha256": "54ac4c0dc3e92852cfdc608396ef999a57d08c823318953e8fc73c7107f6fb46",
+          "contract": "omc:architecture:contract:placement"
+        },
+        {
+          "id": "omc:architecture:paper:os-p09",
+          "paperId": "P09",
+          "uri": "https://www.microsoft.com/en-us/research/wp-content/uploads/2009/10/paper.pdf#page=10",
+          "pageRange": "§3 원칙 및 §5.1 Figs. 6–7, PDF 4·10쪽",
+          "sha256": "54ac4c0dc3e92852cfdc608396ef999a57d08c823318953e8fc73c7107f6fb46",
+          "contract": "omc:architecture:contract:recovery"
+        },
+        {
+          "id": "omc:architecture:paper:os-p10",
+          "paperId": "P10",
+          "uri": "https://kernel.dk/blk-mq.pdf#page=4",
+          "pageRange": "§3 및 §5의 null block 실험, PDF 4·6–8쪽",
+          "sha256": "37f61f6ac548afedd0854231e6d4ff63f1d0ec92f681b71eca249804dbc47ddc",
+          "contract": "omc:architecture:contract:host-resources"
+        },
+        {
+          "id": "omc:architecture:paper:os-p10",
+          "paperId": "P10",
+          "uri": "https://kernel.dk/blk-mq.pdf#page=4",
+          "pageRange": "§3 및 §5의 null block 실험, PDF 4·6–8쪽",
+          "sha256": "37f61f6ac548afedd0854231e6d4ff63f1d0ec92f681b71eca249804dbc47ddc",
+          "contract": "omc:architecture:contract:transport"
+        },
+        {
+          "id": "omc:architecture:paper:os-p11",
+          "paperId": "P11",
+          "uri": "https://files.usenix.org/s3fs-public/cdn/osdi14-paper-pillai.pdf#page=5",
+          "pageRange": "§2–3 및 Table 2, PDF 4–8쪽",
+          "sha256": "44dd92938871b09d3233a09ca1234313e920c451863eb85e5cc719b61ccfc18b",
+          "contract": "omc:architecture:contract:recovery"
+        },
+        {
+          "id": "omc:architecture:paper:os-p12",
+          "paperId": "P12",
+          "uri": "https://pdos.csail.mit.edu/papers/fscq:sosp15.pdf#page=4",
+          "pageRange": "§3 및 Fig. 3, PDF 4–5쪽",
+          "sha256": "24a77431800f9d771a97d7647039b3880b7aebdaa5814c78706786a3048c3613",
+          "contract": "omc:architecture:contract:recovery"
+        },
+        {
+          "id": "omc:architecture:paper:os-p12",
+          "paperId": "P12",
+          "uri": "https://pdos.csail.mit.edu/papers/fscq:sosp15.pdf#page=4",
+          "pageRange": "§3 및 Fig. 3, PDF 4–5쪽",
+          "sha256": "24a77431800f9d771a97d7647039b3880b7aebdaa5814c78706786a3048c3613",
+          "contract": "omc:architecture:contract:semantics"
+        },
+        {
+          "id": "omc:architecture:paper:os-p13",
+          "paperId": "P13",
+          "uri": "https://www.sel4.systems/Research/pdfs/comprehensive-formal-verification-os-microkernel.pdf#page=42",
+          "pageRange": "보증 범위 서론 및 §5.4, PDF 4·42쪽",
+          "sha256": "a7180c9cf6a5c8da455fdf3809e0fc8b8bbfb15f68c2e44ad74b676bf6b3bbb3",
+          "contract": "omc:architecture:contract:admission"
+        },
+        {
+          "id": "omc:architecture:paper:os-p13",
+          "paperId": "P13",
+          "uri": "https://www.sel4.systems/Research/pdfs/comprehensive-formal-verification-os-microkernel.pdf#page=42",
+          "pageRange": "보증 범위 서론 및 §5.4, PDF 4·42쪽",
+          "sha256": "a7180c9cf6a5c8da455fdf3809e0fc8b8bbfb15f68c2e44ad74b676bf6b3bbb3",
+          "contract": "omc:architecture:contract:semantics"
+        }
+      ]
+    },
+    {
+      "id": "omc:architecture:question:os-observations",
+      "type": "CompetencyQuestion",
+      "label": "실험에서 관측한 사실은 어느 OS 계약에 쓰이고 범위는 무엇인가?",
+      "authority": "SECONDARY_AI",
+      "sparql": "SELECT ?id ?label ?scope ?source ?contract WHERE { ?id a ag:ReportedObservation; rdfs:label ?label; ag:scope ?scope; ag:basedOn ?source; ag:informs ?contract. ?contract a ag:OperatingContract. }",
+      "expectedRows": [
+        {
+          "id": "omc:architecture:observation:os-first-touch",
+          "label": "8 MiB 익명 매핑의 첫 쓰기와 재쓰기",
+          "scope": "로컬 x86_64 Linux의 기본 페이지 첫 쓰기 minor fault 중앙값 2,048건, 재쓰기 0건이다. TLB·NUMA·WAN 실측과는 범위가 다르다.",
+          "source": "research:work:os-computer-architecture-20261124:HOW_TO",
+          "contract": "omc:architecture:contract:host-resources"
+        },
+        {
+          "id": "omc:architecture:observation:os-first-touch",
+          "label": "8 MiB 익명 매핑의 첫 쓰기와 재쓰기",
+          "scope": "로컬 x86_64 Linux의 기본 페이지 첫 쓰기 minor fault 중앙값 2,048건, 재쓰기 0건이다. TLB·NUMA·WAN 실측과는 범위가 다르다.",
+          "source": "research:work:os-computer-architecture-20261124:HOW_TO",
+          "contract": "omc:architecture:contract:placement"
+        },
+        {
+          "id": "omc:architecture:observation:os-thp-variation",
+          "label": "큰 페이지 힌트와 실제 매핑량의 차이",
+          "scope": "로컬 8 MiB 매핑 두 묶음에서 fault와 실제 큰 페이지 적용량을 비교했다. 배치 효과 평가는 남아 있다.",
+          "source": "research:work:os-architecture-primary-literature-20261124:HOW_TO",
+          "contract": "omc:architecture:contract:host-resources"
+        },
+        {
+          "id": "omc:architecture:observation:os-thp-variation",
+          "label": "큰 페이지 힌트와 실제 매핑량의 차이",
+          "scope": "로컬 8 MiB 매핑 두 묶음에서 fault와 실제 큰 페이지 적용량을 비교했다. 배치 효과 평가는 남아 있다.",
+          "source": "research:work:os-architecture-primary-literature-20261124:HOW_TO",
+          "contract": "omc:architecture:contract:placement"
+        },
+        {
+          "id": "omc:architecture:observation:os-d05-hold-baseline",
+          "label": "같은 HOH 작업의 WSL·평가 VM 비교",
+          "scope": "2026-11-22의 네 실행은 출력 검사를 통과했다. 이 비교는 두 운영 경로의 합산 비용 관측이며 공개 P2P 통합의 증거 범위 밖이다.",
+          "source": "research:work:omc-d05-live-comparison-20261122:HOW_TO",
+          "contract": "omc:architecture:contract:placement"
+        },
+        {
+          "id": "omc:architecture:observation:os-d05-hold-baseline",
+          "label": "같은 HOH 작업의 WSL·평가 VM 비교",
+          "scope": "2026-11-22의 네 실행은 출력 검사를 통과했다. 이 비교는 두 운영 경로의 합산 비용 관측이며 공개 P2P 통합의 증거 범위 밖이다.",
+          "source": "research:work:omc-d05-live-comparison-20261122:HOW_TO",
+          "contract": "omc:architecture:contract:semantics"
+        }
+      ]
     }
   ]
 }

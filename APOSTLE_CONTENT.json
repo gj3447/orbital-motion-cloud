@@ -189,7 +189,7 @@
   "guides": [
     {
       "repository_path": "README.md",
-      "sha256": "5aa9971ee1875c21ec8b5f682181ae99659a00707138f6fd6a926d9f7dadbaf3",
+      "sha256": "056661192a931fc2706bbaf50ff82151eca1d62136c6916956d1e4c13a1e30d1",
       "authority": "SECONDARY_AI"
     },
     {
@@ -280,7 +280,7 @@
     {
       "repository_path": "docs/ORBITAL_MOTION_CLOUD_ARCHITECTURE.md",
       "authority": "SECONDARY_AI",
-      "sha256": "f82e98b65ef4b825bd0ddbf9a0e5f1b25409fe1c106baf107ca253036076dfed"
+      "sha256": "09ee1c9e170594eaa2bfcbfd2a6bb5e1bff2307948dd12be2e9a3dc51a16d789"
     },
     {
       "repository_path": "docs/AI_OPERATIONS.md",
@@ -315,7 +315,7 @@
     {
       "repository_path": "docs/HSWM_ARCHITECTURE_GRAPH.md",
       "authority": "SECONDARY_AI",
-      "sha256": "5f3e978a8974f2f32eabf193f44a9fcf93c4a9ebca5b074de40d14f3e992858d"
+      "sha256": "bdb03d44507fc1bf90aaa4c2efa9d4c4285d8760e5457b656082a8da5cf49c24"
     },
     {
       "repository_path": "docs/PHYSICAL_RESOURCE_MHC_RESEARCH.md",

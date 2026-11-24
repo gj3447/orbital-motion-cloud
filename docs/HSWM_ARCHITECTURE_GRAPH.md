@@ -1,5 +1,45 @@
 # HSWM 중심 입운구 구조와 사용하는 이유의 표준 그래프
 
+<a id="multicluster-p2p-os"></a>
+## 전체 컴퓨터 P2P 기반 멀티클러스터 OS
+
+**입운구는 전체 컴퓨터가 피어로 참여하는 멀티클러스터 기반 운영체제다.** [2026-11-24 사용자 원문](../records/2026-11-24/multicluster-p2p-os/user-verbatim.txt)은
+`USER_PRIMARY`인 `Statement`에 그대로 결속한다. `SystemScope`와 아래 운영 구조는 그 발화를 조회할 수 있게 만든
+`SECONDARY_AI` 해석이다. 기존 OMC 저장소 UID를 참조하며, 사도 인격과 저장소의 식별자는 각 소유 기록을 따른다.
+
+| 운영 층 | 다루는 범위 |
+|---|---|
+| 호스트 OS | 한 컴퓨터의 커널·드라이버·프로세스 실행과 물리 자원 관측 |
+| 컴퓨터 피어 | 컴퓨터의 지속 신원·참여 조건, 작업마다 바뀌는 요청·실행·저장·검증 역할 |
+| 클러스터 | 같은 운영 범위에서의 관측·입장·예약·작업 배치와 결과 검증 |
+| 클러스터 간 P2P 연합 | 컴퓨터와 클러스터를 잇는 탐색·전송·경로 선택, 단절·응답 유실·재연결 처리 |
+
+전체 컴퓨터를 피어 단위로 다루고, 피어가 제공할 자원·기간·작업의 범위는 그 소유자의 정책과 동의에 따른다.
+**DW**는 사용자 원천·키·작업이 보호되는 영역이다. **회사 METAHUMO**의 장비·서비스는 회사 소유 정책을 따른다.
+**공개 METAHUMO P2P**는 일반 참여자가 허용한 자원을 주고받는 영역이며 공개 범위·신뢰 등급은 D07에 남아 있다.
+세 영역의 `permissionState`는 위임을 판정할 조건을 가리킨다. [권한 사용자 원문](../records/2026-11-22/metahumo-public-p2p-dw-private/user-verbatim.txt) · [운영 헌법](OMC_CONSTITUTION.md#authority).
+
+입운구의 여러 컴퓨터에 걸친 배치·실행·회수는 CHU_OS의 내용 주소·그래프 작업환경, HSWM의 의미·선택·학습, HOH의 사람 접점·검사 묶음·합격 조건,
+MHC의 자금 예약·정산 계약과 연결된다. 예를 들어 `contract:semantics`에서 실행 결과를 어디까지 보존해야 하는지,
+`contract:recovery`에서 단절된 이전 실행이 다시 연결될 때 무엇을 재확인해야 하는지 읽을 수 있다.
+조정기·중계·합의 방식은 평가할 설계 선택이며 공개 P2P 가입·철회와 두 클러스터의 통합 복구는 미검증이다.
+
+| 조회 | 반환 내용 |
+|---|---|
+| `architecture query os-scope` | OMC 정의, 정확한 사용자 발화와 그 원천, 통합 상태 |
+| `architecture query os-levels` · `architecture query os-domains` | 네 운영 층과 세 참여 영역의 권한 조건 |
+| `architecture query os-contracts` · `architecture why contract:placement` | 계약이 속한 층, 연계 구성요소, 적용 영역, 보호 조건, 검증 계획 |
+| `architecture query os-papers` · `architecture query os-observations` | 인역강의 논문 13편과 확인한 페이지·PDF 해시, 로컬 페이지/THP 및 D05 관측이 적용되는 계약 |
+
+`ResearchReference`는 인역강 원장이 고정한 문헌 보고서의 서지·페이지·PDF SHA-256을 그대로 대조한다. PDF를 조회 때마다 내려받는 방식 대신 이미 확인한 판본에 연결한다.
+`ReportedObservation`은 보고서의 실제 문구에 결속하고, 로컬 페이지 폴트·THP와 특정 HOH 작업의 D05 비교로 관측 범위를 제한한다.
+두 타입 모두 `SOURCE_REPORTED`이며 공개 멀티클러스터 OS의 가동·이득은 평가 계획으로 남겨 둔다.
+
+두 기존 출처는 최신 바이트를 다시 대조했다. 인역강 기록 실행기의 변경은 CHU 원문 수용 검사 추가였고,
+MHC의 로컬 시험 정산 문서에는 HOH 예약·환불 사례가 추가됐다. 기존 작업의 판정과 관측 범위는 같으며 이전 핀은 Git 이력에서 조회할 수 있다.
+
+## 기존 HSWM 구조와 이용 이유
+
 2026-11-09 후속에서는 MHC의 [OMC 시험 정산 연결](../../metahumocoin/docs/OMC_TEST_CREDIT_BRIDGE.md)을
 자금 예약·정산 capability의 구현 근거로 추가했다. 실제 로컬 작업 두 건의 지급·재구매는 확인했고,
 DGX 원격 경로는 기존 메모리 admission 거절을 보존했다. 원격 정산·HSWM 학습의 통합 상태는
@@ -86,6 +126,12 @@ RDF에서 다자 관계를 잃지 않도록 역할과 흐름을 노드로 표현
 | `realizedBy` | Capability → SourceArtifact(CODE) | 구현 상태에는 1..N, PLANNED에는 0; 파일 존재를 운영 성공으로 올리지 않음 |
 | `component/capability/owner` | RoleBinding → Component/Capability/Owner | 각각 1; 역할·소유·근거가 결속된 다자 관계 |
 | `from/to/guard` | Interaction → Capability/Capability/Invariant | from/to 각각 1, guard 1..N; 흐름·조건·판정 범위 |
+| `component/basedOn` | SystemScope → Component/Statement | 각각 1; OMC 저장소와 그 사용자 정의 |
+| `system` | OperatingLevel/ParticipationDomain → SystemScope | 정확히 1; 층의 작동 범위와 참여 영역의 권한 경계 |
+| `atLevel/appliesTo` | OperatingContract → OperatingLevel/ParticipationDomain | 각각 1, 1..N; 계약을 읽는 층과 적용하는 영역 |
+| `interfacesWith` | OperatingContract → Component | 0..N; 접속하는 구성요소와 소유 역할 |
+| `needs/guard/evaluatedBy` | OperatingContract → Capability/Invariant/Evaluation | 각각 1..N; 구현 근거, 보호 조건, 반례와 평가 |
+| `informs/basedOn` | ResearchReference/ReportedObservation → OperatingContract/SourceArtifact | 각각 1..N, 1; 설계와 실험에 쓰는 근거와 고정 연구 원문 |
 | `derivedFrom/attributedTo` | 해석 기록 → SourceArtifact/Agent | PROV-O 근거·귀속; 사용자 원문과 AI 해석을 구분 |
 
 `externalUid`는 다른 정체성을 참조하는 문자열이다. 새 `owl:sameAs`, 인격/저장소 병합,
@@ -107,10 +153,13 @@ python3 cli.py architecture query sources
 python3 cli.py architecture query prior
 python3 cli.py architecture query research
 python3 cli.py architecture query unmeasured
+python3 cli.py architecture query os-scope
+python3 cli.py architecture query os-domains
+python3 cli.py architecture why contract:placement
 python3 cli.py architecture export --format turtle --out .local/architecture/graph.ttl
 ```
 
-질의는 고정된 9개 SELECT만 실행한다. `why`는 선택한 이유에서 근거·구현·평가로 내려가는
+질의는 고정된 15개 SELECT를 실행한다. `why`는 선택한 이유나 OS 계약에서 근거·구현·평가로 내려가는
 읽기 패킷이다. query/why/export는 먼저 현재 source bytes, 인용, 기존 claim 투영과 인역강 연구 판본을
 검사하므로 원문이 바뀌면 실패한다. `show`는 선언 원본을 읽는 명령이며 별도 검증 주장이 아니다.
 내보내기는 Turtle·N-Quads·JSON-LD를 지원하며 `.local/` 아래 새 파일만 쓴다.
@@ -130,7 +179,7 @@ rdf-validate-shacl 0.6.5, Comunica 5.3.0을 재사용한다. HSWM 프로그램�
 공식 권고문을 2026-11-08 확인했으며 이 로컬 어휘가 W3C 인증을 받았다는 뜻은 아니다.
 
 SHA-256·정확한 인용·legacy projection·연구 원장/commit 대조와 owner 일치 검사는 별도 소유 코드가 담당한다.
-출력의 노드/트리플 개수만 비교하지 않고 9개 질문의 전체 결과 행을 정확히 대조한다.
+출력의 노드/트리플 개수와 함께 15개 질문의 전체 결과 행을 정확히 대조한다.
 회귀 검사는 실제 RDF roundtrip, 직접 RDF 변조에 대한 SHACL 거절, 위조 인용·출처 drift·잘못된 판본,
 잘못된 역할/owner, 가설의 완료 승격, 외부 질의, source symlink와 실제 CLI 조회를 포함한다.
 
