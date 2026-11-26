@@ -10,6 +10,49 @@ Object와 테스트 bundle, 자동 선택·재조회·복구는 [프로그램 �
 `ops inspect`에도 `fleet_nodes` 요약이 들어가므로 기존 관측 에이전트가 같은 상태를 읽는다.
 관측 등록이 원격 실행 허용이나 GPU workload 설치를 뜻하지 않는다.
 
+## Proxmox 저장소 장애와 입운구 복구 — 2026-11-26
+
+01:17 UTC의 `pve/data`는 데이터 사용률 **100.00%**, 메타데이터 **3.87%**였다.
+`dmsetup status`는 `out_of_data_space`와 `error_if_no_space`를 보고했다.
+`dmeventd`는 앞서 여러 번 자동 확장을 시도했지만 23,314 extents(약 91 GiB)를
+요청할 때 VG에 남은 것은 138 extents(552 MiB)였다. VM100(HOH)과 VM200(NFS·데이터 서비스)은 QMP `io-error` 상태가 됐고,
+CT307에서도 ext4 쓰기 오류가 발생했다. VM309의 시스템 디스크는 VM200이 제공하는 NFS에 있어 이 장애의 영향을 함께 받았다.
+Thin volume의 논리 할당 합은 512.02 GiB, 사건 당시 공용 pool의 실제 용량은 364.28 GiB였다.
+[LVM thin pool 확장과 자동 확장 조건](https://man7.org/linux/man-pages/man7/lvmthin.7.html).
+
+- `lvextend --test` 후 VG의 미할당 공간에서 `pve/data`에 384 MiB를 추가했다.
+  원래 볼륨과 파일을 유지했고, device mapper 상태가 `rw`로 돌아온 것을 확인했다. VG 미할당 공간은 168 MiB다.
+- dev-01의 정확한 ext4 루트와 VM100의 루트만 TRIM했다. dev-01의 npm 레지스트리 다운로드 캐시를 비운 뒤
+  해당 루트를 다시 TRIM했다. 설치한 패키지, npm 실행 패키지(`_npx`), 세션, 스냅샷, 사용자 파일은 보존했다.
+  01:28 UTC 소유 관측의 pool 데이터 사용률은 **99.23%**, dev-01 루트 가용량은 **8.30 GiB**였다.
+  TRIM이 보고한 논리 바이트는 실제 pool 회수량에 합산하지 않는다.
+- 물리 여유를 확인한 뒤 VM200과 VM100을 차례로 `qm resume`했다. 두 VM 및 VM309의 QMP 상태가 `running`이었다.
+  VM200의 NFS·Docker `active`, dev-01의 NFSv4 응답과 기존 mount 접근,
+  등록된 HOH 연결의 HTTP 200, CodeKG 연결의 `READY`를 확인했다.
+- 평가 VM의 기존 SSH 호스트 키와 등록 `cluster-job` 실행기 신원을 함께 확인한 뒤, dev-01의 `inspect-eval-01` SSH 별칭만
+  guest agent가 보고한 주소로 바로잡았다. 롤백 사본은 SSH 설정 디렉터리의 `config.before-inspect-eval-20261126`이다.
+  다른 별칭과 호스트 키 검증은 유지했다. HOH 3 GiB 입장 조회에서 평가 VM은 SSH 대신 `MEMORY_RESERVE`를 반환했다.
+  현재 가용 약 6.73 GiB에서 작업 3 GiB와 기존 예비량 4 GiB를 충족하는 경로는 WSL 하나였다.
+
+01:28 UTC에 dev-01은 루트 8 GiB 조건을 충족했지만, `proxmox-scratch`는 thin pool 98% 긴급 기준 때문에 입장을 거절했다.
+VM100의 Docker 조회는 참조 없는 이미지에서 회수할 양이 없고, 회수 가능한 빌드 캐시도 약 269 MB만 보고했다.
+대신 dev-01의 이미 고정된 Mathlib 의존성 빌드 출력 약 6.5 GiB를 설치된 Lake의 `clean`으로 정리했다.
+원본 Mathlib 커밋과 의존성 manifest SHA-256이 유지되는 것을 확인했다. 이 빌드 출력은 후속 Lean 검사에서 다시 생성하거나
+캐시를 내려받을 수 있다. 조사 단계에서 Lean shim이 도구를 받기 시작한 건은 중단했고, 이번에 생긴 로컬 임시 다운로드 파일만 제거했다.
+이후 CT307 루트를 TRIM한 01:36 UTC의 thin pool은 **97.75%**, dev-01 루트 가용량은 **14.79 GiB**였다.
+[Lake의 빌드 출력 정리 계약](https://lean-lang.org/doc/reference/latest/Build-Tools-and-Distribution/Lake/).
+
+01:37 UTC에 기존 관리 실행기로 1 MiB·128 MiB 한도의 빈 검증 작업을 시도했다. 용량 조건을 통과해 예약 단계까지
+진행했으나, OMC의 NFS 보관 디렉터리 전체 할당량 집계가 두 번 90초 안에 끝나지 않았다. 최종 영수증은
+`exit_code: 125`, `work_dir: null`이었다. VM200에서 같은 시간대 I/O PSI `full avg10`은 약 73%였고,
+NFSv4와 기존 서비스 연결은 응답했다. 관리 작업의 수용을 확인하려면 보관량 집계도 완료돼야 한다.
+부분 집계나 오래된 표본으로 입장 조건을 충족시키지 않는다.
+
+**공유 물리 용량이 근본적으로 여유로워진 것은 아직 아니다.** 사용 중인 게스트가 한 thin pool을 공유하고,
+사용자 세션·체크아웃·빌드 산출물 같은 루트 쓰기 일부는 새 관리 작업의 admission 바깥에 있다.
+VG 여유 168 MiB로는 자동 확장 시험이 요구한 양을 공급할 수 없다.
+활성 세션과 연구 원천을 보존하고, 기존 격리·입장 한도를 유지한다.
+
 ## Proxmox 운영 구성 통합 — 2026-10-26
 
 사용자의 4개 구성 요청을 적용했다. 상시 가동 guest는 **13 → 7 → 4개**다.

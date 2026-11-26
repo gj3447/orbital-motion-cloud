@@ -357,3 +357,7 @@ python3 deploy/install_cluster_runner.py --node windows-metahumo-wsl --impact-on
 설치기는 영향을 받는 대기 요청이나 미확정 요청이 있으면 거절하며, 적용 경로에서 카탈로그 잠금 아래 다시 검사한다.
 이 검사는 해당 시점의 로컬 요청을 읽는다. 원격 owner가 확인한 활성 작업, 직전 신원, 경합 및 입장은
 기존 실행기와 소유자 잠금에서 계속 검사한다.
+
+같은 날 저장소 여유를 일부 되찾고 데이터·HOH VM을 재개한 뒤, 호스트 키와 owner를 대조해 평가 VM SSH 별칭을 복구했다.
+두 실제 경로의 3 GiB 조회에서 평가 VM은 `MEMORY_RESERVE`, WSL은 적격이었다.
+복구와 남은 용량의 원문은 [Proxmox 장애 기록](AI_OPERATIONS.md#proxmox-저장소-장애와-입운구-복구--2026-11-26)에 있다.
