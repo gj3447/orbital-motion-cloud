@@ -331,3 +331,29 @@ owner가 반환한 실행은 `SUCCEEDED`, native 31.457초였고, 같은 ID의 `
 이 보완 뒤 WSL의 새 W08 ID `w08-feedback-cancel-20261123-02`는 `Retained owner storage budget`으로 입장 전에
 `WAITING`이 되었고 실행하지 않았다. 평가 VM도 현재 3 GiB 작업에 `MEMORY_RESERVE`다. 보관 예산·보호 한도·다른 작업을
 바꾸지 않았으므로, 보완된 guarded cancel의 두 번째 실물 전달은 이 admission이 풀린 뒤 같은 고정 작업에서 다시 확인해야 한다.
+
+### 평가 VM 경로 재점검과 실행기 교체 대기 보호 — 2026-11-26
+
+개인 WSL은 고정 HOH 작업의 3 GiB 입장 조회에서 `READY`였다. 기존 WSL 결과를 `launch verify-feedback`으로 다시 읽어
+브라우저 검사 46개와 회수 자료 8개의 판본·바이트 결속을 확인했다. 이번 회차에는 새 실행을 제출하지 않았다.
+
+Proxmox에서 평가 VM 309는 `running`이며 QEMU guest agent의 NIC 주소와 MAC이 설정에 맞았다. dev-01의
+`inspect-eval-01` SSH 별칭은 그 주소와 달랐다. guest agent가 반환한 주소는 VM의 MAC과 일치했고 SSH 배너까지 응답했지만,
+엄격한 호스트 키 검증과 로그인에는 이르지 못했다. guest agent의 진단 명령도 기한을 넘겼다. 별칭 수정은
+호스트 키와 `cluster-job` owner의 신원이 확인되면 적용한다.
+
+같은 조회에서 Proxmox thin pool 사용량은 100.00%, NFS를 제공하는 데이터 VM 200의 QMP 상태는 `io-error`였다.
+기존 운용대로 dev-01 컨테이너 루트만 TRIM을 시도했으나 45초 안에 끝나지 않았고 직후 사용량도 100.00%였다.
+저장소 복구 뒤 기존 owner와 같은 입력의 입장·실행·회수를 확인할 때까지 두 번째 실장비 경로는 미수용이다.
+
+실행기 교체 전에는 현재 카탈로그로 다시 시작할 수 있는 요청을 다음 명령으로 확인한다.
+
+```sh
+python3 deploy/install_cluster_runner.py --node windows-metahumo-wsl --impact-only
+```
+
+현재 로컬 원장에는 WSL 판본 교체로 결속이 달라질 대기 요청이 7건이었다. 이미 현재 판본과 결속이 다른 기록은
+`already_mismatched`로 별도 조회된다. 원래 WSL owner의 결과를 아직 모르는 요청도 `unsettled`에 올린다.
+설치기는 영향을 받는 대기 요청이나 미확정 요청이 있으면 거절하며, 적용 경로에서 카탈로그 잠금 아래 다시 검사한다.
+이 검사는 해당 시점의 로컬 요청을 읽는다. 원격 owner가 확인한 활성 작업, 직전 신원, 경합 및 입장은
+기존 실행기와 소유자 잠금에서 계속 검사한다.

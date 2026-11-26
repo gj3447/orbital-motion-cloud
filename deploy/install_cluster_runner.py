@@ -7,6 +7,7 @@ private to it. Only runner and tmp_root change in the policy.
 """
 import argparse
 import base64
+import copy
 import fcntl
 import hashlib
 import json
@@ -56,11 +57,86 @@ def committed_revisions():
     return {hashlib.sha256(subprocess.run(['git','show',c+':scripts/cluster_job.py'],cwd=ROOT,capture_output=True,check=True).stdout).hexdigest() for c in commits}
 
 
+def rollout_impact(catalog, node_name, runs):
+    """Compare stored requests against a prospective runner and policy rotation."""
+    current = catalog['nodes'][node_name]
+    future = copy.deepcopy(catalog)
+    node = future['nodes'][node_name]
+    node.update(runner=current['runner'] + '.next',
+                runner_sha256=launch.digest({'replaces': current['runner_sha256']}),
+                policy_sha256=launch.digest({'replaces': current['policy_sha256']}))
+    for program in future['programs'].values():
+        profile = program.get('profiles', {}).get(node_name)
+        if profile and profile['argv'][1] == current['runner']:
+            profile['argv'][1] = node['runner']
+
+    affected, uncertain, previously_mismatched = [], [], []
+    require = launch.require
+    require(runs.absolute().resolve() == runs.absolute(), 'Launch state must be a direct path')
+    require(not runs.exists() or runs.is_dir(), 'Launch state must be a directory')
+    catalog_sha256 = launch.digest(catalog)
+    directories = sorted(runs.iterdir()) if runs.exists() else []
+    for directory in directories:
+        require(not directory.is_symlink(), 'Indirect launch directory')
+        if not directory.is_dir():
+            continue
+        path = directory / 'run.json'
+        require(not path.is_symlink(), 'Indirect launch record')
+        if not path.exists():
+            continue
+        require(path.is_file(), 'Launch record must be a regular file')
+        require(path.stat().st_size <= 4 * 1024**2, 'Oversized launch record')
+        record = launch.load(path)
+        run_id, status = record['run_id'], record['status']
+        require(record['schema'] == 'omc-program-run/1' and
+                launch.NAME.fullmatch(run_id) and path.parent.name == run_id, 'Unexpected launch record')
+        if status in {'SUCCEEDED', 'FAILED', 'CANCELLED'}:
+            continue
+        if status != 'WAITING' and (record.get('node') == node_name or
+                                    record.get('execution_host_uid') == current['uid']):
+            uncertain.append(run_id)
+            continue
+        request = record['request']
+        program, on = request['program'], request.get('on')
+        p = catalog['programs'].get(program)
+        if not p or p['kind'] != 'batch' or (on and on not in p['profiles']):
+            continue
+
+        previous_binding = launch.execution_binding(catalog, program, on)
+        future_binding = launch.execution_binding(future, program, on)
+        if previous_binding == future_binding and 'binding_schema' in request:
+            continue
+        latest = {**request, 'program_sha256': launch.digest(p), 'catalog_sha256': catalog_sha256,
+                  'binding_schema': 'omc-launch-intent/2', 'execution_binding_sha256': previous_binding}
+        if not launch.same_intent(request, latest):
+            previously_mismatched.append(run_id)
+            continue
+        if status == 'WAITING':
+            affected.append(run_id)
+        else:
+            uncertain.append(run_id)
+    return {'node': node_name, 'status': 'PENDING_REQUESTS' if affected or uncertain else 'CLEAR_AT_OBSERVATION',
+            'affected_waiting': affected, 'unsettled': uncertain,
+            'already_mismatched': previously_mismatched,
+            'scope': 'PROSPECTIVE_LOCAL_REQUEST_IMPACT; OWNER_STATE_NOT_CHECKED'}
+
+
 def main():
     ap=argparse.ArgumentParser(description=__doc__);ap.add_argument('--node',required=True);ap.add_argument('--tmp-root',help='Mounted fast disk for job TMPDIR; omit to keep the current setting')
-    ap.add_argument('--apply',action='store_true');a=ap.parse_args()
+    mode = ap.add_mutually_exclusive_group()
+    mode.add_argument('--apply', action='store_true')
+    mode.add_argument('--impact-only', action='store_true',
+                      help='Read local launch intents for a runner rotation, with no owner call')
+    a=ap.parse_args()
     catalog=launch.validate(launch.load(launch.DEFAULT));node=catalog['nodes'][a.node]
     launch.require(node['adapter']=='cluster-job' and node['authority']=='Dimension Walker','Registered personal owner required')
+    runs = launch.DEFAULT.parent / 'runs'
+    impact = rollout_impact(catalog, a.node, runs)
+    if a.impact_only:
+        print(json.dumps(impact))
+        return
+    launch.require(impact['status'] == 'CLEAR_AT_OBSERVATION',
+                   'Local requests would be stranded or need reconciliation; inspect --impact-only')
     before=cluster_owner.query(node);launch.require(before['active']==0,'Owner busy')
     raw=(ROOT/'scripts/cluster_job.py').read_bytes();new_sha=hashlib.sha256(raw).hexdigest()
     launch.require(node['runner_sha256'] in committed_revisions(),'Current runner is not a committed revision of cluster_job.py; refusing to drop its patches')
@@ -70,6 +146,8 @@ def main():
     loader='import io,json,sys;r=json.load(sys.stdin);sys.stdin=io.StringIO(json.dumps(r));exec(r["installer"])'
     with launch.DEFAULT.with_suffix('.lock').open('a') as lock:
         fcntl.flock(lock,fcntl.LOCK_EX);launch.require(launch.load(launch.DEFAULT)==catalog,'Catalog changed before install')
+        launch.require(rollout_impact(catalog,a.node,runs)['status'] == 'CLEAR_AT_OBSERVATION',
+                       'Pending local requests appeared before install; inspect --impact-only')
         result=subprocess.run(owner_command(node,loader),input=json.dumps(request).encode(),capture_output=True,timeout=60)
         launch.require(result.returncode==0,'Install failed: '+result.stderr.decode(errors='replace')[-700:])
         outcome=json.loads(result.stdout)
