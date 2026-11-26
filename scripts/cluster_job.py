@@ -924,8 +924,15 @@ def recover_termination(p,directory):
 
 def run(p, request):
     fields={'key','task','archive_sha256','revision','memory_bytes','timeout_seconds','input_sha256','policy_sha256','runner_sha256'}
-    require(set(request) in (fields,fields|{'disk_bytes'}),'Request fields')
+    binding=request.get('settlement_binding')
+    extras=({'disk_bytes'} if 'disk_bytes' in request else set()) | ({'settlement_binding'} if binding is not None else set())
+    require(set(request)==fields|extras,'Request fields')
     key(request['key']); require(request['task'] in p['tasks'],'Task not installed')
+    if binding is not None:
+        require(request['task']=='feedback-browser' and isinstance(binding,dict) and
+                set(binding)=={'schema','job_id','terms_digest'} and binding['schema']=='mhc-hoh-test-credit-binding/1' and
+                binding['job_id']==request['key'] and isinstance(binding['terms_digest'],str) and
+                re.fullmatch(r'[a-f0-9]{64}',binding['terms_digest']),'TEST_CREDIT binding')
     require(re.fullmatch('[a-f0-9]{40}',request['revision']),'Exact revision required')
     require(request['policy_sha256']==p['policy_sha256'] and request['runner_sha256']==sha(__file__),'Owner changed')
     require(128*MIB<=request['memory_bytes']<=p['max_memory_bytes'],'Memory request')

@@ -49,7 +49,7 @@ class DevelopmentPlanTests(unittest.TestCase):
   self.assertEqual(rows[p.NS+"d02"]["sources"][0]["id"],self.node("d02")["evidence"][0])
   self.assertEqual([u["status"] for u in rows[p.NS+"d02"]["implementationUnits"]],["IMPLEMENTED","IMPLEMENTED"])
   self.assertEqual(rows[p.NS+"d03"]["implementationUnits"][0]["status"],"IMPLEMENTED")
-  self.assertEqual(rows[p.NS+"d03"]["implementationUnits"][-1]["status"],"PLANNED")
+  self.assertEqual(rows[p.NS+"d03"]["implementationUnits"][-1]["status"],"IN_PROGRESS")
   feedback=rows[p.NS+"d03"]["implementationUnits"][1]
   self.assertIn("INCOMPLETE_ROUTE_COVERAGE",feedback["completion"])
   self.assertNotIn("HOLD_UNCALIBRATED",feedback["completion"])
@@ -64,9 +64,18 @@ class DevelopmentPlanTests(unittest.TestCase):
   self.assertEqual([row["work"] for row in value["items"]],[p.NS+"d%02d"%i for i in range(1,9)])
   rows={row["work"]:row for row in value["items"]}
   self.assertEqual(rows[p.NS+"d02"]["blockers"][0]["basisKind"],"REPRODUCED")
-  self.assertIn("CAUSE_UNKNOWN",{row["basisKind"] for row in rows[p.NS+"d05"]["blockers"]})
+  self.assertIn("OBSERVED_GATE",{row["basisKind"] for row in rows[p.NS+"d05"]["blockers"]})
   self.assertTrue(rows[p.NS+"d06"]["verificationGaps"])
   self.assertTrue(rows[p.NS+"d05"]["historicalBlockers"])
+  d05={row["id"] for row in rows[p.NS+"d05"]["blockers"]}
+  historical={row["id"] for row in rows[p.NS+"d05"]["historicalBlockers"]}
+  self.assertIn(p.NS+"blocker:eval-vm-capacity",d05)
+  self.assertIn(p.NS+"blocker:eval-vm-reachability",historical)
+  self.assertEqual(self.node("observation:d01")["observedOn"],"2026-11-26")
+  self.assertIn(p.NS+"source:obs-d01-dev01-admission-20261126",self.node("observation:d01")["evidence"])
+  self.assertIn(p.NS+"source:obs-d03-lifecycle-20261126",self.node("observation:d03")["evidence"])
+  self.assertIn(p.NS+"source:obs-d04-test-credit-20261126",self.node("observation:d04")["evidence"])
+  self.assertIn(p.NS+"source:obs-d06-four-condition-contract-20261126",self.node("observation:d06")["evidence"])
   for row in value["items"]:
    for field in ("blockers","verificationGaps","historicalBlockers"):
     for diagnosis in row[field]:
@@ -94,7 +103,8 @@ class DevelopmentPlanTests(unittest.TestCase):
   by_basis={}
   for diagnosis in diagnoses:by_basis.setdefault(diagnosis["basisKind"],[]).append(diagnosis["diagnoses"])
   self.assertEqual([x["id"] for x in p.questions(self.model,"reproduced-blockers")[0]["answers"]],sorted(by_basis["REPRODUCED"]))
-  self.assertEqual([x["id"] for x in p.questions(self.model,"unknown-causes")[0]["answers"]],sorted(by_basis["CAUSE_UNKNOWN"]))
+  current_unknown=[n["diagnoses"] for n in diagnoses if n["basisKind"]=="CAUSE_UNKNOWN" and n["timeScope"]=="AS_OF_RECORD"]
+  self.assertEqual([x["id"] for x in p.questions(self.model,"unknown-causes")[0]["answers"]],sorted(current_unknown))
   self.assertEqual([x["id"] for x in p.questions(self.model,"verification-gaps")[0]["answers"]],sorted(by_basis["EVIDENCE_GAP"]))
   historical=[n["diagnoses"] for n in diagnoses if n["timeScope"]=="HISTORICAL_ONLY"]
   self.assertEqual([x["id"] for x in p.questions(self.model,"historical-blockers")[0]["answers"]],sorted(historical))
@@ -117,6 +127,7 @@ class DevelopmentPlanTests(unittest.TestCase):
     (lambda: self.node(decision_id).update(basisKind="EVIDENCE_GAP"),"Decision diagnosis"),
     (lambda: next(n for n in self.model["@graph"] if historical_blocker in n.get("historicalBlockers",[])).update(blockedBy=[historical_blocker]),"Observation blocker scope overlaps"),
     (lambda: self.node(unknown_id).update(diagnoses=self.node(reproduced_id)["diagnoses"],
+                                            asOf=self.node(reproduced_id)["asOf"],
                                             evidence=self.node(reproduced_id)["evidence"]),"Every blocker needs one diagnosis"),
    ]:
    with self.subTest(error=error):

@@ -1,0 +1,183 @@
+import assert from 'node:assert/strict';
+import { createHash } from 'node:crypto';
+import { test } from 'node:test';
+import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
+import { spawnSync } from 'node:child_process';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { digest, evaluate, materialize, validatePlan } from '../scripts/tool_growth_evaluation.mjs';
+
+const hex = value => value.repeat(64);
+const sha256 = value => createHash('sha256').update(value).digest('hex');
+const plan = () => ({ schema: 'omc-d06-four-condition-plan/1',
+  workload: { uid: 'hoh-fixed', programId: 'hoh-feedback-browser', inputSha256: hex('a'), revision: hex('b'), taskSetSha256: hex('c'), hiddenEvaluationCommitment: hex('d') },
+  model: { id: 'qwen-fixed', revision: hex('d'), tokenBudget: 100 },
+  budget: { trialsPerCondition: 2, maxTotalTokens: 800 },
+  acceptance: { evaluatorSha256: hex('f'), minimumSuccessfulTrialsPerCondition: 2, metric: 'HIDDEN_EVALUATOR_VERDICT' },
+  conditions: [
+    { id: 'baseline-without-tools', toolsEnabled: false, placementMode: 'baseline' },
+    { id: 'baseline-with-tools', toolsEnabled: true, placementMode: 'baseline' },
+    { id: 'rebalanced-without-tools', toolsEnabled: false, placementMode: 'rebalanced' },
+    { id: 'rebalanced-with-tools', toolsEnabled: true, placementMode: 'rebalanced' },
+  ] });
+
+const conditionOrder = new Map(plan().conditions.map((condition, index) => [condition.id, index + 1]));
+const trial = (p, conditionId, attempt, status = 'SUCCEEDED') => ({ attempt, sequence: (attempt - 1) * 4 + conditionOrder.get(conditionId), conditionId, status, tokenUsage: status === 'SUCCEEDED' ? 100 : 0,
+  model: p.model, workload: p.workload,
+  execution: { hostUid: 'host:fixture', placementMode: conditionId.startsWith('rebalanced') ? 'rebalanced' : 'baseline',
+    runId: `trial-${conditionId}-${attempt}`, executionBindingSha256: hex('a'), runRecordSha256: hex('b'), ownerReceiptSha256: hex('c'), modelUsageReceiptSha256: hex('d'),
+    toolEvidence: conditionId.endsWith('with-tools') ? { catalogSha256: hex('e'), requestId: `trial-${conditionId}-${attempt}`, runPayloadSha256: hex('f'), toolIds: ['fixed-tool'] } : null },
+  outcome: { evaluatorSha256: hex('f'), evaluatorReceiptSha256: hex('e'), value: status === 'SUCCEEDED' ? 'PASS' : 'UNKNOWN' } });
+
+test('four-condition contract reaches analysis only with equal sealed evidence', () => {
+  const p = plan(), trials = [];
+  for (const condition of p.conditions) for (let attempt = 1; attempt <= 2; attempt += 1) trials.push(trial(p, condition.id, attempt));
+  const report = evaluate(p, { schema: 'omc-d06-four-condition-trials/1', planSha256: digest(p), trials });
+  assert.equal(report.status, 'INCOMPLETE');
+  assert.equal(report.totalTokenUsage, 800);
+  assert(report.reasons.includes('MATERIALIZED_RECEIPTS_REQUIRED'));
+  const forged = evaluate(p, { schema: 'omc-d06-four-condition-trials/1', planSha256: digest(p), trials },
+    { materialized: true, toolReuseVerified: true, modelUsageVerified: true, hiddenEvaluationVerified: true });
+  assert.equal(forged.status, 'INCOMPLETE');
+  assert(forged.reasons.includes('MATERIALIZED_RECEIPTS_REQUIRED'));
+});
+
+test('materialization re-reads the OMC receipt and rejects a changed record', async () => {
+  const directory = await mkdtemp(join(tmpdir(), 'omc-d06-materialize-'));
+  try {
+    const p = plan(), row = trial(p, 'baseline-without-tools', 1);
+    const runs = join(directory, 'runs'), run = join(runs, row.execution.runId);
+    await mkdir(run, { recursive: true });
+    const ownerReceipt = { host_uid: 'host:fixture', key: row.execution.runId, state: 'receipt' };
+    const record = { run_id: row.execution.runId, status: 'SUCCEEDED', execution_host_uid: 'host:fixture',
+      request: { execution_binding_sha256: hex('a'), program: p.workload.programId, input_sha256: p.workload.inputSha256 }, owner_receipt: ownerReceipt };
+    const raw = Buffer.from(JSON.stringify(record));
+    row.execution.runRecordSha256 = sha256(raw);
+    row.execution.ownerReceiptSha256 = sha256(Buffer.from(JSON.stringify(ownerReceipt)));
+    await writeFile(join(run, 'run.json'), raw, { mode: 0o600 });
+    const evidence = { schema: 'omc-d06-four-condition-trials/1', planSha256: digest(p), trials: [row] };
+    const result = await materialize(p, evidence, { runsRoot: runs });
+    assert.equal(result.status, 'INCOMPLETE');
+    assert(result.reasons.includes('MODEL_OWNER_USAGE_RECEIPT_REQUIRED'));
+    record.status = 'FAILED'; await writeFile(join(run, 'run.json'), JSON.stringify(record));
+    await assert.rejects(materialize(p, evidence, { runsRoot: runs }), /Run record bytes changed/);
+  } finally { await rm(directory, { recursive: true, force: true }); }
+});
+
+test('tool-enabled materialization requires a matching admitted-tool run record', async () => {
+  const directory = await mkdtemp(join(tmpdir(), 'omc-d06-tool-receipt-'));
+  try {
+    const p = plan(), row = trial(p, 'baseline-with-tools', 1);
+    const runs = join(directory, 'runs'), run = join(runs, row.execution.runId), store = join(directory, 'store');
+    await mkdir(run, { recursive: true }); await mkdir(store);
+    const ownerReceipt = { host_uid: 'host:fixture', key: row.execution.runId, state: 'receipt' };
+    const record = { run_id: row.execution.runId, status: 'SUCCEEDED', execution_host_uid: 'host:fixture',
+      request: { execution_binding_sha256: hex('a'), program: p.workload.programId, input_sha256: p.workload.inputSha256 }, owner_receipt: ownerReceipt };
+    const raw = Buffer.from(JSON.stringify(record));
+    row.execution.runRecordSha256 = sha256(raw); row.execution.ownerReceiptSha256 = sha256(Buffer.from(JSON.stringify(ownerReceipt)));
+    await writeFile(join(run, 'run.json'), raw, { mode: 0o600 });
+    const manifest = Buffer.from('{"schema":"fixture"}'); await writeFile(join(store, 'manifest.json'), manifest, { mode: 0o600 });
+    const payload = { toolId: 'fixed-tool', status: 'SUCCEEDED', request: { requestId: row.execution.runId } };
+    row.execution.toolEvidence.catalogSha256 = sha256(manifest);
+    row.execution.toolEvidence.runPayloadSha256 = digest(payload);
+    await writeFile(join(store, '000001.json'), JSON.stringify({
+      tail: { receipt: { writeSet: [{ atomUid: 'omc:tool:fixture' }] } },
+      payload: { type: 'tool', data: { candidate: { id: 'fixed-tool' } } },
+    }), { mode: 0o600 });
+    await writeFile(join(store, '000002.json'), JSON.stringify({ tail: { receipt: { readSet: [{ atomUid: 'omc:tool:fixture' }] } }, payload: { type: 'run', data: payload } }), { mode: 0o600 });
+    const evidence = { schema: 'omc-d06-four-condition-trials/1', planSha256: digest(p), trials: [row] };
+    assert.equal((await materialize(p, evidence, { runsRoot: runs, toolStore: store })).status, 'INCOMPLETE');
+    row.execution.toolEvidence.toolIds = ['other-tool'];
+    await assert.rejects(materialize(p, evidence, { runsRoot: runs, toolStore: store }), /Tool reuse receipt unavailable/);
+    row.execution.toolEvidence.toolIds = ['fixed-tool', 'unverified-tool'];
+    await assert.rejects(materialize(p, evidence, { runsRoot: runs, toolStore: store }), /Missing admitted tool evidence/);
+  } finally { await rm(directory, { recursive: true, force: true }); }
+});
+
+test('owned model and evaluator receipts make a fully materialized cohort ready for analysis', async () => {
+  const directory = await mkdtemp(join(tmpdir(), 'omc-d06-owned-cohort-'));
+  try {
+    const p = plan(), rows = [];
+    for (const condition of p.conditions) for (let attempt = 1; attempt <= 2; attempt += 1) rows.push(trial(p, condition.id, attempt));
+    const runs = join(directory, 'runs'), store = join(directory, 'store'), models = join(directory, 'models'), evaluators = join(directory, 'evaluators');
+    await Promise.all([mkdir(runs), mkdir(store), mkdir(models), mkdir(evaluators)]);
+    const manifest = Buffer.from('{"schema":"fixture"}'); await writeFile(join(store, 'manifest.json'), manifest, { mode: 0o600 });
+    await writeFile(join(store, '000001.json'), JSON.stringify({
+      tail: { receipt: { writeSet: [{ atomUid: 'omc:tool:fixture' }] } },
+      payload: { type: 'tool', data: { candidate: { id: 'fixed-tool' } } },
+    }), { mode: 0o600 });
+    let toolIndex = 1;
+    for (const row of rows) {
+      row.execution.hostUid = row.execution.placementMode === 'baseline' ? 'host:baseline' : 'host:rebalanced';
+      const run = join(runs, row.execution.runId); await mkdir(run);
+      const ownerReceipt = { host_uid: row.execution.hostUid, key: row.execution.runId, state: 'receipt' };
+      const record = { run_id: row.execution.runId, status: 'SUCCEEDED', execution_host_uid: row.execution.hostUid,
+        request: { execution_binding_sha256: row.execution.executionBindingSha256, program: p.workload.programId, input_sha256: p.workload.inputSha256 }, owner_receipt: ownerReceipt };
+      const raw = Buffer.from(JSON.stringify(record)); row.execution.runRecordSha256 = sha256(raw);
+      row.execution.ownerReceiptSha256 = digest(ownerReceipt); await writeFile(join(run, 'run.json'), raw, { mode: 0o600 });
+      const outputSha256 = hex('a');
+      const model = { schema: 'omc-d06-model-usage-receipt/1', runId: row.execution.runId,
+        executionBindingSha256: row.execution.executionBindingSha256, ownerReceiptSha256: row.execution.ownerReceiptSha256,
+        model: p.model, workload: p.workload, tokenUsage: row.tokenUsage, outputSha256 };
+      const modelRaw = Buffer.from(JSON.stringify(model)); row.execution.modelUsageReceiptSha256 = sha256(modelRaw);
+      await writeFile(join(models, row.execution.runId + '.json'), modelRaw, { mode: 0o600 });
+      const evaluator = { schema: 'omc-d06-hidden-evaluator-receipt/1', runId: row.execution.runId,
+        ownerReceiptSha256: row.execution.ownerReceiptSha256, workload: p.workload, evaluatorSha256: row.outcome.evaluatorSha256,
+        modelOutputSha256: outputSha256, value: row.outcome.value };
+      const evaluatorRaw = Buffer.from(JSON.stringify(evaluator)); row.outcome.evaluatorReceiptSha256 = sha256(evaluatorRaw);
+      await writeFile(join(evaluators, row.execution.runId + '.json'), evaluatorRaw, { mode: 0o600 });
+      if (row.execution.toolEvidence) {
+        const payload = { toolId: 'fixed-tool', status: 'SUCCEEDED', request: { requestId: row.execution.runId } };
+        row.execution.toolEvidence.catalogSha256 = sha256(manifest); row.execution.toolEvidence.runPayloadSha256 = digest(payload);
+        await writeFile(join(store, String(++toolIndex).padStart(6, '0') + '.json'), JSON.stringify({ tail: { receipt: { readSet: [{ atomUid: 'omc:tool:fixture' }] } }, payload: { type: 'run', data: payload } }), { mode: 0o600 });
+      }
+    }
+    const evidence = { schema: 'omc-d06-four-condition-trials/1', planSha256: digest(p), trials: rows };
+    const report = await materialize(p, evidence, { runsRoot: runs, toolStore: store, modelEvidenceRoot: models, evaluatorEvidenceRoot: evaluators });
+    assert.equal(report.status, 'READY_FOR_EFFECT_ANALYSIS', JSON.stringify(report));
+    assert.deepEqual(report.reasons, []);
+    const reused = structuredClone(evidence); reused.trials[1].execution.runId = reused.trials[0].execution.runId;
+    reused.trials[1].execution.runRecordSha256 = reused.trials[0].execution.runRecordSha256;
+    reused.trials[1].execution.ownerReceiptSha256 = reused.trials[0].execution.ownerReceiptSha256;
+    reused.trials[1].execution.modelUsageReceiptSha256 = reused.trials[0].execution.modelUsageReceiptSha256;
+    reused.trials[1].outcome.evaluatorReceiptSha256 = reused.trials[0].outcome.evaluatorReceiptSha256;
+    await assert.rejects(materialize(p, reused, { runsRoot: runs, toolStore: store, modelEvidenceRoot: models, evaluatorEvidenceRoot: evaluators }), /run ID cannot satisfy multiple trials/);
+    const wrongEvaluator = structuredClone(evidence); wrongEvaluator.trials[0].outcome.evaluatorSha256 = hex('a');
+    assert.throws(() => evaluate(p, wrongEvaluator), /Invalid hidden outcome/);
+    const sameRoute = structuredClone(evidence); for (const row of sameRoute.trials) row.execution.hostUid = 'host:baseline';
+    assert(evaluate(p, sameRoute).reasons.includes('DISTINCT_REBALANCED_ROUTE_REQUIRED'));
+  } finally { await rm(directory, { recursive: true, force: true }); }
+});
+
+test('missing, unknown and factor-drift evidence stay incomplete or reject', () => {
+  const p = plan(), one = trial(p, 'baseline-without-tools', 1);
+  assert.equal(evaluate(p, { schema: 'omc-d06-four-condition-trials/1', planSha256: digest(p), trials: [one] }).status, 'INCOMPLETE');
+  const drift = trial(p, 'baseline-with-tools', 1); drift.execution.toolEvidence = null;
+  assert.throws(() => evaluate(p, { schema: 'omc-d06-four-condition-trials/1', planSha256: digest(p), trials: [drift] }), /Missing admitted tool evidence/);
+  const receipt = trial(p, 'baseline-without-tools', 2); receipt.execution.ownerReceiptSha256 = 'missing';
+  assert.throws(() => evaluate(p, { schema: 'omc-d06-four-condition-trials/1', planSha256: digest(p), trials: [receipt] }), /Missing execution receipt bindings/);
+  const hidden = plan(); hidden.workload.hiddenEvaluationCommitment = 'not-a-digest';
+  assert.throws(() => validatePlan(hidden), /Invalid fixed workload pin/);
+});
+
+test('fixed factor combinations reject duplicate or altered budgets', () => {
+  const p = plan(); p.conditions[3].placementMode = 'baseline';
+  assert.throws(() => validatePlan(p), /Condition does not match/);
+  const q = plan(); q.budget.maxTotalTokens = 799;
+  assert.throws(() => validatePlan(q), /Total token budget/);
+});
+
+test('CLI returns a bounded incomplete result until every condition is observed', async () => {
+  const directory = await mkdtemp(join(tmpdir(), 'omc-d06-contract-'));
+  try {
+    const p = plan(), evidence = { schema: 'omc-d06-four-condition-trials/1', planSha256: digest(p),
+      trials: [trial(p, 'baseline-without-tools', 1)] };
+    const planPath = join(directory, 'plan.json'), trialsPath = join(directory, 'trials.json');
+    await writeFile(planPath, JSON.stringify(p), { mode: 0o600 });
+    await writeFile(trialsPath, JSON.stringify(evidence), { mode: 0o600 });
+    const result = spawnSync(process.execPath, ['scripts/tool_growth_evaluation.mjs', 'evaluate', '--plan', planPath, '--trials', trialsPath],
+      { cwd: new URL('../', import.meta.url), encoding: 'utf8' });
+    assert.equal(result.status, 0, result.stderr);
+    assert.equal(JSON.parse(result.stdout).status, 'INCOMPLETE');
+  } finally { await rm(directory, { recursive: true, force: true }); }
+});

@@ -4,6 +4,7 @@ import hashlib
 import json
 import math
 from pathlib import Path
+import re
 import subprocess
 import time
 import threading
@@ -117,7 +118,10 @@ def query(n, action='status', key=None, *, timeout=None, archive_sha256=None, gu
     if action in {'cancel', 'refresh-retained'}:
         require(guard is not None, 'Cancellation requires the original execution guard' if action == 'cancel'
                 else 'Retained refresh requires the enrolled owner guard')
-        args+=['--expected',json.dumps(guard,sort_keys=True,separators=(',',':'),allow_nan=False)]
+        serialized=json.dumps(guard,sort_keys=True,separators=(',',':'),allow_nan=False)
+        # Windows PowerShell passes wsl.exe native command-line text. Escape
+        # embedded JSON quotes for that hop; a POSIX ssh route accepts the JSON directly.
+        args+=['--expected',subprocess.list2cmdline([serialized]) if n.get('wsl_distribution') else serialized]
     else:require(guard is None,'Unexpected owner guard')
     if archive_sha256:
         require(action in {'compact','repair-empty-stage'} and key is None,'Exact archive maintenance request required')
@@ -128,15 +132,43 @@ def query(n, action='status', key=None, *, timeout=None, archive_sha256=None, gu
     value=json.loads(r.stdout);verify(n,value.get('current_owner',value));return value
 
 
-def refresh_retained(n):
+def observer_registration(catalog_directory, alias):
+    from .program_launch import token
+    return Path(catalog_directory) / ('retained-observer-' + token(alias) + '.json')
+
+
+def observer_path(n, pin):
+    """A registration can name only a content-addressed measurement release on this owner."""
+    from .program_launch import require, SHA
+    require(n['adapter'] == 'cluster-job' and n['authority'] == 'Dimension Walker'
+            and n['uid'] == 'host:windows-metahumo-wsl' and n.get('wsl_distribution'),
+            'Observer requires the enrolled WSL owner')
+    require(isinstance(pin, dict) and pin.get('schema') == 'omc-retained-observer/1'
+            and pin.get('host_uid') == n['uid']
+            and all(pin.get(k) == n[k] for k in ('runner_sha256', 'policy_sha256', 'python_sha256')),
+            'Observer registration differs from execution owner')
+    digest = pin.get('observer_sha256')
+    require(isinstance(digest, str) and SHA.fullmatch(digest), 'Invalid observer digest')
+    return str(Path(n['state_root']) / 'runtime' / ('retained-observer-' + digest) / 'observer.py')
+
+
+def refresh_retained(n, *, registration=None):
     """Refresh the enrolled owner's cached usage under its native measurement budget."""
     from .program_launch import require
     observed = query(n)
-    if not supports_retained_refresh(observed):
-        return {'schema': 'omc-retained-refresh/1', 'host_uid': n['uid'], 'status': 'UNAVAILABLE',
-                'reason': 'OWNER_REFRESH_UNSUPPORTED'}
     guard = {k: observed[k] for k in ('host_uid', 'policy_sha256', 'runner_sha256', 'python_sha256')}
-    value = query(n, 'refresh-retained', guard=guard)
+    target = n
+    if not supports_retained_refresh(observed):
+        if registration is None or not registration.exists():
+            return {'schema': 'omc-retained-refresh/1', 'host_uid': n['uid'], 'status': 'UNAVAILABLE',
+                    'reason': 'OWNER_REFRESH_UNSUPPORTED'}
+        from .placement import load
+        pin = load(registration)
+        target = {**n, 'runner': observer_path(n, pin)}
+        guard['observer_sha256'] = pin['observer_sha256']
+    value = query(target, 'refresh-retained', guard=guard)
+    if 'observer_sha256' in guard:
+        require(value.get('observer_sha256') == guard['observer_sha256'], 'Unbound observer reply')
     require(value.get('schema') == 'omc-retained-refresh/1' and value.get('status') in {'REFRESHED', 'INCOMPLETE'},
             'Invalid retained storage refresh result')
     if value['status'] == 'REFRESHED':
@@ -146,6 +178,51 @@ def refresh_retained(n):
         require(isinstance(value.get('reason'), str) and value['reason'] and 'retained_bytes' not in value,
                 'Incomplete retained refresh must report its blocker')
     return value
+
+
+def describe_observer(catalog, decision, catalog_directory):
+    """Advertise a pinned fallback in a preview without claiming a measurement."""
+    from .placement import load
+    for row in decision.get('candidates', []):
+        storage = row.get('observation', {}).get('retained_storage', {})
+        if storage.get('status') != 'NEEDS_OWNER_MEASUREMENT' or storage.get('next_action') == 'REFRESH_RETAINED':
+            continue
+        alias = row['node']
+        registration = observer_registration(catalog_directory, alias)
+        if registration.is_file():
+            try:
+                observer_path(catalog['nodes'][alias], load(registration))
+            except (ValueError, OSError, KeyError, TypeError):
+                continue
+            storage.update(next_action='REFRESH_RETAINED', refresh_provider='REGISTERED_OBSERVER')
+
+
+def feedback_worker_pin(n):
+    """Read the installed feedback verifier pin from the enrolled personal WSL policy."""
+    from deploy.upgrade_cluster_archive import owner_command
+    from .program_launch import require, SHA
+    require(n['authority']=='Dimension Walker' and n['uid']=='host:windows-metahumo-wsl'
+            and n['adapter']=='cluster-job' and n.get('wsl_distribution'), 'Expected personal WSL feedback owner')
+    code = """import hashlib,json,sys
+from pathlib import Path
+r=json.load(sys.stdin); raw=Path(r['config']).read_bytes()
+if hashlib.sha256(raw).hexdigest()!=r['policy_sha256']: raise ValueError('Owner policy changed')
+p=json.loads(raw)
+if not p['enabled'] or p['host_uid']!=r['host_uid'] or p['authority']!='Dimension Walker' or 'feedback-browser' not in p['tasks']: raise ValueError('Feedback task not enrolled')
+w=(p.get('task_workers') or {}).get('feedback-browser') or {'path':p['worker'],'sha256':p['worker_sha256']}
+path=Path(w['path'])
+if not path.is_file() or path.resolve()!=path or path.stat().st_size>1024*1024: raise ValueError('Worker path changed')
+digest=hashlib.sha256(path.read_bytes()).hexdigest()
+if digest!=w['sha256']: raise ValueError('Worker digest changed')
+print(json.dumps({'worker_sha256':digest,'host_uid':p['host_uid'],'policy_sha256':r['policy_sha256']}))"""
+    request={'config':n['config'],'policy_sha256':n['policy_sha256'],'host_uid':n['uid']}
+    result=subprocess.run(owner_command(n,code),input=json.dumps(request).encode(),capture_output=True,timeout=15)
+    require(result.returncode==0 and len(result.stdout)<=4096,'Cannot verify installed feedback worker')
+    receipt=json.loads(result.stdout)
+    require(receipt.get('host_uid')==n['uid'] and receipt.get('policy_sha256')==n['policy_sha256']
+            and isinstance(receipt.get('worker_sha256'),str) and SHA.fullmatch(receipt['worker_sha256']),
+            'Worker observation differs from enrolled owner')
+    return receipt['worker_sha256']
 
 
 def cancel(n,value):
@@ -221,8 +298,17 @@ def prepare_request(n,p,profile,key,memory,data,directory):
     from .program_launch import require
     from . import owner_receipt
     value=json.loads(data)
-    require(set(value)=={'archive_sha256','revision'},'Cluster workload fields')
-    request={**value,'key':key,'task':profile['argv'][3],'memory_bytes':memory,
+    task=profile['argv'][3]
+    binding=value.get('settlement_binding')
+    fields={'archive_sha256','revision'} | ({'settlement_binding'} if binding is not None else set())
+    require(set(value)==fields,'Cluster workload fields')
+    if binding is not None:
+        require(task=='feedback-browser' and isinstance(binding,dict) and
+                set(binding)=={'schema','job_id','terms_digest'} and
+                binding['schema']=='mhc-hoh-test-credit-binding/1' and binding['job_id']==key and
+                isinstance(binding['terms_digest'],str) and re.fullmatch(r'[0-9a-f]{64}',binding['terms_digest']),
+                'TEST_CREDIT binding is only accepted for its exact feedback-browser run')
+    request={**value,'key':key,'task':task,'memory_bytes':memory,
              'timeout_seconds':p['timeout_seconds'],'input_sha256':hashlib.sha256(data).hexdigest(),
              'policy_sha256':n['policy_sha256'],'runner_sha256':n['runner_sha256']}
     if n.get('disk_request_version')==1:

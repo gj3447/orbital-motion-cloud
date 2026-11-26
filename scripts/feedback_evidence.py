@@ -209,6 +209,14 @@ def audit(run_dir: Path, artifacts_dir: Path):
     except (UnicodeDecodeError, json.JSONDecodeError) as error:
         raise Refused("Invalid Input JSON") from error
     require(isinstance(input_value, dict), "Input must be an object")
+    settlement = input_value.get("settlement_binding")
+    allowed_input = {"archive_sha256", "revision"} | ({"settlement_binding"} if settlement is not None else set())
+    require(set(input_value) == allowed_input, "Unexpected feedback input fields")
+    if settlement is not None:
+        require(isinstance(settlement, dict) and set(settlement) == {"schema", "job_id", "terms_digest"} and
+                settlement["schema"] == "mhc-hoh-test-credit-binding/1" and
+                isinstance(settlement["job_id"], str) and RUN_ID.fullmatch(settlement["job_id"]) and
+                _sha(settlement["terms_digest"], "settlement terms digest"), "Invalid TEST_CREDIT binding")
     result = _json(artifact_root / "result.json", "Collected result")
     run_id = run.get("run_id")
     require(isinstance(run_id, str) and RUN_ID.fullmatch(run_id) and run_root.name == run_id, "Run identity mismatch")
@@ -222,9 +230,16 @@ def audit(run_dir: Path, artifacts_dir: Path):
     require(isinstance(receipt, dict) and receipt.get("schema") == "omc-cluster-run/1" and receipt.get("key") == run_id and
             receipt.get("task") == "feedback-browser" and receipt.get("status") == "SUCCEEDED" and type(receipt.get("returncode")) is int and receipt["returncode"] == 0,
             "Owner receipt does not bind run")
+    if settlement is not None:
+        require(settlement["job_id"] == run_id and receipt.get("settlement_binding") == settlement,
+                "Owner settlement binding differs from the original run")
+        require(all(type(receipt.get(field)) in (int, float) and math.isfinite(receipt[field])
+                    for field in ("started_at_epoch", "finished_at_epoch")) and
+                receipt["finished_at_epoch"] >= receipt["started_at_epoch"], "Invalid owner execution timestamps")
     task = receipt.get("task_result")
     require(isinstance(task, dict) and task.get("schema") == "hoh-feedback-cluster-result/1", "Missing HOH task result")
     require(result == task and result.get("mode") == "verify" and result.get("state") == "PASS", "Collected result identity/status mismatch")
+    require(result.get("settlementBinding") == settlement, "HOH result settlement binding mismatch")
     require(input_value.get("archive_sha256") == result.get("archiveSha256") == receipt.get("archive_sha256") and
             input_value.get("revision") == result.get("baseCommit") == receipt.get("revision"), "Archive or revision pin mismatch")
     require(hashlib.sha256(input_raw).hexdigest() == request.get("input_sha256") == receipt.get("input_sha256"),
@@ -233,6 +248,12 @@ def audit(run_dir: Path, artifacts_dir: Path):
             "Invalid application revision")
     for field in ("archiveSha256", "candidateDigest", "runtimeLockSha256", "browserSha256", "nodeSha256"):
         _sha(result.get(field), field)
+    if settlement is not None:
+        termination=receipt.get("termination")
+        require(isinstance(termination,dict) and termination.get("confirmed") is True and
+                termination.get("cgroup_empty") is True and isinstance(termination.get("unit"),dict),
+                "Owner termination and reservation release are not confirmed")
+        _sha(result.get("workerSha256"), "workerSha256")
     require(result.get("sourceScope") == "BASE_COMMIT_PLUS_ISOLATED_OWNED_PATCH_NOT_CLEAN_COMMIT", "Unexpected source authority scope")
     require(result.get("focusedTests") == "PASS" and result.get("typecheck") == "PASS", "Required verifier state missing")
     require(type(result.get("browserChecks")) is int and result["browserChecks"] > 0, "Invalid browser check count")
@@ -257,6 +278,9 @@ def audit(run_dir: Path, artifacts_dir: Path):
             "run_id": run_id, "host_uid": receipt.get("host_uid"), "physical_host_binding": "UNVERIFIED_BY_THIS_AUDIT",
             "archive_sha256": result["archiveSha256"], "revision": result["baseCommit"], "candidate_digest": result["candidateDigest"],
             "input_sha256": hashlib.sha256(input_raw).hexdigest(),
+            "settlement_binding": settlement,
+            **({"worker_sha256": result["workerSha256"], "owner_started_at_epoch": receipt["started_at_epoch"],
+                "owner_finished_at_epoch": receipt["finished_at_epoch"]} if settlement is not None else {}),
             "source_authority": "HOH_HISTORICAL_OWNER_OBSERVATION", "source_scope": result["sourceScope"],
             "runtime_lock_sha256": result["runtimeLockSha256"], "native_elapsed_seconds": receipt["elapsed_seconds"], "artifact_count": len(ARTIFACT_NAMES), "artifact_bytes": total, **report}
     try:

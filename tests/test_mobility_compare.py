@@ -266,6 +266,10 @@ class LedgerTests(unittest.TestCase):
         self.assertEqual(timing['retrospective']['predicted_seconds']['total'],100)
         self.assertEqual(timing['retrospective']['actual_minus_predicted_seconds']['total'],6)
         self.assertEqual(timing['forecast_seconds']['total'],103)
+        phases = timing['phase_attestations']
+        self.assertEqual(len(phases), 2)
+        self.assertTrue(all(item['verification']['status'] == 'ATTESTED_IN_OWNER_EXECUTION' for item in phases))
+        self.assertEqual(phases[0]['coordinator_seconds']['total'], 100)
 
     def test_next_plan_adopts_only_a_passing_compatible_challenger(self):
         check,catalog,_,_ = self.measured_round((80,80))
@@ -293,6 +297,18 @@ class LedgerTests(unittest.TestCase):
                 self.assertEqual(route['status'],reason)
                 self.assertIsNone(route['retrospective'])
                 self.assertIsNone(route['forecast_seconds'])
+
+    def test_route_timing_preserves_audit_gap_as_unavailable(self):
+        check,_,runs,proofs = self.measured_round()
+        original = m.verified_runs
+        def without_attestation(records, *args, **kwargs):
+            kwargs.pop('auditor', None)
+            result = original(records, *args, **kwargs, auditor=lambda run, artifacts: proofs[run.name])
+            return [{**row, 'phase_attestation': None} for row in result]
+        with patch.object(m, 'verified_runs', side_effect=without_attestation):
+            route = check()['timing_feedback']['routes'][m.THRESHOLD2['baseline']]
+        self.assertEqual(route['status'], 'PHASE_ATTESTATION_UNAVAILABLE')
+        self.assertIsNone(route['forecast_seconds'])
 
     def test_next_plan_rejects_changed_archive_candidate_host_or_duration(self):
         for field,value,error in [('archiveSha256','0'*64,'identity'),('candidateDigest','b'*64,'identity'),

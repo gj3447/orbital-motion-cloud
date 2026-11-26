@@ -1,0 +1,275 @@
+#!/usr/bin/env node
+/**
+ * Seal and evaluate the D06 four-condition experiment contract.
+ *
+ * This tool never calls a model, selects a host, or supplies hidden answers.
+ * A task owner writes the observed trial evidence after each real execution.
+ */
+import assert from 'node:assert/strict';
+import { createHash } from 'node:crypto';
+import { lstat, readdir, readFile, realpath } from 'node:fs/promises';
+import { isAbsolute, relative, resolve, join } from 'node:path';
+import { parseArgs } from 'node:util';
+
+const PLAN_SCHEMA = 'omc-d06-four-condition-plan/1';
+const TRIALS_SCHEMA = 'omc-d06-four-condition-trials/1';
+const REPORT_SCHEMA = 'omc-d06-four-condition-report/1';
+const MAX_TRIALS = 32;
+const sha = value => createHash('sha256').update(value).digest('hex');
+const normalize = value => {
+  if (Array.isArray(value)) return value.map(normalize);
+  if (value && typeof value === 'object') return Object.fromEntries(Object.keys(value).sort().map(key => [key, normalize(value[key])]));
+  return value;
+};
+const canonical = value => JSON.stringify(normalize(value));
+const hex = value => typeof value === 'string' && /^[a-f0-9]{64}$/.test(value);
+const id = value => typeof value === 'string' && /^[a-z][a-z0-9-]{0,63}$/.test(value);
+const exact = (value, keys) => assert(value && typeof value === 'object' && !Array.isArray(value) &&
+  Object.keys(value).sort().join('|') === [...keys].sort().join('|'), 'Unexpected fields');
+const positive = (value, name) => assert(Number.isInteger(value) && value > 0, 'Invalid ' + name);
+
+const expectedCondition = new Map([
+  ['baseline-without-tools', { toolsEnabled: false, placementMode: 'baseline' }],
+  ['baseline-with-tools', { toolsEnabled: true, placementMode: 'baseline' }],
+  ['rebalanced-without-tools', { toolsEnabled: false, placementMode: 'rebalanced' }],
+  ['rebalanced-with-tools', { toolsEnabled: true, placementMode: 'rebalanced' }],
+]);
+
+const boundedJson = async (path, maximum = 1024 * 1024) => {
+  assert.equal(await realpath(path), resolve(path), 'Indirect evidence path');
+  const info = await lstat(path);
+  assert(info.isFile() && !path.includes('\0') && info.size <= maximum, 'Expected bounded regular JSON evidence');
+  const raw = await readFile(path); assert(raw.length === info.size && raw.length <= maximum, 'Evidence changed while reading');
+  return { raw, value: JSON.parse(raw) };
+};
+
+const directChild = (root, name) => {
+  assert(id(name), 'Invalid evidence run ID');
+  const target = resolve(root, name), base = resolve(root), path = relative(base, target);
+  assert(!isAbsolute(path) && path !== '..' && !path.startsWith('../'), 'Evidence path escapes its root');
+  return target;
+};
+const directEvidenceFile = (root, runId) => {
+  const base = resolve(root), target = resolve(base, runId + '.json'), path = relative(base, target);
+  assert(!isAbsolute(path) && path !== '..' && !path.startsWith('../'), 'Evidence path escapes its root');
+  return target;
+};
+
+export function digest(value) { return sha(Buffer.from(canonical(value))); }
+
+export function validatePlan(plan) {
+  exact(plan, ['acceptance', 'budget', 'conditions', 'model', 'schema', 'workload']);
+  assert.equal(plan.schema, PLAN_SCHEMA, 'Unknown plan schema');
+  exact(plan.workload, ['hiddenEvaluationCommitment', 'inputSha256', 'programId', 'revision', 'taskSetSha256', 'uid']);
+  assert(id(plan.workload.uid) && id(plan.workload.programId) && hex(plan.workload.inputSha256) &&
+    hex(plan.workload.revision) && hex(plan.workload.taskSetSha256) &&
+    hex(plan.workload.hiddenEvaluationCommitment), 'Invalid fixed workload pin');
+  exact(plan.model, ['id', 'revision', 'tokenBudget']);
+  assert(id(plan.model.id) && hex(plan.model.revision), 'Invalid model pin'); positive(plan.model.tokenBudget, 'token budget');
+  exact(plan.budget, ['maxTotalTokens', 'trialsPerCondition']);
+  positive(plan.budget.trialsPerCondition, 'trials per condition');
+  assert(plan.budget.trialsPerCondition * expectedCondition.size <= MAX_TRIALS, 'Trial budget exceeds bound');
+  assert(Number.isInteger(plan.budget.maxTotalTokens) && plan.budget.maxTotalTokens >=
+    plan.model.tokenBudget * plan.budget.trialsPerCondition * expectedCondition.size, 'Total token budget cannot fund all trials');
+  exact(plan.acceptance, ['evaluatorSha256', 'minimumSuccessfulTrialsPerCondition', 'metric']);
+  positive(plan.acceptance.minimumSuccessfulTrialsPerCondition, 'minimum successful trials');
+  assert(plan.acceptance.minimumSuccessfulTrialsPerCondition <= plan.budget.trialsPerCondition, 'Success threshold exceeds planned trials');
+  assert(hex(plan.acceptance.evaluatorSha256) && ['HIDDEN_EVALUATOR_VERDICT', 'HIDDEN_EVALUATOR_SCORE'].includes(plan.acceptance.metric), 'Unknown hidden metric');
+  assert(Array.isArray(plan.conditions) && plan.conditions.length === expectedCondition.size, 'Exactly four conditions required');
+  const seen = new Set();
+  for (const condition of plan.conditions) {
+    exact(condition, ['id', 'placementMode', 'toolsEnabled']);
+    assert(expectedCondition.has(condition.id) && !seen.has(condition.id), 'Missing or duplicate condition');
+    assert.deepEqual({ toolsEnabled: condition.toolsEnabled, placementMode: condition.placementMode }, expectedCondition.get(condition.id),
+      'Condition does not match its fixed factor levels');
+    seen.add(condition.id);
+  }
+  return plan;
+}
+
+function validateTrial(trial, plan, conditionIds) {
+  exact(trial, ['attempt', 'conditionId', 'execution', 'model', 'outcome', 'sequence', 'status', 'tokenUsage', 'workload']);
+  positive(trial.attempt, 'attempt'); assert(conditionIds.has(trial.conditionId), 'Unknown condition');
+  positive(trial.sequence, 'trial sequence');
+  assert(['SUCCEEDED', 'FAILED', 'UNKNOWN'].includes(trial.status), 'Unknown trial status');
+  exact(trial.model, ['id', 'revision', 'tokenBudget']);
+  assert.deepEqual(trial.model, plan.model, 'Model or token budget drift');
+  exact(trial.workload, ['hiddenEvaluationCommitment', 'inputSha256', 'programId', 'revision', 'taskSetSha256', 'uid']);
+  assert.deepEqual(trial.workload, plan.workload, 'Workload or hidden evaluation drift');
+  exact(trial.execution, ['executionBindingSha256', 'hostUid', 'modelUsageReceiptSha256', 'ownerReceiptSha256', 'placementMode', 'runId', 'runRecordSha256', 'toolEvidence']);
+  assert(typeof trial.execution.hostUid === 'string' && /^host:[a-z][a-z0-9-]{0,63}$/.test(trial.execution.hostUid), 'Invalid execution host');
+  assert(id(trial.execution.runId), 'Invalid evidence run ID');
+  assert(hex(trial.execution.executionBindingSha256) && hex(trial.execution.runRecordSha256) &&
+    hex(trial.execution.ownerReceiptSha256) && hex(trial.execution.modelUsageReceiptSha256),
+    'Missing execution receipt bindings');
+  assert.equal(trial.execution.placementMode, expectedCondition.get(trial.conditionId).placementMode, 'Placement factor drift');
+  const expectsTools = expectedCondition.get(trial.conditionId).toolsEnabled;
+  if (expectsTools) {
+    assert(trial.execution.toolEvidence !== null, 'Missing admitted tool evidence');
+    exact(trial.execution.toolEvidence, ['catalogSha256', 'requestId', 'runPayloadSha256', 'toolIds']);
+    assert(hex(trial.execution.toolEvidence.catalogSha256) && Array.isArray(trial.execution.toolEvidence.toolIds) &&
+      trial.execution.toolEvidence.toolIds.length === 1 && trial.execution.toolEvidence.toolIds.every(id) &&
+      hex(trial.execution.toolEvidence.runPayloadSha256), 'Missing admitted tool evidence');
+    assert.equal(trial.execution.toolEvidence.requestId, trial.execution.runId, 'Tool request is not bound to this trial');
+  } else assert.equal(trial.execution.toolEvidence, null, 'Tool-free condition cannot claim a tool');
+  assert(Number.isInteger(trial.tokenUsage) && 0 <= trial.tokenUsage && trial.tokenUsage <= plan.model.tokenBudget, 'Token usage exceeds fixed budget');
+  exact(trial.outcome, ['evaluatorReceiptSha256', 'evaluatorSha256', 'value']);
+  assert(hex(trial.outcome.evaluatorSha256) && trial.outcome.evaluatorSha256 === plan.acceptance.evaluatorSha256 && hex(trial.outcome.evaluatorReceiptSha256) &&
+    ['PASS', 'FAIL', 'UNKNOWN'].includes(trial.outcome.value), 'Invalid hidden outcome');
+  if (trial.status !== 'SUCCEEDED') assert.equal(trial.outcome.value, 'UNKNOWN', 'Unsettled trial cannot receive an outcome');
+  return trial;
+}
+
+function evaluateReport(plan, evidence, { materialized = false, toolReuseVerified = false,
+  modelUsageVerified = false, hiddenEvaluationVerified = false } = {}) {
+  validatePlan(plan);
+  exact(evidence, ['planSha256', 'schema', 'trials']);
+  assert.equal(evidence.schema, TRIALS_SCHEMA, 'Unknown trial evidence schema');
+  assert.equal(evidence.planSha256, digest(plan), 'Evidence does not bind this plan');
+  assert(Array.isArray(evidence.trials) && evidence.trials.length <= MAX_TRIALS, 'Trial evidence exceeds bound');
+  const ids = new Set(plan.conditions.map(row => row.id)), seen = new Set(), sequences = new Set(), rows = [];
+  for (const trial of evidence.trials) {
+    validateTrial(trial, plan, ids);
+    const key = trial.conditionId + ':' + trial.attempt;
+    assert(!seen.has(key), 'Duplicate condition attempt'); seen.add(key); rows.push(trial);
+    assert(!sequences.has(trial.sequence), 'Duplicate trial sequence'); sequences.add(trial.sequence);
+  }
+  const conditions = plan.conditions.map(condition => {
+    const trials = rows.filter(row => row.conditionId === condition.id);
+    const successful = trials.filter(row => row.status === 'SUCCEEDED');
+    return { ...condition, submittedTrials: trials.length, successfulTrials: successful.length,
+      passCount: successful.filter(row => row.outcome.value === 'PASS').length,
+      failedCount: successful.filter(row => row.outcome.value === 'FAIL').length,
+      unresolvedCount: trials.filter(row => row.status === 'UNKNOWN' || row.outcome.value === 'UNKNOWN').length,
+      tokenUsage: trials.reduce((sum, row) => sum + row.tokenUsage, 0) };
+  });
+  const totalTokens = conditions.reduce((sum, row) => sum + row.tokenUsage, 0);
+  const reasons = [];
+  if (!materialized) reasons.push('MATERIALIZED_RECEIPTS_REQUIRED');
+  if (!toolReuseVerified && rows.some(row => row.execution.toolEvidence !== null)) reasons.push('TOOL_REUSE_RECEIPT_REQUIRED');
+  if (conditions.some(row => row.submittedTrials < plan.budget.trialsPerCondition)) reasons.push('PLANNED_TRIALS_MISSING');
+  if (conditions.some(row => row.successfulTrials < plan.acceptance.minimumSuccessfulTrialsPerCondition)) reasons.push('SUCCESS_THRESHOLD_NOT_MET');
+  if (conditions.some(row => row.unresolvedCount > 0)) reasons.push('UNKNOWN_TRIAL_REQUIRES_RECONCILIATION');
+  const baselineHosts = new Set(rows.filter(row => row.status === 'SUCCEEDED' && row.execution.placementMode === 'baseline').map(row => row.execution.hostUid));
+  const rebalancedHosts = new Set(rows.filter(row => row.status === 'SUCCEEDED' && row.execution.placementMode === 'rebalanced').map(row => row.execution.hostUid));
+  if (baselineHosts.size && rebalancedHosts.size && [...rebalancedHosts].some(host => baselineHosts.has(host))) reasons.push('DISTINCT_REBALANCED_ROUTE_REQUIRED');
+  if (!modelUsageVerified) reasons.push('MODEL_OWNER_USAGE_RECEIPT_REQUIRED');
+  if (!hiddenEvaluationVerified) reasons.push('HIDDEN_EVALUATOR_RECEIPT_REQUIRED');
+  const fullSchedule = plan.budget.trialsPerCondition * plan.conditions.length;
+  if (rows.length === fullSchedule && [...sequences].sort((left, right) => left - right).some((sequence, index) => sequence !== index + 1)) reasons.push('TRIAL_ORDER_SEQUENCE_INVALID');
+  return { schema: REPORT_SCHEMA, planSha256: digest(plan), status: reasons.length ? 'INCOMPLETE' : 'READY_FOR_EFFECT_ANALYSIS',
+    conditions, totalTokenUsage: totalTokens, totalTokenBudget: plan.budget.maxTotalTokens,
+    materialized, toolReuseVerified, modelUsageVerified, hiddenEvaluationVerified, reasons: [...new Set(reasons)],
+    nextAction: reasons.length ? 'Register matching model-usage and hidden-evaluator receipts for each fixed-workload trial, then materialize again.' :
+      'Apply the preregistered independent decision rule to the comparable condition evidence.',
+    limitations: ['Missing, failed, or unknown trials cannot be treated as zero-quality outcomes.',
+      'Placement labels alone do not establish a rebalancing effect. Distinct owner receipts only establish separate observed routes.',
+      'Comparable trial declarations alone never establish a D06 effect.'] };
+}
+
+/** Public parsing view. Declarations cannot assert that their receipts were materialized. */
+export function evaluate(plan, evidence) { return evaluateReport(plan, evidence); }
+
+/** Re-read private local run and tool-store evidence before trusting a trial declaration. */
+export async function materialize(plan, evidence, { runsRoot, toolStore = null, modelEvidenceRoot = null, evaluatorEvidenceRoot = null }) {
+  validatePlan(plan);
+  assert(typeof runsRoot === 'string' && runsRoot, 'Run evidence root is required');
+  const root = resolve(runsRoot), conditionIds = new Set(plan.conditions.map(row => row.id));
+  const catalog = new Map(), toolAtoms = new Map();
+  if (toolStore) {
+    const directory = resolve(toolStore), manifest = await boundedJson(join(directory, 'manifest.json'), 131072);
+    catalog.set('manifest', sha(manifest.raw));
+    const names = (await readdir(directory)).filter(name => /^\d{6}\.json$/.test(name)).sort();
+    assert(names.length <= 256, 'Tool store record budget exceeded');
+    for (const name of names) {
+      const record = await boundedJson(join(directory, name), 131072);
+      const data = record.value?.payload?.data;
+      if (record.value?.payload?.type === 'tool' && id(data?.candidate?.id)) {
+        const atomUid = record.value?.tail?.receipt?.writeSet?.[0]?.atomUid;
+        assert(typeof atomUid === 'string' && atomUid.startsWith('omc:tool:'), 'Tool admission atom unavailable');
+        assert(!toolAtoms.has(data.candidate.id), 'Duplicate admitted tool ID');
+        toolAtoms.set(data.candidate.id, atomUid);
+      }
+      if (record.value?.payload?.type === 'run' && data?.status === 'SUCCEEDED' && id(data.toolId)) {
+        const key = sha(Buffer.from(canonical(data)));
+        assert(!catalog.has(key), 'Duplicate tool execution evidence');
+        catalog.set(key, { data, record: record.value });
+      }
+    }
+  }
+  const boundTrials = [], seenRuns = new Set(), seenRunRecords = new Set(), seenOwnerReceipts = new Set(),
+    canVerifyModel = Boolean(modelEvidenceRoot), canVerifyEvaluator = Boolean(evaluatorEvidenceRoot);
+  for (const trial of evidence.trials) {
+    validateTrial(trial, plan, conditionIds);
+    const runId = trial.execution.runId;
+    assert(id(runId), 'Trial requires a run ID');
+    assert(!seenRuns.has(runId), 'A run ID cannot satisfy multiple trials'); seenRuns.add(runId);
+    const record = await boundedJson(join(directChild(root, runId), 'run.json'));
+    assert.equal(sha(record.raw), trial.execution.runRecordSha256, 'Run record bytes changed');
+    assert(!seenRunRecords.has(trial.execution.runRecordSha256), 'A run record cannot satisfy multiple trials'); seenRunRecords.add(trial.execution.runRecordSha256);
+    assert(record.value.owner_receipt && typeof record.value.owner_receipt === 'object', 'Owner receipt unavailable');
+    assert.equal(sha(Buffer.from(canonical(record.value.owner_receipt))), trial.execution.ownerReceiptSha256, 'Owner receipt changed');
+    assert(!seenOwnerReceipts.has(trial.execution.ownerReceiptSha256), 'An owner receipt cannot satisfy multiple trials'); seenOwnerReceipts.add(trial.execution.ownerReceiptSha256);
+    assert.equal(record.value.execution_host_uid, trial.execution.hostUid, 'Execution host differs');
+    assert.equal(record.value.owner_receipt.host_uid, trial.execution.hostUid, 'Receipt host differs');
+    assert.equal(record.value.request?.execution_binding_sha256, trial.execution.executionBindingSha256, 'Execution binding differs');
+    assert.equal(record.value.request?.program, plan.workload.programId, 'Registered workload differs');
+    assert.equal(record.value.request?.input_sha256, plan.workload.inputSha256, 'Workload input differs');
+    assert.equal(record.value.status, trial.status, 'Run status differs');
+    assert.equal(record.value.run_id, runId, 'Run record ID differs');
+    assert.equal(record.value.owner_receipt.key, runId, 'Owner receipt run ID differs');
+    if (trial.execution.toolEvidence !== null) {
+      assert(toolStore, 'Tool store is required for a tool-enabled trial');
+      assert.equal(catalog.get('manifest'), trial.execution.toolEvidence.catalogSha256, 'Tool catalog changed');
+      const run = catalog.get(trial.execution.toolEvidence.runPayloadSha256), toolId = trial.execution.toolEvidence.toolIds[0];
+      assert(toolAtoms.has(toolId) && run && run.data.toolId === toolId && run.data.request?.requestId === trial.execution.toolEvidence.requestId &&
+        run.record?.tail?.receipt?.readSet?.some(reference => reference?.atomUid === toolAtoms.get(toolId)),
+      'Tool reuse receipt unavailable');
+    }
+    if (canVerifyModel) {
+      const model = await boundedJson(directEvidenceFile(modelEvidenceRoot, runId));
+      assert.equal(sha(model.raw), trial.execution.modelUsageReceiptSha256, 'Model usage receipt changed');
+      exact(model.value, ['executionBindingSha256', 'model', 'outputSha256', 'ownerReceiptSha256', 'runId', 'schema', 'tokenUsage', 'workload']);
+      assert.equal(model.value.schema, 'omc-d06-model-usage-receipt/1', 'Unknown model usage receipt');
+      assert.equal(model.value.runId, runId, 'Model receipt run differs');
+      assert.equal(model.value.executionBindingSha256, trial.execution.executionBindingSha256, 'Model receipt binding differs');
+      assert.equal(model.value.ownerReceiptSha256, trial.execution.ownerReceiptSha256, 'Model receipt owner differs');
+      assert.deepEqual(model.value.model, plan.model, 'Model usage receipt model differs');
+      assert.deepEqual(model.value.workload, plan.workload, 'Model usage receipt workload differs');
+      assert.equal(model.value.tokenUsage, trial.tokenUsage, 'Model usage token count differs');
+    }
+    if (canVerifyEvaluator) {
+      const evaluator = await boundedJson(directEvidenceFile(evaluatorEvidenceRoot, runId));
+      assert.equal(sha(evaluator.raw), trial.outcome.evaluatorReceiptSha256, 'Hidden evaluator receipt changed');
+      exact(evaluator.value, ['evaluatorSha256', 'modelOutputSha256', 'ownerReceiptSha256', 'runId', 'schema', 'value', 'workload']);
+      assert.equal(evaluator.value.schema, 'omc-d06-hidden-evaluator-receipt/1', 'Unknown hidden evaluator receipt');
+      assert.equal(evaluator.value.runId, runId, 'Hidden evaluator run differs');
+      assert.equal(evaluator.value.ownerReceiptSha256, trial.execution.ownerReceiptSha256, 'Hidden evaluator owner differs');
+      assert.deepEqual(evaluator.value.workload, plan.workload, 'Hidden evaluator workload differs');
+      assert.equal(evaluator.value.evaluatorSha256, plan.acceptance.evaluatorSha256, 'Hidden evaluator identity differs');
+      assert.equal(evaluator.value.value, trial.outcome.value, 'Hidden evaluator result differs');
+      if (canVerifyModel) {
+        const model = await boundedJson(directEvidenceFile(modelEvidenceRoot, runId));
+        assert.equal(evaluator.value.modelOutputSha256, model.value.outputSha256, 'Evaluator did not score this model output');
+      }
+    }
+    boundTrials.push(trial);
+  }
+  return evaluateReport(plan, { ...evidence, trials: boundTrials }, { materialized: true, toolReuseVerified: true,
+    modelUsageVerified: canVerifyModel, hiddenEvaluationVerified: canVerifyEvaluator });
+}
+
+async function read(path) { return (await boundedJson(path)).value; }
+export async function main(argv = process.argv.slice(2)) {
+  const { values, positionals } = parseArgs({ args: argv, allowPositionals: true, options: {
+    plan: { type: 'string' }, trials: { type: 'string' }, 'runs-root': { type: 'string' }, 'tool-store': { type: 'string' },
+    'model-evidence-root': { type: 'string' }, 'evaluator-evidence-root': { type: 'string' }, help: { type: 'boolean' },
+  } });
+  if (values.help) { console.log('node scripts/tool_growth_evaluation.mjs evaluate --plan PLAN.json --trials TRIALS.json [--runs-root RUNS --tool-store STORE --model-evidence-root MODEL --evaluator-evidence-root EVALUATOR]'); return 0; }
+  assert.deepEqual(positionals, ['evaluate']); assert(values.plan && values.trials, 'Plan and trials are required');
+  const plan = await read(values.plan), evidence = await read(values.trials);
+  const report = values['runs-root'] ? await materialize(plan, evidence, { runsRoot: values['runs-root'], toolStore: values['tool-store'],
+    modelEvidenceRoot: values['model-evidence-root'], evaluatorEvidenceRoot: values['evaluator-evidence-root'] }) : evaluate(plan, evidence);
+  console.log(JSON.stringify(report, null, 2)); return 0;
+}
+if (import.meta.url === new URL(process.argv[1], 'file:').href) main().catch(error => { console.error(JSON.stringify({ status: 'REJECTED', reason: error.message })); process.exitCode = 2; });

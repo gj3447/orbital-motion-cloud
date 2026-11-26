@@ -34,6 +34,7 @@ class FeedbackEvidenceTests(unittest.TestCase):
         result = {"schema": "hoh-feedback-cluster-result/1", "mode": "verify", "state": "PASS", "baseCommit": "c" * 40,
             "sourceScope": "BASE_COMMIT_PLUS_ISOLATED_OWNED_PATCH_NOT_CLEAN_COMMIT", "candidateDigest": "d" * 64, "archiveSha256": "e" * 64,
             "runtimeLockSha256": "1" * 64, "browserSha256": "2" * 64, "nodeSha256": "3" * 64,
+            "workerSha256": "4" * 64,
             "node": "host:fixture", "startedAt": 1.0, "finishedAt": 2.0, "artifacts": self.declared, "focusedTests": "PASS", "typecheck": "PASS", "browserChecks": len(checks)}
         (self.artifacts / "result.json").write_text(json.dumps(result))
         task = copy.deepcopy(result)
@@ -48,10 +49,11 @@ class FeedbackEvidenceTests(unittest.TestCase):
                                      native_request, sha(input_raw), "cluster-job")
         receipt = {"schema": "omc-cluster-run/1", "key": self.run_id, "task": "feedback-browser", "status": "SUCCEEDED", "returncode": 0,
                    "host_uid": "host:fixture", "elapsed_seconds": 1.0, "input_sha256": sha(input_raw), "archive_sha256": result["archiveSha256"],
-                   "revision": result["baseCommit"], "task_result": task,
+                   "revision": result["baseCommit"], "started_at_epoch": 1.0, "finished_at_epoch": 2.0, "task_result": task,
                    "policy_sha256": "5" * 64, "runner_sha256": "6" * 64, "python_sha256": "7" * 64,
                    "memory_bytes": 3 * 1024**3, "disk_bytes": 2 * 1024**3, "timeout_seconds": 1200,
                    "request_sha256": binding["expected"]["request_sha256"]}
+        receipt["termination"] = {"confirmed": True, "cgroup_empty": True, "unit": {"LoadState": "not-found"}}
         run = {"schema": "omc-program-run/1", "execution_owner": "cluster-job", "node": "fixture",
                "execution_host_uid": "host:fixture", "run_id": self.run_id, "status": "SUCCEEDED", "returncode": 0,
                "transport_error": None,
@@ -134,6 +136,45 @@ class FeedbackEvidenceTests(unittest.TestCase):
         run["native_request_binding"]["expected"].pop("timeout_seconds")
         (self.run_dir / "run.json").write_text(json.dumps(run))
         self.assertIsNone(self.audit()["execution_profile"])
+
+    def test_reserved_test_credit_binding_is_returned_only_when_owner_result_matches(self):
+        binding = {"schema": "mhc-hoh-test-credit-binding/1", "job_id": self.run_id, "terms_digest": "f" * 64}
+        input_value = {"archive_sha256": "e" * 64, "revision": "c" * 40, "settlement_binding": binding}
+        raw = json.dumps(input_value, separators=(",", ":")).encode()
+        (self.run_dir / "input").write_bytes(raw)
+        run = json.loads((self.run_dir / "run.json").read_text())
+        run["owner_receipt"]["settlement_binding"] = binding
+        run["request"]["input_sha256"] = run["owner_receipt"]["input_sha256"] = sha(raw)
+        (self.run_dir / "run.json").write_text(json.dumps(run))
+        result = self.read("result.json"); result["settlementBinding"] = binding
+        self.write("result.json", result); self.sync_task(result)
+        value = self.audit()
+        self.assertEqual(value["settlement_binding"], binding)
+        result["settlementBinding"] = {**binding, "job_id": "another"}
+        self.write("result.json", result); self.sync_task(result)
+        with self.assertRaisesRegex(evidence.Refused, "settlement binding"):
+            self.audit()
+
+    def test_unconfirmed_owner_termination_cannot_be_used_for_settlement(self):
+        binding = {"schema": "mhc-hoh-test-credit-binding/1", "job_id": self.run_id, "terms_digest": "f" * 64}
+        raw = json.dumps({"archive_sha256": "e" * 64, "revision": "c" * 40, "settlement_binding": binding}, separators=(",", ":")).encode()
+        (self.run_dir / "input").write_bytes(raw)
+        run = json.loads((self.run_dir / "run.json").read_text())
+        run["owner_receipt"]["settlement_binding"] = binding
+        run["request"]["input_sha256"] = run["owner_receipt"]["input_sha256"] = sha(raw)
+        run["owner_receipt"]["termination"] = {"confirmed": False, "cgroup_empty": False, "unit": {}}
+        (self.run_dir / "run.json").write_text(json.dumps(run))
+        result = self.read("result.json"); result["settlementBinding"] = binding
+        self.write("result.json", result); self.sync_task(result)
+        with self.assertRaisesRegex(evidence.Refused, "release"):
+            self.audit()
+
+    def test_legacy_feedback_evidence_needs_no_settlement_only_fields(self):
+        result = self.read("result.json"); result.pop("workerSha256")
+        self.write("result.json", result); self.sync_task(result)
+        run = json.loads((self.run_dir / "run.json").read_text()); run["owner_receipt"].pop("termination")
+        (self.run_dir / "run.json").write_text(json.dumps(run))
+        self.assertEqual(self.audit()["status"], "HISTORICAL_VERIFIED")
 
     def test_rejects_run_identity_and_historical_pin_mutations(self):
         run = json.loads((self.run_dir / "run.json").read_text()); run["owner_receipt"]["key"] = "other"; (self.run_dir / "run.json").write_text(json.dumps(run))

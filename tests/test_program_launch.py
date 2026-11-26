@@ -246,6 +246,58 @@ class LaunchTests(unittest.TestCase):
             path.write_bytes(b'changed')
             with self.assertRaises(ValueError): l.run(c, 'hash', Path(directory)/'runs', 'same', path, planner=planning)
 
+    def test_lifecycle_separates_observed_dispatch_and_unregistered_verification(self):
+        def executor(argv, cwd, source, directory, timeout, limit):
+            (directory/'stdout').write_bytes(b'answer')
+            (directory/'stderr').write_bytes(b'warning')
+            return dict(returncode=0, transport_error=None)
+        with tempfile.TemporaryDirectory() as directory:
+            source = Path(directory) / 'input'
+            source.write_bytes(b'known')
+            value = l.run(catalog(), 'hash', Path(directory)/'runs', 'timeline', source,
+                          planner=planning, executor=executor)
+        phases = value['lifecycle']['phases']
+        self.assertEqual(value['status'], 'SUCCEEDED')
+        self.assertEqual(phases['input_snapshot']['status'], 'SNAPSHOTTED')
+        self.assertEqual(phases['input_snapshot']['input_sha256'], hashlib.sha256(b'known').hexdigest())
+        self.assertEqual(phases['owner_dispatch']['status'], 'SUCCEEDED')
+        self.assertEqual(phases['result_collection']['status'], 'COLLECTED')
+        self.assertEqual({row['name'] for row in phases['result_collection']['artifacts']}, {'stdout', 'stderr'})
+        self.assertEqual(phases['verification']['status'], 'NOT_DECLARED')
+        self.assertEqual(value['stderr_sha256'], hashlib.sha256(b'warning').hexdigest())
+
+    def test_lifecycle_keeps_missing_collection_and_verification_unresolved(self):
+        def executor(argv, cwd, source, directory, timeout, limit):
+            return dict(returncode=0, transport_error=None)
+        with tempfile.TemporaryDirectory() as directory:
+            value = l.run(catalog(), 'hash', Path(directory)/'runs', 'missing-output',
+                          planner=planning, executor=executor)
+        phases = value['lifecycle']['phases']
+        self.assertEqual(value['status'], 'SUCCEEDED')
+        self.assertEqual(phases['result_collection']['status'], 'FAILED')
+        self.assertIn('Result file unavailable', phases['result_collection']['reason'])
+        self.assertEqual(phases['verification']['status'], 'NOT_DECLARED')
+
+    def test_expected_stdout_contract_marks_mismatch_and_records_verified_total_only_on_pass(self):
+        def executor(argv, cwd, source, directory, timeout, limit):
+            (directory/'stdout').write_bytes(b'answer')
+            (directory/'stderr').write_bytes(b'')
+            return dict(returncode=0, transport_error=None)
+        expected = hashlib.sha256(b'answer').hexdigest()
+        with tempfile.TemporaryDirectory() as directory:
+            passed = l.run(catalog(), 'hash', Path(directory)/'runs', 'verified',
+                           planner=planning, executor=executor, expected_stdout_sha256=expected)
+            failed = l.run(catalog(), 'hash', Path(directory)/'runs', 'mismatch',
+                           planner=planning, executor=executor, expected_stdout_sha256='0'*64)
+        self.assertEqual(passed['status'], 'SUCCEEDED')
+        self.assertEqual(passed['lifecycle']['phases']['verification']['status'], 'VERIFIED')
+        self.assertEqual(passed['verified_timing']['expected_stdout_sha256'], expected)
+        self.assertEqual(failed['status'], 'FAILED')
+        self.assertTrue(failed['verification_failed'])
+        self.assertEqual(failed['reason'], 'EXPECTED_STDOUT_SHA256_MISMATCH')
+        self.assertEqual(failed['lifecycle']['phases']['verification']['status'], 'FAILED')
+        self.assertNotIn('verified_timing', failed)
+
     def test_streaming_output_is_bounded(self):
         with tempfile.TemporaryDirectory() as directory:
             d = Path(directory)

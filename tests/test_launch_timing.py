@@ -73,7 +73,45 @@ def record(catalog_value, node, elapsed, *, input_data=b"fixed", at=None, status
     }
 
 
+def verified_record(catalog_value, node, elapsed, *, output=b"answer", input_data=b"fixed", at=None):
+    value = record(catalog_value, node, elapsed, input_data=input_data, at=at)
+    expected = hashlib.sha256(output).hexdigest()
+    value["request"]["expected_stdout_sha256"] = expected
+    value["lifecycle"] = {
+        "schema": "omc-launch-lifecycle/1",
+        "phases": {
+            "input_snapshot": {"status": "SNAPSHOTTED", "elapsed_seconds": 1.0,
+                               "input_sha256": value["request"]["input_sha256"]},
+            "owner_dispatch": {"status": "SUCCEEDED", "elapsed_seconds": elapsed},
+            "result_collection": {"status": "COLLECTED", "elapsed_seconds": 2.0,
+                                  "artifacts": [{"name": "stdout", "bytes": len(output), "sha256": expected}]},
+            "verification": {"status": "VERIFIED", "elapsed_seconds": 0.5,
+                             "expected_stdout_sha256": expected, "actual_stdout_sha256": expected},
+        },
+    }
+    value["verified_timing"] = {
+        "schema": "omc-launch-verified-timing/1", "elapsed_seconds": elapsed + 3.5,
+        "observed_at": time.time() if at is None else at,
+        "route_binding_sha256": value["dispatch_timing"]["route_binding_sha256"],
+        "expected_stdout_sha256": expected,
+        "scope": "SEQUENTIAL_INPUT_SNAPSHOT_OWNER_DISPATCH_LOCAL_COLLECTION_STDOUT_VERIFICATION",
+    }
+    return value
+
+
 class LaunchTimingTests(unittest.TestCase):
+    def test_reconciliation_cannot_promote_a_failed_output_contract(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            (root / 'stdout').write_bytes(b'wrong'); (root / 'stderr').write_bytes(b'')
+            row = {'request': {'expected_stdout_sha256': launch.sha(b'expected')},
+                   'status': 'SUCCEEDED', 'verified_timing': {}}
+            launch.save_reconciled(root / 'run.json', row)
+            saved = json.loads((root / 'run.json').read_bytes())
+            self.assertEqual(saved['status'], 'FAILED')
+            self.assertEqual(saved['output_recheck']['status'], 'FAILED')
+            self.assertNotIn('verified_timing', saved)
+
     def test_native_cached_result_or_clock_skew_cannot_calibrate_a_new_dispatch(self):
         for adapter, receipt in (
                 ("cluster-job", {"started_at_epoch": 101, "finished_at_epoch": 103, "elapsed_seconds": 1.5}),
@@ -135,6 +173,36 @@ class LaunchTimingTests(unittest.TestCase):
         result = self.choose(records)
         self.assertEqual(result["selected"], "worker-a")
         self.assertTrue(result["timing_selection"]["applied"])
+
+    def test_verified_output_contract_uses_full_lifecycle_cost_only(self):
+        from scripts.launch_timing import choose
+        c = catalog()
+        records = [verified_record(c, "worker-a", 3), verified_record(c, "worker-a", 5),
+                   verified_record(c, "worker-b", 1), verified_record(c, "worker-b", 2)]
+        expected = hashlib.sha256(b"answer").hexdigest()
+        result = choose(c, "unit", base_plan(c), records,
+                        input_sha256=hashlib.sha256(b"fixed").hexdigest(), input_present=True,
+                        expected_stdout_sha256=expected, now=time.time())
+        self.assertTrue(result["timing_selection"]["applied"])
+        self.assertEqual(result["selected"], "worker-b")
+        self.assertEqual(result["timing_selection"]["timing_scope"], "VERIFIED_TOTAL_SECONDS")
+        self.assertEqual(result["timing_selection"]["routes"]["worker-b"]["median_verified_total_seconds"], 5.0)
+        self.assertEqual(result["selection_policy"], "MEASURED_VERIFIED_TOTAL_MEDIAN")
+        changed = copy.deepcopy(records)
+        changed[0]["verified_timing"]["elapsed_seconds"] = 0.001
+        decision = choose(c, "unit", base_plan(c), changed, input_sha256=hashlib.sha256(b"fixed").hexdigest(),
+                          input_present=True, expected_stdout_sha256=expected, now=time.time())
+        self.assertFalse(decision["timing_selection"]["applied"])
+        self.assertEqual(decision["timing_selection"]["routes"]["worker-a"]["rejected"][0]["reason"],
+                         "VERIFIED_PHASES_CHANGED")
+
+        records[0]["lifecycle"]["phases"]["verification"]["status"] = "FAILED"
+        result = choose(c, "unit", base_plan(c), records,
+                        input_sha256=hashlib.sha256(b"fixed").hexdigest(), input_present=True,
+                        expected_stdout_sha256=expected, now=time.time())
+        self.assertFalse(result["timing_selection"]["applied"])
+        self.assertIn("OUTPUT_VERIFICATION_UNCONFIRMED",
+                      [row["reason"] for row in result["timing_selection"]["routes"]["worker-a"]["rejected"]])
 
     def test_run_uses_saved_evidence_records_then_replays_without_reopening_them(self):
         c = catalog()
@@ -199,9 +267,12 @@ class LaunchTimingTests(unittest.TestCase):
             catalog_path.write_text(json.dumps(c))
             source = Path(tmp) / "input"; source.write_bytes(b"fixed")
             expected = {"status": "READY", "selected": "worker-a"}
+            output_sha = hashlib.sha256(b"answer").hexdigest()
             with patch.object(launch, "plan_with_timing", return_value=expected) as wrapper:
                 self.assertEqual(launch.main(["--catalog", str(catalog_path), "plan", "unit", "--input", str(source),
-                                               "--timing-run", "second", "--timing-run", "first"]), 0)
+                                               "--timing-run", "second", "--timing-run", "first",
+                                               "--expected-stdout-sha256", output_sha]), 0)
             self.assertEqual(wrapper.call_args.args[1], "unit")
             self.assertEqual(wrapper.call_args.args[3], ["second", "first"])
             self.assertEqual(wrapper.call_args.args[4], source)
+            self.assertEqual(wrapper.call_args.kwargs["expected_stdout_sha256"], output_sha)

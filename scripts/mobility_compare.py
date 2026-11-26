@@ -74,6 +74,44 @@ def timing_profile_digest(profile, physical_host_uid):
     return launch.digest({'execution':profile, 'physical_host_uid':physical_host_uid})
 
 
+def phase_attestation(record, observed, profile):
+    """Bind coordinator phase durations to the audited HOH evidence they require.
+
+    The feedback verifier runs within the owner execution phase.  It has no
+    separately measured duration, so this record never invents one.  Collection
+    finishes only after feedback_evidence has checked the recovered artifacts.
+    """
+    timing = record.get('coordinatorSeconds')
+    launch.require(profile is not None, 'Phase attestation needs an execution profile')
+    timing_residual(timing, timing)
+    launch.require(observed.get('status') == 'HISTORICAL_VERIFIED' and
+                   observed.get('run_id') == record.get('runId') and
+                   observed.get('execution_profile') == profile,
+                   'Phase attestation audit differs from execution profile')
+    return {
+        'schema': 'omc-d05-phase-attestation/1',
+        'profile_sha256': timing_profile_digest(profile, record['physicalHost']),
+        'physical_host_uid': record['physicalHost'],
+        'coordinator_seconds': dict(timing),
+        'verification': {
+            'status': 'ATTESTED_IN_OWNER_EXECUTION',
+            'auditor_status': observed['status'],
+            'artifact_count': observed.get('artifact_count'),
+            'artifact_bytes': observed.get('artifact_bytes'),
+        },
+        'audit_sha256': launch.digest({
+            'run_id': observed['run_id'],
+            'host_uid': observed['host_uid'],
+            'archive_sha256': observed['archive_sha256'],
+            'candidate_digest': observed['candidate_digest'],
+            'native_elapsed_seconds': observed['native_elapsed_seconds'],
+            'execution_profile': profile,
+        }),
+        'scope': ('Stage and collection are coordinator durations. The HOH verifier executes inside owner '
+                  'execution and collection is accepted only after its artifact audit.'),
+    }
+
+
 def reserve(ledger, key, node, archive, *, settled, budget=BUDGET):
     """Admit one attempt under the shared budget. settled maps runId -> elapsed seconds or None."""
     if budget==BUDGET and ledger['budget']==FIRST_BUDGET and len(ledger['attempts'])<=BUDGET['maxAttempts']:ledger['budget']=dict(BUDGET)
@@ -167,7 +205,9 @@ def verified_runs(runs, ledger, catalog, threshold, budget, *, package=None,
             expected_input = {'archive_sha256': PINNED_ARCHIVE, 'revision': metadata['baseCommit']}
             launch.require(profile['input_sha256'] == launch.digest(expected_input),
                            'Comparison execution input differs from the fixed HOH request')
-        verified.append({**record, 'execution_profile': profile})
+        verified.append({**record, 'execution_profile': profile,
+                         'phase_attestation': (phase_attestation(record, observed, profile)
+                                               if profile is not None else None)})
     if fixed_route:
         launch.require(all(row['node'] == fixed_route for row in verified), 'Calibration route changed')
     else:
@@ -185,10 +225,17 @@ def route_timing(catalog, route, samples):
         return {**result, 'status':'PROFILE_UNAVAILABLE'}
     if profile != later['execution_profile']:
         return {**result, 'status':'MIXED_HISTORICAL_PROFILES'}
+    attestations = [sample.get('phase_attestation') for sample in samples]
+    if any(attestation is None for attestation in attestations):
+        return {**result, 'status':'PHASE_ATTESTATION_UNAVAILABLE'}
+    if any(attestation.get('schema') != 'omc-d05-phase-attestation/1' or
+           attestation.get('profile_sha256') != timing_profile_digest(profile, sample['physicalHost'])
+           for sample, attestation in zip(samples, attestations)):
+        return {**result, 'status':'PHASE_ATTESTATION_MISMATCH'}
     starts = [sample.get('startedAtEpoch') for sample in samples]
     if not all(type(t) in (int,float) and math.isfinite(t) and t > 0 for t in starts):
         return {**result, 'status':'HISTORICAL_TIME_UNAVAILABLE'}
-    previous, actual = first['coordinatorSeconds'], later['coordinatorSeconds']
+    previous, actual = (attestation['coordinator_seconds'] for attestation in attestations)
     if starts[0] + previous['total'] > starts[1]:
         return {**result, 'status':'HISTORICAL_RUNS_OVERLAP'}
     result['retrospective'] = {
@@ -214,7 +261,7 @@ def route_timing(catalog, route, samples):
     if result['changed_fields']:
         return {**result, 'status':'PROFILE_CHANGED'}
     result['forecast_seconds'] = {p:round(median((previous[p], actual[p])), 3) for p in PHASES}
-    return {**result, 'status':'MATCHED'}
+    return {**result, 'status':'MATCHED', 'phase_attestations': attestations}
 
 
 def next_plan(runs, ledger, catalog, threshold=THRESHOLD, budget=BUDGET, planner=launch.plan, **verification):

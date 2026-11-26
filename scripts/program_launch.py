@@ -629,6 +629,103 @@ def workload_input(program, input_path):
     return read_bytes(Path(input_path).absolute(), limit=1024**2)
 
 
+def result_collection(directory, output_limit):
+    """Hash local result files without treating absent or unreadable files as a pass."""
+    from .rebalance_corpus import read_bytes
+    started = time.perf_counter()
+    artifacts = []
+    try:
+        for name in ('stdout', 'stderr'):
+            path = Path(directory) / name
+            require(path.is_file() and not path.is_symlink(), 'Result file unavailable: ' + name)
+            raw = read_bytes(path.absolute(), limit=output_limit)
+            artifacts.append({'name': name, 'bytes': len(raw), 'sha256': sha(raw)})
+        return {'status': 'COLLECTED', 'elapsed_seconds': round(time.perf_counter() - started, 6),
+                'artifacts': artifacts}
+    except (OSError, ValueError) as error:
+        return {'status': 'FAILED', 'elapsed_seconds': round(time.perf_counter() - started, 6),
+                'artifacts': artifacts, 'reason': str(error)[:160]}
+
+
+def lifecycle_trace(input_elapsed, input_present, input_sha256, dispatch=None, collection=None, verification=None):
+    """Describe only phases the general launcher directly observes.
+
+    A program registration has no generic verifier or remote artifact collector.
+    Those phases stay explicit instead of inheriting dispatch duration.
+    """
+    snapshot = {'status': 'SNAPSHOTTED' if input_present else 'NOT_APPLICABLE',
+                'elapsed_seconds': round(input_elapsed, 6)}
+    if input_present:
+        snapshot['input_sha256'] = input_sha256
+    return {
+        'schema': 'omc-launch-lifecycle/1',
+        'phases': {
+            'input_snapshot': snapshot,
+            'owner_dispatch': dispatch or {'status': 'PENDING'},
+            'result_collection': collection or {'status': 'PENDING'},
+            'verification': verification or {'status': 'NOT_DECLARED',
+                                              'reason': 'REGISTERED_PROGRAM_HAS_NO_VERIFIER'},
+        },
+        'scope': ('INPUT_SNAPSHOT_AND_LOCAL_RESULT_COLLECTION; owner_dispatch may include native staging and '
+                  'execution; verification requires a program-specific registered contract'),
+    }
+
+
+def verify_stdout(collection, expected_stdout_sha256):
+    started = time.perf_counter()
+    if expected_stdout_sha256 is None:
+        return {'status': 'NOT_DECLARED', 'reason': 'NO_EXPECTED_STDOUT_SHA256'}
+    if collection.get('status') != 'COLLECTED':
+        return {'status': 'NOT_ATTEMPTED', 'reason': 'RESULT_COLLECTION_UNCONFIRMED',
+                'elapsed_seconds': round(time.perf_counter() - started, 6)}
+    stdout = next((item for item in collection['artifacts'] if item['name'] == 'stdout'), None)
+    require(stdout is not None, 'Collected result lacks stdout')
+    status = 'VERIFIED' if stdout['sha256'] == expected_stdout_sha256 else 'FAILED'
+    return {'status': status, 'elapsed_seconds': round(time.perf_counter() - started, 6),
+            'expected_stdout_sha256': expected_stdout_sha256, 'actual_stdout_sha256': stdout['sha256']}
+
+
+def verified_total_timing(lifecycle, observed_at, route_binding_sha256, expected_stdout_sha256):
+    phases = lifecycle['phases']
+    require(phases['input_snapshot']['status'] in {'SNAPSHOTTED', 'NOT_APPLICABLE'},
+            'Input snapshot phase unavailable')
+    require(phases['owner_dispatch']['status'] == 'SUCCEEDED', 'Owner dispatch was not successful')
+    require(phases['result_collection']['status'] == 'COLLECTED', 'Result collection was not complete')
+    verification = phases['verification']
+    require(verification['status'] == 'VERIFIED' and
+            verification['actual_stdout_sha256'] == verification['expected_stdout_sha256'] == expected_stdout_sha256,
+            'Output verification did not pass')
+    collected = [item['sha256'] for item in phases['result_collection']['artifacts'] if item['name']=='stdout']
+    require(collected == [expected_stdout_sha256], 'Verified output differs from collected stdout')
+    durations = [phases[name]['elapsed_seconds'] for name in
+                 ('input_snapshot', 'owner_dispatch', 'result_collection', 'verification')]
+    require(all(type(seconds) in (int,float) and 0 <= seconds <= 7*86400 for seconds in durations),
+            'Invalid verified phase duration')
+    elapsed = sum(durations)
+    require(type(elapsed) in (int, float) and math.isfinite(elapsed) and elapsed > 0,
+            'Verified lifecycle duration unavailable')
+    return {'schema': 'omc-launch-verified-timing/1', 'elapsed_seconds': round(elapsed, 6),
+            'observed_at': observed_at, 'route_binding_sha256': route_binding_sha256,
+            'expected_stdout_sha256': expected_stdout_sha256,
+            'scope': 'SEQUENTIAL_INPUT_SNAPSHOT_OWNER_DISPATCH_LOCAL_COLLECTION_STDOUT_VERIFICATION'}
+
+
+def save_reconciled(record, value):
+    """Keep an output contract in force when an owner replays its native result."""
+    expected = value['request'].get('expected_stdout_sha256')
+    if expected is not None and value['status'] == 'SUCCEEDED':
+        # The native adapter already checked the original owner output limit.
+        collection = result_collection(record.parent, 64*1024**2)
+        verified = verify_stdout(collection, expected)
+        value['output_recheck'] = verified
+        if verified['status'] != 'VERIFIED':
+            value.update(status='FAILED', verification_failed=True,
+                         reason='EXPECTED_STDOUT_SHA256_MISMATCH' if verified['status']=='FAILED'
+                         else 'RESULT_COLLECTION_UNCONFIRMED')
+            value.pop('verified_timing', None)
+    atomic(record, value)
+
+
 def timing_ids(ids, on, prefer):
     require(isinstance(ids, (tuple, list)) and len(ids) <= MAX_TIMING_RUNS,
             f'At most {MAX_TIMING_RUNS} timing runs may be supplied')
@@ -647,16 +744,25 @@ def timing_records(root, ids):
     return records
 
 
-def plan_with_timing(c, name, root, timing_runs, input_path=None, memory=None, on=None, prefer='auto'):
+def plan_with_timing(c, name, root, timing_runs, input_path=None, memory=None, on=None, prefer='auto',
+                     expected_stdout_sha256=None):
+    if expected_stdout_sha256 is not None:
+        require(isinstance(expected_stdout_sha256, str) and SHA.fullmatch(expected_stdout_sha256),
+                'Expected stdout digest must be SHA-256')
     ids = timing_ids(timing_runs, on, prefer)
     data = workload_input(c['programs'][name], input_path)
     records = timing_records(root, ids)
     decision = plan(c, name, memory, on, prefer)
+    from .cluster_owner import describe_observer
+    describe_observer(c, decision, Path(root).parent)
+    if expected_stdout_sha256 is not None:
+        decision['expected_stdout_sha256'] = expected_stdout_sha256
     if not ids:
         return decision
     from .launch_timing import choose
     return choose(c, name, decision, records, input_sha256=sha(data),
-                  input_present=input_path is not None, now=time.time())
+                  input_present=input_path is not None, now=time.time(),
+                  expected_stdout_sha256=expected_stdout_sha256)
 
 
 def fresh_dispatch_result(adapter, result, sent_at, observed_at, elapsed):
@@ -678,21 +784,28 @@ def fresh_dispatch_result(adapter, result, sent_at, observed_at, elapsed):
 
 
 def run(c, name, root, key, input_path=None, memory=None, on=None, prefer='auto', planner=plan, executor=execute,
-        expected_input_sha256=None, *, timing_runs=()):
+        expected_input_sha256=None, *, timing_runs=(), expected_stdout_sha256=None):
     ids = timing_ids(timing_runs, on, prefer)
     require(key not in ids, 'A run cannot use itself as timing evidence')
     directory=run_directory(root,key);root=directory.parent
     with run_lock(directory/'.lock'):
         p = c['programs'][name]; require(p['kind'] == 'batch', 'Batch required')
+        input_started = time.perf_counter()
         data = workload_input(p, input_path)
+        input_elapsed = time.perf_counter() - input_started
         if expected_input_sha256 is not None:
             require(isinstance(expected_input_sha256, str) and SHA.fullmatch(expected_input_sha256)
                     and sha(data) == expected_input_sha256, 'Approved input changed before dispatch')
+        require(expected_stdout_sha256 is None or
+                isinstance(expected_stdout_sha256, str) and SHA.fullmatch(expected_stdout_sha256),
+                'Expected stdout SHA-256')
         request = {'program': name, 'program_sha256': digest(p), 'catalog_sha256': digest(c),
                    'input_sha256': sha(data), 'input_present': bool(input_path), 'memory': memory, 'on': on, 'prefer': prefer,
                    'binding_schema':'omc-launch-intent/2','execution_binding_sha256':execution_binding(c,name,on)}
         if ids:
             request['timing_run_ids'] = ids
+        if expected_stdout_sha256 is not None:
+            request['expected_stdout_sha256'] = expected_stdout_sha256
         record = directory / 'run.json'
         refusals=[]
         if record.exists():
@@ -715,10 +828,14 @@ def run(c, name, root, key, input_path=None, memory=None, on=None, prefer='auto'
         if ids:
             from .launch_timing import choose
             decision = choose(c, name, decision, records, input_sha256=request['input_sha256'],
-                              input_present=request['input_present'], now=time.time())
+                              input_present=request['input_present'], now=time.time(),
+                              expected_stdout_sha256=expected_stdout_sha256)
+        from .cluster_owner import describe_observer
+        describe_observer(c, decision, root.parent)
         if deferred:decision['deferred_prestart_nodes']=sorted(deferred)
         value = {'schema': 'omc-program-run/1', 'run_id': key, 'request': request, 'plan': decision,
-                 'status': decision['status'], 'updated_at': time.time()}
+                 'status': decision['status'], 'updated_at': time.time(),
+                 'lifecycle': lifecycle_trace(input_elapsed, bool(input_path), request['input_sha256'])}
         if refusals:value['prestart_refusals']=refusals
         if not decision['selected']:
             atomic(record, value); return value
@@ -764,17 +881,41 @@ def run(c, name, root, key, input_path=None, memory=None, on=None, prefer='auto'
             observed_at = time.time()
             unknown = result['transport_error'] or (n.get('ssh') and result['returncode'] == 255)
             value.update(result, status='UNKNOWN' if unknown else ('SUCCEEDED' if result['returncode'] == 0 else 'FAILED'))
+            collection = (result_collection(directory, p['max_output_bytes'])
+                          if not result.get('admission_refused') else {'status': 'NOT_ATTEMPTED',
+                                                                       'reason': 'OWNER_ADMISSION_REFUSED'})
+            verification = verify_stdout(collection, expected_stdout_sha256)
+            value['lifecycle'] = lifecycle_trace(
+                input_elapsed, bool(input_path), request['input_sha256'],
+                dispatch={'status': 'UNKNOWN' if unknown else ('ADMISSION_REFUSED' if result.get('admission_refused')
+                          else ('SUCCEEDED' if result['returncode'] == 0 else 'FAILED')),
+                          'elapsed_seconds': round(elapsed, 6),
+                          'owner': n['adapter']},
+                collection=collection, verification=verification)
             if result.get('admission_refused'):
                 value.update(status='WAITING',reason=result['admission_refused'],execution_started=False)
                 value['prestart_refusals']=(refusals+[{'node':host,'reason':result['admission_refused'],'at':time.time()}])[-16:]
+            elif value['status'] == 'SUCCEEDED' and expected_stdout_sha256 is not None and verification['status'] != 'VERIFIED':
+                value.update(status='FAILED', verification_failed=True,
+                             reason='EXPECTED_STDOUT_SHA256_MISMATCH' if verification['status']=='FAILED'
+                             else 'RESULT_COLLECTION_UNCONFIRMED')
             elif value['status'] == 'SUCCEEDED' and fresh_dispatch_result(n['adapter'], result, sent_at, observed_at, elapsed):
                 value['dispatch_timing'] = {'schema': DISPATCH_TIMING_SCHEMA,
                                             'elapsed_seconds': elapsed, 'observed_at': observed_at,
                                             'route_binding_sha256': execution_binding(c, name, host)}
+                if expected_stdout_sha256 is not None:
+                    value['verified_timing'] = verified_total_timing(
+                        value['lifecycle'], observed_at, value['dispatch_timing']['route_binding_sha256'],
+                        expected_stdout_sha256)
         except (OSError, ValueError, subprocess.SubprocessError, KeyboardInterrupt) as e:
             value.update(status='UNKNOWN', reason=str(e)[:500])
+            value['lifecycle'] = lifecycle_trace(
+                input_elapsed, bool(input_path), request['input_sha256'],
+                dispatch={'status': 'UNKNOWN', 'reason': str(e)[:160], 'owner': n['adapter']},
+                collection={'status': 'NOT_ATTEMPTED', 'reason': 'DISPATCH_UNKNOWN'})
         value.update(updated_at=time.time(), stdout=str(directory / 'stdout'), stderr=str(directory / 'stderr'))
-        if (directory / 'stdout').exists(): value['stdout_sha256'] = sha((directory / 'stdout').read_bytes())
+        collection = value['lifecycle']['phases']['result_collection']
+        value.update({item['name'] + '_sha256': item['sha256'] for item in collection.get('artifacts', [])})
         atomic(record, value)
         return value
 
@@ -836,6 +977,8 @@ def main(argv=None):
         cmd.add_argument('--input', type=Path)
         cmd.add_argument('--timing-run', action='append', default=[], metavar='RUN_ID',
                          help='Compare eligible routes using recent successful runs of this exact input (repeatable)')
+        cmd.add_argument('--expected-stdout-sha256', metavar='SHA256',
+                         help='Verify stdout and use only fully verified timing samples')
         if name == 'run':
             cmd.add_argument('--id', default=None)
             cmd.add_argument('--wait-seconds', type=int, default=0)
@@ -919,7 +1062,8 @@ def main(argv=None):
         elif a.action == 'list':
             value = {name: {'kind': p['kind'], 'nodes': list(p['profiles']) if p['kind'] == 'batch' else [p['node']]} for name, p in c['programs'].items()}
         elif a.action == 'plan':
-            value = plan_with_timing(c, a.name, state, a.timing_run, a.input, a.memory, a.on, a.prefer)
+            value = plan_with_timing(c, a.name, state, a.timing_run, a.input, a.memory, a.on, a.prefer,
+                                     expected_stdout_sha256=a.expected_stdout_sha256)
         elif a.action == 'compare-plan':
             from .comparison_routes import comparison_routes
             value = comparison_routes(c, a.name, memory=a.memory)
@@ -930,7 +1074,8 @@ def main(argv=None):
         elif a.action == 'refresh-retained':
             from . import cluster_owner
             require(a.node in c['nodes'] and c['nodes'][a.node]['adapter']=='cluster-job','Installed cluster owner required')
-            value = cluster_owner.refresh_retained(c['nodes'][a.node])
+            value = cluster_owner.refresh_retained(c['nodes'][a.node],
+                registration=cluster_owner.observer_registration(a.catalog.parent, a.node))
         elif a.action == 'maintain':
             from . import cluster_owner
             require(a.node in c['nodes'] and c['nodes'][a.node]['adapter']=='cluster-job','Installed cluster owner required')
@@ -948,7 +1093,7 @@ def main(argv=None):
                 if a.action=='cancel': value=cluster_owner.cancel(n,value)
                 else:
                     with run_lock(directory/'.lock'):
-                        value=cluster_owner.reconcile(n,value,directory);atomic(record,value)
+                        value=cluster_owner.reconcile(n,value,directory);save_reconciled(record,value)
             elif n['adapter']=='systemd-edge':
                 from . import edge_owner
                 if a.action=='cancel':
@@ -964,14 +1109,15 @@ def main(argv=None):
                             require(current['properties']['InvocationID']==value['owner_receipt']['properties']['InvocationID'],'Edge invocation changed')
                             value['owner_receipt']={**value['owner_receipt'],**edge_owner.retire(n,a.id)}
                         else:value=edge_owner.reconcile(n,value,directory)
-                        atomic(record,value)
+                        if a.action=='retire':atomic(record,value)
+                        else:save_reconciled(record,value)
             elif a.action=='cancel':
                 old=next(r for r in value['plan']['candidates'] if r['node']==value['node'])['observation']['owner_identity']
                 windows_owner.validate_identity(n,old)
                 value=windows_owner.query(n,'cancel',a.id)
             elif a.action=='reconcile':
                 with run_lock(directory/'.lock'):
-                    value=windows_owner.reconcile(n,value,directory); atomic(record,value)
+                    value=windows_owner.reconcile(n,value,directory);save_reconciled(record,value)
             else:raise ValueError('Retire applies to edge systemd units')
         elif a.action == 'connect': value = connect(c, a.name)
         else:
@@ -990,7 +1136,8 @@ def main(argv=None):
             deadline = time.monotonic() + a.wait_seconds
             while True:
                 value = run(c, a.name, state, key, a.input, a.memory, a.on, a.prefer,
-                            timing_runs=getattr(a, 'timing_run', ()))
+                            timing_runs=getattr(a, 'timing_run', ()),
+                            expected_stdout_sha256=getattr(a, 'expected_stdout_sha256', None))
                 if value['status'] != 'WAITING' or time.monotonic() + 30 > deadline: break
                 time.sleep(30)
                 if a.action != 'exec': c = validate(load(a.catalog))
