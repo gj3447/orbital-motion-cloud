@@ -78,7 +78,7 @@ class DevelopmentPlanTests(unittest.TestCase):
  def test_real_plan_has_exact_answers_and_is_not_execution(self):
   result=p.check(self.model)
   self.assertEqual(result["status"],"PASS")
-  self.assertEqual(result["shacl"]["targets"],{"work":8,"implementation":5,"definition":13,"existing":3,"role":5,"observation":9,"blocker":13,"diagnosis":13,"resolutionPath":15,"resolutionStep":38,"option":5})
+  self.assertEqual(result["shacl"]["targets"],{"work":8,"implementation":5,"definition":13,"existing":3,"role":5,"observation":9,"blocker":14,"diagnosis":14,"resolutionPath":15,"resolutionStep":38,"option":5})
   self.assertEqual({k:result["roles"][k] for k in ("roles","externalWorks","externalPaths")},{"roles":5,"externalWorks":29,"externalPaths":20})
   self.assertEqual(result["questions"],24)
   self.assertEqual(result["delegatedWork"],12)
@@ -130,6 +130,12 @@ class DevelopmentPlanTests(unittest.TestCase):
   historical={row["id"] for row in rows[p.NS+"d05"]["historicalBlockers"]}
   self.assertIn(p.NS+"blocker:eval-vm-capacity",d05)
   self.assertIn(p.NS+"blocker:eval-vm-reachability",historical)
+  storage_gate=p.NS+"blocker:d05-storage-admission"
+  self.assertIn(storage_gate,historical)
+  self.assertNotIn(storage_gate,d05)
+  recovery=self.node("diagnosis:d05-storage-admission")
+  self.assertIn(p.NS+"source:obs-d05-hoh-archive-complete-20261128",recovery["evidence"])
+  self.assertIn(p.NS+"source:obs-d05-hswm-canary-20261128",recovery["evidence"])
   self.assertEqual(self.node("observation:d01")["observedOn"],"2026-11-28")
   self.assertIn(p.NS+"source:obs-d01-dev01-admission-20261126",self.node("observation:d01")["evidence"])
   self.assertIn(p.NS+"source:obs-d03-lifecycle-20261126",self.node("observation:d03")["evidence"])
@@ -155,7 +161,7 @@ class DevelopmentPlanTests(unittest.TestCase):
 
  def test_blocker_diagnosis_questions_and_negative_cases(self):
   result=p.check(self.model)
-  self.assertEqual(result["shacl"]["targets"]["diagnosis"],13)
+  self.assertEqual(result["shacl"]["targets"]["diagnosis"],14)
   self.assertEqual(result["questions"],24)
   nodes=p.model_check(self.model)
   diagnoses=[n for n in nodes.values() if n["type"]=="BlockerDiagnosis"]

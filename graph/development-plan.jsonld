@@ -2014,6 +2014,44 @@
    "attributedTo": "urn:omc:agent:claude"
   },
   {
+   "id": "urn:omc:development-plan:blocker:d05-storage-admission",
+   "type": "Blocker",
+   "label": "dev-01 HSWM scratch와 VM100 HOH archive의 저장소 admission 회복 관측",
+   "authority": "SECONDARY_AI",
+   "blockerKind": "HARDWARE_CAPACITY",
+   "needsUserDecision": false,
+   "actor": "urn:omc:memory-plan:owner:omc",
+   "evidence": [
+    "urn:omc:development-plan:source:obs-d05-storage-preflight-20261128",
+    "urn:omc:development-plan:source:obs-d05-vm100-rebalanced-20261128",
+    "urn:omc:development-plan:source:obs-d05-hoh-archive-complete-20261128",
+    "urn:omc:development-plan:source:obs-d05-hswm-canary-20261128"
+   ],
+   "detail": "11:41–12:10 UTC에는 VM100 archive 시작 예비량 부족과 HSWM thin pool critical gate가 관측됐다. 이후 RAM 재배정, archive의 independent verification, HSWM current canary를 확인했다. 이 기록은 두 경로의 회복 관측이며 D05 전체의 완료 상태를 뜻하지 않는다.",
+   "attributedTo": "urn:omc:agent:codex"
+  },
+  {
+   "id": "urn:omc:development-plan:diagnosis:d05-storage-admission",
+   "type": "BlockerDiagnosis",
+   "label": "D05 두 경로의 thin pool·VM100 RAM gate와 회복 관측",
+   "authority": "SECONDARY_AI",
+   "diagnoses": "urn:omc:development-plan:blocker:d05-storage-admission",
+   "basisKind": "OBSERVED_GATE",
+   "timeScope": "HISTORICAL_ONLY",
+   "asOf": "2026-11-28",
+   "affectedOperation": "dev-01 HSWM managed-scratch 입장과 VM100 HOH object archive 회차",
+   "symptom": "11:43 UTC HSWM 관리 작업은 기동 전 thin pool critical로 거절됐고, 12:10 UTC VM100의 가용 RAM 482472 KiB는 HOH archive의 1 GiB 시작 조건보다 작았다. 12:10 UTC pool은 98.98%였다.",
+   "nextCheck": "12:19 UTC archive 완료와 12:20 UTC HSWM canary의 실측을 각각 읽고, D05 두 물리 경로 비교와 효능의 별도 측정 조건을 유지한다.",
+   "clearWhen": "VM100 archive 회차의 primary 전체 복원 검증, 4TB 독립 사본 hash·manifest 검증, 원본 회수·서비스 readback과 dev-01 HSWM managed-scratch canary의 현재 admission이 모두 확인된다.",
+   "evidence": [
+    "urn:omc:development-plan:source:obs-d05-storage-preflight-20261128",
+    "urn:omc:development-plan:source:obs-d05-vm100-rebalanced-20261128",
+    "urn:omc:development-plan:source:obs-d05-hoh-archive-complete-20261128",
+    "urn:omc:development-plan:source:obs-d05-hswm-canary-20261128"
+   ],
+   "attributedTo": "urn:omc:agent:codex"
+  },
+  {
    "id": "urn:omc:development-plan:blocker:route-choice",
    "type": "Blocker",
    "label": "dev-01에 동등 HOH 실행 프로필이 없음",
@@ -2472,7 +2510,7 @@
    "observes": "urn:omc:development-plan:d05",
    "progress": "PARTIAL",
    "observedOn": "2026-11-28",
-   "summary": "11월 28일 평가 VM SSH·owner 응답을 확인했으며 3 GiB 고정 작업은 MEMORY_RESERVE로 제외됐다. WSL만 적격이다. dev-01의 자원 사전 조회는 통과했으며 동등 runtime·검증 profile과 실물 수용이 남았다.",
+   "summary": "11월 28일 평가 VM SSH·owner 응답을 확인했으며 3 GiB 고정 작업은 MEMORY_RESERVE로 제외됐다. WSL만 적격이다. dev-01의 자원 사전 조회는 통과했으며 동등 runtime·검증 profile과 실물 수용이 남았다. VM100 HOH archive 첫 회차는 20TB 전체 복원 검사와 4TB 사본의 해시·manifest 검증 뒤 완료했고 공유 pool은 98.40%→97.41%였다. dev-01 HSWM managed-scratch canary도 현재 storage guard에서 종료 코드 0으로 완료됐다. D05의 두 물리 경로 비교와 효능은 여전히 미확인이다.",
    "evidence": [
     "urn:omc:development-plan:source:mobility-doc",
     "urn:omc:development-plan:source:obs-d05-runs",
@@ -2485,7 +2523,11 @@
     "urn:omc:development-plan:source:obs-proxmox-recovery-20261126",
     "urn:omc:development-plan:source:obs-eval-vm-admission-20261126",
     "urn:omc:development-plan:source:obs-dev01-scratch-gate-20261126",
-    "urn:omc:development-plan:source:resolution-readback-20261128"
+    "urn:omc:development-plan:source:resolution-readback-20261128",
+    "urn:omc:development-plan:source:obs-d05-storage-preflight-20261128",
+    "urn:omc:development-plan:source:obs-d05-hoh-archive-complete-20261128",
+    "urn:omc:development-plan:source:obs-d05-vm100-rebalanced-20261128",
+    "urn:omc:development-plan:source:obs-d05-hswm-canary-20261128"
    ],
    "blockedBy": [
     "urn:omc:development-plan:blocker:route-choice",
@@ -2494,7 +2536,8 @@
    ],
    "historicalBlockers": [
     "urn:omc:development-plan:blocker:eval-vm-reachability",
-    "urn:omc:development-plan:blocker:dev01-disk"
+    "urn:omc:development-plan:blocker:dev01-disk",
+    "urn:omc:development-plan:blocker:d05-storage-admission"
    ],
    "verificationGaps": [
     "urn:omc:development-plan:blocker:memory-pressure"
@@ -3668,6 +3711,54 @@
    "result": "개인 WSL 대상의 별도 시험 원장에서 10 TEST_CREDIT을 예약하고 시작했다. HOH 부모 검증 예산 소진으로 실행기 제출 전에 거절되어 계약을 취소했다. 상태 REFUNDED, 예약 잔액 0, 지급 영수증 없음."
   },
   {
+   "id": "urn:omc:development-plan:source:obs-d05-storage-preflight-20261128",
+   "type": "SourceArtifact",
+   "label": "D05 dev-01 HSWM·VM100 HOH archive 저장소 회복 사전 관측",
+   "authority": "SECONDARY_AI",
+   "sourceKind": "LIVE_OBSERVATION",
+   "sourceStatus": "POINT_IN_TIME",
+   "observedOn": "2026-11-28",
+   "locator": "orbital_motion_cloud@2047ff2:docs/AI_OPERATIONS.md#vm100-archive-20261128",
+   "command": "storage-guard status; proxmox-scratch --storage-profile hswm-native run hswm-pool-health --timeout 60 --max-bytes 1048576 --ram-bytes 134217728 -- /usr/bin/true; qm config 100; pct config 307; qm guest exec 100 -- free -k; systemctl is-active omc-hoh-main; archive-hoh-objects.py inspect --config <owner-config>",
+   "result": "11:41 UTC HOH object archive 인벤토리는 3,335개 후보와 47,383,449,600 bytes를 보고했다. 11:43 UTC HSWM native 1 MiB managed job은 Thin pool is critical로 기동 전 거절됐다. 12:10 UTC VM100 가용 RAM은 482472 KiB였고 CT307 상한 48 GiB(memory.high 45 GiB), VM100 8 GiB, host reserve 6 GiB였고 pve/data는 98.98%였다. HOH HTTP는 200이고 omc-hoh-main은 active였다. 후보 논리 바이트는 실제 thin pool 회수량이 아니다."
+  },
+  {
+   "id": "urn:omc:development-plan:source:obs-d05-vm100-rebalanced-20261128",
+   "type": "SourceArtifact",
+   "label": "D05 VM100 archive 시작 조건을 위한 RAM 재배정과 서비스 복구",
+   "authority": "SECONDARY_AI",
+   "sourceKind": "LIVE_OBSERVATION",
+   "sourceStatus": "POINT_IN_TIME",
+   "observedOn": "2026-11-28",
+   "locator": "orbital_motion_cloud@2047ff2:docs/AI_OPERATIONS.md#vm100-archive-20261128",
+   "command": "qm status 100 --verbose; pct config 307; /usr/local/lib/omc/proxmox_memory_budget.py --config /etc/omc/proxmox-memory-budget.json; archive-hoh-objects.py probe --config <owner-config>",
+   "result": "12:13:14 UTC VM100이 정상 종료 뒤 시작했다. VM100 live maxmem은 10737418240 bytes, CT307 memory는 47104 MiB이고 공통 high/max는 43/46 GiB ENFORCED, host reserve는 6 GiB다. 변경 전후 unit file SHA-256은 같고 HOH·K3s·Docker는 active, Docker 24개 ID와 기존 서비스가 복구됐다. 12:14:18 UTC native/public HTTP 200과 NFSv4 응답을 확인했다. HOH archive probe는 ready=true와 MemAvailable 5593456640 bytes를 반환했다. archive service가 첫 회차를 시작했다. 이 관측은 archive 완료나 thin pool 회수를 뜻하지 않는다."
+  },
+  {
+   "id": "urn:omc:development-plan:source:obs-d05-hoh-archive-complete-20261128",
+   "type": "SourceArtifact",
+   "label": "D05 VM100 HOH object archive 첫 회차의 복구·pool readback",
+   "authority": "SECONDARY_AI",
+   "sourceKind": "LIVE_OBSERVATION",
+   "sourceStatus": "POINT_IN_TIME",
+   "observedOn": "2026-11-28",
+   "locator": "orbital_motion_cloud@2047ff2:docs/AI_OPERATIONS.md#vm100-archive-20261128",
+   "command": "archive-hoh-objects.py status --config <owner-config> --id e86fa8d3779d40739fe3205c74d5faf5 (주 사본, --from-backup 복구 사본); dmsetup status pve-data-tpool",
+   "result": "12:19:06 UTC operation e86fa8d3779d40739fe3205c74d5faf5는 COMPLETE다. 객체 149개·경로 2,518개를 처리했고 skipped는 0, source retired file allocated bytes는 2,141,786,112다. 20TB primary manifest와 4TB 독립 사본 manifest는 각각 COMPLETE이며 536,232,652 bytes와 SHA-256 be523f2d72707198aa6bb415a3ec8fa384b347d1bdc1852b35b3dacca08d87c3가 일치한다. primary는 전체 복원 검증을 마쳤고 4TB 독립 사본은 manifest와 hash를 검증했다. 공유 pool은 12:14:18 UTC 98.40%, 12:19:34 UTC 97.41%였고 TRIM 직전·직후 값은 같았다. 관측 순감소 약 3.61 GiB는 source retired allocated bytes와 별도로 기록한다. HOH HTTP 200과 NFS 응답은 유지됐다."
+  },
+  {
+   "id": "urn:omc:development-plan:source:obs-d05-hswm-canary-20261128",
+   "type": "SourceArtifact",
+   "label": "D05 dev-01 HSWM managed-scratch current admission canary",
+   "authority": "SECONDARY_AI",
+   "sourceKind": "LIVE_OBSERVATION",
+   "sourceStatus": "POINT_IN_TIME",
+   "observedOn": "2026-11-28",
+   "locator": "orbital_motion_cloud@2047ff2:docs/AI_OPERATIONS.md#vm100-archive-20261128",
+   "command": "proxmox-scratch --storage-profile hswm-native run hswm-pool-health --timeout 60 --max-bytes 1048576 --ram-bytes 134217728 -- /usr/bin/true",
+   "result": "12:20:06 UTC managed job 6bfb1ae23024426cb9804bf92d21b9bd가 128 MiB RAM과 1 MiB disk 한도에서 종료 코드 0을 반환했다. 이 canary는 storage admission과 lease 반납의 현재 확인이며 HSWM 모델 실행, D05의 두 물리 경로 비교 또는 효능 검증은 아니다."
+  },
+  {
    "id": "urn:omc:development-plan:question:reproduced-blockers",
    "type": "CompetencyQuestion",
    "label": "반례 대조로 재현한 현재 막힘은?",
@@ -3707,7 +3798,8 @@
    "sparql": "PREFIX dp: <https://gj3447.github.io/orbital_motion_cloud/development-plan/v1/> SELECT DISTINCT ?id WHERE { ?d a dp:BlockerDiagnosis ; dp:diagnoses ?id ; dp:timeScope \"HISTORICAL_ONLY\" }",
    "expectedIds": [
     "urn:omc:development-plan:blocker:eval-vm-reachability",
-    "urn:omc:development-plan:blocker:dev01-disk"
+    "urn:omc:development-plan:blocker:dev01-disk",
+    "urn:omc:development-plan:blocker:d05-storage-admission"
    ]
   },
   {
