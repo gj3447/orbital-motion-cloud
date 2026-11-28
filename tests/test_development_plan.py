@@ -16,12 +16,71 @@ class DevelopmentPlanTests(unittest.TestCase):
   self.model=p.load()
  def node(self, suffix):
   return next(n for n in self.model["@graph"] if n["id"]==p.NS+suffix)
+
+ def test_resolution_view_preserves_alternatives_and_join_dependencies(self):
+  all_work=p.resolutions(self.model)
+  self.assertFalse(all_work["runtimeEffects"])
+  self.assertEqual([r["work"] for r in all_work["items"]],[p.NS+"d%02d"%i for i in range(1,9)])
+  changed=p.resolutions(self.model,"d02")
+  self.assertEqual(changed,p.resolutions(self.model,p.NS+"d02"))
+  work,=changed["items"]
+  by_blocker={b["id"]:b for b in work["conditions"]}
+  self.assertGreaterEqual(len(by_blocker[p.NS+"blocker:wsl-refresh-rollout"]["paths"]),3)
+  self.assertGreaterEqual(len(by_blocker[p.NS+"blocker:wsl-retained-coverage"]["paths"]),2)
+  choices={path["id"].removeprefix(p.NS+"resolution:"):path for path in work["paths"]}
+  budget=p.NS+"resolution-step:d02-retained-budget"
+  self.assertNotIn(budget, choices["d02-retained-observation"]["steps"])
+  self.assertIn(budget, choices["d02-approved-census"]["waitingOn"])
+  d04=p.resolutions(self.model,"d04")["items"][0]["paths"][0]
+  for step in ("d04-user-budget","d04-worker-pin"):
+   self.assertIn(p.NS+"resolution-step:"+step,d04["waitingOn"])
+  shared=set()
+  for path in work["paths"]:
+   positions={uid:i for i,uid in enumerate(path["steps"])}
+   self.assertEqual(path["goal"],path["steps"][-1])
+   for uid in path["steps"]:
+    shared.add(uid);step=changed["steps"][uid]
+    self.assertTrue(all(positions[dep]<positions[uid] for dep in step["requires"]))
+    self.assertEqual(uid in path["availableNow"],step["state"]=="AVAILABLE" and not step["unmet"])
+   self.assertTrue(set(path["availableNow"]).isdisjoint(path["waitingOn"]))
+  self.assertEqual(shared,set(changed["steps"]))
+  self.assertTrue(set(changed["frontier"]["AVAILABLE"]).isdisjoint(changed["frontier"]["WAITING_USER"]))
+  self.assertFalse(any(path["goalVerified"] for item in all_work["items"] for path in item["paths"]))
+  with self.assertRaisesRegex(ValueError,"Unknown work"):p.resolutions(self.model,"absent")
+
+ def test_resolution_validation_rejects_cycles_fabricated_completion_and_uncovered_gates(self):
+  def validate_change(change):
+   model=p.load();rows=model["@graph"]
+   change(rows)
+   with self.assertRaises(ValueError):p.model_check(model)
+  def cycle(rows):
+   goal=next(n for n in rows if n["type"]=="ResolutionStep")
+   goal["requiresStep"]=[goal["id"]]
+  def no_paths(rows):
+   rows[:]=[n for n in rows if not (n["type"]=="ResolutionPath" and n["forWork"]==p.NS+"d03")]
+  def substitute_approval(rows):
+   step=next(n for n in rows if n["type"]=="ResolutionStep" and n["stepKind"]=="USER_DECISION")
+   step.update(stepState="VERIFIED",proof=p.NS+"source:plan-doc",evidence=[p.NS+"source:plan-doc"])
+  def unrelated_decision(rows):
+   step=next(n for n in rows if n["id"]==p.NS+"resolution-step:d07-user-scope")
+   step["decisionFor"]=[p.NS+"blocker:d08-decision"]
+  for change in (cycle,no_paths,substitute_approval,unrelated_decision):
+   with self.subTest(mutation=change.__name__):validate_change(change)
+  from rdflib import Graph
+  substitute_approval(self.model["@graph"])
+  shape=p.shape_check(Graph().parse(data=json.dumps(self.model),format="json-ld"))
+  self.assertFalse(shape["conforms"])
+  self.assertIn("USER_PRIMARY",shape["report"])
+  model=p.load();unrelated_decision(model["@graph"])
+  shape=p.shape_check(Graph().parse(data=json.dumps(model),format="json-ld"))
+  self.assertFalse(shape["conforms"])
+  self.assertIn("user-decision step",shape["report"])
  def test_real_plan_has_exact_answers_and_is_not_execution(self):
   result=p.check(self.model)
   self.assertEqual(result["status"],"PASS")
-  self.assertEqual(result["shacl"]["targets"],{"work":8,"implementation":5,"definition":13,"existing":3,"role":5,"observation":9,"blocker":12,"diagnosis":12,"option":5})
+  self.assertEqual(result["shacl"]["targets"],{"work":8,"implementation":5,"definition":13,"existing":3,"role":5,"observation":9,"blocker":13,"diagnosis":13,"resolutionPath":15,"resolutionStep":38,"option":5})
   self.assertEqual({k:result["roles"][k] for k in ("roles","externalWorks","externalPaths")},{"roles":5,"externalWorks":29,"externalPaths":20})
-  self.assertEqual(result["questions"],21)
+  self.assertEqual(result["questions"],24)
   self.assertEqual(result["delegatedWork"],12)
   self.assertEqual(result["execution"],"NOT_STARTED")
   self.assertFalse(result["runtimeEffects"])
@@ -71,7 +130,7 @@ class DevelopmentPlanTests(unittest.TestCase):
   historical={row["id"] for row in rows[p.NS+"d05"]["historicalBlockers"]}
   self.assertIn(p.NS+"blocker:eval-vm-capacity",d05)
   self.assertIn(p.NS+"blocker:eval-vm-reachability",historical)
-  self.assertEqual(self.node("observation:d01")["observedOn"],"2026-11-26")
+  self.assertEqual(self.node("observation:d01")["observedOn"],"2026-11-28")
   self.assertIn(p.NS+"source:obs-d01-dev01-admission-20261126",self.node("observation:d01")["evidence"])
   self.assertIn(p.NS+"source:obs-d03-lifecycle-20261126",self.node("observation:d03")["evidence"])
   self.assertIn(p.NS+"source:obs-d04-test-credit-20261126",self.node("observation:d04")["evidence"])
@@ -96,8 +155,8 @@ class DevelopmentPlanTests(unittest.TestCase):
 
  def test_blocker_diagnosis_questions_and_negative_cases(self):
   result=p.check(self.model)
-  self.assertEqual(result["shacl"]["targets"]["diagnosis"],12)
-  self.assertEqual(result["questions"],21)
+  self.assertEqual(result["shacl"]["targets"]["diagnosis"],13)
+  self.assertEqual(result["questions"],24)
   nodes=p.model_check(self.model)
   diagnoses=[n for n in nodes.values() if n["type"]=="BlockerDiagnosis"]
   by_basis={}
@@ -138,13 +197,13 @@ class DevelopmentPlanTests(unittest.TestCase):
   from rdflib import Graph
   shape=p.shape_check(Graph().parse(data=json.dumps(self.model),format="json-ld"))
   self.assertFalse(shape["conforms"]);self.assertIn("BlockerDiagnosis",shape["report"])
-  self.model=p.load();self.node("source:obs-rolling-bindings-1325").update(runnerChangeMatches=7)
+  self.model=p.load();self.node("source:resolution-readback-20261128").update(runnerChangeMatches=7)
   with self.assertRaisesRegex(ValueError,"Invalid binding comparison counts"):p.model_check(self.model)
   shape=p.shape_check(Graph().parse(data=json.dumps(self.model),format="json-ld"))
   self.assertFalse(shape["conforms"]);self.assertIn("LessThanOrEquals",shape["report"])
   for field,count in (("runnerChangeMatches",6),("metadataControlMatches",0)):
    with self.subTest(field=field):
-    self.model=p.load();self.node("source:obs-rolling-bindings-1325")[field]=count
+    self.model=p.load();self.node("source:resolution-readback-20261128")[field]=count
     with self.assertRaisesRegex(ValueError,"does not isolate"):p.model_check(self.model)
     shape=p.shape_check(Graph().parse(data=json.dumps(self.model),format="json-ld"))
     self.assertFalse(shape["conforms"]);self.assertIn("does not isolate",shape["report"])

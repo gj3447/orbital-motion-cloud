@@ -209,6 +209,92 @@ dp:BlockerDiagnosisShape a sh:NodeShape ; sh:targetClass dp:BlockerDiagnosis ;
    FILTER((?kind = "DECISION_REQUIRED" && ?needs != true) || (?kind != "DECISION_REQUIRED" && ?needs = true))
   }""" ] .
 
+dp:ResolutionPathShape a sh:NodeShape ; sh:targetClass dp:ResolutionPath ;
+ sh:property [ sh:path rdfs:label ; sh:minCount 1 ; sh:maxCount 1 ; sh:minLength 1 ] ;
+ sh:property [ sh:path dp:authority ; sh:hasValue "SECONDARY_AI" ; sh:maxCount 1 ] ;
+ sh:property [ sh:path dp:forWork ; sh:minCount 1 ; sh:maxCount 1 ; sh:class mp:WorkItem ] ;
+ sh:property [ sh:path dp:addresses ; sh:minCount 1 ; sh:class dp:Blocker ] ;
+ sh:property [ sh:path dp:goalStep ; sh:minCount 1 ; sh:maxCount 1 ; sh:class dp:ResolutionStep ] ;
+ sh:property [ sh:path mp:evidence ; sh:minCount 1 ; sh:class mp:SourceArtifact ] ;
+ sh:property [ sh:path prov:wasAttributedTo ; sh:minCount 1 ; sh:maxCount 1 ; sh:class prov:SoftwareAgent ] ;
+ sh:sparql [
+  sh:prefixes dp:DiagnosisPrefixes ;
+  sh:message "Resolution path must address a current blocker of its work." ;
+  sh:select """SELECT $this WHERE {
+   $this dp:forWork ?work ; dp:addresses ?blocker .
+   FILTER NOT EXISTS { ?ob dp:observes ?work ; (dp:blockedBy|dp:verificationGaps) ?blocker }
+  }""" ] ;
+ sh:sparql [
+  sh:prefixes dp:DiagnosisPrefixes ;
+  sh:message "A user-decision blocker needs a user-decision step in this path." ;
+  sh:select """SELECT $this WHERE {
+   $this dp:addresses ?blocker ; dp:goalStep ?goal .
+   ?blocker dp:needsUserDecision true .
+   FILTER NOT EXISTS { ?goal (dp:requiresStep)* ?step . ?step dp:stepKind "USER_DECISION" ; dp:decisionFor ?blocker }
+  }""" ] .
+
+dp:ResolutionStepShape a sh:NodeShape ; sh:targetClass dp:ResolutionStep ;
+ sh:property [ sh:path rdfs:label ; sh:minCount 1 ; sh:maxCount 1 ; sh:minLength 1 ] ;
+ sh:property [ sh:path dp:authority ; sh:hasValue "SECONDARY_AI" ; sh:maxCount 1 ] ;
+ sh:property [ sh:path mp:assignedTo ; sh:minCount 1 ; sh:maxCount 1 ; sh:class mp:Owner ] ;
+ sh:property [ sh:path dp:requiresStep ; sh:class dp:ResolutionStep ] ;
+ sh:property [ sh:path dp:stepKind ; sh:minCount 1 ; sh:maxCount 1 ; sh:in ( "TECHNICAL" "USER_DECISION" ) ] ;
+ sh:property [ sh:path dp:decisionFor ; sh:class dp:Blocker ] ;
+ sh:or ( [ sh:property [ sh:path dp:stepKind ; sh:hasValue "USER_DECISION" ] ;
+           sh:property [ sh:path dp:decisionFor ; sh:minCount 1 ] ]
+         [ sh:property [ sh:path dp:stepKind ; sh:hasValue "TECHNICAL" ] ;
+           sh:property [ sh:path dp:decisionFor ; sh:maxCount 0 ] ] ) ;
+ sh:property [ sh:path dp:stepState ; sh:minCount 1 ; sh:maxCount 1 ; sh:in ( "AVAILABLE" "WAITING_USER" "WAITING_OWNER" "WAITING_RESOURCE" "VERIFIED" ) ] ;
+ sh:property [ sh:path dp:completion ; sh:minCount 1 ; sh:maxCount 1 ; sh:minLength 1 ] ;
+ sh:property [ sh:path mp:evidence ; sh:minCount 1 ; sh:class mp:SourceArtifact ] ;
+ sh:property [ sh:path dp:proof ; sh:maxCount 1 ; sh:class mp:SourceArtifact ] ;
+ sh:property [ sh:path prov:wasAttributedTo ; sh:minCount 1 ; sh:maxCount 1 ; sh:class prov:SoftwareAgent ] ;
+ sh:or ( [ sh:property [ sh:path dp:stepState ; sh:hasValue "VERIFIED" ] ; sh:property [ sh:path dp:proof ; sh:minCount 1 ] ]
+         [ sh:not [ sh:property [ sh:path dp:stepState ; sh:hasValue "VERIFIED" ] ] ; sh:property [ sh:path dp:proof ; sh:maxCount 0 ] ] ) ;
+ sh:sparql [
+  sh:prefixes dp:DiagnosisPrefixes ;
+  sh:message "Resolution step dependency cycle." ;
+  sh:select """SELECT $this WHERE { $this dp:requiresStep+ $this }""" ] ;
+ sh:sparql [
+  sh:prefixes dp:DiagnosisPrefixes ;
+  sh:message "Resolution step is not reachable from a path goal." ;
+  sh:select """SELECT $this WHERE {
+   FILTER NOT EXISTS { ?path a dp:ResolutionPath ; dp:goalStep ?goal . ?goal (dp:requiresStep)* $this }
+  }""" ] ;
+ sh:sparql [
+  sh:prefixes dp:DiagnosisPrefixes ;
+  sh:message "A technical step cannot wait for a user decision." ;
+  sh:select """SELECT $this WHERE { $this dp:stepKind "TECHNICAL" ; dp:stepState "WAITING_USER" }""" ] ;
+ sh:sparql [
+  sh:prefixes dp:DiagnosisPrefixes ;
+  sh:message "A user-decision step must wait for a user or be verified." ;
+  sh:select """SELECT $this WHERE { $this dp:stepKind "USER_DECISION" ; dp:stepState ?state . FILTER(?state NOT IN ("WAITING_USER", "VERIFIED")) }""" ] ;
+ sh:sparql [
+  sh:prefixes dp:DiagnosisPrefixes ;
+  sh:message "Verified resolution predecessor is not verified." ;
+  sh:select """SELECT $this WHERE { $this dp:stepState "VERIFIED" ; dp:requiresStep ?previous . ?previous dp:stepState ?state . FILTER(?state != "VERIFIED") }""" ] ;
+ sh:sparql [
+  sh:prefixes dp:DiagnosisPrefixes ;
+  sh:message "Resolution proof must be one of the step evidence." ;
+  sh:select """SELECT $this WHERE { $this dp:proof ?proof . FILTER NOT EXISTS { $this mp:evidence ?proof } }""" ] ;
+ sh:sparql [
+  sh:prefixes dp:DiagnosisPrefixes ;
+  sh:message "Verified user decision requires USER_PRIMARY proof." ;
+  sh:select """SELECT $this WHERE { $this dp:stepKind "USER_DECISION" ; dp:stepState "VERIFIED" ; dp:proof ?proof . ?proof dp:authority ?authority . FILTER(?authority != "USER_PRIMARY") }""" ] ;
+ sh:sparql [
+  sh:prefixes dp:DiagnosisPrefixes ;
+  sh:message "Verified technical step requires a live or pinned proof." ;
+  sh:select """SELECT $this WHERE { $this dp:stepKind "TECHNICAL" ; dp:stepState "VERIFIED" ; dp:proof ?proof . ?proof dp:sourceKind ?kind ; dp:sourceStatus ?status ; dp:authority ?authority . FILTER(?authority = "USER_PRIMARY" || (?kind != "LIVE_OBSERVATION" && ?status != "PINNED_BYTES")) }""" ] .
+
+dp:ResolutionCoverageShape a sh:NodeShape ; sh:targetClass mp:WorkItem ;
+ sh:sparql [
+  sh:prefixes dp:DiagnosisPrefixes ;
+  sh:message "Every current blocker needs one resolution path." ;
+  sh:select """SELECT $this WHERE {
+   ?ob dp:observes $this ; (dp:blockedBy|dp:verificationGaps) ?blocker .
+   FILTER NOT EXISTS { ?path a dp:ResolutionPath ; dp:forWork $this ; dp:addresses ?blocker }
+  }""" ] .
+
 dp:RouteOptionShape a sh:NodeShape ; sh:targetClass dp:RouteOption ;
  sh:property [ sh:path rdfs:label ; sh:minCount 1 ; sh:maxCount 1 ; sh:minLength 1 ] ;
  sh:property [ sh:path dp:authority ; sh:hasValue "SECONDARY_AI" ; sh:maxCount 1 ] ;

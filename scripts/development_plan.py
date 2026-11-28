@@ -24,6 +24,8 @@ FIELDS = {
  "ExistingWork": {"graphPath","externalPlan","externalIds","identityMerge"},
  "WorkItem": {"status","relationshipStatus","ordinal","assignedTo","dependsOn","realizes","delegatesTo","evidence","derivedFrom","attributedTo","executionClass","targetPaths","inputContract","expectsOutput","requiresOutput","acceptance","budget","onFailure","stopWhen","userDecision","implementationUnits"},
  "ImplementationUnit": {"implementsWork","unitOwner","unitDependsOn","implementationStatus","targetPaths","completion","evidence","attributedTo"},
+ "ResolutionPath": {"forWork","addresses","goalStep","evidence","attributedTo"},
+ "ResolutionStep": {"assignedTo","requiresStep","stepKind","stepState","decisionFor","completion","evidence","proof","attributedTo"},
  "OutputContract": {"status","expectedProducer","assignedTo","requiredFields"},
  "AcceptanceCriterion": {"status","successCondition","negativeCases"},
  "CompetencyQuestion": {"sparql","expectedIds"},
@@ -38,6 +40,7 @@ REFS = {"assignedTo":"Owner","dependsOn":"WorkItem","realizes":"DefinitionElemen
  "acceptance":"AcceptanceCriterion","evidence":"SourceArtifact","expectsOutput":"OutputContract","requiresOutput":"OutputContract",
  "expectedProducer":"WorkItem","workItems":"WorkItem","derivedFrom":"SourceArtifact","attributedTo":"prov:SoftwareAgent","owner":"Owner",
  "implementationUnits":"ImplementationUnit","implementsWork":"WorkItem","unitOwner":"Owner","unitDependsOn":"ImplementationUnit",
+ "goalStep":"ResolutionStep","requiresStep":"ResolutionStep","proof":"SourceArtifact","decisionFor":"Blocker",
  "blockedBy":"Blocker","verificationGaps":"Blocker","historicalBlockers":"Blocker","forWork":"WorkItem","addresses":"Blocker","conflictsWith":"SourceArtifact","actor":"Owner","decidedBy":"SourceArtifact",
  "diagnoses":"Blocker","comparisonEvidence":"SourceArtifact"}
 # A source keeps the authority of what it is; a label or summary never raises it.
@@ -49,6 +52,8 @@ PROGRESS = {"NOT_STARTED","PREPARED","PARTIAL","BLOCKED"}
 BLOCKER_KINDS = {"MEMORY_PRESSURE","HARDWARE_CAPACITY","USER_DECISION","OWNER_BOUNDARY","ROUTE_REACHABILITY","VERIFICATION_PREREQUISITE"}
 BASIS_KINDS = {"REPRODUCED","OBSERVED_GATE","CAUSE_UNKNOWN","EVIDENCE_GAP","DECISION_REQUIRED"}
 TIME_SCOPES = {"AS_OF_RECORD","HISTORICAL_ONLY"}
+RESOLUTION_KINDS = {"TECHNICAL","USER_DECISION"}
+RESOLUTION_STATES = {"AVAILABLE","WAITING_USER","WAITING_OWNER","WAITING_RESOURCE","VERIFIED"}
 OPTION_STATUS = {"RECOMMENDED","ALTERNATIVE","NOT_RECOMMENDED","EXCLUDED"}
 def require(ok, message):
  if not ok: raise ValueError(message)
@@ -197,10 +202,16 @@ def model_check(model):
    require("SELECT" in q and not re.search(r"\b(SERVICE|FROM|LOAD|INSERT|DELETE|CREATE|CLEAR|DROP|MOVE|COPY|ADD)\b",q,re.I),"Read-only bounded SELECT required")
    require(isinstance(n.get("expectedIds"),list) and set(n["expectedIds"])<=nodes.keys(),"Question answers")
  diagnosis_profile="BlockerDiagnosis" in context
+ resolution_profile={"ResolutionPath","ResolutionStep"} <= set(context)
+ require(("ResolutionPath" in context)==("ResolutionStep" in context),"Resolution context is incomplete")
  if not diagnosis_profile:
   require(not any(n["type"]=="BlockerDiagnosis" or "verificationGaps" in n or "historicalBlockers" in n for n in rows),
           "Diagnosis context missing")
- status_check(rows,nodes,plan,used_sources,diagnosis_profile)
+ observed=status_check(rows,nodes,plan,used_sources,diagnosis_profile)
+ if resolution_profile:
+  resolution_check(rows,nodes,observed,used_sources)
+ else:
+  require(not any(n["type"] in {"ResolutionPath","ResolutionStep"} for n in rows),"Resolution context missing")
  require({n["id"] for n in rows if n["type"]=="SourceArtifact"}==used_sources,"Unused source")
  return nodes
 
@@ -295,6 +306,75 @@ def status_check(rows, nodes, plan, used_sources, diagnosis_profile):
   require(len([n for n in rows if n["type"]=="RouteOption" and n["forWork"]==work and n.get("decidedBy")])<=1,"More than one decided option: "+work)
  return observed
 
+def resolution_check(rows, nodes, observed, used_sources):
+ """Every current obstacle has an owner-scoped, evidence-backed route to a bounded next action."""
+ paths=[n for n in rows if n["type"]=="ResolutionPath"]
+ steps={n["id"]:n for n in rows if n["type"]=="ResolutionStep"}
+ require(paths and steps,"Resolution profile needs paths and steps")
+ current={}
+ for work, observation in observed.items():
+  if nodes[work]["type"]!="WorkItem":continue
+  current[work]=set(observation.get("blockedBy",[]))|set(observation.get("verificationGaps",[]))
+ path_by_pair=set()
+ goal_steps=set()
+ for path in paths:
+  work=path.get("forWork")
+  addresses=path.get("addresses")
+  require(isinstance(work,str) and work in current and isinstance(addresses,list) and addresses,
+          "Resolution path scope")
+  require(set(addresses)<=current[work],"Resolution path addresses historical or unrelated blocker")
+  require(isinstance(path.get("goalStep"),str) and path["goalStep"] in steps and
+          isinstance(path.get("evidence"),list) and path["evidence"] and
+          isinstance(path.get("attributedTo"),str),"Resolution path contract")
+  for blocker in addresses:
+   path_by_pair.add((work,blocker))
+  goal_steps.add(path["goalStep"]);used_sources.update(path["evidence"])
+ for work, blockers in current.items():
+  require(all((work,blocker) in path_by_pair for blocker in blockers),"Current blocker lacks resolution path")
+ active=set()
+ decisions_in_scope={}
+ def visit_step(uid):
+  require(uid not in active,"Resolution dependency cycle")
+  if uid in decisions_in_scope:return
+  active.add(uid);step=steps[uid]
+  owner=step.get("assignedTo")
+  kind,state=step.get("stepKind"),step.get("stepState")
+  require(isinstance(owner,str) and owner in nodes and nodes[owner]["type"]=="Owner","Resolution step owner")
+  require(kind in RESOLUTION_KINDS and state in RESOLUTION_STATES,"Resolution step kind or state")
+  require(isinstance(step.get("requiresStep",[]),list) and
+          isinstance(step.get("completion"),str) and step["completion"].strip() and
+          isinstance(step.get("evidence"),list) and step["evidence"] and
+          isinstance(step.get("attributedTo"),str),"Resolution step contract")
+  require(not (kind=="TECHNICAL" and state=="WAITING_USER"),"Technical resolution step waits for user")
+  require(kind!="USER_DECISION" or state in {"WAITING_USER","VERIFIED"},"User decision resolution state")
+  if kind=="USER_DECISION":
+   require(isinstance(step.get("decisionFor"),list) and step["decisionFor"],"Missing decision scope")
+  else: require("decisionFor" not in step,"Technical step cannot grant a decision")
+  proof=step.get("proof")
+  if state=="VERIFIED":
+   require(proof in step["evidence"],"Verified resolution step proof")
+   source=nodes[proof]
+   if kind=="USER_DECISION":
+    require(source["authority"]=="USER_PRIMARY","Verified user decision lacks user proof")
+   else:
+    require(source["authority"]!="USER_PRIMARY" and
+            (source["sourceKind"]=="LIVE_OBSERVATION" or source["sourceStatus"]=="PINNED_BYTES"),
+            "Verified technical step lacks observation or fixed proof")
+  else: require("proof" not in step,"Unverified resolution step proof")
+  dependencies=step.get("requiresStep",[])
+  for dependency in dependencies:
+   require(dependency in steps,"Resolution step dependency")
+   if state=="VERIFIED":require(steps[dependency].get("stepState")=="VERIFIED","Verified resolution predecessor")
+   visit_step(dependency)
+  active.remove(uid)
+  decisions_in_scope[uid]=set(step.get("decisionFor",[])).union(*(decisions_in_scope[dep] for dep in dependencies))
+  used_sources.update(step["evidence"])
+ for goal in goal_steps:visit_step(goal)
+ require(set(decisions_in_scope)==set(steps),"Unreachable resolution step")
+ for path in paths:
+  needed={b for b in path["addresses"] if nodes[b]["needsUserDecision"]}
+  require(needed <= decisions_in_scope[path["goalStep"]],"Decision blocker lacks a decision for its scope")
+
 def verify_sources(model, root=ROOT):
  """Compare pinned bytes and live paths with the working tree."""
  pinned=live=0
@@ -385,17 +465,20 @@ def dataset(model):
  model_check(model)
  # No remote contexts, imports or SPARQL SERVICE are accepted by model_check.
  return Graph().parse(data=json.dumps(model),format="json-ld")
-def shape_check(data, shapes=ROOT/SHAPES, *, diagnosis_profile=True):
+def shape_check(data, shapes=ROOT/SHAPES, *, diagnosis_profile=True, resolution_profile=True):
  from rdflib import Graph,URIRef,RDF
  from rdflib.namespace import SH
  from pyshacl import validate
  schema=Graph().parse(shapes,format="turtle")
  targets={name:len(set(data.subjects(RDF.type,URIRef(iri)))) for name,iri in (("work",MP+"WorkItem"),("implementation",VOCAB+"ImplementationUnit"),("definition",VOCAB+"DefinitionElement"),("existing",VOCAB+"ExistingWork"),("role",VOCAB+"RoleBoundary"),
-  ("observation",VOCAB+"StatusObservation"),("blocker",VOCAB+"Blocker"),("diagnosis",VOCAB+"BlockerDiagnosis"),("option",VOCAB+"RouteOption"))}
+  ("observation",VOCAB+"StatusObservation"),("blocker",VOCAB+"Blocker"),("diagnosis",VOCAB+"BlockerDiagnosis"),("resolutionPath",VOCAB+"ResolutionPath"),("resolutionStep",VOCAB+"ResolutionStep"),("option",VOCAB+"RouteOption"))}
  if not diagnosis_profile:
   # Earlier snapshots had blocker records without a diagnosis contract.
   targets.pop("diagnosis")
   schema.remove((URIRef(VOCAB+"DiagnosisCoverageShape"),SH.targetClass,URIRef(VOCAB+"Blocker")))
+ if not resolution_profile:
+  targets.pop("resolutionPath");targets.pop("resolutionStep")
+  schema.remove((URIRef(VOCAB+"ResolutionCoverageShape"),SH.targetClass,URIRef(MP+"WorkItem")))
  require(all(targets.values()),"SHACL target coverage")
  conforms,_,report=validate(data,shacl_graph=schema,inference="none",advanced=False,do_owl_imports=False)
  return {"conforms":bool(conforms),"targets":targets,"triples":len(data),"report":str(report) if not conforms else None}
@@ -410,7 +493,9 @@ def questions(model, name=None):
  require(answers,"Unknown query")
  return answers
 def check(model, root=ROOT):
- nodes=model_check(model);shapes=shape_check(dataset(model),diagnosis_profile="BlockerDiagnosis" in model["@context"])
+ nodes=model_check(model);shapes=shape_check(
+  dataset(model),diagnosis_profile="BlockerDiagnosis" in model["@context"],
+  resolution_profile={"ResolutionPath","ResolutionStep"} <= set(model["@context"]))
  require(shapes["conforms"],shapes["report"])
  return {"status":"PASS","scope":"LOCAL_PLAN_STRUCTURE_RDF_SHACL_EXACT_QUERY_ANSWERS_SOURCE_BYTES_DELEGATED_UIDS_ROLE_PATHS_AND_RECORDED_STATUS; observations are not re-read live","nodes":len(nodes),"shacl":shapes,
   "questions":len(questions(model)),"sources":verify_sources(model,root),"delegatedWork":verify_delegations(model,root),"roles":verify_roles(model,root),"execution":"NOT_STARTED","runtimeEffects":False}
@@ -465,6 +550,85 @@ def diagnose(model, name=None):
  return {"schema": "omc-blocker-diagnosis/1", "scope": "RECORDED_DIAGNOSES", "items": items}
 
 
+def resolutions(model, name=None):
+ """Project the proposed AND/OR paths and the next actionable steps in a recorded plan."""
+ nodes = model_check(model)
+ require("ResolutionPath" in model["@context"], "This plan revision predates resolution paths; use diagnose")
+ works = sorted((n for n in nodes.values() if n["type"] == "WorkItem"), key=lambda n: n["ordinal"])
+ if name is not None:
+  works = [n for n in works if name in (n["id"], n["id"].removeprefix(NS))]
+  require(works, "Unknown work item: " + name)
+ by_work = {w["id"]: [] for w in works}
+ steps = {}
+ sources = {}
+ observations = {n["observes"]: n for n in nodes.values() if n["type"] == "StatusObservation"}
+ diagnoses = {n["diagnoses"]: n for n in nodes.values() if n["type"] == "BlockerDiagnosis"}
+
+ def visit(uid, ordered):
+  if uid in ordered:
+   return
+  step = nodes[uid]
+  dependencies = step.get("requiresStep", [])
+  for dep in dependencies:
+   visit(dep, ordered)
+  ordered[uid] = None
+  if uid in steps:
+   return
+  owner = nodes[step["assignedTo"]]
+  unmet = [dep for dep in dependencies if nodes[dep]["stepState"] != "VERIFIED"]
+  steps[uid] = {"label": step["label"], "state": step["stepState"], "kind": step["stepKind"],
+                "owner": {"id": owner["id"], "label": owner["label"]}, "requires": dependencies,
+                "unmet": unmet, "passCondition": step["completion"], "evidence": step["evidence"]}
+  if "decisionFor" in step:
+   steps[uid]["decisionFor"] = step["decisionFor"]
+  if "proof" in step:
+   steps[uid]["proof"] = step["proof"]
+
+ def collect_sources(ids):
+  for uid in ids:
+   if uid not in sources:
+    src = nodes[uid]
+    sources[uid] = {k: src[k] for k in ("label", "authority", "sourceStatus", "observedOn",
+                                         "path", "locator", "quote", "result", "sha256") if k in src}
+
+ for path in sorted((n for n in nodes.values() if n["type"] == "ResolutionPath"), key=lambda n: n["id"]):
+  if path["forWork"] not in by_work:
+   continue
+  ordered = {}
+  visit(path["goalStep"], ordered)
+  frontier = [s for s in ordered if steps[s]["state"] != "VERIFIED" and not steps[s]["unmet"]]
+  ready = [s for s in frontier if steps[s]["state"] == "AVAILABLE"]
+  waiting = [s for s in frontier if steps[s]["state"] != "AVAILABLE"]
+  by_work[path["forWork"]].append({"id": path["id"], "label": path["label"], "addresses": path["addresses"],
+    "goal": path["goalStep"], "steps": list(ordered), "availableNow": ready, "waitingOn": waiting,
+    "goalVerified": steps[path["goalStep"]]["state"] == "VERIFIED", "evidence": path["evidence"]})
+  collect_sources(path["evidence"])
+ for step in steps.values():
+  collect_sources(step["evidence"])
+ items = []
+ for work in works:
+  observation = observations[work["id"]]
+  paths = by_work[work["id"]]
+  conditions = []
+  for relation in ("blockedBy", "verificationGaps"):
+   for uid in observation.get(relation, []):
+    finding = diagnoses[uid]
+    conditions.append({"id": uid, "label": nodes[uid]["label"], "relation": relation,
+                       "diagnosis": finding["id"], "basisKind": finding["basisKind"],
+                       "asOf": finding["asOf"], "clearWhen": finding["clearWhen"],
+                       "paths": [p["id"] for p in paths if uid in p["addresses"]]})
+  acceptance = nodes[work["acceptance"]]
+  items.append({"work": work["id"], "label": work["label"], "conditions": conditions, "paths": paths,
+                "acceptance": {"id": acceptance["id"], "state": acceptance["status"],
+                               "condition": acceptance["successCondition"]},
+                "historicalBlockers": observation.get("historicalBlockers", [])})
+ frontier = {state: [uid for uid, step in steps.items() if step["state"] == state and not step["unmet"]]
+             for state in ("AVAILABLE", "WAITING_USER", "WAITING_OWNER", "WAITING_RESOURCE")}
+ return {"schema": "omc-resolution-paths/1", "scope": "RECORDED_PLAN", "runtimeEffects": False,
+         "latestObservationDate": max((s["observedOn"] for s in sources.values() if "observedOn" in s), default=None),
+         "frontier": frontier, "items": items, "steps": steps, "sources": sources}
+
+
 def development(model):
  """List owner-scoped implementation, measurement and decision work with its contract."""
  nodes=model_check(model)
@@ -487,6 +651,9 @@ def development(model):
   items.append({"id":work["id"],"ordinal":work["ordinal"],"label":work["label"],"category":category,
     "executionClass":work["executionClass"],"owner":{"id":owner["id"],"label":owner["label"],"repository":owner["repository"]},
     "dependsOn":work["dependsOn"],"targetPaths":work["targetPaths"],
+    **({"resolutionPaths":[path["id"] for path in nodes.values()
+                          if path["type"]=="ResolutionPath" and path["forWork"]==work["id"]]}
+       if "ResolutionPath" in model["@context"] else {}),
     "output":{"id":output["id"],"label":output["label"],"requiredFields":output["requiredFields"]},
     "acceptance":{"id":acceptance["id"],"successCondition":acceptance["successCondition"],"negativeCases":acceptance["negativeCases"]},
     "observation":{"progress":observation["progress"],"observedOn":observation["observedOn"],"summary":observation["summary"]},
@@ -505,7 +672,7 @@ def development(model):
 
 def main():
  parser=argparse.ArgumentParser(description=__doc__)
- parser.add_argument("command",choices=["check","query","show","status","development","diagnose","export"])
+ parser.add_argument("command",choices=["check","query","show","status","development","diagnose","resolve","export"])
  parser.add_argument("name",nargs="?")
  parser.add_argument("--graph",type=Path,default=ROOT/GRAPH)
  args=parser.parse_args();model=load(args.graph)
@@ -513,6 +680,7 @@ def main():
  elif args.command=="query":value=questions(model,args.name)
  elif args.command=="status":value=status(model)
  elif args.command=="diagnose":value=diagnose(model,args.name)
+ elif args.command=="resolve":value=resolutions(model,args.name)
  elif args.command=="development":value=development(model)
  elif args.command=="show":
   nodes=model_check(model);require(NS+str(args.name) in nodes,"Unknown node");value=nodes[NS+args.name]
