@@ -159,7 +159,9 @@ class ScratchFeedbackAdapterTests(unittest.TestCase):
         old = {"file": "old.json", "attempts": 2, "seconds": 2400, "perNode": 2, "node": "dev-01",
                "archive": archive, "runIds": old_ids}
         new = {"file": "new.json", "attempts": 2, "seconds": 2400, "perNode": 2, "node": "dev-01",
-               "archive": archive, "runIds": new_ids}
+               "archive": archive, "runIds": new_ids,
+               "workerRevision": adapter.DEV01_OFFLINE_DEADLINE_WORKER_REVISION,
+               "workerSha256": adapter.DEV01_OFFLINE_DEADLINE_WORKER_SHA256}
         class Controller:
             AREA = self.root
             BUDGETS = {"d01-scratch-memory-20261126": old, adapter.DEV01_OFFLINE_DEADLINE_BUDGET: new}
@@ -230,6 +232,7 @@ class ScratchFeedbackAdapterTests(unittest.TestCase):
         artifacts = self.root / ("reservation-" + "4" * 32) / "artifacts"; artifacts.mkdir(parents=True)
         with patch.object(adapter, "managed_scratch_state", return_value=self.state), \
                 patch.object(adapter, "deadline_campaign_binding", return_value=(Controller(), rule)), \
+                patch.object(adapter, "deadline_worker_from_revision", return_value=worker), \
                 patch.object(adapter, "runtime_preflight", return_value={"status": "READY"}), \
                 patch.object(adapter, "DEV01_OFFLINE_DEADLINE_WORKER_SHA256", sha(worker.read_bytes())), \
                 patch.dict(os.environ, {"STORAGE_PROJECT_CACHE": str(cache), "STORAGE_ARTIFACT_DIR": str(artifacts)}, clear=False):
@@ -249,6 +252,89 @@ class ScratchFeedbackAdapterTests(unittest.TestCase):
                 patch.object(adapter, "run_live", return_value={"status": "SUCCEEDED"}) as normal_live:
             self.assertEqual(adapter.main(["run-live", "--id", self.run_id, "--node", "host:dev-01"]), 0)
         self.assertNotIn("parent_deadline_monotonic", normal_live.call_args.kwargs)
+
+    def test_deadline_private_worker_uses_adopted_git_object_without_replacing_shared_worker(self):
+        hoh_root = self.root / "deadline-owner"; scripts = hoh_root / "scripts"; scripts.mkdir(parents=True)
+        worker = scripts / "feedback-cluster-worker.py"
+        old_bytes = b'raise SystemExit("shared worker must not run")\n'
+        new_bytes = b'print("adopted deadline worker")\n'
+        worker.write_bytes(old_bytes)
+        for argv in (["git", "init", str(hoh_root)], ["git", "-C", str(hoh_root), "config", "user.email", "fixture@example.test"],
+                     ["git", "-C", str(hoh_root), "config", "user.name", "fixture"], ["git", "-C", str(hoh_root), "add", "scripts/feedback-cluster-worker.py"],
+                     ["git", "-C", str(hoh_root), "commit", "-m", "shared worker"]):
+            subprocess.run(argv, check=True, capture_output=True)
+        old_revision = subprocess.check_output(["git", "-C", str(hoh_root), "rev-parse", "HEAD"], text=True).strip()
+        worker.write_bytes(new_bytes)
+        for argv in (["git", "-C", str(hoh_root), "add", "scripts/feedback-cluster-worker.py"],
+                     ["git", "-C", str(hoh_root), "commit", "-m", "adopted deadline worker"]):
+            subprocess.run(argv, check=True, capture_output=True)
+        adopted_revision = subprocess.check_output(["git", "-C", str(hoh_root), "rev-parse", "HEAD"], text=True).strip()
+        subprocess.run(["git", "-C", str(hoh_root), "checkout", "--detach", old_revision], check=True, capture_output=True)
+        rule = {"workerRevision": adopted_revision, "workerSha256": sha(new_bytes)}
+        with patch.object(adapter, "DEV01_OFFLINE_DEADLINE_WORKER_REVISION", adopted_revision), \
+                patch.object(adapter, "DEV01_OFFLINE_DEADLINE_WORKER_SHA256", sha(new_bytes)):
+            private = adapter.deadline_worker_from_revision(self.state, self.run_id, hoh_root, rule, fixture=True)
+            replay = adapter.deadline_worker_from_revision(self.state, self.run_id, hoh_root, rule, fixture=True)
+            self.assertEqual((private, replay, private.read_bytes(), worker.read_bytes()), (private, private, new_bytes, old_bytes))
+            with patch.object(adapter, "DEV01_OFFLINE_DEADLINE_WORKER_SHA256", "0" * 64):
+                with self.assertRaisesRegex(ValueError, "bytes differ"):
+                    adapter.deadline_worker_from_revision(self.state, "deadline-other", hoh_root,
+                                                          {**rule, "workerSha256": "0" * 64}, fixture=True)
+            with patch.object(adapter, "DEV01_OFFLINE_DEADLINE_WORKER_REVISION", "0" * 40):
+                with self.assertRaisesRegex(ValueError, "unavailable"):
+                    adapter.deadline_worker_from_revision(self.state, "deadline-other", hoh_root,
+                                                          {**rule, "workerRevision": "0" * 40}, fixture=True)
+
+    def test_deadline_live_runs_private_adopted_worker_then_replays_without_touching_shared_worker(self):
+        self.worker.write_text(self.worker.read_text().replace(
+            'result={"schema":"hoh-feedback-cluster-result/1",',
+            'result={"adoptedWorker":"yes","schema":"hoh-feedback-cluster-result/1",'))
+        adopted_bytes = self.worker.read_bytes()
+        hoh_root = self.root / "deadline-live-owner"; scripts = hoh_root / "scripts"; scripts.mkdir(parents=True)
+        shared_worker = scripts / "feedback-cluster-worker.py"
+        shared_worker.write_text('raise SystemExit("shared worker must not run")\n')
+        for argv in (["git", "init", str(hoh_root)], ["git", "-C", str(hoh_root), "config", "user.email", "fixture@example.test"],
+                     ["git", "-C", str(hoh_root), "config", "user.name", "fixture"], ["git", "-C", str(hoh_root), "add", "scripts/feedback-cluster-worker.py"],
+                     ["git", "-C", str(hoh_root), "commit", "-m", "shared worker"]):
+            subprocess.run(argv, check=True, capture_output=True)
+        shared_revision = subprocess.check_output(["git", "-C", str(hoh_root), "rev-parse", "HEAD"], text=True).strip()
+        shared_worker.write_bytes(adopted_bytes)
+        for argv in (["git", "-C", str(hoh_root), "add", "scripts/feedback-cluster-worker.py"],
+                     ["git", "-C", str(hoh_root), "commit", "-m", "adopted worker"]):
+            subprocess.run(argv, check=True, capture_output=True)
+        adopted_revision = subprocess.check_output(["git", "-C", str(hoh_root), "rev-parse", "HEAD"], text=True).strip()
+        subprocess.run(["git", "-C", str(hoh_root), "checkout", "--detach", shared_revision], check=True, capture_output=True)
+        probe = self.root / "deadline-live-probe"; probe.mkdir()
+        stage = adapter.package_stage(probe, self.run_id, self.metadata, self.emit, self.worker)
+        rule = {"archive": stage["archive_sha256"], "seconds": 2400, "attempts": 2, "perNode": 2, "node": "dev-01",
+                "runIds": [self.run_id, "deadline-live-fixture-02"], "workerRevision": adopted_revision,
+                "workerSha256": sha(adopted_bytes)}
+        campaign = {"schema": "hoh-feedback-scratch-campaign/1", "budget": adapter.DEV01_OFFLINE_DEADLINE_BUDGET,
+                    "run_id": self.run_id, "archive_sha256": stage["archive_sha256"], "node": "host:dev-01",
+                    "memory_bytes": 3 * 1024**3, "timeout_seconds": 1200}
+        raw = adapter.encoded({"schema": "omc-feedback-scratch-input/1", "run_id": self.run_id, "campaign": campaign})
+        class Controller:
+            def package(controller_self, mode):
+                self.assertEqual(mode, "verify")
+                return self.metadata, {}, self.emit
+        cache = self.root / "deadline-live-cache"; cache.mkdir()
+        artifacts = self.root / ("reservation-" + "5" * 32) / "artifacts"; artifacts.mkdir(parents=True)
+        replay_state = self.root / "deadline-live-replay"; replay_state.mkdir()
+        with patch.object(adapter, "managed_scratch_state", return_value=self.state), \
+                patch.object(adapter, "deadline_campaign_binding", return_value=(Controller(), rule)), \
+                patch.object(adapter, "runtime_preflight", return_value={"status": "READY"}), \
+                patch.object(adapter, "DEV01_OFFLINE_DEADLINE_WORKER_REVISION", adopted_revision), \
+                patch.object(adapter, "DEV01_OFFLINE_DEADLINE_WORKER_SHA256", sha(adopted_bytes)), \
+                patch.dict(os.environ, {"STORAGE_PROJECT_CACHE": str(cache), "STORAGE_ARTIFACT_DIR": str(artifacts)}, clear=False):
+            value = adapter.run_live_dev01_offline_deadline(hoh_root, self.run_id, raw, fixture=True)
+            with patch.object(adapter, "managed_scratch_state", return_value=replay_state):
+                replay = adapter.run_live_dev01_offline_deadline(hoh_root, self.run_id, raw, fixture=True)
+        self.assertEqual((value["status"], replay["status"], replay["replayed"]), ("SUCCEEDED", "SUCCEEDED", True))
+        self.assertEqual(shared_worker.read_text(), 'raise SystemExit("shared worker must not run")\n')
+        task = json.loads((self.state / self.run_id / "result.json").read_text())
+        manifest = json.loads((self.state / self.run_id / "stage.json").read_text())
+        self.assertEqual((task["adoptedWorker"], manifest["worker_sha256"], Path(manifest["worker"]).read_bytes()),
+                         ("yes", sha(adopted_bytes), adopted_bytes))
 
     @unittest.skipUnless((adapter.DEFAULT_HOH_ROOT / "scripts/feedback-cluster.py").is_file(),
                          "HOH campaign owner checkout is unavailable")

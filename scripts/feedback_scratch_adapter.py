@@ -45,6 +45,7 @@ SHA256 = re.compile(r"[a-f0-9]{64}\Z")
 ARTIFACT_NAME = re.compile(r"feedback-[a-z-]+\.(json|png|zip)\Z")
 DEV01_OFFLINE_DEADLINE_BUDGET = "d01-offline-stage-deadline-20261129"
 DEV01_OFFLINE_DEADLINE_WORKER_SHA256 = "3b5e184bbdabac0c64188d11d86f5cd4a4edf7a58b88f4fa4f9c79ca383e2911"
+DEV01_OFFLINE_DEADLINE_WORKER_REVISION = "83818a9ae67040bb8e3406a5062b540fdbc627c4"
 
 
 def require(value, message):
@@ -297,7 +298,41 @@ def campaign_binding(hoh_root: Path, campaign: dict, *, fixture: bool = False) -
 
 
 def deadline_campaign_binding(hoh_root: Path, campaign: dict, *, fixture: bool = False) -> tuple[object, dict]:
-    return _issued_campaign_binding(hoh_root, campaign, DEV01_OFFLINE_DEADLINE_BUDGET, fixture=fixture)
+    controller, rule = _issued_campaign_binding(hoh_root, campaign, DEV01_OFFLINE_DEADLINE_BUDGET, fixture=fixture)
+    require(rule.get("workerRevision") == DEV01_OFFLINE_DEADLINE_WORKER_REVISION and
+            rule.get("workerSha256") == DEV01_OFFLINE_DEADLINE_WORKER_SHA256,
+            "Deadline campaign does not adopt the fixed worker revision")
+    return controller, rule
+
+
+def deadline_worker_from_revision(state: Path, run_id: str, hoh_root: Path, rule: dict, *, fixture: bool = False) -> Path:
+    """Materialize only the owner-rule Git object into this reservation's stage."""
+    require(RUN_ID.fullmatch(run_id), "Invalid deadline worker run ID")
+    hoh_root = direct_directory(hoh_root, "HOH root")
+    revision, worker_sha = rule.get("workerRevision"), rule.get("workerSha256")
+    require(revision == DEV01_OFFLINE_DEADLINE_WORKER_REVISION and worker_sha == DEV01_OFFLINE_DEADLINE_WORKER_SHA256,
+            "Deadline worker rule differs from the fixed profile")
+    require(isinstance(revision, str) and re.fullmatch(r"[a-f0-9]{40}", revision) and
+            isinstance(worker_sha, str) and SHA256.fullmatch(worker_sha), "Deadline worker rule is invalid")
+    object_name = revision + ":scripts/feedback-cluster-worker.py"
+    try:
+        shown = subprocess.run(["git", "-C", str(hoh_root), "show", object_name],
+                               capture_output=True, timeout=10, check=False)
+    except OSError as error:
+        raise ValueError("Owner Git object is unavailable") from error
+    require(shown.returncode == 0 and not shown.stderr and 0 < len(shown.stdout) <= 512 * 1024,
+            "Owner Git worker object is unavailable")
+    require(digest(shown.stdout) == worker_sha, "Owner Git worker bytes differ from the campaign pin")
+    state = direct_directory(state, "Adapter state")
+    folder = state / run_id
+    require(not folder.is_symlink(), "Deadline worker stage binding changed")
+    folder.mkdir(mode=0o700, exist_ok=True)
+    require(folder.is_dir() and folder.resolve() == folder, "Deadline worker stage binding changed")
+    worker = folder / "deadline-feedback-cluster-worker.py"
+    write_once(worker, shown.stdout, "Pinned deadline worker")
+    require(digest(regular_bytes(worker, 512 * 1024, "Pinned deadline worker")) == worker_sha,
+            "Pinned deadline worker changed")
+    return worker
 
 
 def effect_directory(cache: Path) -> Path:
@@ -1013,7 +1048,7 @@ def resume_verify_dependencies_offline(hoh_root: Path, run_id: str, node: str, t
 
 def _run_live_campaign(hoh_root: Path, run_id: str, node: str, raw_input: bytes, timeout: int, *,
                        campaign_validator, fixture: bool, expected_worker_sha256: str | None = None,
-                       parent_deadline_monotonic: float | None = None, clock=time.monotonic) -> dict:
+                       parent_deadline_monotonic: float | None = None, worker_provider=None, clock=time.monotonic) -> dict:
     """Shared reservation/package/seal/run path; campaign admission stays owner-specific."""
     require(RUN_ID.fullmatch(run_id) and len(raw_input) <= MAX_RESULT_BYTES, "Invalid live scratch request")
     state = managed_scratch_state()
@@ -1028,7 +1063,8 @@ def _run_live_campaign(hoh_root: Path, run_id: str, node: str, raw_input: bytes,
     require(node == campaign.get("node"), "Scratch node differs from the HOH campaign")
     controller, rule = campaign_validator(hoh_root, campaign, fixture=fixture)
     cache = Path(os.environ["STORAGE_PROJECT_CACHE"])
-    worker = direct_directory(hoh_root, "HOH root") / "scripts" / "feedback-cluster-worker.py"
+    worker = (worker_provider(state, run_id, hoh_root, rule, fixture=fixture) if worker_provider is not None else
+              direct_directory(hoh_root, "HOH root") / "scripts" / "feedback-cluster-worker.py")
     if expected_worker_sha256 is not None:
         require(SHA256.fullmatch(expected_worker_sha256) and
                 digest(regular_bytes(worker, 512 * 1024, "HOH worker")) == expected_worker_sha256,
@@ -1110,7 +1146,8 @@ def run_live_dev01_offline_deadline(hoh_root: Path, run_id: str, raw_input: byte
     value = _run_live_campaign(hoh_root, run_id, "host:dev-01", raw_input, 1200,
                                 campaign_validator=deadline_campaign_binding, fixture=fixture,
                                 expected_worker_sha256=DEV01_OFFLINE_DEADLINE_WORKER_SHA256,
-                                parent_deadline_monotonic=deadline, clock=clock)
+                                parent_deadline_monotonic=deadline,
+                                worker_provider=deadline_worker_from_revision, clock=clock)
     value["deadline_adapter"] = {"mode": "DEV01_OFFLINE_VERIFY_PARENT_DEADLINE/1",
                                  "external_parent_deadline": externally_started}
     return value
