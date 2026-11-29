@@ -70,6 +70,147 @@ def previous_for_record(current, root, key):
     return previous, path
 
 
+REVIEW_NODE_FIELDS = ('uid', 'adapter', 'authority', 'physical_host_uid',
+                      'policy_sha256', 'runner_sha256', 'python_sha256')
+REVIEW_PROFILE_FIELDS = ('argv', 'cwd', 'executable_sha256', 'storage_profile')
+
+
+def _review_binding(catalog, name, node, request):
+    """Describe a catalog binding without making it eligible for execution."""
+    program = catalog['programs'].get(name)
+    owner = catalog['nodes'].get(node)
+    if not isinstance(program, dict) or not isinstance(owner, dict):
+        return {'status': 'PROGRAM_OR_NODE_UNAVAILABLE'}
+    profile = program.get('profiles', {}).get(node)
+    if not isinstance(profile, dict):
+        return {'status': 'PROFILE_UNAVAILABLE'}
+    try:
+        binding = launch.execution_binding(catalog, name, request.get('on'))
+    except (KeyError, TypeError, ValueError) as error:
+        return {'status': 'BINDING_UNAVAILABLE', 'reason': str(error)[:200]}
+    return {
+        'status': 'READABLE',
+        'catalogSha256': launch.digest(catalog),
+        'programSha256': launch.digest(program),
+        'executionBindingSha256': binding,
+        'requestMatches': matches_request(catalog, name, request),
+        'node': {field: owner.get(field) for field in REVIEW_NODE_FIELDS},
+        'profile': {field: profile.get(field) for field in REVIEW_PROFILE_FIELDS if field in profile},
+        'nodePin': launch.digest({field: owner.get(field) for field in REVIEW_NODE_FIELDS}),
+        'profilePin': launch.digest({field: profile.get(field) for field in REVIEW_PROFILE_FIELDS if field in profile}),
+    }
+
+
+def _review_difference(previous, current):
+    if previous.get('status') != 'READABLE' or current.get('status') != 'READABLE':
+        return {'status': 'UNAVAILABLE'}
+    changed = {
+        group: [field for field in values
+                if previous[group].get(field) != current[group].get(field)]
+        for group, values in (('node', REVIEW_NODE_FIELDS), ('profile', REVIEW_PROFILE_FIELDS))
+    }
+    changed = {group: fields for group, fields in changed.items() if fields}
+    return {'status': 'SAME' if not changed else 'CHANGED', 'fields': changed}
+
+
+def _review_input(previous, name, directory, request, input_path):
+    if request.get('input_present') is not True:
+        return {'status': 'NOT_REQUIRED'}
+    source = Path(input_path).absolute() if input_path is not None else directory / 'input'
+    if not source.is_file() or source.is_symlink():
+        return {'status': 'MISSING_INPUT_SNAPSHOT', 'path': str(source)}
+    try:
+        data = launch.workload_input(previous['programs'][name], source)
+    except (OSError, TypeError, ValueError) as error:
+        return {'status': 'INPUT_UNREADABLE', 'path': str(source), 'reason': str(error)[:200]}
+    actual = launch.sha(data)
+    return {'status': 'MATCH' if actual == request.get('input_sha256') else 'MISMATCH',
+            'path': str(source), 'sha256': actual, 'expectedSha256': request.get('input_sha256')}
+
+
+def _review_preflight(catalog, name, node, request, expected_uid):
+    owner = catalog['nodes'].get(node)
+    if not isinstance(owner, dict) or owner.get('uid') != expected_uid or owner.get('adapter') != 'cluster-job':
+        return {'status': 'OWNER_IDENTITY_MISMATCH'}
+    try:
+        value = launch.plan(catalog, name, request.get('memory'), on=node, prefer=request.get('prefer', 'auto'))
+        launch.require(value.get('reservation_created') is False, 'Review preflight created a reservation')
+        return {'status': 'READ', 'plan': value}
+    except (OSError, KeyError, TypeError, ValueError, subprocess.SubprocessError) as error:
+        return {'status': 'REJECTED', 'reason': str(error)[:240]}
+
+
+def review(current, root, name, key, node, *, previous_path=None, input_path=None, probe_owner=False):
+    """Read one exact request and its two catalog contexts without dispatching it."""
+    result = {'schema': 'omc-rollout-review/1', 'runId': key, 'program': name, 'node': node,
+              'runtimeEffects': False}
+    try:
+        directory = launch.run_directory(root, key, create=False)
+        record = launch.saved_run_record(directory)
+        request = record.get('request')
+        launch.require(record.get('schema') == 'omc-program-run/1' and record.get('run_id') == key and
+                       isinstance(request, dict) and request.get('program') == name and
+                       request.get('on') in (None, node) and record.get('node') in (None, node),
+                       'Existing request has a different route, ID or program')
+    except (OSError, KeyError, TypeError, ValueError) as error:
+        return {**result, 'status': 'UNVERIFIED_RECORD', 'reason': str(error)[:240]}
+
+    result['record'] = {
+        'status': record.get('status'),
+        'executionStarted': record.get('execution_started'),
+        'admissionRefused': record.get('admission_refused') or record.get('reason'),
+        'requestCatalogSha256': request.get('catalog_sha256'),
+        'inputPresent': request.get('input_present'),
+        'inputSha256': request.get('input_sha256'),
+    }
+    try:
+        if previous_path is None:
+            previous, snapshot = previous_for_record(current, root, key)
+            result['originalCatalog'] = {'source': 'RECORDED_SNAPSHOT',
+                                         **({'path': str(snapshot)} if snapshot else {})}
+        else:
+            previous = launch.validate(launch.load(previous_path))
+            launch.require(launch.digest(previous) == request.get('catalog_sha256'),
+                           'Explicit previous catalog digest differs from the original request')
+            result['originalCatalog'] = {'source': 'EXPLICIT', 'path': str(previous_path.absolute())}
+    except (OSError, KeyError, TypeError, ValueError) as error:
+        return {**result, 'status': 'UNVERIFIED_ORIGINAL_CATALOG', 'reason': str(error)[:240]}
+
+    original = _review_binding(previous, name, node, request)
+    candidate = _review_binding(current, name, node, request)
+    result['originalCatalog'].update(binding=original)
+    result['currentCatalog'] = {'path': str(current.get('_path', 'CURRENT_CATALOG')), 'binding': candidate}
+    result['bindingDifference'] = _review_difference(original, candidate)
+    result['input'] = _review_input(previous, name, directory, request, input_path)
+    try:
+        original_owner = launch.original_node(previous, record)
+        result['originalOwner'] = {'uid': original_owner['uid'], 'adapter': original_owner['adapter']}
+    except (KeyError, TypeError, ValueError) as error:
+        result['originalOwner'] = {'status': 'UNVERIFIED', 'reason': str(error)[:200]}
+
+    status = record.get('status')
+    if status in {'UNKNOWN', 'START_INTENT'}:
+        result['nextAction'] = 'RECONCILE_SAME_ID_REQUIRED'
+    elif status in {'SUCCEEDED', 'FAILED', 'CANCELLED'}:
+        result['nextAction'] = 'TERMINAL_READ_ONLY'
+    elif status == 'WAITING':
+        result['nextAction'] = 'WAITING_READ_ONLY'
+    else:
+        result['nextAction'] = 'UNRECOGNIZED_STATE'
+
+    if probe_owner:
+        owner = result['originalOwner']
+        if owner.get('status') == 'UNVERIFIED':
+            result['preflight'] = {'status': 'OWNER_IDENTITY_UNVERIFIED'}
+        else:
+            result['preflight'] = {
+                'original': _review_preflight(previous, name, node, request, owner['uid']),
+                'current': _review_preflight(current, name, node, request, owner['uid']),
+            }
+    result['status'] = 'REVIEWED'
+    return result
+
+
 def shared_scope(previous, current, node):
     scopes = []
     for catalog in (previous, current):
@@ -140,7 +281,7 @@ def dispatch(previous, current, root, name, key, node, input_path=None, *, new_r
 
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument('action', choices=('select', 'run'))
+    parser.add_argument('action', choices=('select', 'run', 'review'))
     parser.add_argument('program')
     parser.add_argument('--id', required=True)
     parser.add_argument('--on', required=True)
@@ -150,10 +291,21 @@ def main(argv=None):
     parser.add_argument('--memory', type=launch.size)
     parser.add_argument('--expected-stdout-sha256')
     parser.add_argument('--new-request', action='store_true', help='Allow creation of an independent request on the current runner')
+    parser.add_argument('--probe-owner', action='store_true',
+                        help='Read original and current owner preflight plans without reserving or dispatching')
     args = parser.parse_args(argv)
     try:
         current = launch.validate(launch.load(args.catalog))
         root = args.catalog.absolute().parent / 'runs'
+        if args.action == 'review':
+            launch.require(not args.new_request and args.expected_stdout_sha256 is None and args.memory is None,
+                           'Review accepts only an optional original input and owner probe')
+            result = review(current, root, args.program, args.id, args.on,
+                            previous_path=args.previous_catalog, input_path=args.input,
+                            probe_owner=args.probe_owner)
+            result['currentCatalogPath'] = str(args.catalog.absolute())
+            print(json.dumps(result, ensure_ascii=False, indent=2, allow_nan=False))
+            return 0
         if args.previous_catalog is None:
             launch.require(not args.new_request, 'A new request requires --previous-catalog')
             previous, snapshot_path = previous_for_record(current, root, args.id)
@@ -162,7 +314,7 @@ def main(argv=None):
             snapshot_path = None
         common = (previous, current, root, args.program, args.id, args.on)
         if args.action == 'select':
-            launch.require(not args.new_request and args.input is None and args.memory is None and
+            launch.require(not args.new_request and args.input is None and args.memory is None and not args.probe_owner and
                            args.expected_stdout_sha256 is None, 'Execution options require the run command')
             revision, record = select(*common)
             result = {'revision': revision, 'run_id': args.id, 'status': record['status'] if record else 'NEW',
