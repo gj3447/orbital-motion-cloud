@@ -124,4 +124,3 @@ class DevelopmentProbeTests(unittest.TestCase):
             result = probe.evaluate("other")
         self.assertEqual((result["status"], result["reason"]), ("UNKNOWN", "UNKNOWN_CHECK_ID"))
         read.assert_not_called()
-

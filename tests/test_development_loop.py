@@ -119,6 +119,10 @@ class DevelopmentLoopTests(unittest.TestCase):
             self.assertEqual(replay["loop"]["stopReason"], "SAME_EVIDENCE")
             with self.assertRaisesRegex(ValueError, "scope or probe mode"):
                 loop.run(plan.ROOT / plan.GRAPH, "d07", after=path)
+            result["workItems"][0]["budget"] = "fixture: changed contract"
+            path.write_text(json.dumps(result))
+            with self.assertRaisesRegex(ValueError, "fingerprint differs"):
+                loop.previous_cursor(path)
             path.write_text('{"schema":"bad"}')
             with self.assertRaisesRegex(ValueError, "Invalid prior"):
                 loop.previous_cursor(path)
@@ -126,6 +130,17 @@ class DevelopmentLoopTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             loop.watch(read, -1)
         read.assert_not_called()
+
+    def test_short_local_watch_reads_a_change_at_its_deadline(self):
+        before = loop.assess(self.model, "d06")
+        self.nodes[self.step + "d06-holdout-protocol"]["stepState"] = "AVAILABLE"
+        after = loop.assess(self.model, "d06")
+        observed = Mock(side_effect=[before, after])
+        slept = Mock()
+        report = loop.watch(observed, 2, clock=Mock(side_effect=[0, 0]), sleep=slept)
+        slept.assert_called_once_with(2)
+        self.assertEqual(report["loop"]["observations"], 2)
+        self.assertEqual(report["changes"]["newlyReady"], [self.step + "d06-holdout-protocol"])
 
 
 if __name__ == "__main__":
