@@ -86,6 +86,8 @@ class ProxmoxParentCatalogTests(unittest.TestCase):
     def test_existing_candidate_is_content_addressed_and_source_catalog_is_unchanged(self):
         value = self.catalog()
         candidate_catalog, _ = candidate.candidate_catalog(value, self.inventory())
+        verified_again, _ = candidate.candidate_catalog(candidate_catalog, self.inventory())
+        self.assertEqual(verified_again, candidate_catalog)
         with tempfile.TemporaryDirectory() as folder:
             output = Path(folder) / ".local" / "launch"
             output.mkdir(parents=True)

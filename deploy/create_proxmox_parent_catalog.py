@@ -95,7 +95,8 @@ def candidate_catalog(catalog, inventory):
     evaluation = catalog["nodes"].get("inspect-eval-01")
     require(isinstance(dev, dict) and dev.get("uid") == "host:dev-01" and
             dev.get("adapter") == "scratch" and dev.get("authority") == "Dimension Walker" and
-            "physical_host_uid" not in dev, "Unexpected dev-01 source catalog binding")
+            dev.get("physical_host_uid", EXPECTED_PHYSICAL_HOST_UID) == EXPECTED_PHYSICAL_HOST_UID,
+            "Unexpected dev-01 source catalog binding")
     physical = evaluation.get("physical_host_uid") if isinstance(evaluation, dict) else None
     require(physical == EXPECTED_PHYSICAL_HOST_UID and HOST_UID.fullmatch(physical) and
             evaluation.get("uid") == "host:inspect-eval-01" and
@@ -156,15 +157,17 @@ def emit(candidate, output_directory=None):
 
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.parse_args(argv)
-    catalog, raw_catalog = regular_json(SOURCE_CATALOG)
+    parser.add_argument("--catalog", type=Path, default=SOURCE_CATALOG,
+                        help="Source HOH comparison catalog to copy with a verified physical binding")
+    args = parser.parse_args(argv)
+    catalog, raw_catalog = regular_json(args.catalog)
     inventory, command = live_inventory()
     raw_inventory = json.dumps(inventory, ensure_ascii=False, sort_keys=True, separators=(",", ":"), allow_nan=False).encode()
     inventory_source = {"kind": "LIVE_PROXMOX", "command": command, "sha256": sha256(raw_inventory)}
     candidate, mapping = candidate_catalog(catalog, inventory)
     path, digest = emit(candidate)
     print(json.dumps({"schema": "omc-proxmox-parent-catalog/1", "status": "CREATED_OR_REUSED",
-                      "source_catalog": {"path": str(SOURCE_CATALOG), "sha256": sha256(raw_catalog)},
+                      "source_catalog": {"path": str(args.catalog.absolute()), "sha256": sha256(raw_catalog)},
                       "inventory": inventory_source, "candidate": {"path": str(path), "sha256": digest},
                       "mapping": mapping, "effects": "CANDIDATE_CATALOG_ONLY"}, ensure_ascii=False, indent=2))
     return 0
