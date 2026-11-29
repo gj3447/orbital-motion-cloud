@@ -16,6 +16,7 @@ def bind(node,request,input_sha256,adapter):
     if adapter=='cluster-job':
         fields.update({k:request[k] for k in ('archive_sha256','revision','memory_bytes','timeout_seconds')})
         if 'disk_bytes' in request:fields['disk_bytes']=request['disk_bytes']
+        if 'rollout_scope_sha256' in request:fields['rollout_scope_sha256']=request['rollout_scope_sha256']
         limit=8*1024**2
     else:
         fields['memory_limit_bytes']=request['memory_bytes'];limit=request['output_limit']

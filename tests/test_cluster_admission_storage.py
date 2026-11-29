@@ -14,6 +14,31 @@ GIB=1024**3
 
 
 class ClusterStorageAdmissionTests(unittest.TestCase):
+    def test_guarded_submit_rechecks_the_ledger_inside_the_owner_lock(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory).resolve()
+            (root / 'runs').mkdir()
+            config = {'root': str(root), 'policy_sha256': 'a' * 64, 'tasks': {'check': 'fixture'},
+                      'max_memory_bytes': GIB, 'max_seconds': 60}
+            request = {'key': 'guarded', 'task': 'check', 'policy_sha256': config['policy_sha256'],
+                       'runner_sha256': job.sha(job.__file__), 'input_sha256': 'c' * 64,
+                       'archive_sha256': 'd' * 64, 'revision': 'e' * 40, 'timeout_seconds': 1,
+                       'memory_bytes': GIB, 'rollout_scope_sha256': 'f' * 64}
+            with patch.object(job, 'require_storage'), patch.object(job, 'maybe_maintain'), \
+                    patch.object(job, 'rollout_scope', side_effect=['f' * 64, '0' * 64]):
+                with self.assertRaisesRegex(ValueError, 'ledger or admission limits changed'):
+                    job.run(config, request)
+            self.assertFalse((root / 'runs' / 'guarded').exists())
+
+    def test_rollout_scope_separates_storage_placement_and_binding_on_one_ledger(self):
+        config = {'root': '/owner', 'storage_binding': {'schema': 'omc-storage-binding/1', 'volumes': {}}}
+        ledger = 'a' * 64
+        scope = job.rollout_scope(config, ledger)
+        for delta in ({'work_root': '/other/work'}, {'cache_root': '/other/cache'}, {'backing_path': '/other/backing'},
+                      {'tmp_root': '/other/tmp'}, {'storage_binding': None}):
+            with self.subTest(delta=delta):
+                self.assertNotEqual(job.rollout_scope({**config, **delta}, ledger), scope)
+
     def test_launch_cli_refresh_is_read_back_from_the_native_status(self):
         # Run the native CLI in a temporary owner directory. Only the SSH hop is local.
         with tempfile.TemporaryDirectory() as folder:

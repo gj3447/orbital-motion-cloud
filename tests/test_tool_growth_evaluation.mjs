@@ -5,7 +5,7 @@ import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { spawnSync } from 'node:child_process';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { digest, evaluate, materialize, preparePlan, validatePlan } from '../scripts/tool_growth_evaluation.mjs';
+import { digest, evaluate, materialize, preparePlan, validatePlan, workerInput } from '../scripts/tool_growth_evaluation.mjs';
 
 const hex = value => value.repeat(64);
 const sha256 = value => createHash('sha256').update(value).digest('hex');
@@ -155,10 +155,13 @@ test('owned model and evaluator receipts make a fully materialized cohort ready 
     for (const row of ordered.trials) {
       const slots = fixed.trialOrder.flatMap((condition, index) => condition === row.conditionId ? [index + 1] : []);
       row.sequence = slots[row.attempt - 1];
+      const input = workerInput(fixed, row.execution.runId, row.sequence);
+      assert.equal(input.placementMode, row.execution.placementMode);
+      assert.equal(input.attempt, row.attempt);
       const path = join(models, row.execution.runId + '.json');
       const usage = JSON.parse(await readFile(path));
-      Object.assign(usage, { schema: 'omc-d06-model-usage-receipt/2', sequence: row.sequence,
-        planSha256: prior, visibleToolIds: row.execution.toolEvidence ? ['fixed-tool'] : [] });
+      Object.assign(usage, { schema: input.requiredReceipts.modelUsage, sequence: input.sequence,
+        planSha256: input.planSha256, visibleToolIds: input.visibleToolIds });
       const raw = JSON.stringify(usage);
       await writeFile(path, raw);
       row.execution.modelUsageReceiptSha256 = sha256(raw);
@@ -194,6 +197,20 @@ test('fixed factor combinations reject duplicate or altered budgets', () => {
   assert.throws(() => validatePlan(q), /Total token budget/);
 });
 
+test('prepared worker input fixes the trial condition, visible tools, and receipt formats', () => {
+  const fixed = preparePlan(plan(), ['fixed-tool']);
+  const withoutTools = workerInput(fixed, 'worker-run-1', 1);
+  const withTools = workerInput(fixed, 'worker-run-2', 2);
+  assert.deepEqual(withoutTools.visibleToolIds, []);
+  assert.deepEqual(withTools.visibleToolIds, ['fixed-tool']);
+  assert.equal(withTools.conditionId, 'baseline-with-tools');
+  assert.equal(withTools.attempt, 1);
+  assert.equal(withTools.requiredReceipts.modelUsage, 'omc-d06-model-usage-receipt/2');
+  assert.equal(withTools.requiredReceipts.evaluatorSha256, fixed.acceptance.evaluatorSha256);
+  assert.throws(() => workerInput(plan(), 'worker-run-3', 1), /prepared version 2/);
+  assert.throws(() => workerInput(fixed, 'worker-run-4', 9), /Invalid worker sequence/);
+});
+
 test('CLI returns a bounded incomplete result until every condition is observed', async () => {
   const directory = await mkdtemp(join(tmpdir(), 'omc-d06-contract-'));
   try {
@@ -208,6 +225,14 @@ test('CLI returns a bounded incomplete result until every condition is observed'
     const fixed = JSON.parse(prepare.stdout);
     assert.deepEqual(fixed.trialOrder, [...p.conditions.map(c => c.id), ...p.conditions.slice(1).map(c => c.id), p.conditions[0].id]);
     assert.deepEqual(fixed.enabledToolIds, ['fixed-tool']);
+    const worker = spawnSync('python3', ['-B', 'cli.py', 'tool-evaluation', 'worker-input', '--plan', planPath, '--run-id', 'worker-run', '--sequence', '1'],
+      { cwd: new URL('../', import.meta.url), encoding: 'utf8' });
+    assert.equal(worker.status, 2, worker.stderr);
+    const fixedPath = join(directory, 'fixed-plan.json'); await writeFile(fixedPath, JSON.stringify(fixed), { mode: 0o600 });
+    const admitted = spawnSync('python3', ['-B', 'cli.py', 'tool-evaluation', 'worker-input', '--plan', fixedPath, '--run-id', 'worker-run', '--sequence', '1'],
+      { cwd: new URL('../', import.meta.url), encoding: 'utf8' });
+    assert.equal(admitted.status, 0, admitted.stderr);
+    assert.deepEqual(JSON.parse(admitted.stdout).visibleToolIds, []);
     const result = spawnSync(process.execPath, ['scripts/tool_growth_evaluation.mjs', 'evaluate', '--plan', planPath, '--trials', trialsPath],
       { cwd: new URL('../', import.meta.url), encoding: 'utf8' });
     assert.equal(result.status, 0, result.stderr);

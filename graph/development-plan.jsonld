@@ -2079,9 +2079,10 @@
     "urn:omc:development-plan:source:tgf-executor-rollout",
     "urn:omc:development-plan:source:obs-wsl-observer-loop-20261126",
     "urn:omc:development-plan:source:resolution-readback-20261128",
-    "urn:omc:development-plan:source:wsl-rollout-readback-20261129"
+    "urn:omc:development-plan:source:wsl-rollout-readback-20261129",
+    "urn:omc:development-plan:source:versioned-dispatch-20261129"
    ],
-   "detail": "11월 29일 로컬 교체 사전 조회에서 대기 9건이 영향권이다. 구판과 새 실행기를 병행하려면 미결 요청별 재개·종료 증거가 필요하다.",
+   "detail": "11월 29일 07시대 로컬 교체 사전 조회에서 대기 12건이 영향권이다. 격리 환경의 판본 공존과 장애 복구를 확인했고, 운영 교체에는 WSL 미결 요청별 재개·종료 증거가 필요하다.",
    "attributedTo": "urn:omc:agent:codex"
   },
   {
@@ -2249,9 +2250,9 @@
    "timeScope": "AS_OF_RECORD",
    "asOf": "2026-11-29",
    "affectedOperation": "WSL 주 실행기 자체의 전환과 기존 요청 재개",
-   "symptom": "현재 판본에 직접 결속된 WSL 대기 7건은 실행기 해시만 바꾸면 동일 의도로 일치한 요청이 0건이다. 전체 정책·등록 프로그램을 교체하는 사전 조회에는 대기 9건이 영향받는다.",
+   "symptom": "07시대 재대조에서 현재 결속 9건은 실행기 해시만 바꾸면 0건이 일치했고 전체 카탈로그 교체 영향은 대기 12건이었다.",
    "mechanism": "OMC가 실행기 해시를 포함한 경로 구성에서 execution_binding_sha256을 계산한다. 경로 구성이 달라지면 same_intent가 같은 실행 ID의 원 요청과 새 요청을 불일치로 판정한다.",
-   "comparisonEvidence": "urn:omc:development-plan:source:wsl-rollout-readback-20261129",
+   "comparisonEvidence": "urn:omc:development-plan:source:versioned-dispatch-20261129",
    "nextCheck": "같은 용도의 계측 재시도는 항목 수 또는 가용한 소유자 근거가 달라졌을 때 수행한다. 주 실행기 전환은 기존 요청 소유자의 처리 결정 또는 판본 병행의 종료·재호출 증거로 판정한다.",
    "clearWhen": "전환 시 모든 미결 요청이 원판본에서 계속 재개 가능하거나 완료·확정 취소·소유자가 승인한 새 요청으로 연결된다. 응답 단절·재호출 시험에서 미분류 요청과 중복 효과가 모두 0건이다.",
    "evidence": [
@@ -2259,7 +2260,8 @@
     "urn:omc:development-plan:source:tgf-executor-rollout",
     "urn:omc:development-plan:source:obs-wsl-observer-loop-20261126",
     "urn:omc:development-plan:source:resolution-readback-20261128",
-    "urn:omc:development-plan:source:wsl-rollout-readback-20261129"
+    "urn:omc:development-plan:source:wsl-rollout-readback-20261129",
+    "urn:omc:development-plan:source:versioned-dispatch-20261129"
    ],
    "attributedTo": "urn:omc:agent:codex"
   },
@@ -2445,7 +2447,7 @@
    "observes": "urn:omc:development-plan:d02",
    "progress": "PARTIAL",
    "observedOn": "2026-11-29",
-   "summary": "11월 29일 로컬 대조에서 주 실행기 직접 교체 영향은 대기 9건이고 직접 WSL 후보 결속은 7/7→0/7→7/7이었다. WSL 보관량은 마지막 장비 관측인 11월 28일에 미상이었고, 이번에는 추가 계측하지 않았다.",
+   "summary": "11월 29일 07시대 로컬 교체 영향은 대기 12건이고 직접 WSL 후보 결속은 9/9→0/9→9/9였다. 신구 실행기 공존과 응답 유실 복구는 격리 시험을 통과했다. WSL의 완전한 보관량 표본과 기존 요청별 종료는 미확인이다.",
    "evidence": [
     "urn:omc:development-plan:source:mobility-doc",
     "urn:omc:development-plan:source:obs-feedback-run",
@@ -2454,7 +2456,8 @@
     "urn:omc:development-plan:source:obs-rolling-bindings-1325",
     "urn:omc:development-plan:source:obs-wsl-observer-loop-20261126",
     "urn:omc:development-plan:source:resolution-readback-20261128",
-    "urn:omc:development-plan:source:wsl-rollout-readback-20261129"
+    "urn:omc:development-plan:source:wsl-rollout-readback-20261129",
+    "urn:omc:development-plan:source:versioned-dispatch-20261129"
    ],
    "blockedBy": [
     "urn:omc:development-plan:blocker:wsl-refresh-rollout"
@@ -3050,7 +3053,8 @@
    "stepState": "WAITING_OWNER",
    "completion": "구판에 고정된 요청의 종료·재호출 증거와 신판 요청의 별도 결속을 확인하고, 미분류 요청과 중복 효과 0건을 확인한다.",
    "evidence": [
-    "urn:omc:development-plan:source:tgf-executor-rollout"
+    "urn:omc:development-plan:source:tgf-executor-rollout",
+    "urn:omc:development-plan:source:versioned-dispatch-20261129"
    ],
    "attributedTo": "urn:omc:agent:codex"
   },
@@ -3070,7 +3074,9 @@
     "urn:omc:development-plan:source:obs-d03-lifecycle-20261126",
     "urn:omc:development-plan:source:tgf-resolution-literature-20261128",
     "urn:omc:development-plan:source:async-phase-contract-20261129",
-    "urn:omc:development-plan:source:mac-core-20261129"
+    "urn:omc:development-plan:source:mac-core-20261129",
+    "urn:omc:development-plan:source:async-scratch-plan-consumer-20261129",
+    "urn:omc:development-plan:source:coexist-mac-ci-20261129"
    ],
    "attributedTo": "urn:omc:agent:codex",
    "proof": "urn:omc:development-plan:source:async-phase-contract-20261129"
@@ -3085,12 +3091,14 @@
     "urn:omc:development-plan:resolution-step:d03-async-contract"
    ],
    "stepKind": "TECHNICAL",
-   "stepState": "AVAILABLE",
+   "stepState": "WAITING_RESOURCE",
    "completion": "완전한 단계 증거와 동일 판본 표본만 다음 선택에 사용하고 누락·실패·겹침은 보류 사유로 남긴다.",
    "evidence": [
     "urn:omc:development-plan:source:obs-d03-lifecycle-20261126",
     "urn:omc:development-plan:source:tgf-resolution-literature-20261128",
-    "urn:omc:development-plan:source:async-phase-contract-20261129"
+    "urn:omc:development-plan:source:async-phase-contract-20261129",
+    "urn:omc:development-plan:source:async-scratch-plan-consumer-20261129",
+    "urn:omc:development-plan:source:coexist-mac-ci-20261129"
    ],
    "attributedTo": "urn:omc:agent:codex"
   },
@@ -3250,7 +3258,8 @@
    "completion": "도구 유무와 배치 조건을 동일 입력에서 적용하는 adapter가 모델 판본·실제 토큰 사용량·출력 해시와 hidden 평가자의 영수증을 같은 run ID에 묶는다. 성공과 불일치·재사용·누락에 대한 거절을 격리 검사한다.",
    "evidence": [
     "urn:omc:development-plan:source:obs-d06-four-condition-contract-20261126",
-    "urn:omc:development-plan:source:d06-ordered-menu-20261129"
+    "urn:omc:development-plan:source:d06-ordered-menu-20261129",
+    "urn:omc:development-plan:source:async-scratch-plan-consumer-20261129"
    ],
    "attributedTo": "urn:omc:agent:codex"
   },
@@ -3488,8 +3497,6 @@
    "authority": "SECONDARY_AI",
    "sparql": "PREFIX dp: <https://gj3447.github.io/orbital_motion_cloud/development-plan/v1/> SELECT DISTINCT ?id WHERE { ?id a dp:ResolutionStep ; dp:stepState \"AVAILABLE\" . FILTER NOT EXISTS { ?id dp:requiresStep ?required . ?required dp:stepState ?state . FILTER(?state != \"VERIFIED\") } }",
    "expectedIds": [
-    "urn:omc:development-plan:resolution-step:d02-coexist-design",
-    "urn:omc:development-plan:resolution-step:d03-attested-async-run",
     "urn:omc:development-plan:resolution-step:d06-holdout-protocol",
     "urn:omc:development-plan:resolution-step:d06-worker-contract"
    ]
@@ -3877,7 +3884,8 @@
    "completion": "영향 조회에서 WAITING 7건·미확정 0건을 구분하고 직접 후보의 원판본·실행기 변경·메타데이터 변경 대조를 확인했다.",
    "evidence": [
     "urn:omc:development-plan:source:resolution-readback-20261128",
-    "urn:omc:development-plan:source:wsl-rollout-readback-20261129"
+    "urn:omc:development-plan:source:wsl-rollout-readback-20261129",
+    "urn:omc:development-plan:source:versioned-dispatch-20261129"
    ],
    "attributedTo": "urn:omc:agent:codex",
    "proof": "urn:omc:development-plan:source:resolution-readback-20261128"
@@ -3893,16 +3901,19 @@
     "urn:omc:development-plan:resolution-step:d02-observer-deployed"
    ],
    "stepKind": "TECHNICAL",
-   "stepState": "AVAILABLE",
+   "stepState": "VERIFIED",
    "completion": "기존 ID는 구판으로, 새 요청은 신판으로 보내며 두 판본이 한 물리 자원 예산과 중복 방지 원장을 공유하는지 격리 시험한다. 계측기 병행 배포의 성공을 작업기 병행의 증거로 전용하지 않는다.",
    "evidence": [
     "urn:omc:development-plan:source:tgf-executor-rollout",
     "urn:omc:development-plan:source:tgf-resolution-literature-20261128",
     "urn:omc:development-plan:source:wsl-rollout-readback-20261129",
     "urn:omc:development-plan:source:rollout-local-rules-20261129",
-    "urn:omc:development-plan:source:mac-core-20261129"
+    "urn:omc:development-plan:source:mac-core-20261129",
+    "urn:omc:development-plan:source:versioned-dispatch-20261129",
+    "urn:omc:development-plan:source:coexist-mac-ci-20261129"
    ],
-   "attributedTo": "urn:omc:agent:codex"
+   "attributedTo": "urn:omc:agent:codex",
+   "proof": "urn:omc:development-plan:source:versioned-dispatch-20261129"
   },
   {
    "id": "urn:omc:development-plan:resolution-step:d05-runtime-inventory",
@@ -3935,7 +3946,8 @@
    "evidence": [
     "urn:omc:development-plan:source:obs-d06-four-condition-contract-20261126",
     "urn:omc:development-plan:source:tgf-resolution-literature-20261128",
-    "urn:omc:development-plan:source:d06-ordered-menu-20261129"
+    "urn:omc:development-plan:source:d06-ordered-menu-20261129",
+    "urn:omc:development-plan:source:async-scratch-plan-consumer-20261129"
    ],
    "attributedTo": "urn:omc:agent:codex"
   },
@@ -4078,6 +4090,44 @@
    "command": "python3 -B tests/cluster_core_regression.py --node mac-operator --state .local/ops/core-remaining-20261129-02 --apply",
    "locator": "snapshot f1c419de4579b9ecfee2d9c13d0410e80d187ee1 / manifest sha256:733c408d61f74e674974f83a4bdb7cf4ca8123cd89f0b4aa0020489a6497521f",
    "result": "첫 Mac snapshot f599c1a0…에서 슬롯 대조용 모의 프로세스가 macOS 메모리 조회까지 가로채 1건 실패했다. 메모리 가용량을 고정한 뒤 새 snapshot f1c419de4579b9ecfee2d9c13d0410e80d187ee1에서 242건을 수집해 240건 통과·2건 건너뜀, 실패·오류 0, OMC owner SUCCEEDED. 운영 WSL 전환과 HOH 실물 지급은 이 CI 범위 밖이다."
+  },
+  {
+   "id": "urn:omc:development-plan:source:versioned-dispatch-20261129",
+   "type": "SourceArtifact",
+   "label": "신구 실행기 공유 원장과 응답 유실의 통합 대조",
+   "authority": "SECONDARY_AI",
+   "sourceKind": "LIVE_OBSERVATION",
+   "sourceStatus": "POINT_IN_TIME",
+   "observedOn": "2026-11-29",
+   "command": "python3 -B -m unittest tests.test_versioned_rollout tests.test_cluster_admission_storage; python3 -B deploy/install_cluster_runner.py --node windows-metahumo-wsl --impact-only; 인역강 compare_bindings.py --omc-root <checkout> --route windows-metahumo-wsl; 등록 WSL cluster_owner.query(status)",
+   "result": "07시대 로컬 카탈로그 전체 교체 영향 대기 12건·미확정 0건. 직접 결속 9건에서 원설정 9/9, 실행기 SHA만 변경 0/9, 설명만 변경 9/9. 후보 판본의 로컬 선택에서는 9건이 원래 판본으로 분류됐고 다른 장비를 명시한 3건은 WSL 대상으로 거절됐다. 격리한 native runner 두 판본이 실제 하위 프로세스로 효과 파일을 썼다. 구판 RUNNING 동안 신판은 WAITING이었고, 구판 commit 직후 응답 유실은 원래 ID 조회로 회복됐다. 재조회를 포함한 독립 요청별 효과는 각각 1건이었다. 다른 ID를 통한 암묵적 재제출 및 잠금 안에서의 원장 교체를 거절했다. 운영 WSL 전환·기존 요청 제출은 수행하지 않았다. WSL owner 상태 조회는 active 0, retained_bytes null, 보관 한도 34,359,738,368바이트였으며 기존 설치판은 rollout_guard_version과 ledger_scope_schema를 제공하지 않았다.",
+   "comparedRequests": 9,
+   "originalMatches": 9,
+   "runnerChangeMatches": 0,
+   "metadataControlMatches": 9
+  },
+  {
+   "id": "urn:omc:development-plan:source:async-scratch-plan-consumer-20261129",
+   "type": "SourceArtifact",
+   "label": "D03 시간 예측 소비와 D06 작업 입력의 로컬 계약 검증",
+   "authority": "SECONDARY_AI",
+   "sourceKind": "LIVE_OBSERVATION",
+   "sourceStatus": "POINT_IN_TIME",
+   "observedOn": "2026-11-29",
+   "command": "python3 -B -m unittest tests.test_async_phase_evidence; cli.py launch plan --help; 등록 run.json 중 성공한 dev-01 3 GiB HOH scratch 입력 조회; node --test tests/test_tool_growth_evaluation.mjs; python3 -B cli.py tool-evaluation worker-input --help",
+   "result": "격리한 scratch adapter가 생성한 두 시도의 출력·입력·원장·원래 worker 효과·등록 프로그램 결속을 검증해 일반 launch plan의 estimated_external_phase_seconds에 중앙값과 출처를 연결했다. 판본이 다른 표본을 보류하면 추정치는 생기지 않았다. 실제 dev-01 성공 표본 0건, 고정 HOH 프로그램의 등록 경로는 평가 VM·WSL뿐이다. 실제 장비의 후속 시간 예측 수용을 위해 준비된 scratch runtime, 등록 프로필과 같은 작업의 native 영수증이 필요하다. 고정 v2 계획과 회차 번호, 실행 ID로 조건·시도·도구 목록·배치 모드·모델·토큰 예산·채점기·필수 영수증 형식을 산출하는 worker-input을 구현했다. 예전 계획, 예산 밖 회차, 뒤바뀐 도구 노출을 격리 시험에서 거절했다. 실제 모델과 숨긴 평가자의 발급 자료, 네 조건의 효과는 미확인이다."
+  },
+  {
+   "id": "urn:omc:development-plan:source:coexist-mac-ci-20261129",
+   "type": "SourceArtifact",
+   "label": "신구 실행기 통합과 scratch 시도별 시간 예측의 Mac 전용 CI",
+   "authority": "SECONDARY_AI",
+   "sourceKind": "LIVE_OBSERVATION",
+   "sourceStatus": "POINT_IN_TIME",
+   "observedOn": "2026-11-29",
+   "command": "python3 -B tests/cluster_core_regression.py --node mac-operator --state .local/ops/versioned-rollout-loop-20261129-02 --apply",
+   "locator": "snapshot 4165e7a6f3af2b89d6f5e8db05e1f87bccc9c98e / manifest sha256:44a4d58f686afb88f02b3d5c472781aa343f4c489f6dd2cee3f076aa4eefa05a",
+   "result": "첫 스냅샷에서 로컬 저장소 예비량 fixture의 디렉터리 권한이 macOS umask에 따라 달라져 실패했다. fixture에서 owner 디렉터리를 명시적으로 0700으로 만든 뒤 Mac owner SUCCEEDED. 255건 중 253건 통과·2건 건너뜀, 실패·오류 0. 실제 운영 WSL 실행기 설치 및 HOH 모델 호출은 포함하지 않는다."
   }
  ]
 }

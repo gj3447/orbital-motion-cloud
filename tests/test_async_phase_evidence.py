@@ -1,13 +1,20 @@
 import copy
 import hashlib
+import io
 import json
+import os
 from pathlib import Path
 import subprocess
 import sys
+import tarfile
 import tempfile
+import time
 import unittest
+from datetime import datetime, timezone
+from unittest.mock import patch
 
 from scripts import async_phase_evidence as evidence
+from scripts import feedback_scratch_adapter as scratch
 
 
 INPUT = "a" * 64
@@ -34,6 +41,219 @@ def attempt():
 
 
 class AsyncPhaseEvidenceTests(unittest.TestCase):
+    def adapter_native_sample(self, directory, *, run_id):
+        directory = Path(directory).resolve()
+        receipt_id = hashlib.md5(run_id.encode()).hexdigest()
+        project = directory / "adapter-project"
+        work = project / "runs" / ("omc-" + run_id + "-" + receipt_id)
+        state = work / "artifacts" / "feedback-scratch"
+        state.mkdir(parents=True)
+        worker = directory / (run_id + "-worker.py")
+        worker.write_text(
+            '''import hashlib,json,os,pathlib
+source=pathlib.Path(os.environ["OMC_CLUSTER_SOURCE"])
+workspace=source.parent
+artifacts=workspace/"artifacts"
+artifacts.mkdir(exist_ok=True)
+request=json.loads(pathlib.Path(os.environ["OMC_CLUSTER_REQUEST"]).read_text())
+raw=b"fixture"
+(artifacts/"feedback-browser.json").write_bytes(raw)
+item={"name":"feedback-browser.json","bytes":len(raw),"sha256":hashlib.sha256(raw).hexdigest()}
+result={"schema":"hoh-feedback-cluster-result/1","state":"PASS","archiveSha256":request["archive_sha256"],
+"baseCommit":request["revision"],"node":os.environ["OMC_CLUSTER_NODE"],
+"settlementBinding":request.get("settlement_binding"),"artifacts":[item]}
+pathlib.Path(os.environ["OMC_CLUSTER_RESULT"]).write_text(json.dumps(result))
+''')
+        worker.chmod(0o700)
+        metadata = {
+            "baseCommit": "a" * 40, "candidateDigest": "b" * 64,
+            "transport": {"format": "gzip-tar", "sha256": "c" * 64, "members": 2},
+        }
+        def emit(output):
+            with tarfile.open(fileobj=output, mode="w|") as archive:
+                for name, raw in {"candidate.tar.gz": b"candidate", "feedback-input.json": b"metadata"}.items():
+                    entry = tarfile.TarInfo(name)
+                    entry.size = len(raw)
+                    archive.addfile(entry, io.BytesIO(raw))
+        manifest = scratch.package_stage(state, run_id, metadata, emit, worker)
+        campaign = {
+            "schema": "hoh-feedback-scratch-campaign/1", "budget": "d01-scratch-memory-20261126",
+            "run_id": run_id, "archive_sha256": manifest["archive_sha256"], "node": "host:dev-01",
+            "memory_bytes": 3 * 1024**3, "timeout_seconds": 1200,
+        }
+        envelope = {"schema": "omc-feedback-scratch-input/1", "run_id": run_id, "campaign": campaign}
+        raw_input = scratch.encoded(envelope)
+        request = {
+            "archive_sha256": manifest["archive_sha256"], "revision": manifest["revision"], "key": run_id,
+            "task": "feedback-browser", "memory_bytes": 3 * 1024**3, "timeout_seconds": 1200,
+            "input_sha256": hashlib.sha256(raw_input).hexdigest(),
+            "policy_sha256": "d" * 64, "runner_sha256": "e" * 64, "disk_bytes": 2 * 1024**3,
+        }
+        request_path = directory / (run_id + "-request.json")
+        request_path.write_text(json.dumps(request))
+        scratch.seal_request(state, run_id, request_path, input_raw=raw_input)
+        expected_attempt = "attempt-" + hashlib.sha256(
+            (run_id + "\0reservation:" + receipt_id).encode()).hexdigest()[:32]
+        task = scratch.run_stage(state, run_id, node="host:dev-01", managed=False, attempt_id=expected_attempt)
+        self.assertEqual(task["status"], "SUCCEEDED")
+        launch_root = directory / "adapter-launch"
+        run = launch_root / "runs" / run_id
+        run.mkdir(parents=True)
+        (run / "input").write_bytes(raw_input)
+        stdout = json.dumps(task, ensure_ascii=False, sort_keys=True).encode()
+        (run / "stdout").write_bytes(stdout)
+        finished = datetime.now(timezone.utc)
+        now = finished.timestamp()
+        receipt = {
+            "schema": "storage-job-receipt/v1", "id": receipt_id,
+            "label": "omc-" + run_id, "exit_code": 0, "reason": "command completed",
+            "ram_limit_bytes": 3 * 1024**3, "swap_limit_bytes": 0,
+            "started_at": datetime.fromtimestamp(now - 20, timezone.utc).isoformat(),
+            "finished_at": finished.isoformat(),
+            "work_dir": str(work), "project": "adapter-project",
+        }
+        (run / "stderr").write_text(json.dumps(receipt) + "\n")
+        record = {
+            "schema": "omc-program-run/1", "run_id": run_id, "status": "SUCCEEDED",
+            "returncode": 0, "transport_error": None, "execution_owner": "scratch",
+            "execution_host_uid": "host:dev-01", "node": "dev-01",
+            "request": {"on": "dev-01", "memory": 3 * 1024**3,
+                        "input_sha256": hashlib.sha256(raw_input).hexdigest(),
+                        "program": "feedback-browser", "program_sha256": "d" * 64,
+                        "execution_binding_sha256": "e" * 64},
+            "plan": {"selected": "dev-01", "memory_bytes": 3 * 1024**3},
+            "stdout_sha256": hashlib.sha256(stdout).hexdigest(),
+        }
+        record_path = run / "run.json"
+        record_path.write_text(json.dumps(record))
+        receipts = directory / "receipts"
+        receipts.mkdir(exist_ok=True)
+        (receipts / (receipt["id"] + ".json")).write_text(json.dumps(receipt))
+        effect = {**task,
+            "schema": "omc-feedback-scratch-effect/1", "run_id": run_id, "status": "SUCCEEDED",
+            "input_sha256": hashlib.sha256(raw_input).hexdigest(), "campaign_sha256": hashlib.sha256(
+                scratch.encoded(campaign)).hexdigest(), "worker_sha256": manifest["worker_sha256"],
+        }
+        effects = project / "cache" / "feedback-scratch-effects"
+        effects.mkdir(parents=True, exist_ok=True)
+        (effects / (run_id + ".json")).write_text(json.dumps(effect))
+        return {"run_record": record_path, "archive_sha256": manifest["archive_sha256"],
+                "worker_sha256": manifest["worker_sha256"], "host_uid": "host:dev-01",
+                "now": now, "receipts": receipts, "launch_default": launch_root / "catalog.json"}
+
+    def native_sample(self, directory, *, run_id, attempt_id=None, archive_sha256=None,
+                      worker_sha256=INPUT, host_uid="host:dev-01", receipt_id=None):
+        directory = Path(directory).resolve()
+        now = time.time()
+        receipt_id = receipt_id or hashlib.md5(run_id.encode()).hexdigest()
+        project = directory / "project"
+        work = project / "runs" / ("omc-" + run_id + "-" + receipt_id)
+        stage = work / "artifacts" / "feedback-scratch" / run_id
+        stage.mkdir(parents=True)
+        stage_archive = stage / "stage.tar"
+        stage_archive.write_bytes(("stage-" + run_id).encode())
+        archive_sha256 = archive_sha256 or hashlib.sha256(stage_archive.read_bytes()).hexdigest()
+        campaign = {
+            "schema": "hoh-feedback-scratch-campaign/1", "budget": "d01-scratch-memory-20261126",
+            "run_id": run_id, "archive_sha256": archive_sha256, "node": "host:dev-01",
+            "memory_bytes": 3 * 1024**3, "timeout_seconds": 1200,
+        }
+        envelope = {"schema": "omc-feedback-scratch-input/1", "run_id": run_id, "campaign": campaign}
+        input_raw = json.dumps(envelope, ensure_ascii=False, sort_keys=True, separators=(",", ":")).encode()
+        input_sha256 = hashlib.sha256(input_raw).hexdigest()
+        (stage / "input.json").write_bytes(input_raw)
+        (stage / "stage.json").write_text(json.dumps({
+            "schema": "omc-feedback-scratch-stage/1", "run_id": run_id,
+            "archive_sha256": archive_sha256, "worker_sha256": worker_sha256,
+            "revision": "a" * 40,
+        }))
+        verifier_result = stage / "result.json"
+        verifier_result.write_text(json.dumps({
+            "schema": "hoh-feedback-cluster-result/1", "state": "PASS",
+            "archiveSha256": archive_sha256, "baseCommit": "a" * 40,
+        }))
+        artifacts = [{"name": "feedback-browser.json", "bytes": 1, "sha256": "b" * 64}]
+        collected_raw = json.dumps({"artifacts": artifacts}, ensure_ascii=False,
+                                   sort_keys=True, separators=(",", ":")).encode()
+        expected_attempt = attempt_id or ("attempt-" + hashlib.sha256(
+            (run_id + "\0reservation:" + receipt_id).encode()).hexdigest()[:32])
+        evidence_row = {
+            "schema": evidence.ATTEMPT_SCHEMA, "run_id": run_id,
+            "attempt_id": expected_attempt,
+            "program_sha256": worker_sha256, "input_sha256": input_sha256,
+            "clock": "COORDINATOR_EPOCH_SECONDS",
+            "phases": [
+                {"name": "archive_stage", "status": "SUCCEEDED", "run_id": run_id, "attempt_id": expected_attempt,
+                 "started_at_epoch": now - 2.9, "finished_at_epoch": now - 2.8,
+                 "input_artifact": {"name": "input.json", "sha256": input_sha256, "bytes": len(input_raw)},
+                 "output_artifact": {"name": "stage.tar", "sha256": archive_sha256, "bytes": stage_archive.stat().st_size}},
+                {"name": "verifier", "status": "SUCCEEDED", "run_id": run_id, "attempt_id": expected_attempt,
+                 "started_at_epoch": now - 2.8, "finished_at_epoch": now - 2.7,
+                 "input_artifact": {"name": "stage.tar", "sha256": archive_sha256, "bytes": stage_archive.stat().st_size},
+                 "output_artifact": {"name": "result.json", "sha256": hashlib.sha256(verifier_result.read_bytes()).hexdigest(),
+                                     "bytes": verifier_result.stat().st_size}},
+                {"name": "collector", "status": "SUCCEEDED", "run_id": run_id, "attempt_id": expected_attempt,
+                 "started_at_epoch": now - 2.7, "finished_at_epoch": now - 2.6,
+                 "input_artifact": {"name": "result.json", "sha256": hashlib.sha256(verifier_result.read_bytes()).hexdigest(),
+                                    "bytes": verifier_result.stat().st_size},
+                 "output_artifact": {"name": "collected-artifacts.json", "sha256": hashlib.sha256(collected_raw).hexdigest(),
+                                     "bytes": len(collected_raw)}},
+            ],
+        }
+        audit = evidence.audit_attempt(evidence_row)
+        result = {
+            "schema": "omc-feedback-scratch-result/1", "run_id": run_id,
+            "status": "SUCCEEDED", "returncode": 0, "artifacts": artifacts,
+            "task_result_sha256": hashlib.sha256(json.dumps(
+                json.loads(verifier_result.read_text()), ensure_ascii=False,
+                sort_keys=True, separators=(",", ":")).encode()).hexdigest(),
+            "async_phase_evidence": evidence_row, "async_phase_audit": audit,
+        }
+        launch_root = directory / "launch"
+        run = launch_root / "runs" / run_id
+        run.mkdir(parents=True)
+        (run / "input").write_bytes(input_raw)
+        stdout = json.dumps(result, ensure_ascii=False, sort_keys=True).encode()
+        (run / "stdout").write_bytes(stdout)
+        receipt = {
+            "schema": "storage-job-receipt/v1",
+            "id": receipt_id,
+            "label": "omc-" + run_id, "exit_code": 0, "reason": "command completed",
+            "ram_limit_bytes": 3 * 1024**3, "swap_limit_bytes": 0,
+            "started_at": datetime.fromtimestamp(now - 3, timezone.utc).isoformat(),
+            "finished_at": datetime.fromtimestamp(now - 2, timezone.utc).isoformat(),
+            "work_dir": str(work), "project": "project",
+        }
+        (run / "stderr").write_text(json.dumps(receipt) + "\n")
+        record = {
+            "schema": "omc-program-run/1", "run_id": run_id,
+            "status": "SUCCEEDED", "returncode": 0, "transport_error": None,
+            "execution_owner": "scratch", "execution_host_uid": host_uid, "node": "dev-01",
+            "request": {"on": "dev-01", "memory": 3 * 1024**3, "input_sha256": input_sha256,
+                        "program": "feedback-browser", "program_sha256": "d" * 64,
+                        "execution_binding_sha256": "e" * 64},
+            "plan": {"selected": "dev-01", "memory_bytes": 3 * 1024**3},
+            "stdout_sha256": hashlib.sha256(stdout).hexdigest(),
+        }
+        record_path = run / "run.json"
+        record_path.write_text(json.dumps(record))
+        receipts = directory / "receipts"
+        receipts.mkdir(exist_ok=True)
+        receipt_path = receipts / (receipt["id"] + ".json")
+        receipt_path.write_text(json.dumps(receipt))
+        effect = {**result,
+            "schema": "omc-feedback-scratch-effect/1", "run_id": run_id, "status": "SUCCEEDED",
+            "input_sha256": input_sha256, "campaign_sha256": hashlib.sha256(
+                json.dumps(campaign, ensure_ascii=False, sort_keys=True, separators=(",", ":")).encode()).hexdigest(),
+            "worker_sha256": worker_sha256,
+        }
+        effects = project / "cache" / "feedback-scratch-effects"
+        effects.mkdir(parents=True, exist_ok=True)
+        (effects / (run_id + ".json")).write_text(json.dumps(effect))
+        return {"run_record": record_path, "archive_sha256": archive_sha256,
+                "worker_sha256": worker_sha256, "host_uid": host_uid, "now": now,
+                "receipts": receipts, "launch_default": launch_root / "catalog.json"}
+
     def test_complete_sequential_attempt_is_eligible(self):
         result = evidence.audit_set({"schema": evidence.SET_SCHEMA, "attempts": [attempt()]})
         self.assertTrue(result["read_only"])
@@ -133,3 +353,156 @@ class AsyncPhaseEvidenceTests(unittest.TestCase):
                                       input_artifact=artifact("input", INPUT), output_artifact=artifact("archive", ARCHIVE),
                                       started_at=1, finished_at=2)
             self.assertEqual(json.loads(path.read_text()), original)
+
+    def test_native_scratch_receipt_admits_only_matching_result_and_next_plan_is_read_only(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            directory = Path(temporary)
+            first = self.native_sample(directory, run_id="scratch-one")
+            second = self.native_sample(directory, run_id="scratch-two",
+                                        archive_sha256=first["archive_sha256"], receipt_id="b" * 32)
+            with patch.object(evidence, "SCRATCH_RECEIPTS_ROOT", first["receipts"]), \
+                    patch.object(evidence.launch, "DEFAULT", first["launch_default"]):
+                sample = evidence.native_scratch_timing_sample(
+                    first["run_record"], archive_sha256=first["archive_sha256"],
+                    worker_sha256=first["worker_sha256"], host_uid=first["host_uid"], now=first["now"])
+                self.assertEqual(sample["status"], "ELIGIBLE")
+                self.assertEqual(sample["eligibility_scope"], "SETTLED_NATIVE_SCRATCH_RECEIPT_AND_STAGE_BYTES")
+                pair = [{key: value for key, value in row.items() if key == "run_record"}
+                        for row in (first, second)]
+                plan = evidence.next_native_scratch_timing(
+                    pair, archive_sha256=first["archive_sha256"], worker_sha256=first["worker_sha256"],
+                    host_uid=first["host_uid"], now=first["now"])
+                expected_binding = {
+                    "program": "feedback-browser", "program_sha256": "d" * 64,
+                    "execution_binding_sha256": "e" * 64,
+                }
+                bound = evidence.next_native_scratch_timing(
+                    pair, archive_sha256=first["archive_sha256"], worker_sha256=first["worker_sha256"],
+                    host_uid=first["host_uid"], now=first["now"], program_binding=expected_binding)
+                changed = json.loads(second["run_record"].read_text())
+                changed["request"]["program_sha256"] = "f" * 64
+                second["run_record"].write_text(json.dumps(changed))
+                held = evidence.next_native_scratch_timing(
+                    pair, archive_sha256=first["archive_sha256"], worker_sha256=first["worker_sha256"],
+                    host_uid=first["host_uid"], now=first["now"], program_binding=expected_binding)
+            self.assertEqual(plan["status"], "READY_FOR_LATER_TIMING_PREDICTION")
+            self.assertEqual(plan["automatic_route_selection"], "NOT_PERFORMED")
+            self.assertEqual(len(plan["eligible_samples"]), 2)
+            self.assertEqual(bound["status"], "READY_FOR_LATER_TIMING_PREDICTION")
+            self.assertEqual(held["status"], "INSUFFICIENT_SAMPLES")
+            self.assertEqual(held["held_samples"][0]["reason"], "PROGRAM_BINDING_CHANGED")
+
+    def test_native_timing_reader_accepts_an_actual_adapter_stage_result(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            sample = self.adapter_native_sample(Path(temporary), run_id="adapter-one")
+            with patch.object(evidence, "SCRATCH_RECEIPTS_ROOT", sample["receipts"]), \
+                    patch.object(evidence.launch, "DEFAULT", sample["launch_default"]):
+                value = evidence.native_scratch_timing_sample(
+                    sample["run_record"], archive_sha256=sample["archive_sha256"],
+                    worker_sha256=sample["worker_sha256"], host_uid=sample["host_uid"], now=sample["now"])
+            self.assertTrue(value["attempt_id"].startswith("attempt-"))
+
+    def test_plan_with_timing_consumes_only_two_matching_native_scratch_samples(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            directory = Path(temporary).resolve()
+            first = self.adapter_native_sample(directory, run_id="adapter-first")
+            second = self.adapter_native_sample(directory, run_id="adapter-second")
+            catalog = {
+                "authority": "OWNER_LOCAL_CONFIGURATION",
+                "nodes": {"dev-01": {"uid": "host:dev-01", "adapter": "scratch",
+                                     "authority": "Dimension Walker", "max_job_bytes": 4 * 1024**3}},
+                "programs": {"feedback-browser": {
+                    "kind": "batch", "stdin": "workload-data", "memory_bytes": 3 * 1024**3,
+                    "timeout_seconds": 1200, "max_output_bytes": 1024**2, "max_disk_bytes": 2 * 1024**3,
+                    "profiles": {"dev-01": {"argv": [sys.executable], "cwd": str(directory),
+                                              "executable_sha256": "a" * 64}},
+                }},
+            }
+            binding = {
+                "program": "feedback-browser",
+                "program_sha256": evidence.launch.digest(catalog["programs"]["feedback-browser"]),
+                "execution_binding_sha256": evidence.launch.execution_binding(catalog, "feedback-browser", "dev-01"),
+            }
+            for sample in (first, second):
+                record = json.loads(sample["run_record"].read_text())
+                record["request"].update(binding)
+                sample["run_record"].write_text(json.dumps(record))
+            target = directory / "target-input.json"
+            target.write_text(json.dumps({
+                "schema": "omc-feedback-scratch-input/1", "run_id": "target-run",
+                "campaign": {"schema": "hoh-feedback-scratch-campaign/1",
+                             "run_id": "target-run", "archive_sha256": first["archive_sha256"],
+                             "node": "host:dev-01", "memory_bytes": 3 * 1024**3,
+                             "timeout_seconds": 1200},
+            }))
+            hoh = directory / "HOH"
+            worker = hoh / "scripts" / "feedback-cluster-worker.py"
+            worker.parent.mkdir(parents=True)
+            worker.write_bytes((directory / "adapter-first-worker.py").read_bytes())
+            def fresh_decision(*_args, **_kwargs):
+                return {"schema": "omc-program-plan/1", "program": "feedback-browser",
+                        "memory_bytes": 3 * 1024**3, "status": "READY", "selected": "dev-01",
+                        "candidates": [], "reservation_created": False}
+            root = first["launch_default"].parent / "runs"
+            with patch.object(evidence, "SCRATCH_RECEIPTS_ROOT", first["receipts"]), \
+                    patch.object(evidence.launch, "DEFAULT", first["launch_default"]), \
+                    patch.object(scratch, "DEFAULT_HOH_ROOT", hoh), \
+                    patch.object(evidence.launch, "plan", side_effect=fresh_decision):
+                value = evidence.launch.plan_with_timing(
+                    catalog, "feedback-browser", root, (), target, on="dev-01",
+                    scratch_timing_runs=("adapter-first", "adapter-second"))
+                self.assertEqual(value["scratch_timing"]["status"], "READY_FOR_LATER_TIMING_PREDICTION",
+                                 value["scratch_timing"])
+                self.assertEqual(len(value["scratch_timing"]["eligible_samples"]), 2)
+                self.assertIn("estimated_external_phase_seconds", value)
+                changed = json.loads(second["run_record"].read_text())
+                changed["request"]["execution_binding_sha256"] = "f" * 64
+                second["run_record"].write_text(json.dumps(changed))
+                held = evidence.launch.plan_with_timing(
+                    catalog, "feedback-browser", root, (), target, on="dev-01",
+                    scratch_timing_runs=("adapter-first", "adapter-second"))
+            self.assertEqual(held["scratch_timing"]["status"], "INSUFFICIENT_SAMPLES")
+            self.assertEqual(held["scratch_timing"]["held_samples"][0]["reason"], "PROGRAM_BINDING_CHANGED")
+            self.assertNotIn("estimated_external_phase_seconds", held)
+
+    def test_native_timing_cli_reports_empty_cohort_without_dispatch(self):
+        command = [
+            sys.executable, "-B", "cli.py", "async-evidence", "next-native-scratch-timing",
+            "--archive-sha256", "a" * 64, "--worker-sha256", "b" * 64,
+            "--host-uid", "host:dev-01", "--now", str(time.time()),
+        ]
+        result = subprocess.run(command, cwd=Path(__file__).parents[1], capture_output=True, text=True)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        value = json.loads(result.stdout)
+        self.assertEqual(value["status"], "INSUFFICIENT_SAMPLES")
+        self.assertEqual(value["eligible_samples"], [])
+        self.assertEqual(value["automatic_route_selection"], "NOT_PERFORMED")
+
+    def test_native_scratch_receipt_rejects_foreign_result_and_mismatched_host_or_input(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            directory = Path(temporary)
+            sample = self.native_sample(directory, run_id="scratch-one")
+            with patch.object(evidence, "SCRATCH_RECEIPTS_ROOT", sample["receipts"]), \
+                    patch.object(evidence.launch, "DEFAULT", sample["launch_default"]):
+                with self.assertRaisesRegex(ValueError, "native scratch execution"):
+                    evidence.native_scratch_timing_sample(
+                        sample["run_record"], archive_sha256=sample["archive_sha256"],
+                        worker_sha256=sample["worker_sha256"], host_uid="host:other", now=sample["now"])
+                record = json.loads(sample["run_record"].read_text())
+                record["request"]["input_sha256"] = "f" * 64
+                sample["run_record"].write_text(json.dumps(record))
+                with self.assertRaisesRegex(ValueError, "input digest"):
+                    evidence.native_scratch_timing_sample(
+                        sample["run_record"], archive_sha256=sample["archive_sha256"],
+                        worker_sha256=sample["worker_sha256"], host_uid=sample["host_uid"], now=sample["now"])
+                record["request"]["input_sha256"] = hashlib.sha256(
+                    (sample["run_record"].parent / "input").read_bytes()).hexdigest()
+                sample["run_record"].write_text(json.dumps(record))
+                stage = Path(json.loads((sample["run_record"].parent / "stderr").read_text())["work_dir"]) / "artifacts" / "feedback-scratch" / "scratch-one" / "stage.json"
+                value = json.loads(stage.read_text())
+                value["worker_sha256"] = "f" * 64
+                stage.write_text(json.dumps(value))
+                with self.assertRaisesRegex(ValueError, "does not bind"):
+                    evidence.native_scratch_timing_sample(
+                        sample["run_record"], archive_sha256=sample["archive_sha256"],
+                        worker_sha256=sample["worker_sha256"], host_uid=sample["host_uid"], now=sample["now"])

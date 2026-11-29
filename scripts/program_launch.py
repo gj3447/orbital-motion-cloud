@@ -764,7 +764,7 @@ def same_intent(previous,current):
 def original_node(c,value):
     """Resolve stable identity, never re-target an old run by a mutable alias."""
     rows=[r for r in value.get('plan',{}).get('candidates',[]) if r.get('node')==value.get('node')]
-    identities=[value.get('execution_host_uid'),value.get('owner_receipt',{}).get('host_uid')]
+    identities=[value.get('execution_host_uid'),(value.get('owner_receipt') or {}).get('host_uid')]
     for row in rows:
         identities.extend([row.get('host_uid'),row.get('observation',{}).get('owner_identity',{}).get('host_uid')])
     identities={x for x in identities if x is not None}
@@ -990,11 +990,15 @@ def timing_records(root, ids):
 
 
 def plan_with_timing(c, name, root, timing_runs, input_path=None, memory=None, on=None, prefer='auto',
-                     expected_stdout_sha256=None):
+                     expected_stdout_sha256=None, *, scratch_timing_runs=()):
     if expected_stdout_sha256 is not None:
         require(isinstance(expected_stdout_sha256, str) and SHA.fullmatch(expected_stdout_sha256),
                 'Expected stdout digest must be SHA-256')
     ids = timing_ids(timing_runs, on, prefer)
+    if scratch_timing_runs:
+        require(not ids and on == 'dev-01' and on in c['programs'][name]['profiles'] and
+                c['nodes'][on]['adapter'] == 'scratch' and prefer == 'auto' and
+                0 < len(scratch_timing_runs) <= 16, 'Scratch timing requires a registered dev-01 scratch profile')
     data = workload_input(c['programs'][name], input_path)
     records = timing_records(root, ids)
     decision = plan(c, name, memory, on, prefer)
@@ -1008,6 +1012,29 @@ def plan_with_timing(c, name, root, timing_runs, input_path=None, memory=None, o
         decision = choose(c, name, decision, records, input_sha256=input_sha256,
                           input_present=input_path is not None, now=time.time(),
                           expected_stdout_sha256=expected_stdout_sha256)
+    if scratch_timing_runs:
+        from . import async_phase_evidence, feedback_scratch_adapter
+        envelope = json.loads(data)
+        require(isinstance(envelope, dict) and set(envelope) == {'schema', 'run_id', 'campaign'} and
+                envelope['schema'] == 'omc-feedback-scratch-input/1', 'Expected fixed scratch campaign input')
+        campaign = envelope['campaign']
+        require(isinstance(campaign, dict) and campaign.get('schema') == 'hoh-feedback-scratch-campaign/1' and
+                campaign.get('run_id') == token(envelope['run_id']) and campaign.get('node') == c['nodes'][on]['uid'] and
+                decision['memory_bytes'] == campaign.get('memory_bytes') == 3 * GIB and
+                c['programs'][name]['timeout_seconds'] == campaign.get('timeout_seconds') == 1200,
+                'Target differs from the scratch timing cohort')
+        samples = [token(key) for key in scratch_timing_runs]
+        require(len(set(samples)) == len(samples) and envelope['run_id'] not in samples, 'Repeated or self timing sample')
+        worker = feedback_scratch_adapter.DEFAULT_HOH_ROOT / 'scripts/feedback-cluster-worker.py'
+        worker_sha = sha(feedback_scratch_adapter.regular_bytes(worker, 512 * 1024, 'HOH feedback worker'))
+        forecast = async_phase_evidence.next_native_scratch_timing(
+            [{'run_record': str(Path(root) / key / 'run.json')} for key in samples],
+            archive_sha256=campaign['archive_sha256'], worker_sha256=worker_sha, host_uid=c['nodes'][on]['uid'],
+            now=time.time(), program_binding={'program': name, 'program_sha256': digest(c['programs'][name]),
+                                             'execution_binding_sha256': execution_binding(c, name, on)})
+        decision['scratch_timing'] = forecast
+        if decision['status'] == 'READY' and forecast['status'] == 'READY_FOR_LATER_TIMING_PREDICTION':
+            decision['estimated_external_phase_seconds'] = forecast['coordinator_elapsed_seconds_median']
     if decision['status'] == 'READY' and decision['selected']:
         decision['run_ticket'] = run_ticket(c, name, decision['selected'], decision['memory_bytes'],
                                             input_sha256, input_path is not None, expected_stdout_sha256)
@@ -1033,7 +1060,7 @@ def fresh_dispatch_result(adapter, result, sent_at, observed_at, elapsed):
 
 
 def run(c, name, root, key, input_path=None, memory=None, on=None, prefer='auto', planner=plan, executor=execute,
-        expected_input_sha256=None, *, timing_runs=(), expected_stdout_sha256=None, plan_ticket=None):
+        expected_input_sha256=None, *, timing_runs=(), expected_stdout_sha256=None, plan_ticket=None, rollout_scope_sha256=None):
     if plan_ticket is not None:
         on, memory, expected_input_sha256, expected_stdout_sha256 = bind_plan_ticket(
             c, name, plan_ticket, input_path, memory, on, prefer, timing_runs,
@@ -1066,6 +1093,10 @@ def run(c, name, root, key, input_path=None, memory=None, on=None, prefer='auto'
         if record.exists():
             old = load(record); require(same_intent(old['request'],request), 'Run ID already binds a different request')
             if old['status'] != 'WAITING': return {**old, 'replayed': True}
+            prior_scope = old.get('rollout_scope_sha256')
+            if prior_scope is not None:
+                require(rollout_scope_sha256 in (None, prior_scope), 'Prior rollout ledger changed')
+                rollout_scope_sha256 = prior_scope
             request['catalog_sha256']=old['request']['catalog_sha256']
             refusals=list(old.get('prestart_refusals',[]))[-16:]
         state_capacity(root, p['max_output_bytes'] + len(data) + 65536)
@@ -1096,6 +1127,17 @@ def run(c, name, root, key, input_path=None, memory=None, on=None, prefer='auto'
             require(not decision['selected'] or decision['status'] == 'READY' and decision['selected'] == on,
                     'Plan ticket route was not preserved')
         if refusals:value['prestart_refusals']=refusals
+        if rollout_scope_sha256 is not None:
+            require(isinstance(rollout_scope_sha256, str) and SHA.fullmatch(rollout_scope_sha256), 'Invalid rollout scope')
+            value['rollout_scope_sha256'] = rollout_scope_sha256
+            if decision['selected']:
+                selected = next(row for row in decision['candidates'] if row['node'] == decision['selected'])
+                observation = selected['observation']
+                require(c['nodes'][decision['selected']]['adapter'] == 'cluster-job' and
+                        observation.get('ledger_scope_schema') == 'omc-cluster-ledger-scope/1' and
+                        observation.get('rollout_scope_sha256') == rollout_scope_sha256,
+                        'Selected owner differs from rollout ledger')
+        scope_arg = {} if rollout_scope_sha256 is None else {'rollout_scope_sha256': rollout_scope_sha256}
         if not decision['selected']:
             atomic(record, value); return value
         host = decision['selected']; n = c['nodes'][host]; profile = p['profiles'][host]
@@ -1128,7 +1170,7 @@ def run(c, name, root, key, input_path=None, memory=None, on=None, prefer='auto'
         if n['adapter'] in {'cluster-job','windows-job'}:
             from . import cluster_owner,windows_owner
             adapter=cluster_owner if n['adapter']=='cluster-job' else windows_owner
-            _,binding=adapter.prepare_request(n,p,profile,key,decision['memory_bytes'],data,directory)
+            _,binding=adapter.prepare_request(n,p,profile,key,decision['memory_bytes'],data,directory,**scope_arg)
             value['native_request_binding']=binding
         atomic(record, value)
         try:
@@ -1136,7 +1178,7 @@ def run(c, name, root, key, input_path=None, memory=None, on=None, prefer='auto'
             started = time.monotonic()
             if n['adapter'] == 'cluster-job':
                 from . import cluster_owner
-                result = cluster_owner.execute(n, p, profile, key, decision['memory_bytes'], data, directory)
+                result = cluster_owner.execute(n, p, profile, key, decision['memory_bytes'], data, directory,**scope_arg)
             elif n['adapter'] == 'windows-job':
                 from . import windows_owner
                 result = windows_owner.execute(n, p, profile, key, decision['memory_bytes'], data, directory)
@@ -1245,6 +1287,9 @@ def main(argv=None):
         cmd = sub.add_parser(name); cmd.add_argument('name'); cmd.add_argument('--memory', type=size)
         cmd.add_argument('--on'); cmd.add_argument('--prefer', default='auto')
         cmd.add_argument('--input', type=Path)
+        if name == 'plan':
+            cmd.add_argument('--scratch-timing-run', action='append', default=[], metavar='RUN_ID',
+                             help='Forecast external phases from settled runs of the fixed dev-01 scratch program')
         cmd.add_argument('--timing-run', action='append', default=[], metavar='RUN_ID',
                          help='Compare eligible routes using recent successful runs of this exact input (repeatable)')
         cmd.add_argument('--expected-stdout-sha256', metavar='SHA256',
@@ -1341,7 +1386,7 @@ def main(argv=None):
             value = {name: {'kind': p['kind'], 'nodes': list(p['profiles']) if p['kind'] == 'batch' else [p['node']]} for name, p in c['programs'].items()}
         elif a.action == 'plan':
             value = plan_with_timing(c, a.name, state, a.timing_run, a.input, a.memory, a.on, a.prefer,
-                                     expected_stdout_sha256=a.expected_stdout_sha256)
+                                     expected_stdout_sha256=a.expected_stdout_sha256, scratch_timing_runs=a.scratch_timing_run)
         elif a.action == 'compare-plan':
             from .comparison_routes import comparison_routes
             value = comparison_routes(c, a.name, memory=a.memory)

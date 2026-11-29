@@ -276,7 +276,8 @@ def status(p, requested_disk=None):
     return {'schema': 'omc-cluster-status/1', 'stage_accepts_expected_bytes': True, 'disk_request_version':1,
             'retained_refresh_version': RETAINED_REFRESH_VERSION,
             'max_run_bytes':p['max_run_bytes'],
-            **({'ledger_scope_schema':'omc-cluster-ledger-scope/1', 'ledger_scope_sha256':scope}
+            **({'ledger_scope_schema':'omc-cluster-ledger-scope/1', 'ledger_scope_sha256':scope, 'rollout_guard_version':1,
+                'rollout_scope_sha256':rollout_scope(p, scope)}
                if scope is not None else {}), **identity(p), 'observed_at_epoch': time.time(),
             'available_bytes': memory_available(), 'active': len(rows), 'reserved_bytes': reserved,
             'room_bytes': max(0, p['aggregate_memory_bytes']-reserved),
@@ -308,6 +309,14 @@ def ledger_scope(p):
                    'root': {'device': root_stat.st_dev, 'inode': root_stat.st_ino},
                    'runs': {'device': runs_stat.st_dev, 'inode': runs_stat.st_ino},
                    'admission_limits': limits})
+
+
+def rollout_scope(p, ledger=None):
+    """Two served revisions must share the native ledger and its storage/admission contract."""
+    return digest({'schema': 'omc-rollout-scope/1', 'ledger': ledger if ledger is not None else ledger_scope(p),
+                   'paths': storage_paths(p), 'tmp_root': p.get('tmp_root'), 'storage_binding': p.get('storage_binding'),
+                   'max_memory_bytes': p.get('max_memory_bytes'), 'max_seconds': p.get('max_seconds'),
+                   'cpu_cores': p.get('cpu_cores')})
 
 
 def key(value):
@@ -959,6 +968,10 @@ def run(p, request):
     fields={'key','task','archive_sha256','revision','memory_bytes','timeout_seconds','input_sha256','policy_sha256','runner_sha256'}
     binding=request.get('settlement_binding')
     extras=({'disk_bytes'} if 'disk_bytes' in request else set()) | ({'settlement_binding'} if binding is not None else set())
+    if 'rollout_scope_sha256' in request:
+        require(isinstance(request['rollout_scope_sha256'], str) and
+                re.fullmatch('[0-9a-f]{64}', request['rollout_scope_sha256']), 'Invalid rollout ledger scope')
+        extras.add('rollout_scope_sha256')
     require(set(request)==fields|extras,'Request fields')
     key(request['key']); require(request['task'] in p['tasks'],'Task not installed')
     if binding is not None:
@@ -972,8 +985,12 @@ def run(p, request):
     require(1<=request['timeout_seconds']<=p['max_seconds'],'Time request')
     root=Path(p['root']); directory=root/'runs'/request['key']; record=directory/'run.json'
     require_storage(p)
+    if 'rollout_scope_sha256' in request:
+        require(rollout_scope(p) == request['rollout_scope_sha256'], 'Rollout ledger or admission limits changed')
     cleanup=maybe_maintain(p)
     with Lock(root/'owner.lock'):
+        if 'rollout_scope_sha256' in request:
+            require(rollout_scope(p) == request['rollout_scope_sha256'], 'Rollout ledger or admission limits changed')
         if record.exists():
             old=json.loads(record.read_text()); require(old['request_sha256']==digest(request),'Run key changed')
             return result(p,old,directory)

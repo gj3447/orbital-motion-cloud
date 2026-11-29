@@ -6,9 +6,13 @@ work nor contact the archive, verifier, or collector named by the evidence.
 from __future__ import annotations
 
 import argparse
+from datetime import datetime, timezone
+import hashlib
 import json
 import math
 from pathlib import Path
+import statistics
+import time
 
 from . import program_launch as launch
 
@@ -16,8 +20,13 @@ from . import program_launch as launch
 SET_SCHEMA = "omc-async-phase-evidence-set/1"
 AUDIT_SCHEMA = "omc-async-phase-audit/1"
 ATTEMPT_SCHEMA = "omc-async-phase-evidence/1"
+NATIVE_SCRATCH_SAMPLE_SCHEMA = "omc-async-native-scratch-timing-sample/1"
+NATIVE_SCRATCH_NEXT_PLAN_SCHEMA = "omc-async-native-scratch-next-plan/1"
 PHASES = ("archive_stage", "verifier", "collector")
 TERMINAL = {"SUCCEEDED", "FAILED", "UNKNOWN"}
+MAX_NATIVE_SAMPLE_AGE_SECONDS = 7 * 24 * 60 * 60
+RECEIPT_CLOCK_SLOP_SECONDS = 1.0
+SCRATCH_RECEIPTS_ROOT = Path.home() / ".local" / "state" / "storage-guard" / "receipts"
 
 
 def _digest(value, label):
@@ -30,6 +39,16 @@ def _name(value, label):
 
 def _time(value, label):
     launch.require(type(value) in (int, float) and math.isfinite(value) and value >= 0, label + " is invalid")
+
+
+def _timestamp(value, label):
+    launch.require(isinstance(value, str) and value, label + " is missing")
+    try:
+        parsed = datetime.fromisoformat(value.replace("Z", "+00:00"))
+    except ValueError as error:
+        raise ValueError(label + " is invalid") from error
+    launch.require(parsed.tzinfo is not None, label + " has no timezone")
+    return parsed.astimezone(timezone.utc).timestamp()
 
 
 def _artifact(value, label, *, allow_none=False):
@@ -126,6 +145,293 @@ def audit_set(value):
             "automatic_route_selection": "NOT_PERFORMED",
             "eligible_attempts": [row for row in attempts if row["eligible_for_next_selection"]],
             "held_attempts": [row for row in attempts if not row["eligible_for_next_selection"]]}
+
+
+def _file_bytes(path, label, maximum=2 * 1024 * 1024):
+    path = Path(path).absolute()
+    launch.require(path.is_file() and path.resolve() == path and path.stat().st_size <= maximum,
+                   label + " must be a bounded regular file")
+    with path.open('rb') as stream:
+        raw = stream.read(maximum + 1)
+    launch.require(len(raw) <= maximum, label + " exceeds the evidence bound")
+    return path, raw
+
+
+def _json_bytes(path, label, maximum=2 * 1024 * 1024):
+    path, raw = _file_bytes(path, label, maximum)
+    try:
+        value = json.loads(raw)
+        launch.require(isinstance(value, dict), label + " must be a JSON object")
+        return path, raw, value
+    except (UnicodeDecodeError, json.JSONDecodeError) as error:
+        raise ValueError(label + " is not JSON") from error
+
+
+def _owner_receipt(run_directory, run_id):
+    stderr_path, raw = _file_bytes(run_directory / "stderr", "Scratch launch stderr")
+    candidates = []
+    for line in raw.decode(errors="replace").splitlines():
+        if line.startswith('{"schema": "storage-job-receipt/v1"'):
+            try:
+                candidates.append(json.loads(line))
+            except json.JSONDecodeError as error:
+                raise ValueError("Scratch launch receipt is malformed") from error
+    launch.require(len(candidates) == 1, "Scratch native receipt is missing or ambiguous")
+    receipt = candidates[0]
+    receipt_id = receipt.get("id")
+    launch.require(isinstance(receipt_id, str) and len(receipt_id) == 32 and
+                   all(character in "0123456789abcdef" for character in receipt_id),
+                   "Native scratch receipt ID is invalid")
+    receipts_root = SCRATCH_RECEIPTS_ROOT.absolute()
+    receipt_path = receipts_root / (receipt_id + ".json")
+    persisted_path, _, persisted = _json_bytes(receipt_path, "Persisted scratch receipt")
+    launch.require(receipts_root.is_dir() and not receipts_root.is_symlink() and
+                   receipts_root.resolve() == receipts_root and
+                   persisted_path == receipt_path and persisted == receipt,
+                   "Native scratch receipt is outside the owner receipt registry")
+    lease = receipts_root.parent / "leases" / (receipt_id + ".json")
+    launch.require(not lease.exists(), "Native scratch lease remains active or unresolved")
+    return receipt_path, receipt
+
+
+def _encoded_digest(value):
+    return hashlib.sha256(json.dumps(value, ensure_ascii=False, sort_keys=True,
+                                     separators=(",", ":")).encode()).hexdigest()
+
+
+def _program_binding(request):
+    required = {"program", "program_sha256", "execution_binding_sha256"}
+    launch.require(isinstance(request, dict) and all(key in request for key in required),
+                   "OMC run lacks its program binding")
+    launch.require(isinstance(request["program"], str) and launch.NAME.fullmatch(request["program"]) and
+                   all(isinstance(request[key], str) and launch.SHA.fullmatch(request[key])
+                       for key in required - {"program"}),
+                   "OMC program binding is invalid")
+    return {key: request[key] for key in sorted(required)}
+
+
+def _native_effect(work, run_id, campaign, worker_sha256, input_sha256):
+    receipt_id = work.name.rsplit("-", 1)[-1]
+    launch.require(work.parent.name == "runs" and
+                   work.name == launch.owner_label(run_id) + "-" + receipt_id and
+                   len(receipt_id) == 32 and all(char in "0123456789abcdef" for char in receipt_id),
+                   "Native scratch work directory does not bind the run label")
+    effect_path, _, effect = _json_bytes(
+        work.parent.parent / "cache" / "feedback-scratch-effects" / (run_id + ".json"),
+        "Native scratch effect")
+    launch.require(effect.get("schema") == "omc-feedback-scratch-effect/1" and
+                   effect.get("run_id") == run_id and effect.get("status") == "SUCCEEDED" and
+                   effect.get("input_sha256") == input_sha256 and
+                   effect.get("campaign_sha256") == _encoded_digest(campaign) and
+                   effect.get("worker_sha256") == worker_sha256,
+                   "Native scratch effect does not bind the stage")
+    return effect_path, effect
+
+
+def native_scratch_timing_sample(run_record, *, archive_sha256, worker_sha256, host_uid, now):
+    """Read a settled HOH scratch run using the native receipt and stage contract.
+
+    A generic async evidence document can only establish structural continuity.
+    This reader follows the HOH scratch settlement contract.  It obtains the
+    result from OMC's own run stdout, the receipt from the trusted owner
+    registry, and the worker/archive identities from the receipt's work tree.
+    """
+    _digest(archive_sha256, "Expected archive digest")
+    _digest(worker_sha256, "Expected worker digest")
+    launch.require(isinstance(host_uid, str) and host_uid, "Expected host identity is missing")
+    launch.require(type(now) in (int, float) and math.isfinite(now), "Current time is invalid")
+    target = Path(run_record).absolute()
+    launch.require(target.name == 'run.json' and target.parent.parent == launch.DEFAULT.parent / 'runs',
+                   "OMC scratch run is outside the registered launch root")
+    record_path, _, record = _json_bytes(target, "OMC scratch run record")
+    launch.require(record.get("run_id") == target.parent.name, "OMC scratch run ID differs from its directory")
+    launch.require(record.get("schema") == "omc-program-run/1" and
+                   record.get("status") == "SUCCEEDED" and record.get("returncode") == 0 and
+                   record.get("transport_error") is None and
+                   record.get("execution_owner") == "scratch" and
+                   record.get("execution_host_uid") == host_uid and record.get("node") == "dev-01",
+                   "OMC run was not a successful native scratch execution")
+    run_id = record.get("run_id")
+    _name(run_id, "OMC run ID")
+    request, plan = record.get("request"), record.get("plan")
+    launch.require(isinstance(request, dict) and isinstance(plan, dict) and
+                   plan.get("selected") == "dev-01" and plan.get("memory_bytes") == 3 * 1024**3 and
+                   request.get("on") == "dev-01" and request.get("memory") == 3 * 1024**3,
+                   "OMC scratch run differs from the fixed workload")
+    program_binding = _program_binding(request)
+    run_directory = record_path.parent
+    input_path, input_raw = _file_bytes(run_directory / "input", "Scratch launch input")
+    launch.require(launch.sha(input_raw) == request.get("input_sha256"), "Scratch launch input digest differs")
+    try:
+        envelope = json.loads(input_raw)
+    except (UnicodeDecodeError, json.JSONDecodeError) as error:
+        raise ValueError("Scratch launch input is not JSON") from error
+    campaign = envelope.get("campaign") if isinstance(envelope, dict) else None
+    launch.require(isinstance(campaign, dict) and campaign.get("run_id") == run_id and
+                   campaign.get("archive_sha256") == archive_sha256 and campaign.get("node") == "host:dev-01" and
+                   campaign.get("memory_bytes") == 3 * 1024**3 and campaign.get("timeout_seconds") == 1200,
+                   "Scratch launch campaign differs from the expected workload")
+    stdout_path, stdout_raw = _file_bytes(run_directory / "stdout", "Scratch launch stdout")
+    launch.require(launch.sha(stdout_raw) == record.get("stdout_sha256"), "Scratch launch stdout digest differs")
+    try:
+        result = json.loads(stdout_raw)
+    except (UnicodeDecodeError, json.JSONDecodeError) as error:
+        raise ValueError("Scratch launch stdout is not JSON") from error
+    launch.require(result.get("schema") == "omc-feedback-scratch-result/1" and
+                   result.get("run_id") == run_id and result.get("status") == "SUCCEEDED" and
+                   result.get("returncode") == 0, "Scratch worker result is not successful")
+    receipt_path, receipt = _owner_receipt(run_directory, run_id)
+    launch.require(receipt.get("label") == launch.owner_label(run_id) and
+                   receipt.get("exit_code") == 0 and receipt.get("reason") == "command completed" and
+                   receipt.get("ram_limit_bytes") == 3 * 1024**3 and receipt.get("swap_limit_bytes") == 0,
+                   "Native scratch receipt differs from the OMC run")
+    started_at = _timestamp(receipt.get("started_at"), "Native scratch start time")
+    finished_at = _timestamp(receipt.get("finished_at"), "Native scratch finish time")
+    launch.require(started_at <= finished_at <= now and now - finished_at <= MAX_NATIVE_SAMPLE_AGE_SECONDS,
+                   "Native scratch receipt is stale or has invalid time")
+    work_dir = receipt.get("work_dir")
+    launch.require(isinstance(work_dir, str) and work_dir, "Native scratch work directory is missing")
+    work = Path(work_dir).absolute()
+    launch.require(work.is_dir() and not work.is_symlink() and work.resolve() == work and
+                   work.parent.name == "runs" and
+                   work.name == launch.owner_label(run_id) + "-" + receipt["id"],
+                   "Native scratch work directory differs from the receipt")
+    if isinstance(receipt.get("project"), str):
+        launch.require(work.parent.parent.name == receipt["project"], "Native scratch project binding differs")
+    stage_root = work / "artifacts" / "feedback-scratch" / run_id
+    launch.require(stage_root.is_dir() and not stage_root.is_symlink() and stage_root.resolve() == stage_root,
+                   "Scratch stage directory is unavailable")
+    stage_path, _, stage = _json_bytes(stage_root / "stage.json", "Scratch stage manifest")
+    stage_input_path, stage_input_raw = _file_bytes(stage_root / "input.json", "Scratch sealed input")
+    launch.require(stage.get("schema") == "omc-feedback-scratch-stage/1" and stage.get("run_id") == run_id and
+                   stage.get("archive_sha256") == archive_sha256 and stage.get("worker_sha256") == worker_sha256 and
+                   launch.sha(stage_input_raw) == request.get("input_sha256"),
+                   "Scratch stage does not bind the native run")
+    stage_result_path, _, stage_result = _json_bytes(stage_root / "result.json", "Scratch verifier result")
+    launch.require(stage_result.get("schema") == "hoh-feedback-cluster-result/1" and
+                   stage_result.get("state") == "PASS" and
+                   stage_result.get("archiveSha256") == archive_sha256 and
+                   stage_result.get("baseCommit") == stage.get("revision"),
+                   "Scratch verifier result does not bind the stage")
+    stage_result_raw = json.dumps(stage_result, ensure_ascii=False, sort_keys=True,
+                                  separators=(",", ":")).encode()
+    launch.require(result.get("task_result_sha256") == launch.sha(stage_result_raw),
+                   "Scratch task result digest differs from the verifier result")
+    evidence = result.get("async_phase_evidence")
+    launch.require(isinstance(evidence, dict) and evidence.get("run_id") == run_id and
+                   evidence.get("input_sha256") == request.get("input_sha256") and
+                   evidence.get("program_sha256") == worker_sha256,
+                   "Scratch phase evidence differs from the native run")
+    audit = audit_attempt(evidence)
+    launch.require(audit["eligible_for_next_selection"] is True and result.get("async_phase_audit") == audit,
+                   "Scratch phase evidence is incomplete")
+    phases = evidence["phases"]
+    expected_attempt = "attempt-" + hashlib.sha256(
+        (run_id + "\0reservation:" + receipt["id"]).encode()).hexdigest()[:32]
+    launch.require(evidence.get("attempt_id") == expected_attempt,
+                   "Scratch phase attempt differs from the native reservation")
+    launch.require(started_at - RECEIPT_CLOCK_SLOP_SECONDS <= phases[0]["started_at_epoch"],
+                   "Scratch phase clock starts before the native receipt")
+    launch.require(phases[-1]["finished_at_epoch"] <= finished_at + RECEIPT_CLOCK_SLOP_SECONDS,
+                   "Scratch phase clock ends after the native receipt")
+    verifier = phases[1]["output_artifact"]
+    launch.require(verifier == _artifact_file(stage_result_path, "Scratch verifier output"),
+                   "Scratch verifier output differs from the phase evidence")
+    collected = phases[2]["output_artifact"]
+    artifacts_raw = json.dumps({"artifacts": result.get("artifacts")}, ensure_ascii=False,
+                               sort_keys=True, separators=(",", ":")).encode()
+    launch.require(collected == {"name": "collected-artifacts.json", "sha256": launch.sha(artifacts_raw),
+                                 "bytes": len(artifacts_raw)},
+                   "Scratch collection differs from the phase evidence")
+    effect_path, effect = _native_effect(work, run_id, campaign, worker_sha256, request["input_sha256"])
+    launch.require(effect.get("async_phase_evidence") == evidence and
+                   effect.get("async_phase_audit") == audit and
+                   effect.get("task_result_sha256") == result.get("task_result_sha256"),
+                   "Native scratch effect differs from the launch result")
+    return {
+        "schema": NATIVE_SCRATCH_SAMPLE_SCHEMA,
+        "status": "ELIGIBLE",
+        "automatic_route_selection": "NOT_PERFORMED",
+        "eligibility_scope": "SETTLED_NATIVE_SCRATCH_RECEIPT_AND_STAGE_BYTES",
+        "run_id": run_id,
+        "attempt_id": audit["attempt_id"],
+        "receipt_id": receipt["id"],
+        "host_uid": host_uid,
+        **program_binding,
+        "archive_sha256": archive_sha256,
+        "worker_sha256": worker_sha256,
+        "input_sha256": request["input_sha256"],
+        "artifact_sha256": audit["artifact_sha256"],
+        "phase_seconds": audit["phase_seconds"],
+        "coordinator_elapsed_seconds": audit["coordinator_elapsed_seconds"],
+        "receipt_elapsed_seconds": finished_at - started_at,
+        "run_record": str(record_path),
+        "receipt": str(receipt_path),
+        "stage": str(stage_path),
+        "sealed_input": str(stage_input_path),
+        "verifier_result": str(stage_result_path),
+        "effect": str(effect_path),
+        "stdout": str(stdout_path),
+        "input": str(input_path),
+    }
+
+
+def next_native_scratch_timing(samples, *, archive_sha256, worker_sha256, host_uid, now,
+                               minimum_samples=2, program_binding=None):
+    """Summarize matching native samples for a later planner without selecting a route."""
+    _digest(archive_sha256, "Expected archive digest")
+    _digest(worker_sha256, "Expected worker digest")
+    launch.require(host_uid == "host:dev-01", "Expected dev-01 scratch host")
+    launch.require(type(now) in (int, float) and math.isfinite(now), "Current time is invalid")
+    launch.require(isinstance(samples, list) and len(samples) <= 16, "Native sample count is invalid")
+    launch.require(type(minimum_samples) is int and 1 <= minimum_samples <= 16,
+                   "Minimum sample count is invalid")
+    if program_binding is not None:
+        expected_binding = _program_binding(program_binding)
+    else:
+        expected_binding = None
+    verified, held, identities = [], [], set()
+    for index, row in enumerate(samples):
+        if not isinstance(row, dict) or set(row) != {"run_record"}:
+            held.append({"sample_index": index, "reason": "INVALID_SAMPLE_FIELDS"})
+            continue
+        try:
+            sample = native_scratch_timing_sample(
+                row["run_record"], archive_sha256=archive_sha256, worker_sha256=worker_sha256,
+                host_uid=host_uid, now=now)
+            if expected_binding is not None and _program_binding(sample) != expected_binding:
+                held.append({"sample_index": index, "run_record": row["run_record"],
+                             "reason": "PROGRAM_BINDING_CHANGED"})
+                continue
+            identity = (sample["run_id"], sample["attempt_id"], sample["receipt_id"])
+            if identity in identities:
+                held.append({"sample_index": index, "run_record": row["run_record"],
+                             "reason": "DUPLICATE_NATIVE_SAMPLE"})
+                continue
+            identities.add(identity)
+            verified.append(sample)
+        except (OSError, TypeError, ValueError) as error:
+            held.append({"sample_index": index, "run_record": row["run_record"],
+                         "reason": str(error)[:200]})
+    result = {
+        "schema": NATIVE_SCRATCH_NEXT_PLAN_SCHEMA,
+        "read_only": True,
+        "automatic_route_selection": "NOT_PERFORMED",
+        "archive_sha256": archive_sha256,
+        "worker_sha256": worker_sha256,
+        "host_uid": host_uid,
+        **({"program_binding": expected_binding} if expected_binding is not None else {}),
+        "minimum_samples": minimum_samples,
+        "eligible_samples": verified,
+        "held_samples": held,
+    }
+    if len(verified) < minimum_samples:
+        return {**result, "status": "INSUFFICIENT_SAMPLES",
+                "next_action": "COLLECT_ANOTHER_SETTLED_NATIVE_SCRATCH_RECEIPT"}
+    return {**result, "status": "READY_FOR_LATER_TIMING_PREDICTION",
+            "coordinator_elapsed_seconds_median": statistics.median(
+                row["coordinator_elapsed_seconds"] for row in verified),
+            "next_action": "PASS_THIS_FIXED_SCOPE_TO_A_SEPARATE_PLANNER_CONSUMER"}
 
 
 def _load(path, *, allow_native_result=False):
@@ -231,6 +537,14 @@ def main(argv=None):
     audit = sub.add_parser("audit", help="Read and audit an evidence file")
     audit.add_argument("--evidence", required=True, type=Path)
     audit.add_argument("--require-complete", action="store_true")
+    timing = sub.add_parser("next-native-scratch-timing",
+                            help="Read matching native scratch receipts for a later timing consumer")
+    timing.add_argument("--run-record", type=Path, action="append", default=[])
+    timing.add_argument("--archive-sha256", required=True)
+    timing.add_argument("--worker-sha256", required=True)
+    timing.add_argument("--host-uid", required=True)
+    timing.add_argument("--now", type=float, help="Replay sample eligibility at this UNIX timestamp (default: current time)")
+    timing.add_argument("--minimum-samples", default=2, type=int)
     record = sub.add_parser("record-phase", help="Append one completed external phase from its observed timestamps")
     record.add_argument("--evidence", required=True, type=Path)
     record.add_argument("--run-id", required=True); record.add_argument("--attempt-id", required=True)
@@ -245,6 +559,13 @@ def main(argv=None):
     if args.command == "audit":
         result = audit_set(_load(args.evidence, allow_native_result=True)); print(json.dumps(result, ensure_ascii=False, sort_keys=True))
         return 1 if args.require_complete and result["held_attempts"] else 0
+    if args.command == "next-native-scratch-timing":
+        result = next_native_scratch_timing(
+            [{"run_record": str(run)} for run in args.run_record],
+            archive_sha256=args.archive_sha256, worker_sha256=args.worker_sha256,
+            host_uid=args.host_uid, now=time.time() if args.now is None else args.now, minimum_samples=args.minimum_samples)
+        print(json.dumps(result, ensure_ascii=False, sort_keys=True))
+        return 0
     manual_input = (args.input_name, args.input_artifact_sha256, args.input_bytes)
     manual_output = (args.output_name, args.output_artifact_sha256, args.output_bytes)
     launch.require(bool(args.input_file) != any(value is not None for value in manual_input), "Provide one input artifact source")

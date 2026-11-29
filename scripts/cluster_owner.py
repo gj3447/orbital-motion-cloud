@@ -247,10 +247,10 @@ def cancel(n,value):
     return query(n,'cancel',value['run_id'],guard=guard)
 
 
-def observation(n):
-    from .program_launch import AdmissionBlocked, require
-    value=query(n)
-    observed = value['observed_at_epoch']
+def require_fresh_observation(value):
+    from .program_launch import require
+    observed = value.get('observed_at_epoch')
+    require(type(observed) in (int, float), 'Cluster observation timestamp missing')
     age = time.time() - observed
     # A small clock skew can make an otherwise fresh owner observation appear
     # future-dated. Wait once for that bounded skew, then apply the unchanged
@@ -259,6 +259,12 @@ def observation(n):
         require(age >= -FUTURE_OBSERVATION_CATCHUP_SECONDS, 'Cluster observation stale')
         time.sleep(-age)
     require(0 <= time.time() - observed <= 30, 'Cluster observation stale')
+
+
+def observation(n):
+    from .program_launch import AdmissionBlocked, require
+    value=query(n)
+    require_fresh_observation(value)
     require(value['active']<value['limits']['max_parallel'],'OWNER_BUSY')
     blockers=value.get('admission_blockers',[])
     disk={}
@@ -287,10 +293,16 @@ def observation(n):
         require(ledger_schema == 'omc-cluster-ledger-scope/1' and
                 isinstance(ledger_scope, str) and re.fullmatch(r'[a-f0-9]{64}', ledger_scope),
                 'Cluster ledger scope identity invalid')
+    rollout_scope = value.get('rollout_scope_sha256')
+    if rollout_scope is not None:
+        require(ledger_scope is not None and type(value.get('rollout_guard_version')) is int and
+                value['rollout_guard_version'] == 1 and isinstance(rollout_scope, str) and
+                re.fullmatch('[0-9a-f]{64}', rollout_scope), 'Invalid guarded rollout scope')
     return {**disk,'at':value['observed_at_epoch'],'ttl':30,'available_bytes':value['available_bytes'],
             'owner_reserve_bytes':value['limits']['reserve_bytes'],'owner_room_bytes':value['room_bytes'],
             'owner_state':value['enforcement'],'reservation':False,
             'owner_identity':{k:value[k] for k in ('host_uid','policy_sha256','runner_sha256','python_sha256')},
+            **({'rollout_scope_sha256': rollout_scope} if rollout_scope is not None else {}),
             **({'ledger_scope_schema': ledger_schema, 'ledger_scope_sha256': ledger_scope}
                if ledger_scope is not None else {})}
 
@@ -301,7 +313,7 @@ def pin(n, argv, cwd):
     verify(n,query(n));return n['python_sha256']
 
 
-def prepare_request(n,p,profile,key,memory,data,directory):
+def prepare_request(n,p,profile,key,memory,data,directory, *, rollout_scope_sha256=None):
     from .program_launch import require
     from . import owner_receipt
     value=json.loads(data)
@@ -320,15 +332,17 @@ def prepare_request(n,p,profile,key,memory,data,directory):
              'policy_sha256':n['policy_sha256'],'runner_sha256':n['runner_sha256']}
     if n.get('disk_request_version')==1:
         request['disk_bytes']=min(p['max_disk_bytes'],n['max_run_bytes'])
+    if rollout_scope_sha256 is not None:
+        request['rollout_scope_sha256'] = rollout_scope_sha256
     binding=owner_receipt.bind(n,request,request['input_sha256'],'cluster-job')
     owner_receipt.persist(directory,binding)
     return request,binding
 
 
-def execute(n,p,profile,key,memory,data,directory):
+def execute(n,p,profile,key,memory,data,directory, *, rollout_scope_sha256=None):
     from .program_launch import require,execute as transport
     from . import owner_receipt
-    request,binding=prepare_request(n,p,profile,key,memory,data,directory)
+    request,binding=prepare_request(n,p,profile,key,memory,data,directory,rollout_scope_sha256=rollout_scope_sha256)
     # A confirmed pre-admission refusal may be retried with the same run ID.
     # Wire files belong to this transport attempt, not the persistent run.
     with tempfile.TemporaryDirectory(prefix='wire-',dir=directory) as folder:

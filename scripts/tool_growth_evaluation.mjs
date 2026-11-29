@@ -15,6 +15,7 @@ const PLAN_SCHEMA = 'omc-d06-four-condition-plan/1';
 const ORDERED_PLAN_SCHEMA = 'omc-d06-four-condition-plan/2';
 const TRIALS_SCHEMA = 'omc-d06-four-condition-trials/1';
 const REPORT_SCHEMA = 'omc-d06-four-condition-report/1';
+const WORKER_INPUT_SCHEMA = 'omc-d06-worker-input/1';
 const MAX_TRIALS = 32;
 const sha = value => createHash('sha256').update(value).digest('hex');
 const normalize = value => {
@@ -111,6 +112,28 @@ export function preparePlan(plan, enabledToolIds) {
     for (let slot = 0; slot < ids.length; slot++) trialOrder.push(ids[(round + slot) % ids.length]);
   }
   return validatePlan({ ...plan, schema: ORDERED_PLAN_SCHEMA, trialOrder, enabledToolIds });
+}
+
+// This is a sealed instruction for an already-authorized worker.  It carries no
+// credentials, hidden answer, model invocation, or host selection.
+export function workerInput(plan, runId, sequence) {
+  validatePlan(plan);
+  assert.equal(plan.schema, ORDERED_PLAN_SCHEMA, 'Worker input requires a prepared version 2 plan');
+  assert(id(runId), 'Invalid worker run ID');
+  assert(Number.isInteger(sequence) && sequence >= 1 && sequence <= plan.trialOrder.length, 'Invalid worker sequence');
+  const conditionId = plan.trialOrder[sequence - 1];
+  const condition = expectedCondition.get(conditionId);
+  const attempt = plan.trialOrder.slice(0, sequence).filter(value => value === conditionId).length;
+  const visibleToolIds = condition.toolsEnabled ? plan.enabledToolIds : [];
+  return {
+    schema: WORKER_INPUT_SCHEMA, planSha256: digest(plan), runId, sequence, attempt, conditionId,
+    workload: plan.workload, model: plan.model, placementMode: condition.placementMode, visibleToolIds,
+    requiredReceipts: {
+      modelUsage: 'omc-d06-model-usage-receipt/2',
+      hiddenEvaluator: 'omc-d06-hidden-evaluator-receipt/1',
+      evaluatorSha256: plan.acceptance.evaluatorSha256,
+    },
+  };
 }
 
 function validateTrial(trial, plan, conditionIds) {
@@ -308,10 +331,11 @@ export async function main(argv = process.argv.slice(2)) {
   const { values, positionals } = parseArgs({ args: argv, allowPositionals: true, options: {
     plan: { type: 'string' }, trials: { type: 'string' }, 'runs-root': { type: 'string' }, 'tool-store': { type: 'string' },
     'tool-id': { type: 'string', multiple: true },
+    'run-id': { type: 'string' }, sequence: { type: 'string' },
     'model-evidence-root': { type: 'string' }, 'evaluator-evidence-root': { type: 'string' }, help: { type: 'boolean' },
   } });
   if (values.help) {
-    console.log('tool-evaluation prepare --plan V1_PLAN.json --tool-id TOOL [--tool-id TOOL ...]\ntool-evaluation evaluate --plan PLAN.json --trials TRIALS.json [--runs-root RUNS --tool-store STORE --model-evidence-root MODEL --evaluator-evidence-root EVALUATOR]');
+    console.log('tool-evaluation prepare --plan V1_PLAN.json --tool-id TOOL [--tool-id TOOL ...]\ntool-evaluation worker-input --plan V2_PLAN.json --run-id RUN --sequence N\ntool-evaluation evaluate --plan PLAN.json --trials TRIALS.json [--runs-root RUNS --tool-store STORE --model-evidence-root MODEL --evaluator-evidence-root EVALUATOR]');
     return 0;
   }
   if (positionals.length === 1 && positionals[0] === 'prepare') {
@@ -319,7 +343,14 @@ export async function main(argv = process.argv.slice(2)) {
     console.log(JSON.stringify(preparePlan(await read(values.plan), values['tool-id']), null, 2));
     return 0;
   }
-  assert(!values['tool-id'], 'Set the visible tools when preparing the plan');
+  if (positionals.length === 1 && positionals[0] === 'worker-input') {
+    assert(values.plan && values['run-id'] && values.sequence && Object.keys(values).every(key => ['plan', 'run-id', 'sequence'].includes(key)),
+      'Worker input takes a plan, run ID, and sequence');
+    assert(/^[1-9][0-9]*$/.test(values.sequence), 'Worker sequence is invalid');
+    console.log(JSON.stringify(workerInput(await read(values.plan), values['run-id'], Number(values.sequence)), null, 2));
+    return 0;
+  }
+  assert(!values['tool-id'] && !values['run-id'] && !values.sequence, 'Use worker-input to prepare an execution contract');
   assert.deepEqual(positionals, ['evaluate']); assert(values.plan && values.trials, 'Plan and trials are required');
   const plan = await read(values.plan), evidence = await read(values.trials);
   const report = values['runs-root'] ? await materialize(plan, evidence, { runsRoot: values['runs-root'], toolStore: values['tool-store'],

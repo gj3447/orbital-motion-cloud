@@ -444,10 +444,10 @@ class LaunchTests(unittest.TestCase):
 
     def test_storage_preview_descriptor_is_bound_to_the_current_runner_and_helper(self):
         with tempfile.TemporaryDirectory() as directory:
-            home = Path(directory)
+            home = Path(directory).resolve()
             runner_sha = 'd' * 64
             root = home / '.local/lib/orca-setting/storage-budget-preview' / runner_sha
-            root.mkdir(parents=True)
+            root.mkdir(mode=0o700, parents=True)
             helper = root / 'run.py'
             helper.write_text('# preview\n')
             helper.chmod(0o500)
