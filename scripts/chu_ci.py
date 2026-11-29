@@ -20,7 +20,6 @@ import uuid
 ROOT=Path(__file__).resolve().parents[1]
 sys.path.insert(0,str(ROOT))
 from scripts import async_phase_evidence
-from scripts.placement import atomic_bytes
 from scripts import chu_phase_evidence,cluster_owner,program_launch as launch
 
 REPOSITORIES={'CHU':'gj3447/CHU','CHU_OS':'gj3447/CHU_OS'}
@@ -157,12 +156,13 @@ def _collect(node, directory, task, local):
         blob=owner_read(node,str(directory/row['name']))
         launch.require(blob is not None and len(blob)==row['bytes'] and hashlib.sha256(blob).hexdigest()==row['sha256'],
                        'Artifact mismatch: '+row['name'])
-        atomic_bytes(target, blob)
+        chu_phase_evidence.write_artifact(target, blob, 'Collected artifact', replace=True)
         rows.append(row);collected[row['name']]=row['bytes']
     for artifact_name in ('chu-check.json','chu-check.stderr','bootstrap.log','rustup-init.log','elan-init.log'):
         blob=owner_read(node,str(directory/artifact_name))
         if blob is not None and len(blob)<=8*1024**2:
-            atomic_bytes(chu_phase_evidence.artifact_path(local, artifact_name), blob)
+            chu_phase_evidence.write_artifact(chu_phase_evidence.artifact_path(local, artifact_name), blob,
+                                              'Supplemental artifact', replace=True)
     return rows, collected
 
 

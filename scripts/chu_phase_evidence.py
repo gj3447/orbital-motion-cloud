@@ -76,11 +76,11 @@ def _artifact(name, raw):
     return {"name": name, "sha256": launch.sha(raw), "bytes": len(raw)}
 
 
-def _write_once(path, raw, label):
+def write_artifact(path, raw, label, *, replace=False):
     path = Path(path)
     _require(path.parent.is_dir() and not path.parent.is_symlink() and path.parent.resolve() == path.parent,
              label + " parent")
-    if path.exists():
+    if not replace and path.exists():
         _require(_read(path, label, MAX_STAGE_BYTES) == raw, label + " differs")
         return
     temporary = path.with_name("." + path.name + "." + os.urandom(16).hex() + ".writing")
@@ -90,16 +90,18 @@ def _write_once(path, raw, label):
             stream.write(raw)
             stream.flush()
             os.fsync(stream.fileno())
-        try:
-            os.link(temporary, path)
-        except FileExistsError:
-            _require(_read(path, label, MAX_STAGE_BYTES) == raw, label + " differs")
+        if replace:
+            os.replace(temporary, path)
         else:
-            directory = os.open(path.parent, os.O_RDONLY | os.O_DIRECTORY)
             try:
-                os.fsync(directory)
-            finally:
-                os.close(directory)
+                os.link(temporary, path)
+            except FileExistsError:
+                _require(_read(path, label, MAX_STAGE_BYTES) == raw, label + " differs")
+        directory = os.open(path.parent, os.O_RDONLY | os.O_DIRECTORY)
+        try:
+            os.fsync(directory)
+        finally:
+            os.close(directory)
     finally:
         temporary.unlink(missing_ok=True)
 
@@ -148,8 +150,8 @@ def start(local, *, run_id, program_sha256, request_body, stage_bytes, stage_res
     _require(isinstance(stage_result, dict) and stage_result.get("sha256") == launch.sha(stage_bytes) and
              stage_result.get("bytes") == len(stage_bytes) and type(stage_result.get("reused")) is bool,
              "Stage receipt differs from bytes")
-    _write_once(paths["input"], request_body, "Request input")
-    _write_once(paths["stage"], stage_bytes, "Stage archive")
+    write_artifact(paths["input"], request_body, "Request input")
+    write_artifact(paths["stage"], stage_bytes, "Stage archive")
     return {
         "local": local,
         "paths": paths,
@@ -213,7 +215,7 @@ def record_verifier(context, *, status, started_at, finished_at, receipt=None):
     if status == "SUCCEEDED":
         _require(isinstance(receipt, dict), "Successful verifier receipt")
         raw = _canonical(receipt)
-        _write_once(context["paths"]["validator"], raw, "Validator receipt")
+        write_artifact(context["paths"]["validator"], raw, "Validator receipt")
         output = _artifact(VALIDATOR_FILE, raw)
         metadata["validator_artifact"] = output
         launch.atomic(context["paths"]["metadata"], metadata)
@@ -241,7 +243,7 @@ def record_collector(context, *, status, started_at, finished_at, artifacts=None
         _require([row.get("name") if isinstance(row, dict) else None for row in rows] == sorted(CHU_ARTIFACT_NAMES),
                  "CHU worker artifact set")
         raw = _canonical({"artifacts": rows})
-        _write_once(context["paths"]["collector"], raw, "Collector manifest")
+        write_artifact(context["paths"]["collector"], raw, "Collector manifest")
         output = _artifact(COLLECTOR_FILE, raw)
         metadata["collector_artifact"] = output
         launch.atomic(context["paths"]["metadata"], metadata)
