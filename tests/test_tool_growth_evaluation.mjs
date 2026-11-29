@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
 import { test } from 'node:test';
-import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
+import { mkdir, mkdtemp, readFile, rename, rm, writeFile } from 'node:fs/promises';
 import { spawnSync } from 'node:child_process';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -87,11 +87,18 @@ test('tool-enabled materialization requires a matching admitted-tool run record'
     }), { mode: 0o600 });
     await writeFile(join(store, '000002.json'), JSON.stringify({ tail: { receipt: { readSet: [{ atomUid: 'omc:tool:fixture' }] } }, payload: { type: 'run', data: payload } }), { mode: 0o600 });
     const evidence = { schema: 'omc-d06-four-condition-trials/1', planSha256: digest(p), trials: [row] };
-    assert.equal((await materialize(p, evidence, { runsRoot: runs, toolStore: store })).status, 'INCOMPLETE');
+    const report = await materialize(p, evidence, { runsRoot: runs, toolStore: store });
+    assert.equal(report.status, 'INCOMPLETE');
+    assert.deepEqual(report.toolReuseEvidence, [{ runId: row.execution.runId, toolId: 'fixed-tool',
+      atomUid: 'omc:tool:fixture', trialStatus: 'SUCCEEDED',
+      admissionRecord: '000001.json', executionRecord: '000002.json' }]);
     row.execution.toolEvidence.toolIds = ['other-tool'];
     await assert.rejects(materialize(p, evidence, { runsRoot: runs, toolStore: store }), /Tool reuse receipt unavailable/);
     row.execution.toolEvidence.toolIds = ['fixed-tool', 'unverified-tool'];
     await assert.rejects(materialize(p, evidence, { runsRoot: runs, toolStore: store }), /Missing admitted tool evidence/);
+    row.execution.toolEvidence.toolIds = ['fixed-tool'];
+    await rename(join(store, '000001.json'), join(store, '000003.json'));
+    await assert.rejects(materialize(p, evidence, { runsRoot: runs, toolStore: store }), /must follow its admission/);
   } finally { await rm(directory, { recursive: true, force: true }); }
 });
 

@@ -515,17 +515,18 @@ export async function materialize(plan, evidence, { runsRoot, toolStore = null, 
         const atomUid = record.value?.tail?.receipt?.writeSet?.[0]?.atomUid;
         assert(typeof atomUid === 'string' && atomUid.startsWith('omc:tool:'), 'Tool admission atom unavailable');
         assert(!toolAtoms.has(data.candidate.id), 'Duplicate admitted tool ID');
-        toolAtoms.set(data.candidate.id, atomUid);
+        toolAtoms.set(data.candidate.id, { atomUid, journalFile: name });
       }
       if (record.value?.payload?.type === 'run' && data?.status === 'SUCCEEDED' && id(data.toolId)) {
         const key = sha(Buffer.from(canonical(data)));
         assert(!catalog.has(key), 'Duplicate tool execution evidence');
-        catalog.set(key, { data, record: record.value });
+        catalog.set(key, { data, record: record.value, journalFile: name });
       }
     }
   }
   const boundTrials = [], seenRuns = new Set(), seenRunRecords = new Set(), seenOwnerReceipts = new Set(),
     canVerifyModel = Boolean(modelEvidenceRoot), canVerifyEvaluator = Boolean(evaluatorEvidenceRoot);
+  const toolReuseEvidence = [];
   for (const trial of evidence.trials) {
     validateTrial(trial, plan, conditionIds);
     const runId = trial.execution.runId;
@@ -549,9 +550,13 @@ export async function materialize(plan, evidence, { runsRoot, toolStore = null, 
       assert(toolStore, 'Tool store is required for a tool-enabled trial');
       assert.equal(catalog.get('manifest'), trial.execution.toolEvidence.catalogSha256, 'Tool catalog changed');
       const run = catalog.get(trial.execution.toolEvidence.runPayloadSha256), toolId = trial.execution.toolEvidence.toolIds[0];
-      assert(toolAtoms.has(toolId) && run && run.data.toolId === toolId && run.data.request?.requestId === trial.execution.toolEvidence.requestId &&
-        run.record?.tail?.receipt?.readSet?.some(reference => reference?.atomUid === toolAtoms.get(toolId)),
+      const admission = toolAtoms.get(toolId);
+      assert(admission && run && run.data.toolId === toolId && run.data.request?.requestId === trial.execution.toolEvidence.requestId &&
+        run.record?.tail?.receipt?.readSet?.some(reference => reference?.atomUid === admission.atomUid),
       'Tool reuse receipt unavailable');
+      assert(admission.journalFile < run.journalFile, 'Tool execution must follow its admission in the journal');
+      toolReuseEvidence.push({ runId, toolId, atomUid: admission.atomUid, trialStatus: trial.status,
+        admissionRecord: admission.journalFile, executionRecord: run.journalFile });
     }
     let modelOutputSha256;
     if (canVerifyModel) {
@@ -597,9 +602,10 @@ export async function materialize(plan, evidence, { runsRoot, toolStore = null, 
     }
     boundTrials.push(trial);
   }
-  return evaluateReport(plan, { ...evidence, trials: boundTrials }, { materialized: true, toolReuseVerified: true,
+  const report = evaluateReport(plan, { ...evidence, trials: boundTrials }, { materialized: true, toolReuseVerified: true,
     modelUsageVerified: canVerifyModel, hiddenEvaluationVerified: canVerifyEvaluator,
     holdoutCommitmentVerified: verifiedHoldout !== null });
+  return { ...report, toolReuseEvidence };
 }
 
 async function read(path) { return (await boundedJson(path)).value; }
