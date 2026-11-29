@@ -1,4 +1,5 @@
 import io
+import hashlib
 import json
 from pathlib import Path
 import subprocess
@@ -7,7 +8,7 @@ import tempfile
 import unittest
 from unittest.mock import patch
 
-from scripts import chu_ci, cluster_job as job
+from scripts import async_phase_evidence, chu_ci, cluster_job as job
 
 CHU_OS=Path(chu_ci.ROOT).parent/'CHU_OS'
 
@@ -67,7 +68,7 @@ class CollectionTests(unittest.TestCase):
                       'taskState': 'success', 'stageReused': False, 'phaseEvidence': {'attempt_id': 'original'}}
             raw = json.dumps(record).encode()
             (local / 'record.json').write_bytes(raw)
-            stage = {'sha256': digest, 'bytes': 7, 'reused': True}
+            stage = {'status':'READY', 'sha256': digest, 'bytes': 7, 'reused': True}
             replay = {'replayed': True, 'status': 'SUCCEEDED', 'owner_receipt': {'task_result': {'state': 'success'}}}
             with patch.object(chu_ci.cluster_owner, 'stage', return_value=stage), \
                  patch.object(chu_ci.launch, 'run', return_value=replay), \
@@ -85,6 +86,83 @@ class CollectionTests(unittest.TestCase):
                 with self.assertRaisesRegex(ValueError, 'name'):
                     chu_ci._collect(scope(), Path('/remote/run'), task, local)
             read.assert_not_called()
+
+
+class FailurePhaseEvidenceTests(unittest.TestCase):
+    SHA = "a" * 64
+    REVISION = "b" * 40
+
+    def _catalog(self):
+        return {"nodes": {"dgx": {**scope(), "state_root": "/remote/runs"}},
+                "programs": {"chu-ci-check": {"program": "fixed"}}}
+
+    def _revision(self, *_args, **_kwargs):
+        return subprocess.CompletedProcess([], 0, self.REVISION + "\n", "")
+
+    def test_stage_failure_records_unique_failed_stage_with_exact_request_digest(self):
+        with tempfile.TemporaryDirectory() as folder:
+            local = Path(folder); data = b"stage-bytes"
+            attempt = chu_ci._record_stage_failure(
+                local, key="stage-failure", program_sha256=self.SHA, body=data,
+                started_at=10.0, finished_at=11.0, error=OSError("stage down"))
+            evidence = json.loads((local / "async-stage-failures.json").read_bytes())
+        audited = async_phase_evidence.audit_set(evidence)["held_attempts"][0]
+        self.assertEqual(audited["attempt_id"], attempt)
+        phase = evidence["attempts"][0]["phases"][0]
+        self.assertEqual(phase["status"], "FAILED")
+        self.assertIsNone(phase["output_artifact"])
+        self.assertEqual(phase["input_artifact"]["sha256"], hashlib.sha256(data).hexdigest())
+
+    def test_run_preserves_stage_error_after_persisting_a_failed_null_output_phase(self):
+        with tempfile.TemporaryDirectory() as folder:
+            data = b"archive-input"; root = Path(folder); catalog_path = root / "catalog.json"
+            catalog_path.write_text("{}")
+            with patch.object(chu_ci, "AREA", root / "chu-ci"), \
+                    patch.object(chu_ci, "package", return_value=(data, [])), \
+                    patch.object(chu_ci.subprocess, "run", side_effect=self._revision), \
+                    patch.object(chu_ci.launch, "DEFAULT", catalog_path), \
+                    patch.object(chu_ci.launch, "validate", return_value=self._catalog()), \
+                    patch.object(chu_ci.launch, "digest", return_value=self.SHA), \
+                    patch.object(chu_ci.cluster_owner, "stage", side_effect=OSError("stage down")):
+                with self.assertRaisesRegex(OSError, "stage down"):
+                    chu_ci.run("CHU", "tip", "stage-run-failure")
+            evidence = json.loads((root / "chu-ci" / "stage-run-failure" / "async-stage-failures.json").read_bytes())
+        phase = evidence["attempts"][0]["phases"][0]
+        self.assertEqual(phase["status"], "FAILED")
+        body = json.dumps({"archive_sha256": hashlib.sha256(data).hexdigest(), "revision": self.REVISION},
+                          sort_keys=True, separators=(",", ":")).encode()
+        self.assertEqual(phase["input_artifact"], {"name": "input.json", "sha256": hashlib.sha256(body).hexdigest(),
+                                                  "bytes": len(body)})
+        self.assertIsNone(phase["output_artifact"])
+
+    def test_run_preserves_collector_error_after_recording_failed_collector_phase(self):
+        with tempfile.TemporaryDirectory() as folder:
+            data = b"archive-input"; root = Path(folder); catalog_path = root / "catalog.json"
+            catalog_path.write_text("{}")
+            archive = hashlib.sha256(data).hexdigest()
+            body = json.dumps({"archive_sha256": archive, "revision": self.REVISION},
+                              sort_keys=True, separators=(",", ":")).encode()
+            launch_result = {"run_id": "collector-run-failure", "status": "SUCCEEDED", "returncode": 0,
+                             "request": {"program_sha256": self.SHA, "input_sha256": hashlib.sha256(body).hexdigest(),
+                                         "program": "chu-ci-check", "memory": 4 * 1024**3,
+                                         "execution_binding_sha256": self.SHA}, "owner_receipt": {"task_result": {"state": "success"}}}
+            with patch.object(chu_ci, "AREA", root / "chu-ci"), \
+                    patch.object(chu_ci, "package", return_value=(data, [])), \
+                    patch.object(chu_ci.subprocess, "run", side_effect=self._revision), \
+                    patch.object(chu_ci.launch, "DEFAULT", catalog_path), \
+                    patch.object(chu_ci.launch, "validate", return_value=self._catalog()), \
+                    patch.object(chu_ci.launch, "digest", return_value=self.SHA), \
+                    patch.object(chu_ci.cluster_owner, "stage", return_value={"status":"READY", "sha256": archive, "bytes": len(data), "reused": False}), \
+                    patch.object(chu_ci.launch, "run", return_value=launch_result), \
+                    patch.object(chu_ci, "_collect", side_effect=OSError("collector down")), \
+                    patch.object(chu_ci, "_verify_native_success", return_value=({}, {})), \
+                    patch.object(chu_ci.chu_phase_evidence, "read_run_record_bytes", return_value=b"{}"):
+                with self.assertRaisesRegex(OSError, "collector down"):
+                    chu_ci.run("CHU", "tip", "collector-run-failure")
+            evidence = json.loads((root / "chu-ci" / "collector-run-failure" / "async-phases.json").read_bytes())
+        phases = evidence["attempts"][0]["phases"]
+        self.assertEqual([row["status"] for row in phases], ["SUCCEEDED", "SUCCEEDED", "FAILED"])
+        self.assertIsNone(phases[-1]["output_artifact"])
 
 
 if __name__=='__main__':

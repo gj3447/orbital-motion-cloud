@@ -15,9 +15,11 @@ import subprocess
 import sys
 import tarfile
 import time
+import uuid
 
 ROOT=Path(__file__).resolve().parents[1]
 sys.path.insert(0,str(ROOT))
+from scripts import async_phase_evidence
 from scripts.placement import atomic_bytes
 from scripts import chu_phase_evidence,cluster_owner,program_launch as launch
 
@@ -164,9 +166,24 @@ def _collect(node, directory, task, local):
     return rows, collected
 
 
+def _failed_phase_status(error):
+    return 'UNKNOWN' if isinstance(error, (subprocess.TimeoutExpired, TimeoutError, ConnectionError)) else 'FAILED'
+
+
+def _record_stage_failure(local, *, key, program_sha256, body, started_at, finished_at, error):
+    input_sha256 = launch.sha(body)
+    attempt_id = 'stage-failure-' + uuid.uuid4().hex
+    async_phase_evidence.record_phase(
+        local / 'async-stage-failures.json', run_id=key, attempt_id=attempt_id,
+        program_sha256=program_sha256, input_sha256=input_sha256, phase_name='archive_stage',
+        status=_failed_phase_status(error), input_artifact={'name':'input.json','sha256':input_sha256,'bytes':len(body)},
+        output_artifact=None, started_at=started_at, finished_at=finished_at)
+    return attempt_id
+
+
 def _phase_reference(local, *, key, program_sha256, body, data, stage, stage_started, stage_finished,
                      launch_result, launch_started, launch_finished, collector_started, collector_finished,
-                     node, revision, artifact_rows):
+                     node, revision, artifact_rows, collector_status='SUCCEEDED'):
     """Persist phase evidence only for a non-replayed native attempt."""
     if launch_result.get('replayed'):
         return None, 'REPLAYED_WITHOUT_CHU_PHASE_EVIDENCE'
@@ -190,7 +207,7 @@ def _phase_reference(local, *, key, program_sha256, body, data, stage, stage_sta
             )
             chu_phase_evidence.record_verifier(context,status='SUCCEEDED',started_at=launch_started,
                                                 finished_at=launch_finished,receipt=receipt)
-            chu_phase_evidence.record_collector(context,status='SUCCEEDED',started_at=collector_started,
+            chu_phase_evidence.record_collector(context,status=collector_status,started_at=collector_started,
                                                 finished_at=collector_finished,artifacts=artifact_rows)
         run_raw=chu_phase_evidence.read_run_record_bytes(launch.DEFAULT.parent/'runs'/key/'run.json')
         return chu_phase_evidence.reference(context,run_raw), None
@@ -211,16 +228,25 @@ def run(name, commit, key):
 
 def _run_locked(c, node, key, repository, revision, data, dropped, local):
     archive_sha256 = hashlib.sha256(data).hexdigest()
+    body=json.dumps({'archive_sha256':archive_sha256,'revision':revision},sort_keys=True,separators=(',',':')).encode()
     existing = local / 'record.json'
     prior = (_existing_record(existing,key=key,repository=repository,revision=revision,archive_sha256=archive_sha256)
              if existing.exists() else None)
     started=time.monotonic()
     stage_started = time.time()
-    stage=cluster_owner.stage(node,lambda output:output.write(data))
+    try:
+        stage=cluster_owner.stage(node,lambda output:output.write(data))
+        launch.require(stage.get('status') == 'READY' and stage.get('sha256') == archive_sha256 and
+                       stage.get('bytes') == len(data) and type(stage.get('reused')) is bool, 'Staged archive differs')
+    except (OSError, ValueError, KeyError, TypeError, subprocess.SubprocessError) as error:
+        stage_finished = time.time()
+        try:
+            _record_stage_failure(local, key=key, program_sha256=launch.digest(c['programs']['chu-ci-check']),
+                                  body=body, started_at=stage_started, finished_at=stage_finished, error=error)
+        except (OSError, ValueError, KeyError, TypeError) as evidence_error:
+            raise error from evidence_error
+        raise
     stage_finished = time.time()
-    launch.require(stage['sha256']==archive_sha256 and stage.get('bytes') == len(data) and
-                   type(stage.get('reused')) is bool, 'Staged archive differs')
-    body=json.dumps({'archive_sha256':stage['sha256'],'revision':revision},sort_keys=True,separators=(',',':')).encode()
     request=local/'input.json'
     if request.exists():launch.require(request.read_bytes()==body,'Run input changed')
     else:request.write_bytes(body)
@@ -229,7 +255,19 @@ def _run_locked(c, node, key, repository, revision, data, dropped, local):
     launch_finished = time.time()
     receipt=value.get('owner_receipt') or {};task=receipt.get('task_result') or {}
     collector_started=time.time()
-    artifacts,collected=_collect(node,Path(node['state_root'])/'runs'/key,task,local)
+    try:
+        artifacts,collected=_collect(node,Path(node['state_root'])/'runs'/key,task,local)
+    except (OSError, ValueError, KeyError, TypeError, subprocess.SubprocessError) as error:
+        collector_finished = time.time()
+        try:
+            _phase_reference(local,key=key,program_sha256=launch.digest(c['programs']['chu-ci-check']),body=body,data=data,
+                             stage=stage,stage_started=stage_started,stage_finished=stage_finished,launch_result=value,
+                             launch_started=launch_started,launch_finished=launch_finished,collector_started=collector_started,
+                             collector_finished=collector_finished,node=node,revision=revision,artifact_rows=None,
+                             collector_status=_failed_phase_status(error))
+        except (OSError, ValueError, KeyError, TypeError) as evidence_error:
+            raise error from evidence_error
+        raise
     collector_finished=time.time()
     if value.get('replayed') and prior and (prior.get('status'), prior.get('taskState')) == (value['status'], task.get('state')):
         # Re-reading the same artifacts cannot replace the original stage time or cache state.
