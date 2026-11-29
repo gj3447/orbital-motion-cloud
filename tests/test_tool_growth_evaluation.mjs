@@ -23,12 +23,12 @@ const plan = () => ({ schema: 'omc-d06-four-condition-plan/1',
   ] });
 
 const conditionOrder = new Map(plan().conditions.map((condition, index) => [condition.id, index + 1]));
-const trial = (p, conditionId, attempt, status = 'SUCCEEDED') => ({ attempt, sequence: (attempt - 1) * 4 + conditionOrder.get(conditionId), conditionId, status, tokenUsage: status === 'SUCCEEDED' ? 100 : 0,
+const trial = (p, conditionId, attempt, status = 'SUCCEEDED', value = status === 'SUCCEEDED' ? 'PASS' : 'UNKNOWN') => ({ attempt, sequence: (attempt - 1) * 4 + conditionOrder.get(conditionId), conditionId, status, tokenUsage: status === 'SUCCEEDED' ? 100 : 0,
   model: p.model, workload: p.workload,
   execution: { hostUid: 'host:fixture', placementMode: conditionId.startsWith('rebalanced') ? 'rebalanced' : 'baseline',
     runId: `trial-${conditionId}-${attempt}`, executionBindingSha256: hex('a'), runRecordSha256: hex('b'), ownerReceiptSha256: hex('c'), modelUsageReceiptSha256: hex('d'),
     toolEvidence: conditionId.endsWith('with-tools') ? { catalogSha256: hex('e'), requestId: `trial-${conditionId}-${attempt}`, runPayloadSha256: hex('f'), toolIds: ['fixed-tool'] } : null },
-  outcome: { evaluatorSha256: hex('f'), evaluatorReceiptSha256: hex('e'), value: status === 'SUCCEEDED' ? 'PASS' : 'UNKNOWN' } });
+  outcome: { evaluatorSha256: hex('f'), evaluatorReceiptSha256: hex('e'), value } });
 
 test('four-condition contract reaches analysis only with equal sealed evidence', () => {
   const p = plan(), trials = [];
@@ -144,8 +144,8 @@ test('owned model and evaluator receipts make a fully materialized cohort ready 
     const unrevealed = await materialize(p, evidence, {
       runsRoot: runs, toolStore: store, modelEvidenceRoot: models, evaluatorEvidenceRoot: evaluators,
     });
-    assert.equal(unrevealed.status, 'INCOMPLETE');
-    assert(unrevealed.reasons.includes('HOLDOUT_COMMITMENT_VERIFICATION_REQUIRED'));
+    assert.equal(unrevealed.status, 'READY_FOR_EFFECT_ANALYSIS');
+    assert.equal(unrevealed.holdoutCommitmentVerified, false);
     const report = await materialize(p, evidence, { runsRoot: runs, toolStore: store, modelEvidenceRoot: models, evaluatorEvidenceRoot: evaluators, ...holdout });
     assert.equal(report.status, 'READY_FOR_EFFECT_ANALYSIS', JSON.stringify(report));
     assert.deepEqual(report.reasons, []);
@@ -169,7 +169,7 @@ test('owned model and evaluator receipts make a fully materialized cohort ready 
     const prior = digest(fixed);
     const ordered = structuredClone(evidence);
     ordered.planSha256 = prior;
-    const roots = { runsRoot: runs, toolStore: store, modelEvidenceRoot: models, evaluatorEvidenceRoot: evaluators, ...holdout };
+    const roots = { runsRoot: runs, toolStore: store, modelEvidenceRoot: models, evaluatorEvidenceRoot: evaluators };
     for (const row of ordered.trials) {
       const slots = fixed.trialOrder.flatMap((condition, index) => condition === row.conditionId ? [index + 1] : []);
       row.sequence = slots[row.attempt - 1];
@@ -210,6 +210,46 @@ test('owned model and evaluator receipts make a fully materialized cohort ready 
     await writeFile(join(models, callbackResult.trial.execution.runId + '.json'), callbackResult.modelUsageReceipt);
     await writeFile(join(evaluators, callbackResult.trial.execution.runId + '.json'), callbackResult.hiddenEvaluatorReceipt);
     assert.equal((await materialize(fixed, ordered, roots)).status, 'READY_FOR_EFFECT_ANALYSIS');
+
+    const scorePlan = { ...fixed, acceptance: { ...fixed.acceptance, metric: 'HIDDEN_EVALUATOR_SCORE' } };
+    const scoreEvidence = structuredClone(ordered);
+    scoreEvidence.planSha256 = digest(scorePlan);
+    const scoreValues = {
+      'baseline-without-tools': [1.5, 2.5],
+      'baseline-with-tools': [3, 5],
+      'rebalanced-without-tools': [4, 8],
+      'rebalanced-with-tools': [6, 10],
+    };
+    const originals = new Map();
+    for (const row of scoreEvidence.trials) {
+      const modelPath = join(models, row.execution.runId + '.json');
+      const evaluatorPath = join(evaluators, row.execution.runId + '.json');
+      originals.set(row.execution.runId, { model: await readFile(modelPath), evaluator: await readFile(evaluatorPath) });
+      const model = JSON.parse(await readFile(modelPath));
+      model.planSha256 = scoreEvidence.planSha256;
+      const modelRaw = JSON.stringify(model);
+      await writeFile(modelPath, modelRaw);
+      row.execution.modelUsageReceiptSha256 = sha256(modelRaw);
+      const evaluator = JSON.parse(await readFile(evaluatorPath));
+      evaluator.value = scoreValues[row.conditionId][row.attempt - 1];
+      const evaluatorRaw = JSON.stringify(evaluator);
+      await writeFile(evaluatorPath, evaluatorRaw);
+      row.outcome.value = evaluator.value;
+      row.outcome.evaluatorReceiptSha256 = sha256(evaluatorRaw);
+    }
+    const scoreReport = await materialize(scorePlan, scoreEvidence, roots);
+    assert.equal(scoreReport.status, 'READY_FOR_EFFECT_ANALYSIS');
+    const baselineScore = scoreReport.conditions.find(row => row.id === 'baseline-without-tools');
+    assert.deepEqual(
+      { successfulTrials: baselineScore.successfulTrials, scoreCount: baselineScore.scoreCount,
+        scoreSum: baselineScore.scoreSum, scoreMean: baselineScore.scoreMean },
+      { successfulTrials: 2, scoreCount: 2, scoreSum: 4, scoreMean: 2 },
+    );
+    assert(!('passCount' in baselineScore));
+    for (const [runId, raw] of originals) {
+      await writeFile(join(models, runId + '.json'), raw.model);
+      await writeFile(join(evaluators, runId + '.json'), raw.evaluator);
+    }
     const shuffled = structuredClone(ordered);
     shuffled.trials[0].sequence++;
     assert.throws(() => evaluate(fixed, shuffled), /registered position/);
@@ -238,6 +278,29 @@ test('fixed factor combinations reject duplicate or altered budgets', () => {
   assert.throws(() => validatePlan(p), /Condition does not match/);
   const q = plan(); q.budget.maxTotalTokens = 799;
   assert.throws(() => validatePlan(q), /Total token budget/);
+});
+
+test('score metric accepts finite scores, separates UNKNOWN, and never converts scores to verdicts', () => {
+  const p = plan();
+  p.acceptance.metric = 'HIDDEN_EVALUATOR_SCORE';
+  const valid = trial(p, 'baseline-without-tools', 1, 'SUCCEEDED', 1.25);
+  const report = evaluate(p, { schema: 'omc-d06-four-condition-trials/1', planSha256: digest(p), trials: [valid] });
+  const condition = report.conditions[0];
+  assert.deepEqual(
+    { successfulTrials: condition.successfulTrials, scoreCount: condition.scoreCount,
+      scoreSum: condition.scoreSum, scoreMean: condition.scoreMean },
+    { successfulTrials: 1, scoreCount: 1, scoreSum: 1.25, scoreMean: 1.25 },
+  );
+  assert(!('passCount' in condition));
+  const unknown = trial(p, 'baseline-without-tools', 1, 'SUCCEEDED', 'UNKNOWN');
+  assert(evaluate(p, { schema: 'omc-d06-four-condition-trials/1', planSha256: digest(p), trials: [unknown] })
+    .reasons.includes('UNKNOWN_TRIAL_REQUIRES_RECONCILIATION'));
+  const nonFinite = trial(p, 'baseline-without-tools', 1, 'SUCCEEDED', Infinity);
+  assert.throws(() => evaluate(p, { schema: 'omc-d06-four-condition-trials/1', planSha256: digest(p), trials: [nonFinite] }),
+    /finite/);
+  const failedWithScore = trial(p, 'baseline-without-tools', 1, 'FAILED', 1);
+  assert.throws(() => evaluate(p, { schema: 'omc-d06-four-condition-trials/1', planSha256: digest(p), trials: [failedWithScore] }),
+    /Unsettled/);
 });
 
 test('prepared worker input fixes the trial condition, visible tools, and receipt formats', () => {
@@ -342,6 +405,31 @@ test('provider callbacks receive the fixed condition and return owner-issued raw
     },
     async evaluateHidden() { throw Error('owner binding validation must precede evaluation'); },
   }), /owner receipt differs/);
+});
+
+test('score metric executeTrial preserves the evaluator number without applying a threshold', async () => {
+  const fixed = preparePlan(plan(), ['fixed-tool']);
+  fixed.acceptance.metric = 'HIDDEN_EVALUATOR_SCORE';
+  const execution = { hostUid: 'host:baseline', placementMode: 'baseline', runId: 'score-provider-run',
+    executionBindingSha256: hex('a'), runRecordSha256: hex('b'), ownerReceiptSha256: hex('c'), toolEvidence: null };
+  const output = Buffer.from('score-provider-output');
+  const result = await executeTrial(fixed, { execution, sequence: 1 }, {
+    async invokeModel(input) {
+      const value = { schema: input.requiredReceipts.modelUsage, runId: input.runId,
+        executionBindingSha256: execution.executionBindingSha256, ownerReceiptSha256: execution.ownerReceiptSha256,
+        model: input.model, workload: input.workload, tokenUsage: 3, outputSha256: sha256(output),
+        planSha256: input.planSha256, sequence: input.sequence, visibleToolIds: input.visibleToolIds };
+      return { output, usageReceipt: { raw: JSON.stringify(value), value } };
+    },
+    async evaluateHidden(context) {
+      const value = { schema: context.workerInput.requiredReceipts.hiddenEvaluator, runId: context.workerInput.runId,
+        ownerReceiptSha256: execution.ownerReceiptSha256, workload: context.workerInput.workload,
+        evaluatorSha256: fixed.acceptance.evaluatorSha256, modelOutputSha256: context.outputSha256, value: 2.75 };
+      return { raw: JSON.stringify(value), value };
+    },
+  });
+  assert.equal(result.trial.outcome.value, 2.75);
+  assert.equal(result.trial.status, 'SUCCEEDED');
 });
 
 test('CLI returns a bounded incomplete result until every condition is observed', async () => {

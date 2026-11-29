@@ -243,6 +243,8 @@ executeTrial(plan, { execution, sequence }, { invokeModel, evaluateHidden })는 
 
 두 callback이 다르다는 사실은 별도 호출 경계만 뜻한다. 독립 기관의 평가나 모델 실행 실측은 owner가 발행한 native run·모델 사용·hidden evaluator 영수증을 materialize()가 다시 확인할 때만 성립한다. 현재 OMC에는 그 D06 원시 영수증을 발행하는 등록 제공자가 없어 실제 네 조건 효과는 INCOMPLETE다.
 
+평가 metric이 HIDDEN_EVALUATOR_VERDICT이면 조건별 성공 표본의 PASS와 FAIL 수를 보존한다. HIDDEN_EVALUATOR_SCORE이면 evaluator가 발행한 유한 숫자를 조건별 scoreCount, scoreSum, scoreMean으로만 요약한다. 점수의 단위·범위·합격 문턱은 이 계약이 정하지 않으며, UNKNOWN과 실패 실행은 수치 요약에 넣지 않는다. holdout reveal은 소유자가 private fixture·salt를 제공할 수 있을 때 commitment를 추가 검증하는 경로다. materialized cohort의 모델·평가 영수증 자체는 reveal 없이도 준비 상태를 판정할 수 있다.
+
 60개 원자의 native 수용·저널 재생·RDF·SHACL·10개 정확한 답을 확인한다.
 도구 카탈로그가 0 → 1 → 2로 증가하고, 다른 프로세스에서 재발견·실행·평가되는 경로를 검증한다.
 부정 평가 이후 다음 실행의 거절, 실패 보존, 중복 요청, 출처·payload 변조, 원격 질의,

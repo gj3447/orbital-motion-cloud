@@ -267,7 +267,7 @@ export async function executeTrial(plan, { execution, sequence }, { invokeModel,
   assert.deepEqual(evaluatorValue.workload, input.workload, 'Hidden evaluator workload differs');
   assert.equal(evaluatorValue.evaluatorSha256, input.requiredReceipts.evaluatorSha256, 'Hidden evaluator identity differs');
   assert.equal(evaluatorValue.modelOutputSha256, modelValue.outputSha256, 'Evaluator did not score the model output');
-  assert(['PASS', 'FAIL', 'UNKNOWN'].includes(evaluatorValue.value), 'Invalid hidden evaluator outcome');
+  validateOutcomeValue(plan.acceptance.metric, evaluatorValue.value, 'SUCCEEDED');
   const trial = {
     attempt: input.attempt, sequence: input.sequence, conditionId: input.conditionId, status: 'SUCCEEDED',
     tokenUsage: modelValue.tokenUsage, model: input.model, workload: input.workload,
@@ -313,10 +313,24 @@ function validateTrial(trial, plan, conditionIds) {
   } else assert.equal(trial.execution.toolEvidence, null, 'Tool-free condition cannot claim a tool');
   assert(Number.isInteger(trial.tokenUsage) && 0 <= trial.tokenUsage && trial.tokenUsage <= plan.model.tokenBudget, 'Token usage exceeds fixed budget');
   exact(trial.outcome, ['evaluatorReceiptSha256', 'evaluatorSha256', 'value']);
-  assert(hex(trial.outcome.evaluatorSha256) && trial.outcome.evaluatorSha256 === plan.acceptance.evaluatorSha256 && hex(trial.outcome.evaluatorReceiptSha256) &&
-    ['PASS', 'FAIL', 'UNKNOWN'].includes(trial.outcome.value), 'Invalid hidden outcome');
-  if (trial.status !== 'SUCCEEDED') assert.equal(trial.outcome.value, 'UNKNOWN', 'Unsettled trial cannot receive an outcome');
+  assert(hex(trial.outcome.evaluatorSha256) && trial.outcome.evaluatorSha256 === plan.acceptance.evaluatorSha256 &&
+    hex(trial.outcome.evaluatorReceiptSha256), 'Invalid hidden outcome');
+  validateOutcomeValue(plan.acceptance.metric, trial.outcome.value, trial.status);
   return trial;
+}
+
+function validateOutcomeValue(metric, value, status) {
+  if (status !== 'SUCCEEDED') {
+    assert.equal(value, 'UNKNOWN', 'Unsettled trial cannot receive an outcome');
+    return;
+  }
+  if (metric === 'HIDDEN_EVALUATOR_VERDICT') {
+    assert(['PASS', 'FAIL', 'UNKNOWN'].includes(value), 'Invalid hidden evaluator verdict');
+    return;
+  }
+  assert(metric === 'HIDDEN_EVALUATOR_SCORE', 'Unknown hidden metric');
+  assert(value === 'UNKNOWN' || (typeof value === 'number' && Number.isFinite(value)),
+    'Hidden evaluator score must be finite or UNKNOWN');
 }
 
 function evaluateReport(plan, evidence, { materialized = false, toolReuseVerified = false,
@@ -336,11 +350,15 @@ function evaluateReport(plan, evidence, { materialized = false, toolReuseVerifie
   const conditions = plan.conditions.map(condition => {
     const trials = rows.filter(row => row.conditionId === condition.id);
     const successful = trials.filter(row => row.status === 'SUCCEEDED');
-    return { ...condition, submittedTrials: trials.length, successfulTrials: successful.length,
+    const unresolvedCount = trials.filter(row => row.status === 'UNKNOWN' || row.outcome.value === 'UNKNOWN').length;
+    const report = { ...condition, submittedTrials: trials.length, successfulTrials: successful.length,
+      unresolvedCount, tokenUsage: trials.reduce((sum, row) => sum + row.tokenUsage, 0) };
+    if (plan.acceptance.metric === 'HIDDEN_EVALUATOR_VERDICT') return { ...report,
       passCount: successful.filter(row => row.outcome.value === 'PASS').length,
-      failedCount: successful.filter(row => row.outcome.value === 'FAIL').length,
-      unresolvedCount: trials.filter(row => row.status === 'UNKNOWN' || row.outcome.value === 'UNKNOWN').length,
-      tokenUsage: trials.reduce((sum, row) => sum + row.tokenUsage, 0) };
+      failedCount: successful.filter(row => row.outcome.value === 'FAIL').length };
+    const scores = successful.map(row => row.outcome.value).filter(value => typeof value === 'number');
+    const scoreSum = scores.reduce((sum, value) => sum + value, 0);
+    return { ...report, scoreCount: scores.length, scoreSum, scoreMean: scores.length ? scoreSum / scores.length : null };
   });
   const totalTokens = conditions.reduce((sum, row) => sum + row.tokenUsage, 0);
   const reasons = [];
@@ -354,7 +372,6 @@ function evaluateReport(plan, evidence, { materialized = false, toolReuseVerifie
   if (baselineHosts.size && rebalancedHosts.size && [...rebalancedHosts].some(host => baselineHosts.has(host))) reasons.push('DISTINCT_REBALANCED_ROUTE_REQUIRED');
   if (!modelUsageVerified) reasons.push('MODEL_OWNER_USAGE_RECEIPT_REQUIRED');
   if (!hiddenEvaluationVerified) reasons.push('HIDDEN_EVALUATOR_RECEIPT_REQUIRED');
-  if (!holdoutCommitmentVerified) reasons.push('HOLDOUT_COMMITMENT_VERIFICATION_REQUIRED');
   const fullSchedule = plan.budget.trialsPerCondition * plan.conditions.length;
   if (rows.length === fullSchedule && [...sequences].sort((left, right) => left - right).some((sequence, index) => sequence !== index + 1)) reasons.push('TRIAL_ORDER_SEQUENCE_INVALID');
   return { schema: REPORT_SCHEMA, planSha256: digest(plan), status: reasons.length ? 'INCOMPLETE' : 'READY_FOR_EFFECT_ANALYSIS',
