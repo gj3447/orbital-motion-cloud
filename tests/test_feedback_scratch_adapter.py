@@ -189,6 +189,17 @@ class ScratchFeedbackAdapterTests(unittest.TestCase):
             with self.assertRaises(ValueError):
                 adapter.deadline_campaign_binding(self.root, campaign(old_ids[0], "d01-scratch-memory-20261126"), fixture=True)
 
+    def test_live_request_and_owner_campaign_must_identify_the_same_attempt(self):
+        raw = adapter.encoded({"schema": "omc-feedback-scratch-input/1", "run_id": self.run_id,
+                               "campaign": {"run_id": "other-fixture", "node": "host:dev-01"}})
+        with patch.object(adapter, "managed_scratch_state", return_value=self.state), \
+                patch.object(adapter, "load_controller") as owner:
+            with self.assertRaisesRegex(ValueError, "run ID"):
+                adapter.run_live_dev01_offline_deadline(self.root, self.run_id, raw, fixture=True)
+            with self.assertRaisesRegex(ValueError, "run ID"):
+                adapter.run_live(self.root, self.run_id, "host:dev-01", raw, 1200, fixture=True)
+            owner.assert_not_called()
+
     def test_deadline_parent_never_extends_the_adapter_entry_cap(self):
         with patch.dict(os.environ, {"OMC_FEEDBACK_PARENT_DEADLINE_MONOTONIC": "1301"}, clear=False):
             with self.assertRaisesRegex(ValueError, "cannot extend"):

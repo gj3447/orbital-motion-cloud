@@ -1024,6 +1024,7 @@ def _run_live_campaign(hoh_root: Path, run_id: str, node: str, raw_input: bytes,
             envelope.get("schema") == "omc-feedback-scratch-input/1" and envelope.get("run_id") == run_id,
             "Scratch input does not bind the requested run")
     require(isinstance(campaign, dict), "Scratch input has no HOH campaign binding")
+    require(campaign.get("run_id") == run_id, "Scratch run ID differs from the HOH campaign")
     require(node == campaign.get("node"), "Scratch node differs from the HOH campaign")
     controller, rule = campaign_validator(hoh_root, campaign, fixture=fixture)
     cache = Path(os.environ["STORAGE_PROJECT_CACHE"])
