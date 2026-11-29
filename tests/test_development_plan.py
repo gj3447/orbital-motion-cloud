@@ -105,17 +105,37 @@ class DevelopmentPlanTests(unittest.TestCase):
   model=p.load()
   next(n for n in model["@graph"] if n["id"]==p.NS+"source:wsl-retained-census-20261129")["freshnessSeconds"]=0
   with self.assertRaisesRegex(ValueError,"Freshness"):p.model_check(model)
+
+ def test_d01_d05_consumed_ids_are_historical_and_need_new_budget(self):
+  d01=p.resolutions(self.model,"d01")["items"][0]
+  d05=p.resolutions(self.model,"d05")["items"][0]
+  budget=p.NS+"resolution-step:d01-d05-new-fixed-budget"
+  stage=p.NS+"resolution-step:d01-d05-stage-cap-correction"
+  self.assertEqual(d01["paths"][0]["waitingOn"],[stage])
+  self.assertIn(budget,d01["paths"][0]["steps"])
+  self.assertIn(p.NS+"resolution:memory-repeat",{x["id"] for x in d01["historicalPaths"]})
+  self.assertIn(p.NS+"resolution:d05-dev01-scratch",{x["id"] for x in d05["historicalPaths"]})
+  active={uid for values in p.resolutions(self.model)["frontier"].values() for uid in values}
+  self.assertNotIn(p.NS+"resolution-step:d01-repeat-observation",active)
+  self.assertNotIn(p.NS+"resolution-step:d05-dev01-accepted-run",active)
+  source=self.node("source:d01-fixed-campaign-outcomes-20261129")
+  self.assertIn("689.313593초 / 2,400초",source["result"])
+  self.assertIn("잔여 시간만으로는 새 실행 권한",source["result"])
+  model=p.load()
+  next(n for n in model["@graph"] if n["id"]==p.NS+"resolution:memory-repeat")["pathState"]="ACTIVE"
+  with self.assertRaisesRegex(ValueError,"historical blocker"):p.model_check(model)
+
  def test_real_plan_has_exact_answers_and_is_not_execution(self):
   result=p.check(self.model)
   self.assertEqual(result["status"],"PASS")
-  self.assertEqual(result["shacl"]["targets"],{"work":8,"implementation":5,"definition":13,"existing":3,"role":5,"observation":9,"blocker":15,"diagnosis":15,"resolutionPath":16,"resolutionStep":39,"option":5})
+  self.assertEqual(result["shacl"]["targets"],{"work":8,"implementation":5,"definition":13,"existing":3,"role":5,"observation":9,"blocker":17,"diagnosis":17,"resolutionPath":18,"resolutionStep":42,"option":5})
   self.assertEqual({k:result["roles"][k] for k in ("roles","externalWorks","externalPaths")},{"roles":5,"externalWorks":29,"externalPaths":20})
   self.assertEqual(result["questions"],24)
   self.assertEqual(result["delegatedWork"],12)
   self.assertEqual(result["execution"],"NOT_STARTED")
   self.assertFalse(result["runtimeEffects"])
   self.assertEqual([x["id"] for x in p.questions(self.model,"unrealized")[0]["answers"]],[p.NS+"def:dw-view",p.NS+"def:philosophy"])
-  self.assertEqual([x["id"] for x in p.questions(self.model,"blocked")[0]["answers"]],[p.NS+s for s in ("d02","d05","d07","d08")])
+  self.assertEqual([x["id"] for x in p.questions(self.model,"blocked")[0]["answers"]],[p.NS+s for s in ("d01","d02","d05","d07","d08")])
   self.assertEqual([x["id"] for x in p.questions(self.model,"recommended-route")[0]["answers"]],[p.NS+"option:dev01-after-d01"])
   self.assertEqual([x["id"] for x in p.questions(self.model,"implementation-ready")[0]["answers"]],[p.NS+"d01",p.NS+"d02"])
   self.assertEqual([x["id"] for x in p.questions(self.model,"implementation-focus")[0]["answers"]],[p.NS+"d02"])
@@ -191,7 +211,7 @@ class DevelopmentPlanTests(unittest.TestCase):
 
  def test_blocker_diagnosis_questions_and_negative_cases(self):
   result=p.check(self.model)
-  self.assertEqual(result["shacl"]["targets"]["diagnosis"],15)
+  self.assertEqual(result["shacl"]["targets"]["diagnosis"],17)
   self.assertEqual(result["questions"],24)
   nodes=p.model_check(self.model)
   diagnoses=[n for n in nodes.values() if n["type"]=="BlockerDiagnosis"]
