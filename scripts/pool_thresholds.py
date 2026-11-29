@@ -6,6 +6,7 @@ import json
 import math
 import os
 from pathlib import Path
+import stat
 import statistics
 import subprocess
 import sys
@@ -32,6 +33,18 @@ def digest(value):
 def read(path):
     with Path(path).open() as stream:
         return json.load(stream)
+
+
+def read_owned(path):
+    """Read a bounded regular owner file; reject indirect or shared-writable policy state."""
+    fd = os.open(path, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK)
+    with os.fdopen(fd, 'rb') as stream:
+        info = os.fstat(fd)
+        require(stat.S_ISREG(info.st_mode) and info.st_uid == os.getuid() and
+                not info.st_mode & 0o022 and info.st_size <= 2*1024**2, 'Unsafe policy state')
+        raw = stream.read(2*1024**2 + 1)
+        require(len(raw) <= 2*1024**2, 'Policy state too large')
+        return json.loads(raw)
 
 
 def save(path, value):
@@ -78,7 +91,8 @@ def resolve(policy_path, pool_uuid, now=None, *, use_advice=True):
         default = Path.home()/'.config/omc/pool-thresholds/policy.json'
         if not default.exists():
             # Existing offline planners use the storage owner's configured baseline.
-            config = read(Path.home()/'.config/storage-tier/config.json')
+            config_path = Path.home()/'.config/storage-tier/config.json'
+            config = read_owned(config_path)
             owner_guard = read(config['guard_config'])
             require(owner_guard['pool_uuid']==pool_uuid,'Owner baseline belongs to another pool')
             owner = config['adaptive']
@@ -86,15 +100,16 @@ def resolve(policy_path, pool_uuid, now=None, *, use_advice=True):
             require(number(start) and number(stop) and 0 < stop < start < owner_guard['pool_emergency_percent'], 'Invalid owner baseline')
             return dict(schema=SCHEMA, pool_uuid=pool_uuid, start_percent=start, stop_percent=stop,
                         mode='BASELINE', reason='OWNER_CONFIG', decision_id=None,
-                        policy_sha256=digest(dict(start=start,stop=stop)))
+                        policy_sha256=digest(dict(pool_uuid=pool_uuid,source=str(config_path),start=start,stop=stop,
+                                                  emergency=owner_guard['pool_emergency_percent'])))
         policy_path = default
     path = Path(policy_path)
-    p = read(path)
+    p = read_owned(path)
     gap = check_policy(p, pool_uuid)
     if not p['enabled']:
         return baseline(p, 'DISABLED')
     try:
-        d = read(path.with_name('decision.json'))
+        d = read_owned(path.with_name('decision.json'))
         now = time.time() if now is None else now
         if d['pool_uuid'] != pool_uuid or d['policy_sha256'] != digest(p):
             return baseline(p, 'POLICY_OR_POOL_CHANGED')
@@ -118,7 +133,7 @@ def resolve(policy_path, pool_uuid, now=None, *, use_advice=True):
 
 def apply_advice(path, p, decision, now):
     try:
-        proposal = read(path.with_name('advice.json'))
+        proposal = read_owned(path.with_name('advice.json'))
         stop = proposal['stop_percent']
         if (proposal['parent'] != decision['decision_id'] or
                 not number(proposal['expires_epoch']) or not now < proposal['expires_epoch'] <= decision['valid_until_epoch'] or
@@ -142,7 +157,7 @@ def advise(path, pool_uuid, parent, stop, actor, rationale):
         fcntl.flock(lock, fcntl.LOCK_EX)
         now = time.time()
         d = resolve(path,pool_uuid,now,use_advice=False)
-        p = read(path)
+        p = read_owned(path)
         effective = apply_advice(path, p, d, now) if d['mode']=='ADAPTIVE' else d
         require(d['mode']=='ADAPTIVE' and parent in {d['decision_id'],effective['decision_id']} and
                 d['policy_sha256']==digest(p), 'Stale advice input')
@@ -215,7 +230,7 @@ def add_round(hist, state, now, window):
 
 def capacity(p):
     if 'archive_watch_policy' in p:
-        registration = read(p['archive_watch_policy'])
+        registration = read_owned(p['archive_watch_policy'])
         require(registration['pool_uuid']==p['pool_uuid'] and registration['owner_config']==p['archive_config'],
                 'Archive owner binding changed')
         pins = registration['files']
@@ -250,7 +265,7 @@ def publish(policy_path):
     path=Path(policy_path)
     with path.with_name('publisher.lock').open('a') as lock:
         fcntl.flock(lock,fcntl.LOCK_EX|fcntl.LOCK_NB)
-        p=read(path);check_policy(p,p['pool_uuid'])
+        p=read_owned(path);check_policy(p,p['pool_uuid'])
         now=time.time()
         if not p['enabled']:
             return store_decision(path,baseline(p,'DISABLED'),now,p['decision_ttl_seconds'])
@@ -263,7 +278,7 @@ def publish(policy_path):
                     number(sample['data_percent']) and 0<=sample['data_percent']<=100 and
                     number(sample['size_bytes']) and sample['size_bytes']>0, 'Invalid pool observation')
             history_path=path.with_name('history.json')
-            hist=read(history_path) if history_path.exists() else {}
+            hist=read_owned(history_path) if history_path.exists() else {}
             if (hist.get('pool_uuid'),hist.get('route'))!=(p['pool_uuid'],p['destination_uuids']):
                 hist={'pool_uuid':p['pool_uuid'],'route':p['destination_uuids'],'samples':[],'rounds':[]}
             for field in ('samples','rounds'):
@@ -276,7 +291,7 @@ def publish(policy_path):
                 samples.append({k:sample[k] for k in ('epoch','size_bytes','data_percent')})
             elif sample['epoch']<samples[-1]['epoch']:
                 raise ValueError('Pool clock regressed')
-            watcher = read(p['watch_state'])
+            watcher = read_owned(p['watch_state'])
             add_round(hist['rounds'],watcher,now,p['sample_window_seconds'])
             save(history_path,hist)
             if watcher.get('status') in ('COMPLETE','RUNNING','IDLE'):

@@ -133,3 +133,10 @@ class PoolThresholdTests(unittest.TestCase):
         water.save(self.path,dict(self.p,enabled=False))
         with patch.object(water,'capacity',side_effect=AssertionError('Disabled publisher queried storage')):
             self.assertEqual(water.publish(self.path)['reason'],'DISABLED')
+
+    def test_policy_must_be_a_direct_owner_file(self):
+        alias=self.path.with_name('alias')
+        alias.symlink_to(self.path)
+        with self.assertRaises(OSError):water.resolve(alias,'pool',1000)
+        self.path.chmod(0o666)
+        with self.assertRaisesRegex(ValueError,'Unsafe policy state'):water.resolve(self.path,'pool',1000)
