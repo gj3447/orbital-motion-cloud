@@ -30,7 +30,7 @@ FIELDS = {
  "WorkItem": {"status","relationshipStatus","ordinal","assignedTo","dependsOn","realizes","delegatesTo","evidence","derivedFrom","attributedTo","executionClass","targetPaths","inputContract","expectsOutput","requiresOutput","acceptance","budget","onFailure","stopWhen","userDecision","implementationUnits"},
  "ImplementationUnit": {"implementsWork","unitOwner","unitDependsOn","implementationStatus","targetPaths","completion","evidence","attributedTo"},
  "ResolutionPath": {"forWork","addresses","goalStep","evidence","attributedTo","pathState"},
- "ResolutionStep": {"assignedTo","requiresStep","stepKind","stepState","decisionFor","completion","evidence","proof","attributedTo"},
+ "ResolutionStep": {"assignedTo","requiresStep","stepKind","stepState","decisionFor","completion","evidence","proof","attributedTo","resumeProbe"},
  "RepositoryHandoff": {"relatedWork","ownerRepository","expectedModuleRevision","stepState","completion","evidence","proof","attributedTo"},
  "OutputContract": {"status","expectedProducer","assignedTo","requiredFields"},
  "AcceptanceCriterion": {"status","successCondition","negativeCases","proof","reviewContractSha256"},
@@ -60,6 +60,10 @@ BLOCKER_KINDS = {"MEMORY_PRESSURE","HARDWARE_CAPACITY","USER_DECISION","OWNER_BO
 BASIS_KINDS = {"REPRODUCED","OBSERVED_GATE","CAUSE_UNKNOWN","EVIDENCE_GAP","DECISION_REQUIRED"}
 TIME_SCOPES = {"AS_OF_RECORD","HISTORICAL_ONLY"}
 RESOLUTION_KINDS = {"TECHNICAL","USER_DECISION"}
+RESUME_PROBES = {
+ NS+"resolution-step:d05-eval-ready": ("eval-wsl-3g", "urn:omc:memory-plan:owner:omc"),
+ NS+"resolution-step:d01-d05-stage-cap-correction": ("hoh-deadline-worker", "urn:omc:memory-plan:owner:hoh"),
+}
 RESOLUTION_STATES = {"AVAILABLE","WAITING_USER","WAITING_OWNER","WAITING_RESOURCE","VERIFIED","EXHAUSTED"}
 HANDOFF_STATES = {"WAITING_OWNER","VERIFIED"}
 PATH_STATES = {"ACTIVE","HISTORICAL"}
@@ -427,6 +431,9 @@ def resolution_check(rows, nodes, observed, used_sources):
   active.add(uid);step=steps[uid]
   owner=step.get("assignedTo")
   kind,state=step.get("stepKind"),step.get("stepState")
+  if "resumeProbe" in step:
+   require(kind=="TECHNICAL" and RESUME_PROBES.get(uid)==(step["resumeProbe"], owner),
+           "Unexpected resolution resume probe")
   require(isinstance(owner,str) and owner in nodes and nodes[owner]["type"]=="Owner","Resolution step owner")
   require(kind in RESOLUTION_KINDS and state in RESOLUTION_STATES,"Resolution step kind or state")
   require(isinstance(step.get("requiresStep",[]),list) and
@@ -583,7 +590,7 @@ def questions(model, name=None):
   answers.append({"id":n["id"],"question":n["label"],"answers":[{"id":i,"label":nodes[i]["label"]} for i in ids]})
  require(answers,"Unknown query")
  return answers
-def acceptance(model, name=None, root=ROOT):
+def acceptance(model, name=None, root=ROOT, *, prepare_updates=False):
  """Recheck delivered outputs against their scoped criteria and current source bytes."""
  if __package__:
   from . import graph_checks, omc_definitions
@@ -608,6 +615,11 @@ def acceptance(model, name=None, root=ROOT):
    require(isinstance(packet,dict) and set(output["requiredFields"])<=packet.keys(),
            "Delivered proposal lacks a required output field")
    expected=omc_definitions.proposal(omc_definitions.load(root),root,plan_model=model)
+   if packet!=expected and prepare_updates:
+    row.update(state="REVIEW_REQUIRED",recordedState=criterion["status"],previousProof=source["id"],
+               path=source["path"],reason="DELIVERED_PROPOSAL_CHANGED",candidateOutput=expected)
+    results.append(row)
+    continue
    require(packet==expected,"Delivered proposal differs from the validated sources, manifest or decisions")
    row.update(proof=source["id"],path=source["path"],sha256=source["sha256"],
               pendingDecisions=[decision["step"] for decision in packet["unresolved_items"]],
@@ -880,10 +892,20 @@ def development(model):
 
 def main():
  parser=argparse.ArgumentParser(description=__doc__)
- parser.add_argument("command",choices=["check","query","show","status","development","diagnose","resolve","remaining","acceptance","export"])
+ parser.add_argument("command",choices=["check","query","show","status","development","diagnose","resolve","remaining","loop","acceptance","export"])
  parser.add_argument("name",nargs="?")
  parser.add_argument("--graph",type=Path,default=ROOT/GRAPH)
- args=parser.parse_args();model=load(args.graph)
+ parser.add_argument("--probe",action="store_true",help="Read registered owner evidence for the loop frontier")
+ parser.add_argument("--wait-seconds",type=int,default=0,help="Watch the development loop for a bounded interval")
+ parser.add_argument("--after",type=Path,help="Compare with a prior loop JSON report of the same scope")
+ args=parser.parse_args()
+ if args.command=="loop":
+  if not __package__:sys.path.insert(0,str(ROOT))
+  from scripts import development_loop
+  value=development_loop.run(args.graph,args.name,probe=args.probe,wait_seconds=args.wait_seconds,after=args.after)
+  print(json.dumps(value,ensure_ascii=False,indent=2));return 0
+ require(not (args.probe or args.wait_seconds or args.after),"Loop options require development loop")
+ model=load(args.graph)
  if args.command=="check":value=check(model)
  elif args.command=="query":value=questions(model,args.name)
  elif args.command=="status":value=status(model)

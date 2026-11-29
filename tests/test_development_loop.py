@@ -1,0 +1,132 @@
+import copy
+import json
+from pathlib import Path
+from tempfile import TemporaryDirectory
+import unittest
+from unittest.mock import Mock
+
+from scripts import development_loop as loop, development_plan as plan
+
+
+class DevelopmentLoopTests(unittest.TestCase):
+    def setUp(self):
+        self.model = plan.load()
+        self.nodes = {node["id"]: node for node in self.model["@graph"]}
+        self.step = plan.NS + "resolution-step:"
+        self.hoh = self.step + "d01-d05-stage-cap-correction"
+        self.eval = self.step + "d05-eval-ready"
+
+    def test_shared_work_and_or_paths_include_owner_budgets_and_handoff(self):
+        result = loop.assess(self.model)
+        self.assertEqual(result["state"], "AWAITING_EVIDENCE")
+        self.assertEqual(result["groups"]["READY"], [])
+        steps = {row["id"]: row for row in result["steps"]}
+        self.assertEqual(set(steps[self.hoh]["workItems"]), {plan.NS + d for d in ("d01", "d03", "d05")})
+        self.assertIn(self.hoh, result["frontier"])
+        self.assertNotIn(self.step + "d01-d05-new-fixed-budget", result["frontier"])
+        self.assertNotIn(self.step + "d01-repeat-observation", steps)
+        d02 = next(w for w in result["workItems"] if w["id"] == plan.NS + "d02")
+        self.assertEqual(d02["budget"], self.nodes[d02["id"]]["budget"])
+        capacity = next(c for c in d02["conditions"] if c["id"].endswith("wsl-retained-capacity"))
+        self.assertEqual(len(capacity["pathIds"]), 2)
+        self.assertEqual(len(result["repositoryHandoffs"]), 1)
+
+    def test_match_is_only_a_review_and_checks_stay_in_scope(self):
+        read = Mock(return_value={"status": "MATCH", "reason": "MEASURED"})
+        one = loop.assess(self.model, "d01", probe=True, reader=read)
+        read.assert_called_once_with("hoh-deadline-worker")
+        self.assertEqual(one["reviewSteps"], [self.hoh])
+        self.assertIn(self.hoh, one["groups"]["WAITING_OWNER"])
+        self.assertEqual((one["state"], one["workloadsSubmitted"]), ("REVIEW_OBSERVATION", 0))
+        read.reset_mock()
+        proposal = loop.assess(self.model, "d08", probe=True, reader=read)
+        read.assert_not_called()
+        self.assertEqual(proposal["state"], "AWAITING_EVIDENCE")
+        self.assertEqual(proposal["workItems"][0]["acceptance"]["state"], "LOCAL_PROPOSAL_VERIFIED")
+
+    def test_ready_packets_need_verified_predecessors_and_validate_probe_bindings(self):
+        holdout = self.step + "d06-holdout-protocol"
+        self.nodes[holdout]["stepState"] = "AVAILABLE"
+        result = loop.assess(self.model, "d06")
+        self.assertEqual(result["groups"]["READY"], [holdout])
+        self.assertEqual(result["state"], "READY_FOR_OWNER_WORK")
+        self.assertIn(self.step + "d06-materialized-cohort", result["groups"]["WAITING_DEPENDENCY"])
+        self.nodes[holdout]["resumeProbe"] = "eval-wsl-3g"
+        with self.assertRaisesRegex(ValueError, "resume probe"):
+            loop.assess(self.model)
+
+    def test_new_decision_prepares_a_local_update_without_accepting_the_old_packet(self):
+        decision = self.step + "d08-user-decision"
+        proof = plan.NS + "source:loop-test-decision"
+        self.model["@graph"].append({"id": proof, "type": "SourceArtifact", "label": "fixture",
+                                     "authority": "USER_PRIMARY", "sourceStatus": "INLINE_QUOTE",
+                                     "sourceKind": "USER_MESSAGE", "quote": "시험 입력 · 관계 판정 보류"})
+        self.nodes[decision].update(stepState="VERIFIED", proof=proof, evidence=[proof])
+        with self.assertRaisesRegex(ValueError, "Delivered proposal differs"):
+            plan.acceptance(self.model, "d08")
+        result = loop.assess(self.model, "d08")
+        self.assertEqual(result["state"], "REVIEW_ACCEPTANCE")
+        self.assertEqual(result["reviewOutputs"], [plan.NS + "d08"])
+        criterion = result["workItems"][0]["acceptance"]
+        self.assertEqual(criterion["state"], "REVIEW_REQUIRED")
+        candidate = criterion["candidateOutput"]
+        self.assertEqual(candidate["recorded_decisions"][0]["source_uid"], proof)
+        self.assertEqual(candidate["unresolved_items"][0]["step"], self.step + "d08-publication-decision")
+
+    def test_signal_changes_on_worker_bytes_or_route_evidence_but_not_readback_clock(self):
+        def report(stamp, binding):
+            def read(name):
+                if name == "hoh-deadline-worker":
+                    return {"status": "WAITING", "reason": "OWNER", "main": {"sha256": binding, "revision": str(stamp)}}
+                return {"status": "WAITING", "reason": "MEMORY_RESERVE", "evidence": {"checked_at_epoch": stamp,
+                        "routes": [{"node": "eval", "eligible": False, "observed_at_epoch": stamp,
+                                    "reason": "MEMORY_RESERVE", "execution_binding_sha256": "pin"}]}}
+            return loop.assess(self.model, "d05", probe=True, reader=read)
+        first, second, changed = report(1, "a"), report(2, "a"), report(3, "b")
+        self.assertEqual(first["stateFingerprint"], second["stateFingerprint"])
+        self.assertNotEqual(first["stateFingerprint"], changed["stateFingerprint"])
+
+    def test_watch_reloads_and_stops_on_new_evidence_or_on_unchanged_limit(self):
+        blocked = loop.assess(self.model, "d06")
+        self.nodes[self.step + "d06-holdout-protocol"]["stepState"] = "AVAILABLE"
+        ready = loop.assess(self.model, "d06")
+        now = [0]
+
+        def sleep(seconds):
+            now[0] += seconds
+
+        changed = loop.watch(Mock(side_effect=[blocked, ready]), 120, clock=lambda: now[0], sleep=sleep)
+        self.assertEqual((changed["state"], changed["loop"]["stopReason"], now[0]),
+                         ("READY_FOR_OWNER_WORK", "EVIDENCE_CHANGED", 30))
+        self.assertEqual(changed["changes"]["newlyReady"], [self.step + "d06-holdout-protocol"])
+        idle = loop.watch(lambda: copy.deepcopy(blocked), 3600, blocked, clock=lambda: now[0], sleep=sleep)
+        self.assertEqual((idle["loop"]["stopReason"], idle["loop"]["totalObservations"], now[0]),
+                         ("UNCHANGED_LIMIT", 3, 60))
+        resumed = loop.watch(lambda: copy.deepcopy(blocked), 3600, idle, clock=lambda: now[0], sleep=sleep)
+        self.assertEqual((resumed["loop"]["stopReason"], resumed["loop"]["observations"], now[0]),
+                         ("UNCHANGED_LIMIT", 1, 60))
+        reopened = loop.watch(lambda: copy.deepcopy(ready), 120, resumed)
+        self.assertEqual((reopened["loop"]["unchangedObservations"], reopened["state"]), (1, "READY_FOR_OWNER_WORK"))
+        repeated = loop.watch(lambda: copy.deepcopy(ready), 0, ready)
+        self.assertEqual(repeated["loop"]["stopReason"], "SAME_EVIDENCE")
+
+    def test_saved_cursor_is_scoped_and_an_invalid_bound_does_not_start_observation(self):
+        result = loop.assess(self.model, "d08")
+        with TemporaryDirectory() as folder:
+            path = Path(folder) / "cursor.json"
+            path.write_text(json.dumps(result))
+            replay = loop.run(plan.ROOT / plan.GRAPH, "d08", after=path)
+            self.assertEqual(replay["loop"]["stopReason"], "SAME_EVIDENCE")
+            with self.assertRaisesRegex(ValueError, "scope or probe mode"):
+                loop.run(plan.ROOT / plan.GRAPH, "d07", after=path)
+            path.write_text('{"schema":"bad"}')
+            with self.assertRaisesRegex(ValueError, "Invalid prior"):
+                loop.previous_cursor(path)
+        read = Mock()
+        with self.assertRaises(ValueError):
+            loop.watch(read, -1)
+        read.assert_not_called()
+
+
+if __name__ == "__main__":
+    unittest.main()

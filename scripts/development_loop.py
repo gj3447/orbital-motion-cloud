@@ -1,0 +1,238 @@
+"""Build the next development work packets from the owner graph and observe changes."""
+import hashlib
+import json
+import re
+import time
+from datetime import datetime, timezone
+
+from . import development_plan as plan
+
+SCHEMA = "omc-development-loop/1"
+POLL_SECONDS = 30
+UNCHANGED_LIMIT = 3
+MAX_WAIT_SECONDS = 3600
+
+
+def digest(value):
+    raw = json.dumps(value, sort_keys=True, ensure_ascii=False, separators=(",", ":"), allow_nan=False)
+    return hashlib.sha256(raw.encode()).hexdigest()
+
+
+def read_probe(check_id):
+    if check_id == "hoh-deadline-worker":
+        from .development_hoh_probe import observe
+        return observe()
+    if check_id == "eval-wsl-3g":
+        from .development_probe import evaluate
+        return evaluate(check_id)
+    raise ValueError("Unknown development probe")
+
+
+def signal(observation):
+    """Compare the decision and its bindings, ignoring sample clocks and incidental Git commits."""
+    evidence = observation.get("evidence", {})
+    routes = [(r["node"], r.get("host_uid"), r.get("physical_host_uid"), r.get("execution_binding_sha256"),
+               r.get("eligible"), r.get("reason")) for r in evidence.get("routes", [])]
+    return (observation["check"], observation["status"], observation["reason"],
+            observation.get("main", {}).get("sha256"), observation.get("candidate", {}).get("sha256"),
+            evidence.get("program_sha256"), routes)
+
+
+def fingerprint(report):
+    signals = {uid: signal(obs) for uid, obs in report["observations"].items()}
+    return digest([report["workItems"], report["steps"], report["repositoryHandoffs"],
+                   report["verifiedPrerequisites"], report["sources"], signals])
+
+
+def changes(before, after):
+    def by_id(rows):
+        return {row["id"]: row for row in rows}
+    def changed_keys(old, new):
+        return sorted(k for k in old.keys() | new.keys() if old.get(k) != new.get(k))
+    def ready(report):
+        return {row["id"] for row in report["steps"] if row["readiness"] == "READY"}
+    return {"newlyReady": sorted(ready(after) - ready(before)),
+            "changedSteps": changed_keys(by_id(before["steps"]), by_id(after["steps"])),
+            "changedWorkItems": changed_keys(by_id(before["workItems"]), by_id(after["workItems"])),
+            "changedHandoffs": changed_keys(by_id(before["repositoryHandoffs"]), by_id(after["repositoryHandoffs"])),
+            "changedProofs": changed_keys(before["verifiedPrerequisites"], after["verifiedPrerequisites"]),
+            "changedSources": changed_keys(before["sources"], after["sources"]),
+            "changedObservations": changed_keys(
+                {k: signal(v) for k, v in before["observations"].items()},
+                {k: signal(v) for k, v in after["observations"].items()})}
+
+
+def assess(model, name=None, *, probe=False, reader=read_probe, root=plan.ROOT):
+    # Verify the pinned sources and the delivered output against their owner contracts.
+    plan.verify_sources(model, root)
+    plan.verify_delegations(model, root)
+    remaining = plan.remaining(model, name)
+    criteria = {item["work"]: item for item in plan.acceptance(model, name, root, prepare_updates=True)["items"]}
+    nodes = {node["id"]: node for node in model["@graph"]}
+    work_items = []
+    for item in remaining["workItems"]:
+        work = nodes[item["id"]]
+        output = nodes[work["expectsOutput"]]
+        work_items.append({
+            **item, "owner": work["assignedTo"], "ownerRepository": nodes[work["assignedTo"]]["repository"],
+            "targetPaths": work["targetPaths"], "delegatesTo": [
+                {field: nodes[uid][field] for field in ("id", "graphPath", "externalPlan", "externalIds")}
+                for uid in work.get("delegatesTo", [])],
+            "inputContract": work["inputContract"], "requiresOutput": work["requiresOutput"],
+            "requiredOutput": {"id": output["id"], "fields": output["requiredFields"]},
+            "budget": work["budget"], "onFailure": work["onFailure"], "stopWhen": work["stopWhen"],
+            "acceptance": criteria[work["id"]], "negativeCases": nodes[work["acceptance"]]["negativeCases"],
+        })
+
+    steps = []
+    observations = {}
+    review = []
+    for row in remaining["steps"]:
+        uid = row["id"]
+        step = {**row, "workItems": [w["id"] for w in row["workItems"]],
+                "paths": [path["id"] for path in row["paths"]],
+                "owner": {**row["owner"], "repository": nodes[row["owner"]["id"]]["repository"]}}
+        check = nodes[uid].get("resumeProbe")
+        if check:
+            step["resumeProbe"] = check
+            if probe and row["readiness"] in {"WAITING_OWNER", "WAITING_RESOURCE"}:
+                observation = reader(check)
+                plan.require(observation["status"] in {"MATCH", "WAITING", "UNKNOWN"}, "Invalid probe status")
+                observations[uid] = {"check": check, **observation}
+                if observation["status"] == "MATCH":
+                    review.append(uid)
+        steps.append(step)
+
+    # A shared predecessor gets one packet even when several work items depend on it.
+    groups = remaining["groups"]
+    frontier = sorted((row for row in steps if not row["unmet"]),
+                      key=lambda row: (-len(row["workItems"]), row["id"]))
+    handoffs = remaining["repositoryHandoffs"]
+    due_outputs = [uid for uid, item in criteria.items() if item["state"] == "REVIEW_REQUIRED"]
+    if groups["READY"]:
+        state = "READY_FOR_OWNER_WORK"
+    elif review:
+        state = "REVIEW_OBSERVATION"
+    elif due_outputs:
+        state = "REVIEW_ACCEPTANCE"
+    elif steps or handoffs:
+        state = "AWAITING_EVIDENCE"
+    else:
+        state = "REVIEW_ACCEPTANCE"
+
+    sources = dict(remaining["sources"])
+    # An already verified predecessor can receive new proof without a change in readiness.
+    verified = {}
+    seen = set()
+    parents = [path["goal"] for item in work_items for path in item["paths"]]
+    while parents:
+        uid = parents.pop()
+        if uid in seen:
+            continue
+        seen.add(uid)
+        predecessor = nodes[uid]
+        parents.extend(predecessor.get("requiresStep", []))
+        if predecessor["stepState"] == "VERIFIED":
+            proof = predecessor["proof"]
+            verified[uid] = proof
+            sources[proof] = plan.source_projection(nodes[proof])
+    result = {
+        "schema": SCHEMA, "scope": [work["id"] for work in work_items], "probesEnabled": probe,
+        "state": state, "graphDigest": digest(model), "groups": groups,
+        "frontier": [row["id"] for row in frontier], "reviewSteps": review, "reviewOutputs": due_outputs,
+        "workItems": work_items, "steps": steps, "repositoryHandoffs": handoffs,
+        "verifiedPrerequisites": verified, "sources": sources, "observations": observations, "workloadsSubmitted": 0,
+    }
+    # A refreshed timestamp or drifting free memory must not wake the same blocked step.
+    # When a signal matches, the full evidence is available for review in this report.
+    result["stateFingerprint"] = fingerprint(result)
+    return result
+
+
+def previous_cursor(path):
+    if path is None:
+        return None
+    with path.open("rb") as stream:
+        raw = stream.read(2 * 1024**2 + 1)
+    plan.require(len(raw) <= 2 * 1024**2, "Loop report too large")
+    previous = json.loads(raw, object_pairs_hook=plan.unique_object)
+    plan.require(isinstance(previous, dict) and previous.get("schema") == SCHEMA and
+                 isinstance(previous.get("stateFingerprint"), str) and
+                 re.fullmatch(r"[0-9a-f]{64}", previous["stateFingerprint"]), "Invalid prior loop report")
+    try:
+        verified = fingerprint(previous) == previous["stateFingerprint"]
+    except (AttributeError, KeyError, TypeError) as error:
+        raise ValueError("Invalid prior loop report structure") from error
+    plan.require(verified, "Prior loop report fingerprint differs")
+    return previous
+
+
+def watch(observe, wait_seconds, previous=None, *, clock=time.monotonic, sleep=time.sleep):
+    """Stop on a relevant change, actionable result, time limit, or unchanged evidence."""
+    plan.require(type(wait_seconds) is int and 0 <= wait_seconds <= MAX_WAIT_SECONDS,
+                 f"Wait must be between 0 and {MAX_WAIT_SECONDS} seconds")
+    deadline = clock() + wait_seconds
+    observations = 0
+    baseline = previous
+    prior_loop = previous.get("loop", {}) if previous is not None else {}
+    plan.require(isinstance(prior_loop, dict), "Invalid loop cursor counters")
+    prior_rounds = prior_loop.get("observations", 1 if previous is not None else 0)
+    prior_total = prior_loop.get("totalObservations", prior_rounds)
+    unchanged = prior_loop.get("unchangedObservations", prior_rounds)
+    plan.require(type(prior_total) is int and type(unchanged) is int and 0 <= unchanged <= prior_total,
+                 "Invalid observation counters in loop cursor")
+    while True:
+        result = observe()
+        observations += 1
+        if previous is not None:
+            plan.require((previous.get("scope"), previous.get("probesEnabled")) ==
+                         (result["scope"], result["probesEnabled"]), "Loop cursor scope or probe mode differs")
+        if baseline is not None and result["stateFingerprint"] != baseline["stateFingerprint"]:
+            unchanged = 1
+            result["changes"] = changes(baseline, result)
+            reason = "EVIDENCE_CHANGED"
+            break
+        unchanged += 1
+        if previous is None and result["state"] != "AWAITING_EVIDENCE":
+            reason = result["state"]
+            break
+        baseline = result
+        if not wait_seconds:
+            reason = "SAME_EVIDENCE" if previous else "SINGLE_OBSERVATION"
+            break
+        if unchanged >= UNCHANGED_LIMIT:
+            reason = "UNCHANGED_LIMIT"
+            break
+        delay = deadline - clock()
+        if delay <= 0:
+            reason = "TIME_LIMIT"
+            break
+        if delay < POLL_SECONDS and result["probesEnabled"]:
+            # Do not repeat a physical probe before the next observation interval.
+            reason = "TIME_LIMIT"
+            break
+        sleep(min(delay, POLL_SECONDS))
+    result["loop"] = {"stopReason": reason, "observations": observations,
+                      "totalObservations": prior_total + observations, "unchangedObservations": unchanged,
+                      "waitSeconds": wait_seconds, "pollSeconds": POLL_SECONDS,
+                      "unchangedLimit": UNCHANGED_LIMIT}
+    return result
+
+
+def run(graph, name=None, *, probe=False, wait_seconds=0, after=None):
+    previous = previous_cursor(after)
+
+    def observe():
+        model = plan.load(graph)
+        if previous is not None:
+            scope = {n["id"] for n in model["@graph"] if n["type"] == "WorkItem"
+                     and (name is None or name in (n["id"], n["id"].removeprefix(plan.NS)))}
+            plan.require(set(previous["scope"]) == scope and previous.get("probesEnabled") is probe,
+                         "Loop cursor scope or probe mode differs")
+        result = assess(model, name, probe=probe)
+        plan.require(digest(plan.load(graph)) == result["graphDigest"],
+                     "Development graph changed during observation; re-read the updated plan")
+        result["observedAt"] = datetime.now(timezone.utc).isoformat()
+        return result
+
+    return watch(observe, wait_seconds, previous)

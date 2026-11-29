@@ -351,6 +351,21 @@ dp:ResolutionCoverageShape a sh:NodeShape ; sh:targetClass mp:WorkItem ;
    FILTER NOT EXISTS { ?path a dp:ResolutionPath ; dp:forWork $this ; dp:addresses ?blocker }
   }""" ] .
 
+dp:DevelopmentResumeProbeShape a sh:NodeShape ;
+ sh:targetSubjectsOf dp:resumeProbe ;
+ sh:class dp:ResolutionStep ;
+ sh:property [ sh:path dp:stepKind ; sh:hasValue "TECHNICAL" ] ;
+ sh:property [ sh:path dp:resumeProbe ; sh:minCount 1 ; sh:maxCount 1 ;
+               sh:in ( "eval-wsl-3g" "hoh-deadline-worker" ) ] ;
+ sh:sparql [
+  sh:prefixes dp:DiagnosisPrefixes ;
+  sh:message "Resume probe must use one allowed resolution-step and probe pair." ;
+  sh:select """SELECT $this WHERE {
+   $this dp:resumeProbe ?probe ; mp:assignedTo ?owner .
+   FILTER(!($this = <urn:omc:development-plan:resolution-step:d01-d05-stage-cap-correction> && ?probe = "hoh-deadline-worker" && ?owner = <urn:omc:memory-plan:owner:hoh>) &&
+          !($this = <urn:omc:development-plan:resolution-step:d05-eval-ready> && ?probe = "eval-wsl-3g" && ?owner = <urn:omc:memory-plan:owner:omc>))
+  }""" ] .
+
 dp:RepositoryHandoffShape a sh:NodeShape ; sh:targetClass dp:RepositoryHandoff ;
  sh:property [ sh:path rdfs:label ; sh:minCount 1 ; sh:maxCount 1 ; sh:minLength 1 ] ;
  sh:property [ sh:path dp:authority ; sh:hasValue "SECONDARY_AI" ; sh:maxCount 1 ] ;

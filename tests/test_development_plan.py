@@ -147,7 +147,7 @@ class DevelopmentPlanTests(unittest.TestCase):
   self.assertEqual(result["status"],"PASS")
   self.assertEqual(result["shacl"]["targets"],{"work":8,"implementation":5,"definition":13,"existing":3,"role":5,"observation":9,"blocker":17,"diagnosis":17,"resolutionPath":19,"resolutionStep":52,"option":5,"handoff":1})
   self.assertEqual({k:result["roles"][k] for k in ("roles","externalWorks","externalPaths")},{"roles":5,"externalWorks":29,"externalPaths":20})
-  self.assertEqual(result["questions"],26)
+  self.assertEqual(result["questions"],27)
   self.assertEqual(result["verifiedOutputs"],[p.NS+"d08"])
   self.assertEqual(result["delegatedWork"],12)
   self.assertEqual(result["execution"],"NOT_STARTED")
@@ -161,6 +161,23 @@ class DevelopmentPlanTests(unittest.TestCase):
                    [p.NS+"unit:fixed-feedback-timing",p.NS+"unit:generic-route-feedback",
                     p.NS+"unit:generic-route-timing",p.NS+"unit:generic-stage-verification-retrieval-timing",
                     p.NS+"unit:retained-storage-preflight"])
+  self.assertEqual([x["id"] for x in p.questions(self.model,"resume-probes")[0]["answers"]],
+                   [p.NS+"resolution-step:d01-d05-stage-cap-correction",
+                    p.NS+"resolution-step:d05-eval-ready"])
+
+ def test_resume_probe_is_limited_to_the_two_read_only_step_pairs(self):
+  d01=self.node("resolution-step:d01-d05-stage-cap-correction")
+  d05=self.node("resolution-step:d05-eval-ready")
+  self.assertEqual(d01["resumeProbe"],"hoh-deadline-worker")
+  self.assertEqual(d05["resumeProbe"],"eval-wsl-3g")
+  from rdflib import Graph
+  for node,probe in ((self.node("resolution-step:d04-worker-pin"),"eval-wsl-3g"),
+                     (d05,"hoh-deadline-worker")):
+   with self.subTest(node=node["id"],probe=probe):
+    self.model=p.load();node=self.node(node["id"].removeprefix(p.NS));node["resumeProbe"]=probe
+    shape=p.shape_check(Graph().parse(data=json.dumps(self.model),format="json-ld"))
+    self.assertFalse(shape["conforms"])
+    self.assertIn("Resume probe",shape["report"])
 
  def test_development_view_keeps_implementation_measurement_and_decision_separate(self):
   value=p.development(self.model)
@@ -230,7 +247,7 @@ class DevelopmentPlanTests(unittest.TestCase):
  def test_blocker_diagnosis_questions_and_negative_cases(self):
   result=p.check(self.model)
   self.assertEqual(result["shacl"]["targets"]["diagnosis"],17)
-  self.assertEqual(result["questions"],26)
+  self.assertEqual(result["questions"],27)
   nodes=p.model_check(self.model)
   diagnoses=[n for n in nodes.values() if n["type"]=="BlockerDiagnosis"]
   by_basis={}

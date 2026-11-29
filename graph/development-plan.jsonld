@@ -25,6 +25,7 @@
   "ResolutionPath": "dp:ResolutionPath",
   "ResolutionStep": "dp:ResolutionStep",
   "stepState": "dp:stepState",
+  "resumeProbe": "dp:resumeProbe",
   "stepKind": "dp:stepKind",
   "completion": "dp:completion",
   "assignedTo": {
@@ -1676,6 +1677,17 @@
    ]
   },
   {
+   "id": "urn:omc:development-plan:question:resume-probes",
+   "type": "CompetencyQuestion",
+   "label": "대기 상태에서 허용한 읽기 전용 재개 관측은?",
+   "authority": "SECONDARY_AI",
+   "sparql": "PREFIX dp: <https://gj3447.github.io/orbital_motion_cloud/development-plan/v1/> SELECT DISTINCT ?id WHERE { ?id a dp:ResolutionStep ; dp:resumeProbe ?probe }",
+   "expectedIds": [
+    "urn:omc:development-plan:resolution-step:d01-d05-stage-cap-correction",
+    "urn:omc:development-plan:resolution-step:d05-eval-ready"
+   ]
+  },
+  {
    "id": "urn:omc:development-plan:plan:20261110",
    "type": "Plan",
    "label": "입운구 정의를 한 바퀴의 동작으로 옮기는 개발 순서",
@@ -3208,12 +3220,14 @@
    ],
    "stepKind": "TECHNICAL",
    "stepState": "WAITING_OWNER",
+   "resumeProbe": "hoh-deadline-worker",
    "completion": "HOH 소유자가 검증기 후보 83818a9 또는 후속 판본을 채택하고 Git revision·작업기 SHA-256, 전체 1,200초 마감에서 적용할 단계 상한과 결과 기록을 소유자 계약에 확정한다.",
    "evidence": [
     "urn:omc:development-plan:source:d01-fixed-campaign-outcomes-20261129",
     "urn:omc:development-plan:source:dev01-deadline-candidates-20261129",
     "urn:omc:development-plan:source:dev01-preflight-deadline-and-worker-object-20261129",
-    "urn:omc:development-plan:source:d01-owner-issued-deadline-interop-20261129"
+    "urn:omc:development-plan:source:d01-owner-issued-deadline-interop-20261129",
+    "urn:omc:development-plan:source:development-resume-observation-20261129"
    ],
    "attributedTo": "urn:omc:agent:codex"
   },
@@ -3448,10 +3462,12 @@
    "requiresStep": [],
    "stepKind": "TECHNICAL",
    "stepState": "WAITING_RESOURCE",
+   "resumeProbe": "eval-wsl-3g",
    "completion": "요청 3 GiB와 예비 4 GiB를 유지한 새 owner 관측에서 평가 VM이 READY이고, 같은 작업의 compare-plan에서 WSL과 서로 다른 두 물리 호스트가 동시에 적격이다.",
    "evidence": [
     "urn:omc:development-plan:source:obs-eval-vm-admission-20261126",
-    "urn:omc:development-plan:source:route-worker-readback-20261129"
+    "urn:omc:development-plan:source:route-worker-readback-20261129",
+    "urn:omc:development-plan:source:development-resume-observation-20261129"
    ],
    "attributedTo": "urn:omc:agent:codex"
   },
@@ -5078,6 +5094,18 @@
    "locator": ".local/ops/development-loop-20261129-ci06/result.json · 원본 스냅샷 e9024631b548c4760a500cb0adecf870d17111fc",
    "command": "tests/cluster_core_regression.py --node mac-operator --state .local/ops/development-loop-20261129-ci06 --apply",
    "result": "입운구 전용 omc-core-contract-tests 작업 omc-core-e9024631b548c476가 등록된 개인 Mac에서 성공했다. 366개 중 363개 통과, 3개 건너뜀, 실패·오류 0건이다. 소스 manifest SHA-256은 9ba81fee624b78ac5cb40f3f93a0ff3f0d0299f8ca4a7313cdc81374b90d20a1다."
+  },
+  {
+   "id": "urn:omc:development-plan:source:development-resume-observation-20261129",
+   "type": "SourceArtifact",
+   "label": "공동 HOH 판본과 평가 VM 입장 조건의 재개 관측",
+   "authority": "SECONDARY_AI",
+   "sourceKind": "LIVE_OBSERVATION",
+   "sourceStatus": "POINT_IN_TIME",
+   "observedOn": "2026-11-29",
+   "locator": ".local/ops/development-resume-loop/observed-20261129T195329Z.json",
+   "command": "python3 -B cli.py development loop --probe",
+   "result": "19:53 UTC. HOH 로컬 main 83895451…의 작업기 SHA-256 b3ac9757…가 후보 83818a9a…의 작업기 3b5e184b…와 달랐다. 동일 HOH 3 GiB 비교에서 WSL은 적격, 평가 VM은 4 GiB 예비량 조건으로 MEMORY_RESERVE였다. 예약 없이 조회했고 예산과 단계 판정은 그대로였다."
   }
  ]
 }
