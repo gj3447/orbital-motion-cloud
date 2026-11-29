@@ -78,9 +78,12 @@ def resolve(policy_path, pool_uuid, now=None, *, use_advice=True):
         default = Path.home()/'.config/omc/pool-thresholds/policy.json'
         if not default.exists():
             # Existing offline planners use the storage owner's configured baseline.
-            owner = read(Path.home()/'.config/storage-tier/config.json')['adaptive']
+            config = read(Path.home()/'.config/storage-tier/config.json')
+            owner_guard = read(config['guard_config'])
+            require(owner_guard['pool_uuid']==pool_uuid,'Owner baseline belongs to another pool')
+            owner = config['adaptive']
             start, stop = owner['pool_start_percent'], owner['pool_stop_percent']
-            require(number(start) and number(stop) and 0 < stop < start < 100, 'Invalid owner baseline')
+            require(number(start) and number(stop) and 0 < stop < start < owner_guard['pool_emergency_percent'], 'Invalid owner baseline')
             return dict(schema=SCHEMA, pool_uuid=pool_uuid, start_percent=start, stop_percent=stop,
                         mode='BASELINE', reason='OWNER_CONFIG', decision_id=None,
                         policy_sha256=digest(dict(start=start,stop=stop)))
@@ -140,15 +143,17 @@ def advise(path, pool_uuid, parent, stop, actor, rationale):
         now = time.time()
         d = resolve(path,pool_uuid,now,use_advice=False)
         p = read(path)
-        require(d['mode']=='ADAPTIVE' and d['decision_id']==parent and d['policy_sha256']==digest(p), 'Stale advice input')
+        effective = apply_advice(path, p, d, now) if d['mode']=='ADAPTIVE' else d
+        require(d['mode']=='ADAPTIVE' and parent in {d['decision_id'],effective['decision_id']} and
+                d['policy_sha256']==digest(p), 'Stale advice input')
         require(number(stop) and p['min_stop_percent'] <= stop <= d['stop_percent'], 'Advice exceeds measured or owner bound')
         require(isinstance(actor,str) and 0<len(actor)<=100 and isinstance(rationale,str) and 0<len(rationale)<=500, 'Attribution and rationale required')
-        save(path.with_name('advice.json'),dict(parent=parent,actor=actor,rationale=rationale,
+        save(path.with_name('advice.json'),dict(parent=d['decision_id'],actor=actor,rationale=rationale,
             stop_percent=stop,expires_epoch=d['valid_until_epoch']))
         return resolve(path,pool_uuid,now)
 
 
-def optimize(p, samples, rounds, capacities, now):
+def optimize(p, samples, rounds, capacities):
     gap = check_policy(p, p['pool_uuid'])
     if not p['enabled']:
         return baseline(p,'DISABLED')
@@ -264,7 +269,7 @@ def publish(policy_path):
             add_round(hist['rounds'],watcher,now,p['sample_window_seconds'])
             save(history_path,hist)
             if watcher.get('status') in ('COMPLETE','RUNNING','IDLE'):
-                d=optimize(p,samples,hist['rounds'],capacity(p),now)
+                d=optimize(p,samples,hist['rounds'],capacity(p))
             else:
                 d=baseline(p,'ARCHIVE_OWNER_NOT_READY')
             previous=resolve(path,p['pool_uuid'],now,use_advice=False)

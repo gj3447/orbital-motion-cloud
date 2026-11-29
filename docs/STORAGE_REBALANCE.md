@@ -76,6 +76,12 @@ python3 scripts/storage_rebalance.py --collect \
   --placement-state .local/placement/state/state.json \
   --runtime-state .local/rebalance-owner-loop/state-canonical.json \
   > .local/storage-rebalance/plan.json
+# 지정한 policy가 있으면 해당 owner decision으로 목표 watermarks를 계산한다.
+python3 scripts/storage_rebalance.py --collect \
+  --host .local/storage-rebalance/host.json \
+  --placement-state .local/placement/state/state.json \
+  --runtime-state .local/rebalance-owner-loop/state-canonical.json \
+  --pool-threshold-policy ~/.config/omc/pool-thresholds/policy.json
 python3 -m unittest discover -s tests -p 'test_storage_rebalance.py' -v
 ```
 
@@ -103,9 +109,11 @@ host JSON의 canonical SHA-256), `decision: AUTHORIZED_WITHOUT_SERVICE_INTERRUPT
 containerd root의 무중단 이전이나 검증된 failover를 증명하지 않는다. 이 기록은 실행 권한,
 복구 검증, 저장소 admission을 대체하지 않는다.
 
-pool 계산 목표는 storage owner 기본 정책의 **80% 미만**이다. **85%는 평가 시작점**이므로
-그 아래가 됐다고 회수 필요량을 0으로 만들지 않는다. 실제 압력 해제는 owner의 root 여유
-검사도 필요하며 이 계획은 pool 조건만 추정한다. 원격 쓰기·공유 블록의 효과는 미측정이다.
+pool 계산의 시작·해제 수치는 owner의 `omc-pool-thresholds/v1` 결정에서 읽는다.
+`--pool-threshold-policy FILE`을 주면 그 승인된 policy와 fresh decision을 사용하고, 생략하면
+로컬 owner registry의 baseline을 resolver가 읽는다. 출력은 policy hash·mode·decision ID를
+함께 보존한다. 해제 목표는 strict below로 계산하며 실제 압력 해제에는 owner의 root 여유
+검사도 필요하다. 원격 쓰기·공유 블록의 효과는 미측정이다.
 
 ## USL과 HSWM 보존
 
@@ -366,3 +374,21 @@ HOH 타이머는 회차 종료 15분 뒤 최대 3분의 지연을 두고 판단�
 HOH 소유 판본 `c8a194a`의 타이머가 07:09 UTC에 같은 ID를 재개했다. 원본 회수 직전 서비스 신원이 바뀐 경우, 아직 회수 전인 검증된 단계에서 한 번에 한해 4TB 사본을 확보하고 현재 서비스·보호 객체·파일 신원·해시를 다시 검사한다. 회수 도중 중단이나 사본 불일치는 운영자 점검 대상으로 남긴다. 07:11 UTC 양쪽 manifest의 `COMPLETE`와 동일한 SHA-256을 확인했다. 객체 139개, 원본 파일 할당량 2,146,246,656 bytes가 회수됐고 외부 HOH는 HTTP 200을 반환했다. 공유 풀 실측은 07:09 UTC 92.79%, 종료 직후 91.92%였다. 이 구간에는 다른 writer의 사용량 변화도 포함된다.
 
 새 작업의 `omc launch plan`은 등록된 로컬 scratch 실행기 판본에 결속된 읽기 전용 저장소 검사를 지원한다. 기본 및 이름 있는 bulk 프로필에서 실제 예비량·요청량을 대조하고 기존 배정기가 허용된 다른 후보도 평가한다. `hswm-native` 1 GiB 요청은 저장소 검사에 통과했고, 1 TiB 시험 요청은 예산 초과로 예약 전에 거절됐다. 입장 검사와 타이머 상태는 `storage-guard jobs`, `storage-tier adaptive status`, `systemctl --user list-timers`로 각각 조회한다.
+
+## 물리 풀의 동적 시작·해제 기준
+
+개인망에서 활성화한 정책 파일은 `~/.config/omc/pool-thresholds/policy.json`이다. 운영자는 `min_stop_percent`와 `max_stop_percent`로 해제점의 범위를, `baseline_start_percent`와 `baseline_stop_percent`로 기본값과 두 기준 사이의 간격을 바꿀 수 있다. `enabled: false`는 다음 조회부터 이 기본값을 적용한다. 실제 디스크 이동과 긴급 차단은 각 저장소 관리기가 판단한다.
+
+`omc-pool-thresholds.timer`는 약 2분마다 동일 UUID의 thin pool 사용량과 완료된 HOH 회차를 읽는다. SSD 쓰기 수요는 풀의 **관측 순증가 속도**에서, 회수 능력은 원본 할당량과 검증·대기를 포함한 회차 시간에서 추정한다. 20TB 주 사본과 4TB 복구 사본은 각각 장치 UUID, 실제 여유, 보관 경로의 한도를 확인한다. 계획에는 두 사본 중 작은 가용량과 이동 가능한 이력의 규모가 들어간다.
+
+판정기는 관측된 증가 속도에서 예측 기간과 보관 한 구간을 회복하는 동안 필요한 바이트를 계산하고, 그 여유를 확보할 수 있는 가장 높은 사용률을 선택한다. 회수 능력이 부족하면 보수적인 하한과 그 사유를 반환한다. 완화 방향은 정책에 정한 시간당 변화량으로 제한한다. 해제 기준은 목표이며 실제 회수 예상치는 후보와 두 저장소에 들어가는 양으로 제한된다. 결정 만료, 정책 변경, 소스 관측 실패 또는 표본 부족은 기본값으로 복귀하는 이유로 남는다.
+
+현재 판정과 근거는 아래 명령으로 확인한다.
+
+```sh
+policy="$HOME/.config/omc/pool-thresholds/policy.json"
+uuid=$(jq -r '.pool_uuid' "$policy")
+omc-pool-thresholds resolve --policy "$policy" --pool-uuid "$uuid"
+```
+
+AI 에이전트가 현재 관측에서 더 큰 여유가 필요하다고 판단하면 `advise`에 같은 policy와 UUID, `--decision-id`, `--stop-percent`, `--actor`, `--rationale`를 전달한다. 제안은 해당 결정의 수명과 안전 범위 안에서만 유효하다. 다음 관측 결정에서 이전 제안은 만료된다. 기본 자동 계산은 외부 모델 호출 없이 실행한다.

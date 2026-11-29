@@ -8,6 +8,7 @@ import sys
 import tempfile
 import time
 import unittest
+from unittest.mock import patch
 import stat
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'scripts'))
@@ -93,6 +94,19 @@ def native_storage_graph():
 
 
 class StorageRebalanceTests(unittest.TestCase):
+    def setUp(self):
+        self.home = tempfile.TemporaryDirectory()
+        self.addCleanup(self.home.cleanup)
+        self.home_path = Path(self.home.name)
+        config = self.home_path / '.config/storage-tier/config.json'
+        config.parent.mkdir(parents=True)
+        guard = config.parent / 'guard.json'
+        guard.write_text(json.dumps({'pool_uuid':'fixture-pool','pool_emergency_percent':98}))
+        config.write_text(json.dumps({'guard_config':str(guard),'adaptive': {'pool_start_percent': 85, 'pool_stop_percent': 80}}))
+        self.home_env = patch.dict(os.environ, {'HOME': str(self.home_path)})
+        self.home_env.start()
+        self.addCleanup(self.home_env.stop)
+
     def test_native_registry_projects_real_management_without_placement_or_hoh_identity(self):
         native = native_storage_graph(); value = rebalance.adaptive_registry_usl_graph(native, rebalance.digest(native))
         self.assertEqual(value['status'], 'OBSERVED_NO_EXECUTION')
@@ -112,13 +126,23 @@ class StorageRebalanceTests(unittest.TestCase):
             source.write_text(json.dumps(native_storage_graph()))
             command = [sys.executable, str(Path(__file__).resolve().parents[1] / 'scripts' / 'storage_rebalance.py'),
                        'usl-adaptive', '--storage-graph', str(source), '--expected-native-graph-digest', rebalance.digest(native_storage_graph()), '--out', str(output), 'registry-graph']
-            subprocess.run(command, check=True, capture_output=True, text=True)
+            subprocess.run(command, check=True, capture_output=True, text=True,
+                           env={**os.environ, 'HOME': str(self.home_path)})
             self.assertEqual(stat.S_IMODE(output.stat().st_mode), 0o600)
             self.assertEqual(json.loads(output.read_text())['status'], 'OBSERVED_NO_EXECUTION')
             output.write_text('unrelated-owner-content')
-            rejected = subprocess.run(command, capture_output=True, text=True)
+            rejected = subprocess.run(command, capture_output=True, text=True,
+                                     env={**os.environ, 'HOME': str(self.home_path)})
             self.assertEqual(rejected.returncode, 2)
             self.assertEqual(output.read_text(), 'unrelated-owner-content')
+
+    def test_package_import_resolves_the_shared_threshold_module(self):
+        result = subprocess.run([sys.executable, '-B', '-c',
+                                 'from scripts import storage_rebalance as r; print(r.pool_threshold_decision(None, "fixture-pool", 1000)["stop_percent"])'],
+                                capture_output=True, text=True, check=True,
+                                env={**os.environ, 'HOME': str(self.home_path)})
+        self.assertEqual(result.stdout.strip(), '80')
+
     def test_below_trigger_does_not_mean_pressure_released(self):
         value = observation()
         value['pool']['data_percent'] = 84.55
@@ -132,6 +156,32 @@ class StorageRebalanceTests(unittest.TestCase):
             value['pool']['data_percent'] = percent
             self.assertEqual(rebalance.make_plan(value, {}, registration(), now=1000)
                              ['bytes_needed_for_target'], needed)
+
+    def test_owner_policy_supplies_distinct_pool_start_and_release_thresholds(self):
+        thresholds = {'schema': 'omc-pool-thresholds/v1', 'pool_uuid': 'fixture-pool',
+                      'start_percent': 91, 'stop_percent': 73, 'mode': 'ADAPTIVE',
+                      'reason': 'fixture', 'policy_sha256': 'a' * 64, 'decision_id': 'b' * 64}
+        value = observation(); value['pool']['data_percent'] = 84.55
+        with patch.object(rebalance, 'resolve_pool_thresholds', return_value=thresholds) as resolve:
+            plan = rebalance.make_plan(value, {}, registration(), now=1000, pool_threshold_policy=Path('/policy'))
+        resolve.assert_called_once_with(Path('/policy'), 'fixture-pool', now=1000)
+        self.assertEqual(plan['pressure_start_pool_percent'], 91)
+        self.assertEqual(plan['target_pool_percent'], 73)
+        self.assertEqual(plan['pool_threshold_policy']['decision_id'], 'b' * 64)
+        self.assertGreater(plan['bytes_needed_for_target'], 40_000_000_000)
+
+    def test_refuses_malformed_owner_threshold_decision(self):
+        value = observation()
+        base = {'schema': 'omc-pool-thresholds/v1', 'pool_uuid': 'fixture-pool',
+                'start_percent': 85, 'stop_percent': 80, 'mode': 'BASELINE',
+                'reason': 'fixture', 'policy_sha256': 'a' * 64, 'decision_id': None}
+        for change in ({'pool_uuid': 'other'}, {'start_percent': 98}, {'stop_percent': True},
+                       {'mode': 'UNKNOWN'}, {'policy_sha256': 'invalid'},
+                       {'mode': 'ADAPTIVE', 'decision_id': 'fixture-policy'}):
+            with self.subTest(change=change), patch.object(rebalance, 'resolve_pool_thresholds',
+                                                            return_value={**base, **change}):
+                with self.assertRaises(rebalance.Refused):
+                    rebalance.make_plan(value, {}, registration(), now=1000)
 
     def test_continuity_consent_does_not_permit_quiescing_running_dependencies(self):
         policy = {'schema': 'omc-storage-maintenance-policy/1',
@@ -323,7 +373,8 @@ class StorageRebalanceTests(unittest.TestCase):
                 path.write_text(json.dumps(value))
             result = subprocess.run([sys.executable, str(Path(__file__).resolve().parents[1] / 'scripts' / 'storage_rebalance.py'),
                                      'usl-adaptive', '--context', str(paths[0]), '--bindings', str(paths[1]),
-                                     '--placement-current', str(paths[2]), 'graph'], text=True, capture_output=True, check=True)
+                                     '--placement-current', str(paths[2]), 'graph'], text=True, capture_output=True, check=True,
+                                    env={**os.environ, 'HOME': str(self.home_path)})
             value = json.loads(result.stdout)
             self.assertEqual(value['execution'], 'NOT_REQUESTED')
             self.assertEqual(value['graph']['schema'], 'usl-resource-graph/v1')

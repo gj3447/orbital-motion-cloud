@@ -23,7 +23,7 @@ class PoolThresholdTests(unittest.TestCase):
 
     def model(self,growth, caps=None, rounds=None):
         points=[dict(epoch=i*120,size_bytes=100*water.GIB,data_percent=81+i*growth) for i in range(3)]
-        return water.optimize(self.p,points,self.rounds if rounds is None else rounds,self.caps if caps is None else caps,1000)
+        return water.optimize(self.p,points,self.rounds if rounds is None else rounds,self.caps if caps is None else caps)
 
     def published(self,value):
         d=dict(value, observed_at_epoch=1010,valid_until_epoch=1120)
@@ -60,6 +60,8 @@ class PoolThresholdTests(unittest.TestCase):
             out=water.advise(self.path,'pool',d['decision_id'],72,'operator-agent','Higher reserve')
             self.assertEqual(out['stop_percent'],72)
             self.assertNotEqual(out['decision_id'],d['decision_id'])
+            revised=water.advise(self.path,'pool',out['decision_id'],73,'operator-agent','Updated preference')
+            self.assertEqual(revised['stop_percent'],73)
             with self.assertRaises(ValueError):water.advise(self.path,'pool',d['decision_id'],95,'agent','test')
             with self.assertRaises(ValueError):water.advise(self.path,'pool','stale',72,'agent','test')
         self.assertEqual(water.resolve(self.path,'pool',1121)['mode'],'BASELINE')

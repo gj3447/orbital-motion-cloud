@@ -17,15 +17,16 @@ import sys
 import time
 from urllib.parse import quote
 
-from placement import Refused, digest, load, require
+try:
+    from placement import Refused, digest, load, require
+    from pool_thresholds import resolve as resolve_pool_thresholds
+except ModuleNotFoundError:
+    from .placement import Refused, digest, load, require
+    from .pool_thresholds import resolve as resolve_pool_thresholds
 
 GIB = 1024 ** 3
 SOURCE = '/var/lib/containerd'
-# ORCA_SETTING storage_adaptive.DEFAULT_POLICY: start and release differ.
-# This estimate does not replace the owner's root-headroom/hysteresis checks.
-POOL_START_PERCENT = 85
-POOL_RELEASE_PERCENT = 80
-
+STORAGE_GUARD_EMERGENCY_PERCENT = 98
 # Fixed owner transport and paths, not commands supplied by a graph or model.
 # Inspect only identity and state fields; never collect container environments.
 COLLECT = r'''
@@ -133,7 +134,26 @@ def maintenance_decision(policy, registration):
             'policy_digest': digest(policy), 'source_ref': policy['source_ref']}
 
 
-def make_plan(observation, protected, registration, now=None, maintenance_policy=None):
+def pool_threshold_decision(policy_path, pool_uuid, now):
+    value = resolve_pool_thresholds(policy_path, pool_uuid, now=now)
+    require(isinstance(value, dict) and value.get('schema') == 'omc-pool-thresholds/v1' and
+            value.get('pool_uuid') == pool_uuid and value.get('mode') in {'ADAPTIVE', 'BASELINE'} and
+            isinstance(value.get('reason'), str) and value['reason'] and
+            isinstance(value.get('policy_sha256'), str) and re.fullmatch(r'[a-f0-9]{64}', value['policy_sha256']) and
+            (value.get('decision_id') is None or re.fullmatch(r'[a-f0-9]{64}', value['decision_id'])),
+            'Owner pool threshold decision differs')
+    start, stop = value.get('start_percent'), value.get('stop_percent')
+    require(type(start) in (int, float) and not isinstance(start, bool) and math.isfinite(start) and
+            type(stop) in (int, float) and not isinstance(stop, bool) and math.isfinite(stop) and
+            0 < stop < start < STORAGE_GUARD_EMERGENCY_PERCENT,
+            'Owner pool threshold bounds differ')
+    require(value['mode'] != 'ADAPTIVE' or value.get('decision_id') is not None,
+            'Adaptive owner pool threshold decision lacks an identity')
+    return value
+
+
+def make_plan(observation, protected, registration, now=None, maintenance_policy=None,
+              pool_threshold_policy=None):
     check_registration(registration)
     maintenance = maintenance_decision(maintenance_policy, registration)
     now = time.time() if now is None else now
@@ -149,6 +169,8 @@ def make_plan(observation, protected, registration, now=None, maintenance_policy
     percent = pool['data_percent']
     require(type(percent) in (int, float) and math.isfinite(percent) and 0 <= percent <= 100,
             'Invalid pool percentage')
+    thresholds = pool_threshold_decision(pool_threshold_policy, registration['pool_uuid'], now)
+    start_percent, release_percent = thresholds['start_percent'], thresholds['stop_percent']
     source, target = observation['source'], observation['target']
     require(source['host_uid'] == 'host:data-01' and source['path'] == SOURCE,
             'Only the selected data-01 containerd root is supported')
@@ -185,11 +207,12 @@ def make_plan(observation, protected, registration, now=None, maintenance_policy
         reasons.insert(0, 'SERVICE_CONTINUITY_REQUIRED_NO_FAILOVER_VERIFIED'
                        if maintenance['no_service_interruption'] else
                        'RUNNING_SERVICES_REQUIRE_MAINTENANCE_DECISION')
-    if percent >= 98:
+    if percent >= STORAGE_GUARD_EMERGENCY_PERCENT:
         reasons.insert(0, 'STORAGE_GUARD_EMERGENCY_NO_LARGE_WRITER')
     used = size * percent / 100
-    # Release requires strictly below 80%, not merely below the 85% trigger.
-    needed = max(0, math.floor(used - size * POOL_RELEASE_PERCENT / 100) + 1)
+    # The owner supplies distinct pressure and release thresholds. The strict
+    # comparison prevents equality from silently declaring pressure released.
+    needed = max(0, math.floor(used - size * release_percent / 100) + 1)
     estimate = max(0, used - allocated) * 100 / size
     result = {
         'schema': 'omc-storage-rebalance-plan/1', 'status': 'NOT_EXECUTABLE',
@@ -208,8 +231,9 @@ def make_plan(observation, protected, registration, now=None, maintenance_policy
                                 'OWNER_PREFLIGHT_REQUIRED'),
         'container_identity_digest': digest(sorted(containers, key=lambda row: row['id'])),
         'image_identity_digest': digest(sorted(observation['image_ids'])),
-        'observed_pool_percent': percent, 'pressure_start_pool_percent': POOL_START_PERCENT,
-        'target_pool_percent': POOL_RELEASE_PERCENT, 'target_comparison': 'STRICTLY_BELOW',
+        'observed_pool_percent': percent, 'pressure_start_pool_percent': start_percent,
+        'target_pool_percent': release_percent, 'target_comparison': 'STRICTLY_BELOW',
+        'pool_threshold_policy': thresholds,
         'target_scope': 'pool only; adaptive release also requires owner root-headroom checks',
         'bytes_needed_for_target': needed, 'candidate_allocated_bytes': allocated,
         'estimated_pool_percent_if_all_blocks_reclaimed': estimate,
@@ -591,6 +615,8 @@ def main():
                         help='Refuse if either selected owner state changed since this plan')
     parser.add_argument('--maintenance-policy', type=Path,
                         help='Private recorded user constraint; never an execution or failover permit')
+    parser.add_argument('--pool-threshold-policy', type=Path,
+                        help='Optional owner-approved pool threshold policy; default resolver follows local owner policy')
     args = parser.parse_args()
     try:
         protected = protected_states(args.placement_state, args.runtime_state)
@@ -599,7 +625,8 @@ def main():
         require(protected == protected_states(args.placement_state, args.runtime_state),
                 'Owner state changed during observation')
         policy = load(args.maintenance_policy) if args.maintenance_policy else None
-        result = make_plan(observation, protected, registration, maintenance_policy=policy)
+        result = make_plan(observation, protected, registration, maintenance_policy=policy,
+                           pool_threshold_policy=args.pool_threshold_policy)
         if args.collect:
             # One private plan carries its reproducible owner input. This does
             # not publish private hosts or registrations in a portable graph.
