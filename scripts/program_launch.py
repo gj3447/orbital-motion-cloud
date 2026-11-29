@@ -1112,7 +1112,7 @@ def plan_with_timing(c, name, root, timing_runs, input_path=None, memory=None, o
                           input_present=input_path is not None, now=time.time(),
                           expected_stdout_sha256=expected_stdout_sha256)
     if scratch_timing_runs:
-        from . import async_phase_evidence, feedback_scratch_adapter
+        from . import async_phase_evidence
         envelope = json.loads(data)
         require(isinstance(envelope, dict) and set(envelope) == {'schema', 'run_id', 'campaign'} and
                 envelope['schema'] == 'omc-feedback-scratch-input/1', 'Expected fixed scratch campaign input')
@@ -1124,16 +1124,31 @@ def plan_with_timing(c, name, root, timing_runs, input_path=None, memory=None, o
                 'Target differs from the scratch timing cohort')
         samples = [token(key) for key in scratch_timing_runs]
         require(len(set(samples)) == len(samples) and envelope['run_id'] not in samples, 'Repeated or self timing sample')
-        worker = feedback_scratch_adapter.DEFAULT_HOH_ROOT / 'scripts/feedback-cluster-worker.py'
-        worker_sha = sha(feedback_scratch_adapter.regular_bytes(worker, 512 * 1024, 'HOH feedback worker'))
-        forecast = async_phase_evidence.next_native_scratch_timing(
-            [{'run_record': str(Path(root) / key / 'run.json')} for key in samples],
-            archive_sha256=campaign['archive_sha256'], worker_sha256=worker_sha, host_uid=c['nodes'][on]['uid'],
-            now=time.time(), program_binding={'program': name, 'program_sha256': digest(c['programs'][name]),
-                                             'execution_binding_sha256': execution_binding(c, name, on)})
+        profile = c['programs'][name]['profiles'][on]
+        try:
+            worker = async_phase_evidence.scratch_timing_worker_binding(profile, campaign)
+        except (OSError, TypeError, ValueError) as error:
+            forecast = {
+                'schema': async_phase_evidence.NATIVE_SCRATCH_NEXT_PLAN_SCHEMA,
+                'read_only': True,
+                'automatic_route_selection': 'NOT_PERFORMED',
+                'status': 'HOLD_WORKER_PIN_UNAVAILABLE',
+                'reason': str(error)[:200],
+                'next_action': 'REGISTER_THE_OWNER_DEADLINE_RULE_AND_RECHECK_THE_GIT_WORKER',
+            }
+        else:
+            forecast = async_phase_evidence.next_native_scratch_timing(
+                [{'run_record': str(Path(root) / key / 'run.json')} for key in samples],
+                archive_sha256=campaign['archive_sha256'], worker_sha256=worker['worker_sha256'],
+                host_uid=c['nodes'][on]['uid'], now=time.time(),
+                program_binding={'program': name, 'program_sha256': digest(c['programs'][name]),
+                                 'execution_binding_sha256': execution_binding(c, name, on)})
+            forecast['worker_binding'] = worker
         decision['scratch_timing'] = forecast
         if decision['status'] == 'READY' and forecast['status'] == 'READY_FOR_LATER_TIMING_PREDICTION':
             decision['estimated_external_phase_seconds'] = forecast['coordinator_elapsed_seconds_median']
+            decision['estimated_external_phase_breakdown_seconds'] = forecast['phase_seconds_median']
+            decision['estimated_external_phase_gap_seconds'] = forecast['coordinator_phase_gap_seconds_median']
     if decision['status'] == 'READY' and decision['selected']:
         decision['run_ticket'] = run_ticket(c, name, decision['selected'], decision['memory_bytes'],
                                             input_sha256, input_path is not None, expected_stdout_sha256)

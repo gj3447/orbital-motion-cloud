@@ -393,9 +393,27 @@ pathlib.Path(os.environ["OMC_CLUSTER_RESULT"]).write_text(json.dumps(result))
             self.assertEqual(plan["status"], "READY_FOR_LATER_TIMING_PREDICTION")
             self.assertEqual(plan["automatic_route_selection"], "NOT_PERFORMED")
             self.assertEqual(len(plan["eligible_samples"]), 2)
+            self.assertEqual(plan["phase_seconds_median"],
+                             {"archive_stage": 0.1, "verifier": 0.1, "collector": 0.1})
+            self.assertEqual(plan["coordinator_phase_gap_seconds_median"], 0.0)
             self.assertEqual(bound["status"], "READY_FOR_LATER_TIMING_PREDICTION")
             self.assertEqual(held["status"], "INSUFFICIENT_SAMPLES")
             self.assertEqual(held["held_samples"][0]["reason"], "PROGRAM_BINDING_CHANGED")
+
+    def test_phase_timing_summary_keeps_waiting_gap_distinct_from_phase_medians(self):
+        phase_medians, gap = evidence.phase_timing_summary([
+            {"phase_seconds": {"archive_stage": 1.0, "verifier": 2.0, "collector": 3.0},
+             "coordinator_elapsed_seconds": 7.0},
+            {"phase_seconds": {"archive_stage": 3.0, "verifier": 4.0, "collector": 5.0},
+             "coordinator_elapsed_seconds": 16.0},
+        ])
+        self.assertEqual(phase_medians, {"archive_stage": 2.0, "verifier": 3.0, "collector": 4.0})
+        self.assertEqual(gap, 2.5)
+        with self.assertRaisesRegex(ValueError, "overlaps"):
+            evidence.phase_timing_summary([
+                {"phase_seconds": {"archive_stage": 1.0, "verifier": 1.0, "collector": 1.0},
+                 "coordinator_elapsed_seconds": 2.0},
+            ])
 
     def test_native_timing_reader_accepts_an_actual_adapter_stage_result(self):
         with tempfile.TemporaryDirectory() as temporary:
@@ -465,7 +483,7 @@ pathlib.Path(os.environ["OMC_CLUSTER_RESULT"]).write_text(json.dumps(result))
             root = first["launch_default"].parent / "runs"
             with patch.object(evidence, "SCRATCH_RECEIPTS_ROOT", first["receipts"]), \
                     patch.object(evidence.launch, "DEFAULT", first["launch_default"]), \
-                    patch.object(scratch, "DEFAULT_HOH_ROOT", hoh), \
+                    patch.object(evidence, "HOH_OWNER_ROOT", hoh), \
                     patch.object(evidence.launch, "plan", side_effect=fresh_decision):
                 value = evidence.launch.plan_with_timing(
                     catalog, "feedback-browser", root, (), target, on="dev-01",
@@ -474,6 +492,10 @@ pathlib.Path(os.environ["OMC_CLUSTER_RESULT"]).write_text(json.dumps(result))
                                  value["scratch_timing"])
                 self.assertEqual(len(value["scratch_timing"]["eligible_samples"]), 2)
                 self.assertIn("estimated_external_phase_seconds", value)
+                self.assertEqual(value["estimated_external_phase_breakdown_seconds"],
+                                 value["scratch_timing"]["phase_seconds_median"])
+                self.assertEqual(value["estimated_external_phase_gap_seconds"],
+                                 value["scratch_timing"]["coordinator_phase_gap_seconds_median"])
                 changed = json.loads(second["run_record"].read_text())
                 changed["request"]["execution_binding_sha256"] = "f" * 64
                 second["run_record"].write_text(json.dumps(changed))
@@ -483,6 +505,91 @@ pathlib.Path(os.environ["OMC_CLUSTER_RESULT"]).write_text(json.dumps(result))
             self.assertEqual(held["scratch_timing"]["status"], "INSUFFICIENT_SAMPLES")
             self.assertEqual(held["scratch_timing"]["held_samples"][0]["reason"], "PROGRAM_BINDING_CHANGED")
             self.assertNotIn("estimated_external_phase_seconds", held)
+            self.assertNotIn("estimated_external_phase_breakdown_seconds", held)
+            self.assertNotIn("estimated_external_phase_gap_seconds", held)
+
+    def test_deadline_timing_worker_uses_owner_literal_rule_or_holds_without_it(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            directory = Path(temporary).resolve()
+            hoh = directory / "HOH"; scripts = hoh / "scripts"; scripts.mkdir(parents=True)
+            worker = scripts / "feedback-cluster-worker.py"
+            adopted = b'print("deadline worker")\n'
+            worker.write_bytes(adopted)
+            for argv in (["git", "init", str(hoh)], ["git", "-C", str(hoh), "config", "user.email", "fixture@example.test"],
+                         ["git", "-C", str(hoh), "config", "user.name", "fixture"],
+                         ["git", "-C", str(hoh), "add", "scripts/feedback-cluster-worker.py"],
+                         ["git", "-C", str(hoh), "commit", "-m", "deadline"]):
+                subprocess.run(argv, check=True, capture_output=True)
+            revision = subprocess.check_output(["git", "-C", str(hoh), "rev-parse", "HEAD"], text=True).strip()
+            worker_sha = hashlib.sha256(adopted).hexdigest()
+            run_ids = ["deadline-timing-01", "deadline-timing-02"]
+            rule = {"file": "deadline.json", "attempts": 2, "seconds": 2400, "perNode": 2,
+                    "archive": "a" * 64, "node": "dev-01", "runIds": run_ids,
+                    "memoryBytes": 3 * 1024**3, "workerRevision": revision, "workerSha256": worker_sha}
+            controller = scripts / "feedback-cluster.py"
+            controller.write_text("BUDGETS = " + repr({evidence.DEADLINE_SCRATCH_BUDGET: rule}) + "\n")
+            campaign = {"schema": "hoh-feedback-scratch-campaign/1", "budget": evidence.DEADLINE_SCRATCH_BUDGET,
+                        "run_id": run_ids[0], "archive_sha256": rule["archive"], "node": "host:dev-01",
+                        "memory_bytes": 3 * 1024**3, "timeout_seconds": 1200}
+            profile = {"argv": ["adapter", "run-live-dev01-offline-deadline", "--id-from-input"],
+                       "executable_sha256": "a" * 64}
+            with patch.object(evidence, "DEADLINE_WORKER_REVISION", revision), \
+                    patch.object(evidence, "DEADLINE_WORKER_SHA256", worker_sha):
+                binding = evidence.scratch_timing_worker_binding(profile, campaign, owner_root=hoh)
+            self.assertEqual(binding, {"mode": "DEADLINE_GIT_OBJECT", "worker_sha256": worker_sha,
+                                       "worker_revision": revision})
+            controller.write_text("BUDGETS = {}\n")
+            with patch.object(evidence, "DEADLINE_WORKER_REVISION", revision), \
+                    patch.object(evidence, "DEADLINE_WORKER_SHA256", worker_sha):
+                with self.assertRaisesRegex(ValueError, "unavailable"):
+                    evidence.scratch_timing_worker_binding(profile, campaign, owner_root=hoh)
+            legacy = {"argv": ["adapter", "run-live", "--worker-sha256", worker_sha],
+                      "executable_sha256": "a" * 64}
+            self.assertEqual(evidence.scratch_timing_worker_binding(
+                legacy, {"schema": "hoh-feedback-scratch-campaign/1"}, owner_root=hoh),
+                {"mode": "CHECKOUT_WORKER", "worker_sha256": worker_sha})
+            with self.assertRaisesRegex(ValueError, "Legacy scratch profile worker pin"):
+                evidence.scratch_timing_worker_binding(
+                    {**legacy, "argv": ["adapter", "run-live", "--worker-sha256", "0" * 64]},
+                    {"schema": "hoh-feedback-scratch-campaign/1"}, owner_root=hoh)
+
+    def test_deadline_profile_holds_plan_when_owner_rule_is_not_registered(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            directory = Path(temporary).resolve()
+            catalog = {
+                "authority": "OWNER_LOCAL_CONFIGURATION",
+                "nodes": {"dev-01": {"uid": "host:dev-01", "adapter": "scratch",
+                                     "authority": "Dimension Walker", "max_job_bytes": 4 * 1024**3}},
+                "programs": {"feedback-browser": {
+                    "kind": "batch", "stdin": "workload-data", "memory_bytes": 3 * 1024**3,
+                    "timeout_seconds": 1200, "max_output_bytes": 1024**2, "max_disk_bytes": 2 * 1024**3,
+                    "profiles": {"dev-01": {"argv": ["adapter", "run-live-dev01-offline-deadline", "--id-from-input"],
+                                              "cwd": str(directory), "executable_sha256": "a" * 64}},
+                }},
+            }
+            hoh = directory / "HOH"; scripts = hoh / "scripts"; scripts.mkdir(parents=True)
+            (scripts / "feedback-cluster.py").write_text("BUDGETS = {}\n")
+            target = directory / "deadline-input.json"
+            target.write_text(json.dumps({
+                "schema": "omc-feedback-scratch-input/1", "run_id": "deadline-target",
+                "campaign": {"schema": "hoh-feedback-scratch-campaign/1",
+                             "budget": evidence.DEADLINE_SCRATCH_BUDGET, "run_id": "deadline-target",
+                             "archive_sha256": "a" * 64, "node": "host:dev-01",
+                             "memory_bytes": 3 * 1024**3, "timeout_seconds": 1200},
+            }))
+            def fresh_decision(*_args, **_kwargs):
+                return {"schema": "omc-program-plan/1", "program": "feedback-browser",
+                        "memory_bytes": 3 * 1024**3, "status": "READY", "selected": "dev-01",
+                        "candidates": [], "reservation_created": False}
+            with patch.object(evidence, "HOH_OWNER_ROOT", hoh), \
+                    patch.object(evidence.launch, "plan", side_effect=fresh_decision):
+                value = evidence.launch.plan_with_timing(
+                    catalog, "feedback-browser", directory / "runs", (), target, on="dev-01",
+                    scratch_timing_runs=("old-a", "old-b"))
+            self.assertEqual(value["status"], "READY")
+            self.assertEqual(value["scratch_timing"]["status"], "HOLD_WORKER_PIN_UNAVAILABLE")
+            self.assertIn("unavailable", value["scratch_timing"]["reason"])
+            self.assertNotIn("estimated_external_phase_seconds", value)
 
     def test_native_timing_cli_reports_empty_cohort_without_dispatch(self):
         command = [

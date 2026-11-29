@@ -6,17 +6,20 @@ work nor contact the archive, verifier, or collector named by the evidence.
 from __future__ import annotations
 
 import argparse
+import ast
 from datetime import datetime, timezone
 import hashlib
 import json
 import math
 from pathlib import Path
 import statistics
+import subprocess
 import time
 
 from . import program_launch as launch
 
 
+ROOT = Path(__file__).resolve().parents[1]
 SET_SCHEMA = "omc-async-phase-evidence-set/1"
 AUDIT_SCHEMA = "omc-async-phase-audit/1"
 ATTEMPT_SCHEMA = "omc-async-phase-evidence/1"
@@ -27,6 +30,10 @@ TERMINAL = {"SUCCEEDED", "FAILED", "UNKNOWN"}
 MAX_NATIVE_SAMPLE_AGE_SECONDS = 7 * 24 * 60 * 60
 RECEIPT_CLOCK_SLOP_SECONDS = 1.0
 SCRATCH_RECEIPTS_ROOT = Path.home() / ".local" / "state" / "storage-guard" / "receipts"
+HOH_OWNER_ROOT = ROOT.parent / "HOH"
+DEADLINE_SCRATCH_BUDGET = "d01-offline-stage-deadline-20261129"
+DEADLINE_WORKER_REVISION = "83818a9ae67040bb8e3406a5062b540fdbc627c4"
+DEADLINE_WORKER_SHA256 = "3b5e184bbdabac0c64188d11d86f5cd4a4edf7a58b88f4fa4f9c79ca383e2911"
 
 
 def _digest(value, label):
@@ -49,6 +56,85 @@ def _timestamp(value, label):
         raise ValueError(label + " is invalid") from error
     launch.require(parsed.tzinfo is not None, label + " has no timezone")
     return parsed.astimezone(timezone.utc).timestamp()
+
+
+def _owner_budget_rules(owner_root):
+    root = Path(owner_root).absolute()
+    launch.require(root.is_dir() and not root.is_symlink() and root.resolve() == root,
+                   "HOH owner root is unavailable")
+    controller = root / "scripts" / "feedback-cluster.py"
+    launch.require(controller.is_file() and not controller.is_symlink() and controller.stat().st_size <= 1024 * 1024,
+                   "HOH controller is unavailable")
+    try:
+        tree = ast.parse(controller.read_text())
+    except (OSError, SyntaxError, UnicodeDecodeError) as error:
+        raise ValueError("HOH controller cannot be read") from error
+    values = []
+    for row in tree.body:
+        if isinstance(row, ast.Assign) and any(isinstance(target, ast.Name) and target.id == "BUDGETS"
+                                               for target in row.targets):
+            try:
+                values.append(ast.literal_eval(row.value))
+            except ValueError as error:
+                raise ValueError("HOH BUDGETS is not a literal owner rule") from error
+    launch.require(len(values) == 1 and isinstance(values[0], dict), "HOH BUDGETS is unavailable")
+    return root, values[0]
+
+
+def scratch_timing_worker_binding(profile, campaign, *, owner_root=None):
+    """Read the actual worker pin selected by one scratch execution profile.
+
+    This does not issue campaign IDs or inspect their mutable ledger.  Planner
+    calls need the registered owner rule and immutable Git object before they
+    may reuse a successful timing cohort.
+    """
+    root = HOH_OWNER_ROOT if owner_root is None else owner_root
+    launch.require(isinstance(profile, dict) and isinstance(profile.get("argv"), list) and
+                   all(isinstance(value, str) for value in profile["argv"]) and
+                   _digest_or_none(profile.get("executable_sha256")),
+                   "Scratch profile is invalid")
+    argv = profile["argv"]
+    launch.require(isinstance(campaign, dict) and campaign.get("schema") == "hoh-feedback-scratch-campaign/1",
+                   "Scratch timing campaign is invalid")
+    if "run-live-dev01-offline-deadline" not in argv:
+        worker = Path(root).absolute() / "scripts" / "feedback-cluster-worker.py"
+        launch.require(worker.is_file() and not worker.is_symlink() and worker.stat().st_size <= 512 * 1024,
+                       "HOH checkout worker is unavailable")
+        raw = worker.read_bytes()
+        worker_sha = launch.sha(raw)
+        if "--worker-sha256" in argv:
+            index = argv.index("--worker-sha256")
+            launch.require(index + 1 < len(argv) and argv[index + 1] == worker_sha,
+                           "Legacy scratch profile worker pin differs from the owner checkout")
+        return {"mode": "CHECKOUT_WORKER", "worker_sha256": worker_sha}
+    launch.require(argv.count("run-live-dev01-offline-deadline") == 1 and "--id-from-input" in argv and
+                   campaign.get("budget") == DEADLINE_SCRATCH_BUDGET and
+                   campaign.get("node") == "host:dev-01" and campaign.get("memory_bytes") == 3 * 1024**3 and
+                   campaign.get("timeout_seconds") == 1200,
+                   "Deadline scratch profile and campaign differ")
+    root, budgets = _owner_budget_rules(root)
+    rule = budgets.get(DEADLINE_SCRATCH_BUDGET)
+    run_ids = rule.get("runIds") if isinstance(rule, dict) else None
+    launch.require(isinstance(rule, dict) and rule.get("archive") == campaign.get("archive_sha256") and
+                   (rule.get("attempts"), rule.get("seconds"), rule.get("perNode"), rule.get("node")) ==
+                   (2, 2400, 2, "dev-01") and isinstance(run_ids, list) and len(run_ids) == 2 and
+                   len(set(run_ids)) == 2 and campaign.get("run_id") in run_ids and
+                   rule.get("memoryBytes") == 3 * 1024**3 and
+                   rule.get("workerRevision") == DEADLINE_WORKER_REVISION and
+                   rule.get("workerSha256") == DEADLINE_WORKER_SHA256,
+                   "Deadline campaign rule is unavailable or differs from the profile")
+    shown = subprocess.run(["git", "-C", str(root), "show",
+                            rule["workerRevision"] + ":scripts/feedback-cluster-worker.py"],
+                           capture_output=True, timeout=10, check=False)
+    launch.require(shown.returncode == 0 and not shown.stderr and 0 < len(shown.stdout) <= 512 * 1024 and
+                   launch.sha(shown.stdout) == rule["workerSha256"],
+                   "Deadline worker Git object is unavailable or differs from the rule")
+    return {"mode": "DEADLINE_GIT_OBJECT", "worker_sha256": rule["workerSha256"],
+            "worker_revision": rule["workerRevision"]}
+
+
+def _digest_or_none(value):
+    return isinstance(value, str) and launch.SHA.fullmatch(value) is not None
 
 
 def _artifact(value, label, *, allow_none=False):
@@ -435,10 +521,40 @@ def next_native_scratch_timing(samples, *, archive_sha256, worker_sha256, host_u
     if len(verified) < minimum_samples:
         return {**result, "status": "INSUFFICIENT_SAMPLES",
                 "next_action": "COLLECT_ANOTHER_SETTLED_NATIVE_SCRATCH_RECEIPT"}
+    phase_medians, gap_median = phase_timing_summary(verified)
     return {**result, "status": "READY_FOR_LATER_TIMING_PREDICTION",
             "coordinator_elapsed_seconds_median": statistics.median(
                 row["coordinator_elapsed_seconds"] for row in verified),
+            "phase_seconds_median": phase_medians,
+            "coordinator_phase_gap_seconds_median": gap_median,
             "next_action": "PASS_THIS_FIXED_SCOPE_TO_A_SEPARATE_PLANNER_CONSUMER"}
+
+
+def phase_timing_summary(samples):
+    """Summarize successful coordinator phases without treating gaps as work time."""
+    launch.require(isinstance(samples, list) and samples, "No successful coordinator samples")
+    phase_medians = {}
+    gaps = []
+    for sample in samples:
+        phases = sample.get("phase_seconds") if isinstance(sample, dict) else None
+        launch.require(isinstance(phases, dict) and set(phases) == set(PHASES),
+                       "Coordinator phase breakdown differs")
+        values = []
+        for name in PHASES:
+            value = phases[name]
+            launch.require(type(value) in (int, float) and math.isfinite(value) and value >= 0,
+                           "Coordinator phase duration is invalid")
+            values.append(value)
+        elapsed = sample.get("coordinator_elapsed_seconds")
+        launch.require(type(elapsed) in (int, float) and math.isfinite(elapsed),
+                       "Coordinator elapsed duration is invalid")
+        gap = elapsed - sum(values)
+        launch.require(gap >= -len(PHASES) * 1e-6,
+                       "Coordinator phase accounting overlaps")
+        gaps.append(max(0.0, gap))
+    for name in PHASES:
+        phase_medians[name] = round(statistics.median(sample["phase_seconds"][name] for sample in samples), 6)
+    return phase_medians, round(statistics.median(gaps), 6)
 
 
 def _load(path, *, allow_native_result=False):
