@@ -58,6 +58,32 @@ class PoolGrowthStressTests(unittest.TestCase):
                               dict(primary=0, backup=800 * water.GIB))
         self.assertEqual((full['reason'], full['stop_percent']), ('ARCHIVE_ROUTE_FULL', 70))
 
+    def test_optimum_within_the_model_matches_exhaustive_feasibility_search(self):
+        # Independent oracle: try each allowed target and simulate the two reserve
+        # debits at a constant growth rate (outage horizon, then draining a band).
+        size = self.size
+        horizon = self.policy['forecast_hours'] * 3600
+        band = (self.policy['baseline_start_percent'] - self.policy['baseline_stop_percent'])
+        refill = self.rounds()[0]['retired'] / (self.rounds()[0]['duration'] + self.policy['wait_per_batch_seconds'])
+        interior = set()
+        for step in range(1, 65):
+            growth = step * .19 * water.GIB / 3600
+            increase = growth * 120 * 100 / size
+            decision = water.optimize(self.policy, self.samples([80, 80+increase, 80+2*increase]),
+                                      self.rounds(), self.capacity)
+            feasible = []
+            for hundredths in range(7000, 9001):
+                target = hundredths / 100
+                room = (self.policy['emergency_percent']-target-band)*size/100
+                remaining = room - self.policy['headroom_floor_bytes'] - growth*horizon
+                if refill > growth and remaining >= growth * (size*band/100) / (refill-growth):
+                    feasible.append(target)
+            expected = max(feasible) if feasible else self.policy['min_stop_percent']
+            self.assertAlmostEqual(decision['stop_percent'], expected, places=6)
+            if 70 < expected < 90:
+                interior.add(expected)
+        self.assertGreater(len(interior),10)
+
     def test_seeded_monotonicity_and_physical_bounds(self):
         randomizer = random.Random(20261129)
         for _ in range(200):
