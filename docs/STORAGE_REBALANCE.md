@@ -414,3 +414,5 @@ AI 제안 수정에는 현재 적용 중인 결정 ID가 필요하다. 동시에
 앞선 동적 기준 검증에 사용한 방법은 게이지의 인접 관측 차이, 관측의 남은 유효시간, 현재 판본과 결속한 조건부 변경이다. RFC의 신선도와 조건부 쓰기는 로컬 설계에 적용한 비교 원칙이다. [Prometheus 게이지 변화량](https://prometheus.io/docs/prometheus/latest/querying/functions/#idelta), [RFC 9111 §4.2](https://www.rfc-editor.org/rfc/rfc9111.html#section-4.2), [RFC 9110 §13.1.1](https://www.rfc-editor.org/rfc/rfc9110.html#section-13.1.1)
 
 복구 후 회차 `04be8119f2e04f30b05f3faebb43571b`는 16:33 UTC에 `COMPLETE`를 반환했다. 객체 102개와 경로 675개에서 원본 파일 할당량 2,146,840,576 bytes를 회수했다. 20TB·4TB 양쪽 manifest가 같은 SHA-256 `dd49da3f436dae619e2fef30ac549fa10f4915df6ff93f56273e22ed8a88d2a3`와 복원 검증 결과를 가리켰다. 종료 후 HOH는 HTTP 200, 공유 풀은 88.32%였다.
+
+HOH 로컬 main의 롤백 생성 코드(`8389545`)는 marker가 존재할 때 저장 디렉터리를 rename하기 전에 후보의 유닛·설정 결속, 정지 상태와 파일 점유를 검사한다. 이 변경은 다음 배포 묶음을 위한 소스에 통합했다. 이미 배포된 서비스 묶음은 기존 고정판이고 보관 watcher 수정은 별도로 운영에 적용했다. 최신 원격 기준과 결속한 동일 변경에서 native 검사 15개, 내보내기 핀 123개, 관리 실행 `7a3b44488198422ebc74d308219ac6ee`의 루트 테스트(336 통과·6 제외)와 타입 검사가 통과했다.
