@@ -245,6 +245,8 @@ executeTrial(plan, { execution, sequence }, { invokeModel, evaluateHidden })는 
 
 평가 metric이 HIDDEN_EVALUATOR_VERDICT이면 조건별 성공 표본의 PASS와 FAIL 수를 보존한다. HIDDEN_EVALUATOR_SCORE이면 evaluator가 발행한 유한 숫자를 조건별 scoreCount, scoreSum, scoreMean으로만 요약한다. 점수의 단위·범위·합격 문턱은 이 계약이 정하지 않으며, UNKNOWN과 실패 실행은 수치 요약에 넣지 않는다. holdout reveal은 소유자가 private fixture·salt를 제공할 수 있을 때 commitment를 추가 검증하는 경로다. materialized cohort의 모델·평가 영수증 자체는 reveal 없이도 준비 상태를 판정할 수 있다.
 
+paired v3 계획은 prepare 단계에서 각 round에 공통인 서로 다른 seed를 고정한다. 네 조건 A, B, C, D는 같은 round의 seed를 각각 한 번 사용한다. worker input과 model usage receipt는 plan hash, sequence, run ID, seed를 함께 기록한다. materialize는 원시 영수증을 다시 읽고, 네 셀이 모두 성공하고 평가값이 알려진 seed에만 B−A, C−A, D−A, (D−C)−(B−A)를 descriptive paired contrast로 출력한다. VERDICT는 PASS=1, FAIL=0의 indicator 차이고 SCORE는 evaluator가 발행한 원 점수 차이다. 누락·실패·UNKNOWN·수치 연산 overflow는 제외 이유와 개수로 보고한다. finite score들의 집계가 overflow하면 summary status를 NONFINITE_SUM으로 두고 sum과 mean을 null로 남겨 미관측과 구분한다. 이 출력은 효과의 승인, 인과 채택, 임계값 판정을 수행하지 않는다.
+
 60개 원자의 native 수용·저널 재생·RDF·SHACL·10개 정확한 답을 확인한다.
 도구 카탈로그가 0 → 1 → 2로 증가하고, 다른 프로세스에서 재발견·실행·평가되는 경로를 검증한다.
 부정 평가 이후 다음 실행의 거절, 실패 보존, 중복 요청, 출처·payload 변조, 원격 질의,

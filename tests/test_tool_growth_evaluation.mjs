@@ -5,7 +5,7 @@ import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { spawnSync } from 'node:child_process';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { createHoldoutCommitment, digest, evaluate, executeTrial, materialize, preparePlan, validatePlan,
+import { createHoldoutCommitment, digest, evaluate, executeTrial, materialize, preparePairedPlan, preparePlan, validatePlan,
   verifyHoldoutReveal, workerInput } from '../scripts/tool_growth_evaluation.mjs';
 
 const hex = value => value.repeat(64);
@@ -211,7 +211,10 @@ test('owned model and evaluator receipts make a fully materialized cohort ready 
     await writeFile(join(evaluators, callbackResult.trial.execution.runId + '.json'), callbackResult.hiddenEvaluatorReceipt);
     assert.equal((await materialize(fixed, ordered, roots)).status, 'READY_FOR_EFFECT_ANALYSIS');
 
-    const scorePlan = { ...fixed, acceptance: { ...fixed.acceptance, metric: 'HIDDEN_EVALUATOR_SCORE' } };
+    const scorePlan = {
+      ...preparePairedPlan(p, ['fixed-tool'], ['seed-one', 'seed-two']),
+      acceptance: { ...p.acceptance, metric: 'HIDDEN_EVALUATOR_SCORE' },
+    };
     const scoreEvidence = structuredClone(ordered);
     scoreEvidence.planSha256 = digest(scorePlan);
     const scoreValues = {
@@ -222,11 +225,14 @@ test('owned model and evaluator receipts make a fully materialized cohort ready 
     };
     const originals = new Map();
     for (const row of scoreEvidence.trials) {
+      row.seed = scorePlan.pairedSeeds[row.attempt - 1];
       const modelPath = join(models, row.execution.runId + '.json');
       const evaluatorPath = join(evaluators, row.execution.runId + '.json');
       originals.set(row.execution.runId, { model: await readFile(modelPath), evaluator: await readFile(evaluatorPath) });
       const model = JSON.parse(await readFile(modelPath));
+      model.schema = 'omc-d06-model-usage-receipt/3';
       model.planSha256 = scoreEvidence.planSha256;
+      model.seed = row.seed;
       const modelRaw = JSON.stringify(model);
       await writeFile(modelPath, modelRaw);
       row.execution.modelUsageReceiptSha256 = sha256(modelRaw);
@@ -246,6 +252,54 @@ test('owned model and evaluator receipts make a fully materialized cohort ready 
       { successfulTrials: 2, scoreCount: 2, scoreSum: 4, scoreMean: 2 },
     );
     assert(!('passCount' in baselineScore));
+    assert.deepEqual(
+      scoreReport.pairedContrasts.summary,
+      {
+        bMinusA: { status: 'FINITE', count: 2, sum: 4, mean: 2 },
+        cMinusA: { status: 'FINITE', count: 2, sum: 8, mean: 4 },
+        dMinusA: { status: 'FINITE', count: 2, sum: 12, mean: 6 },
+        interaction: { status: 'FINITE', count: 2, sum: 0, mean: 0 },
+      },
+    );
+    const mismatchedSeed = structuredClone(scoreEvidence);
+    const mismatchRow = mismatchedSeed.trials[0];
+    const mismatchModelPath = join(models, mismatchRow.execution.runId + '.json');
+    const validModelRaw = await readFile(mismatchModelPath);
+    const mismatchModel = JSON.parse(validModelRaw);
+    mismatchModel.seed = 'unregistered-seed';
+    const mismatchRaw = JSON.stringify(mismatchModel);
+    await writeFile(mismatchModelPath, mismatchRaw);
+    mismatchRow.execution.modelUsageReceiptSha256 = sha256(mismatchRaw);
+    await assert.rejects(materialize(scorePlan, mismatchedSeed, roots), /paired seed differs/);
+    await writeFile(mismatchModelPath, validModelRaw);
+    const failed = structuredClone(scoreEvidence);
+    const failedRow = failed.trials.find(row => row.conditionId === 'baseline-with-tools' && row.attempt === 1);
+    failedRow.status = 'FAILED';
+    failedRow.tokenUsage = 7;
+    failedRow.outcome.value = 'UNKNOWN';
+    const failedReport = evaluate(scorePlan, failed);
+    assert.equal(failedReport.totalTokenUsage, 648);
+    assert.equal(failedReport.conditions.find(row => row.id === 'baseline-with-tools').tokenUsage, 107);
+    assert.equal(failedReport.pairedContrasts.status, 'UNVERIFIED_RECEIPTS');
+    assert.equal(failedReport.pairedContrasts.excludedByReason.FAILED_TRIAL, 1);
+    assert.throws(() => preparePairedPlan(p, ['fixed-tool'], ['same-seed', 'same-seed']), /distinct fixed seeds/);
+    const wrongSeed = structuredClone(scoreEvidence);
+    wrongSeed.trials[0].seed = 'other-seed';
+    assert.throws(() => evaluate(scorePlan, wrongSeed), /Trial seed differs/);
+    const overflow = structuredClone(scoreEvidence);
+    for (const row of overflow.trials) {
+      const evaluatorPath = join(evaluators, row.execution.runId + '.json');
+      const evaluator = JSON.parse(await readFile(evaluatorPath));
+      evaluator.value = ['baseline-with-tools', 'rebalanced-with-tools'].includes(row.conditionId) ? 1e308 : 0;
+      const evaluatorRaw = JSON.stringify(evaluator);
+      await writeFile(evaluatorPath, evaluatorRaw);
+      row.outcome.value = evaluator.value;
+      row.outcome.evaluatorReceiptSha256 = sha256(evaluatorRaw);
+    }
+    const overflowReport = await materialize(scorePlan, overflow, roots);
+    assert.equal(overflowReport.pairedContrasts.summary.bMinusA.status, 'NONFINITE_SUM');
+    assert.equal(overflowReport.pairedContrasts.summary.bMinusA.sum, null);
+    assert.equal(overflowReport.pairedContrasts.summary.bMinusA.mean, null);
     for (const [runId, raw] of originals) {
       await writeFile(join(models, runId + '.json'), raw.model);
       await writeFile(join(evaluators, runId + '.json'), raw.evaluator);
@@ -408,7 +462,7 @@ test('provider callbacks receive the fixed condition and return owner-issued raw
 });
 
 test('score metric executeTrial preserves the evaluator number without applying a threshold', async () => {
-  const fixed = preparePlan(plan(), ['fixed-tool']);
+  const fixed = preparePairedPlan(plan(), ['fixed-tool'], ['seed-one', 'seed-two']);
   fixed.acceptance.metric = 'HIDDEN_EVALUATOR_SCORE';
   const execution = { hostUid: 'host:baseline', placementMode: 'baseline', runId: 'score-provider-run',
     executionBindingSha256: hex('a'), runRecordSha256: hex('b'), ownerReceiptSha256: hex('c'), toolEvidence: null };
@@ -418,7 +472,7 @@ test('score metric executeTrial preserves the evaluator number without applying 
       const value = { schema: input.requiredReceipts.modelUsage, runId: input.runId,
         executionBindingSha256: execution.executionBindingSha256, ownerReceiptSha256: execution.ownerReceiptSha256,
         model: input.model, workload: input.workload, tokenUsage: 3, outputSha256: sha256(output),
-        planSha256: input.planSha256, sequence: input.sequence, visibleToolIds: input.visibleToolIds };
+        planSha256: input.planSha256, sequence: input.sequence, visibleToolIds: input.visibleToolIds, seed: input.seed };
       return { output, usageReceipt: { raw: JSON.stringify(value), value } };
     },
     async evaluateHidden(context) {
@@ -429,6 +483,8 @@ test('score metric executeTrial preserves the evaluator number without applying 
     },
   });
   assert.equal(result.trial.outcome.value, 2.75);
+  assert.equal(result.trial.seed, 'seed-one');
+  assert.equal(JSON.parse(result.modelUsageReceipt).seed, 'seed-one');
   assert.equal(result.trial.status, 'SUCCEEDED');
 });
 
@@ -454,6 +510,18 @@ test('CLI returns a bounded incomplete result until every condition is observed'
       { cwd: new URL('../', import.meta.url), encoding: 'utf8' });
     assert.equal(admitted.status, 0, admitted.stderr);
     assert.deepEqual(JSON.parse(admitted.stdout).visibleToolIds, []);
+    const paired = spawnSync('python3', ['-B', 'cli.py', 'tool-evaluation', 'prepare', '--plan', planPath,
+      '--tool-id', 'fixed-tool', '--seed', 'pair-one', '--seed', 'pair-two'],
+    { cwd: new URL('../', import.meta.url), encoding: 'utf8' });
+    assert.equal(paired.status, 0, paired.stderr);
+    const pairedPlan = JSON.parse(paired.stdout);
+    assert.equal(pairedPlan.schema, 'omc-d06-four-condition-plan/3');
+    assert.deepEqual(pairedPlan.pairedSeeds, ['pair-one', 'pair-two']);
+    const pairedPath = join(directory, 'paired-plan.json'); await writeFile(pairedPath, JSON.stringify(pairedPlan), { mode: 0o600 });
+    const pairedInput = spawnSync('python3', ['-B', 'cli.py', 'tool-evaluation', 'worker-input', '--plan', pairedPath, '--run-id', 'paired-worker', '--sequence', '5'],
+      { cwd: new URL('../', import.meta.url), encoding: 'utf8' });
+    assert.equal(pairedInput.status, 0, pairedInput.stderr);
+    assert.deepEqual(JSON.parse(pairedInput.stdout).seed, 'pair-two');
     const result = spawnSync(process.execPath, ['scripts/tool_growth_evaluation.mjs', 'evaluate', '--plan', planPath, '--trials', trialsPath],
       { cwd: new URL('../', import.meta.url), encoding: 'utf8' });
     assert.equal(result.status, 0, result.stderr);

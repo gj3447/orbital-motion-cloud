@@ -13,6 +13,7 @@ import { parseArgs } from 'node:util';
 
 const PLAN_SCHEMA = 'omc-d06-four-condition-plan/1';
 const ORDERED_PLAN_SCHEMA = 'omc-d06-four-condition-plan/2';
+const PAIRED_PLAN_SCHEMA = 'omc-d06-four-condition-plan/3';
 const TRIALS_SCHEMA = 'omc-d06-four-condition-trials/1';
 const REPORT_SCHEMA = 'omc-d06-four-condition-report/1';
 const WORKER_INPUT_SCHEMA = 'omc-d06-worker-input/1';
@@ -31,6 +32,8 @@ const id = value => typeof value === 'string' && /^[a-z][a-z0-9-]{0,63}$/.test(v
 const exact = (value, keys) => assert(value && typeof value === 'object' && !Array.isArray(value) &&
   Object.keys(value).sort().join('|') === [...keys].sort().join('|'), 'Unexpected fields');
 const positive = (value, name) => assert(Number.isInteger(value) && value > 0, 'Invalid ' + name);
+const seed = value => (typeof value === 'string' && value.length > 0 && value.length <= 128 && !value.includes('\0')) ||
+  (Number.isSafeInteger(value) && value >= 0);
 
 const expectedCondition = new Map([
   ['baseline-without-tools', { toolsEnabled: false, placementMode: 'baseline' }],
@@ -100,10 +103,11 @@ export function verifyHoldoutReveal(plan, descriptor, fixture, salt) {
 export function digest(value) { return sha(Buffer.from(canonical(value))); }
 
 export function validatePlan(plan) {
-  const ordered = plan?.schema === ORDERED_PLAN_SCHEMA;
+  const paired = plan?.schema === PAIRED_PLAN_SCHEMA;
+  const ordered = paired || plan?.schema === ORDERED_PLAN_SCHEMA;
   assert(ordered || plan?.schema === PLAN_SCHEMA, 'Unknown plan schema');
   exact(plan, ['acceptance', 'budget', 'conditions', 'model', 'schema', 'workload',
-    ...(ordered ? ['trialOrder', 'enabledToolIds'] : [])]);
+    ...(ordered ? ['trialOrder', 'enabledToolIds'] : []), ...(paired ? ['pairedSeeds'] : [])]);
   exact(plan.workload, ['hiddenEvaluationCommitment', 'inputSha256', 'programId', 'revision', 'taskSetSha256', 'uid']);
   assert(id(plan.workload.uid) && id(plan.workload.programId) && hex(plan.workload.inputSha256) &&
     hex(plan.workload.revision) && hex(plan.workload.taskSetSha256) &&
@@ -139,6 +143,11 @@ export function validatePlan(plan) {
         'Trial order must cover each condition');
     }
   }
+  if (paired) {
+    assert(Array.isArray(plan.pairedSeeds) && plan.pairedSeeds.length === plan.budget.trialsPerCondition &&
+      plan.pairedSeeds.every(seed) && new Set(plan.pairedSeeds.map(value => canonical(value))).size === plan.pairedSeeds.length,
+    'Paired plan requires distinct fixed seeds for every round');
+  }
   return plan;
 }
 
@@ -154,11 +163,18 @@ export function preparePlan(plan, enabledToolIds) {
   return validatePlan({ ...plan, schema: ORDERED_PLAN_SCHEMA, trialOrder, enabledToolIds });
 }
 
+export function preparePairedPlan(plan, enabledToolIds, pairedSeeds) {
+  const ordered = preparePlan(plan, enabledToolIds);
+  assert(Array.isArray(pairedSeeds), 'Paired seeds are required');
+  return validatePlan({ ...ordered, schema: PAIRED_PLAN_SCHEMA, pairedSeeds });
+}
+
 // This is a sealed instruction for an already-authorized worker.  It carries no
 // credentials, hidden answer, model invocation, or host selection.
 export function workerInput(plan, runId, sequence) {
   validatePlan(plan);
-  assert.equal(plan.schema, ORDERED_PLAN_SCHEMA, 'Worker input requires a prepared version 2 plan');
+  assert(plan.schema === ORDERED_PLAN_SCHEMA || plan.schema === PAIRED_PLAN_SCHEMA,
+    'Worker input requires a prepared version 2 or 3 plan');
   assert(id(runId), 'Invalid worker run ID');
   assert(Number.isInteger(sequence) && sequence >= 1 && sequence <= plan.trialOrder.length, 'Invalid worker sequence');
   const conditionId = plan.trialOrder[sequence - 1];
@@ -168,8 +184,9 @@ export function workerInput(plan, runId, sequence) {
   return {
     schema: WORKER_INPUT_SCHEMA, planSha256: digest(plan), runId, sequence, attempt, conditionId,
     workload: plan.workload, model: plan.model, placementMode: condition.placementMode, visibleToolIds,
+    ...(plan.schema === PAIRED_PLAN_SCHEMA ? { seed: plan.pairedSeeds[attempt - 1] } : {}),
     requiredReceipts: {
-      modelUsage: 'omc-d06-model-usage-receipt/2',
+      modelUsage: 'omc-d06-model-usage-receipt/' + (plan.schema === PAIRED_PLAN_SCHEMA ? '3' : '2'),
       hiddenEvaluator: 'omc-d06-hidden-evaluator-receipt/1',
       evaluatorSha256: plan.acceptance.evaluatorSha256,
     },
@@ -212,7 +229,8 @@ const immutableJson = value => {
  */
 export async function executeTrial(plan, { execution, sequence }, { invokeModel, evaluateHidden }) {
   validatePlan(plan);
-  assert.equal(plan.schema, ORDERED_PLAN_SCHEMA, 'Trial execution requires a prepared version 2 plan');
+  assert(plan.schema === ORDERED_PLAN_SCHEMA || plan.schema === PAIRED_PLAN_SCHEMA,
+    'Trial execution requires a prepared version 2 or 3 plan');
   assert(typeof invokeModel === 'function' && typeof evaluateHidden === 'function' && invokeModel !== evaluateHidden,
     'Distinct model and hidden evaluator callbacks are required');
   const pinnedExecution = immutableJson(execution);
@@ -238,9 +256,12 @@ export async function executeTrial(plan, { execution, sequence }, { invokeModel,
   const model = ownerResult(modelResult?.usageReceipt, 'Model usage receipt');
   const modelValue = model.value;
   exact(modelValue, ['executionBindingSha256', 'model', 'outputSha256', 'ownerReceiptSha256', 'runId', 'schema',
-    'tokenUsage', 'workload', 'planSha256', 'sequence', 'visibleToolIds']);
-  assert.equal(modelValue.schema, 'omc-d06-model-usage-receipt/2', 'Unknown model usage receipt');
+    'tokenUsage', 'workload', 'planSha256', 'sequence', 'visibleToolIds',
+    ...(plan.schema === PAIRED_PLAN_SCHEMA ? ['seed'] : [])]);
+  assert.equal(modelValue.schema, 'omc-d06-model-usage-receipt/' + (plan.schema === PAIRED_PLAN_SCHEMA ? '3' : '2'),
+    'Unknown model usage receipt');
   assert.equal(modelValue.runId, input.runId, 'Model receipt run differs');
+  if (plan.schema === PAIRED_PLAN_SCHEMA) assert.deepEqual(modelValue.seed, input.seed, 'Model receipt seed differs');
   assert.equal(modelValue.planSha256, input.planSha256, 'Model receipt plan differs');
   assert.equal(modelValue.sequence, input.sequence, 'Model receipt sequence differs');
   assert.deepEqual(modelValue.model, input.model, 'Model receipt model differs');
@@ -273,6 +294,7 @@ export async function executeTrial(plan, { execution, sequence }, { invokeModel,
     tokenUsage: modelValue.tokenUsage, model: input.model, workload: input.workload,
     execution: { ...pinnedExecution, modelUsageReceiptSha256: sha(model.raw) },
     outcome: { evaluatorSha256: evaluatorValue.evaluatorSha256, evaluatorReceiptSha256: sha(evaluator.raw), value: evaluatorValue.value },
+    ...(plan.schema === PAIRED_PLAN_SCHEMA ? { seed: input.seed } : {}),
   };
   validateTrial(trial, plan, new Set(plan.conditions.map(condition => condition.id)));
   return { schema: 'omc-d06-executed-trial/1', workerInput: input, trial, output, modelUsageReceipt: model.raw,
@@ -280,15 +302,21 @@ export async function executeTrial(plan, { execution, sequence }, { invokeModel,
 }
 
 function validateTrial(trial, plan, conditionIds) {
-  exact(trial, ['attempt', 'conditionId', 'execution', 'model', 'outcome', 'sequence', 'status', 'tokenUsage', 'workload']);
+  const paired = plan.schema === PAIRED_PLAN_SCHEMA;
+  exact(trial, ['attempt', 'conditionId', 'execution', 'model', 'outcome', 'sequence', 'status', 'tokenUsage', 'workload',
+    ...(paired ? ['seed'] : [])]);
   positive(trial.attempt, 'attempt'); assert(conditionIds.has(trial.conditionId), 'Unknown condition');
   positive(trial.sequence, 'trial sequence');
   assert(trial.attempt <= plan.budget.trialsPerCondition &&
     trial.sequence <= plan.conditions.length * plan.budget.trialsPerCondition, 'Trial outside the fixed budget');
-  if (plan.schema === ORDERED_PLAN_SCHEMA) {
+  if (plan.schema !== PLAN_SCHEMA) {
     assert.equal(plan.trialOrder[trial.sequence - 1], trial.conditionId, 'Trial differs from its registered position');
     const occurrence = plan.trialOrder.slice(0, trial.sequence).filter(condition => condition === trial.conditionId).length;
     assert.equal(trial.attempt, occurrence, 'Attempt differs from its registered position');
+  }
+  if (paired) {
+    assert(seed(trial.seed) && Object.is(trial.seed, plan.pairedSeeds[trial.attempt - 1]),
+      'Trial seed differs from its paired round');
   }
   assert(['SUCCEEDED', 'FAILED', 'UNKNOWN'].includes(trial.status), 'Unknown trial status');
   exact(trial.model, ['id', 'revision', 'tokenBudget']);
@@ -333,6 +361,69 @@ function validateOutcomeValue(metric, value, status) {
     'Hidden evaluator score must be finite or UNKNOWN');
 }
 
+function pairedSummary(values) {
+  if (!values.length) return { status: 'NO_ELIGIBLE_PAIRS', count: 0, sum: 0, mean: null };
+  let sum = 0;
+  for (const value of values) {
+    sum += value;
+    if (!Number.isFinite(sum)) return { status: 'NONFINITE_SUM', count: values.length, sum: null, mean: null };
+  }
+  return { status: 'FINITE', count: values.length, sum, mean: sum / values.length };
+}
+
+function pairedDescriptiveContrasts(plan, rows, receiptsVerified) {
+  const unit = plan.acceptance.metric === 'HIDDEN_EVALUATOR_VERDICT'
+    ? 'VERDICT_INDICATOR_1_FOR_PASS_0_FOR_FAIL' : 'EVALUATOR_SCORE_AS_ISSUED';
+  const excludedByReason = {};
+  const exclude = reason => { excludedByReason[reason] = (excludedByReason[reason] || 0) + 1; };
+  const summaries = {
+    bMinusA: [], cMinusA: [], dMinusA: [], interaction: [],
+  };
+  const bySeed = new Map();
+  for (const row of rows) {
+    const key = canonical(row.seed);
+    const cells = bySeed.get(key) || new Map();
+    cells.set(row.conditionId, row);
+    bySeed.set(key, cells);
+  }
+  const order = ['baseline-without-tools', 'baseline-with-tools', 'rebalanced-without-tools', 'rebalanced-with-tools'];
+  const pairs = [];
+  for (const seedValue of plan.pairedSeeds) {
+    const cells = bySeed.get(canonical(seedValue)) || new Map();
+    if (order.some(condition => !cells.has(condition))) {
+      exclude('MISSING_CONDITION'); continue;
+    }
+    const rowsForSeed = order.map(condition => cells.get(condition));
+    if (rowsForSeed.some(row => row.status === 'FAILED')) {
+      exclude('FAILED_TRIAL'); continue;
+    }
+    if (rowsForSeed.some(row => row.status !== 'SUCCEEDED')) {
+      exclude('UNKNOWN_TRIAL'); continue;
+    }
+    if (rowsForSeed.some(row => row.outcome.value === 'UNKNOWN')) {
+      exclude('UNKNOWN_OUTCOME'); continue;
+    }
+    if (!receiptsVerified) {
+      exclude('UNVERIFIED_RECEIPTS'); continue;
+    }
+    const numeric = value => plan.acceptance.metric === 'HIDDEN_EVALUATOR_VERDICT'
+      ? (value === 'PASS' ? 1 : 0) : value;
+    const [a, b, c, d] = rowsForSeed.map(row => numeric(row.outcome.value));
+    const contrast = { bMinusA: b - a, cMinusA: c - a, dMinusA: d - a, interaction: (d - c) - (b - a) };
+    if (Object.values(contrast).some(value => !Number.isFinite(value))) {
+      exclude('NONFINITE_CONTRAST'); continue;
+    }
+    pairs.push({ seed: seedValue, ...contrast });
+    for (const key of Object.keys(summaries)) summaries[key].push(contrast[key]);
+  }
+  return {
+    status: receiptsVerified ? 'DESCRIPTIVE' : 'UNVERIFIED_RECEIPTS',
+    unit, pairedSeedCount: plan.pairedSeeds.length, eligibleSeedCount: pairs.length,
+    excludedSeedCount: plan.pairedSeeds.length - pairs.length, excludedByReason, pairs,
+    summary: Object.fromEntries(Object.entries(summaries).map(([key, values]) => [key, pairedSummary(values)])),
+  };
+}
+
 function evaluateReport(plan, evidence, { materialized = false, toolReuseVerified = false,
   modelUsageVerified = false, hiddenEvaluationVerified = false, holdoutCommitmentVerified = false } = {}) {
   validatePlan(plan);
@@ -374,9 +465,13 @@ function evaluateReport(plan, evidence, { materialized = false, toolReuseVerifie
   if (!hiddenEvaluationVerified) reasons.push('HIDDEN_EVALUATOR_RECEIPT_REQUIRED');
   const fullSchedule = plan.budget.trialsPerCondition * plan.conditions.length;
   if (rows.length === fullSchedule && [...sequences].sort((left, right) => left - right).some((sequence, index) => sequence !== index + 1)) reasons.push('TRIAL_ORDER_SEQUENCE_INVALID');
+  const pairedContrasts = plan.schema === PAIRED_PLAN_SCHEMA
+    ? pairedDescriptiveContrasts(plan, rows, materialized && modelUsageVerified && hiddenEvaluationVerified)
+    : undefined;
   return { schema: REPORT_SCHEMA, planSha256: digest(plan), status: reasons.length ? 'INCOMPLETE' : 'READY_FOR_EFFECT_ANALYSIS',
     conditions, totalTokenUsage: totalTokens, totalTokenBudget: plan.budget.maxTotalTokens,
     materialized, toolReuseVerified, modelUsageVerified, hiddenEvaluationVerified, holdoutCommitmentVerified,
+    ...(pairedContrasts ? { pairedContrasts } : {}),
     reasons: [...new Set(reasons)],
     nextAction: reasons.length ? 'Register matching model-usage and hidden-evaluator receipts for each fixed-workload trial, then materialize again.' :
       'Apply the preregistered independent decision rule to the comparable condition evidence.',
@@ -460,15 +555,19 @@ export async function materialize(plan, evidence, { runsRoot, toolStore = null, 
     if (canVerifyModel) {
       const model = await boundedJson(directEvidenceFile(modelEvidenceRoot, runId));
       assert.equal(sha(model.raw), trial.execution.modelUsageReceiptSha256, 'Model usage receipt changed');
-      const ordered = plan.schema === ORDERED_PLAN_SCHEMA;
+      const ordered = plan.schema !== PLAN_SCHEMA;
       exact(model.value, ['executionBindingSha256', 'model', 'outputSha256', 'ownerReceiptSha256', 'runId', 'schema', 'tokenUsage', 'workload',
-        ...(ordered ? ['planSha256', 'sequence', 'visibleToolIds'] : [])]);
-      assert.equal(model.value.schema, 'omc-d06-model-usage-receipt/' + (ordered ? '2' : '1'), 'Unknown model usage receipt');
+        ...(ordered ? ['planSha256', 'sequence', 'visibleToolIds'] : []),
+        ...(plan.schema === PAIRED_PLAN_SCHEMA ? ['seed'] : [])]);
+      assert.equal(model.value.schema, 'omc-d06-model-usage-receipt/' +
+        (plan.schema === PAIRED_PLAN_SCHEMA ? '3' : ordered ? '2' : '1'), 'Unknown model usage receipt');
       assert(hex(model.value.outputSha256), 'Invalid model output digest');
       modelOutputSha256 = model.value.outputSha256;
       if (ordered) {
         assert.equal(model.value.planSha256, evidence.planSha256, 'Model ran under a different plan');
         assert.equal(model.value.sequence, trial.sequence, 'Model receipt trial position differs');
+        if (plan.schema === PAIRED_PLAN_SCHEMA) assert.deepEqual(model.value.seed, trial.seed,
+          'Model receipt paired seed differs');
         const expectedTools = expectedCondition.get(trial.conditionId).toolsEnabled ? plan.enabledToolIds : [];
         assert.deepEqual(model.value.visibleToolIds, expectedTools, 'Visible tool menu differs from the plan');
         if (trial.execution.toolEvidence) assert(trial.execution.toolEvidence.toolIds.every(tool => expectedTools.includes(tool)),
@@ -505,14 +604,14 @@ async function read(path) { return (await boundedJson(path)).value; }
 export async function main(argv = process.argv.slice(2)) {
   const { values, positionals } = parseArgs({ args: argv, allowPositionals: true, options: {
     plan: { type: 'string' }, trials: { type: 'string' }, 'runs-root': { type: 'string' }, 'tool-store': { type: 'string' },
-    'tool-id': { type: 'string', multiple: true },
+    'tool-id': { type: 'string', multiple: true }, seed: { type: 'string', multiple: true },
     'run-id': { type: 'string' }, sequence: { type: 'string' },
     'model-evidence-root': { type: 'string' }, 'evaluator-evidence-root': { type: 'string' },
     'holdout-commitment': { type: 'string' }, 'holdout-fixture': { type: 'string' }, 'holdout-salt': { type: 'string' },
     fixture: { type: 'string' }, salt: { type: 'string' }, help: { type: 'boolean' },
   } });
   if (values.help) {
-    console.log('tool-evaluation holdout-commit --fixture PRIVATE_TASK --salt PRIVATE_SALT\ntool-evaluation holdout-reveal --plan PLAN --holdout-commitment COMMITMENT --fixture PRIVATE_TASK --salt PRIVATE_SALT\ntool-evaluation prepare --plan V1_PLAN.json --tool-id TOOL [--tool-id TOOL ...]\ntool-evaluation worker-input --plan V2_PLAN.json --run-id RUN --sequence N\ntool-evaluation evaluate --plan PLAN --trials TRIALS [--runs-root RUNS --tool-store STORE --model-evidence-root MODEL --evaluator-evidence-root EVALUATOR --holdout-commitment COMMITMENT --holdout-fixture PRIVATE_TASK --holdout-salt PRIVATE_SALT]');
+    console.log('tool-evaluation holdout-commit --fixture PRIVATE_TASK --salt PRIVATE_SALT\ntool-evaluation holdout-reveal --plan PLAN --holdout-commitment COMMITMENT --fixture PRIVATE_TASK --salt PRIVATE_SALT\ntool-evaluation prepare --plan V1_PLAN.json --tool-id TOOL [--tool-id TOOL ...] [--seed SEED ...]\ntool-evaluation worker-input --plan V2_OR_V3_PLAN --run-id RUN --sequence N\ntool-evaluation evaluate --plan PLAN --trials TRIALS [--runs-root RUNS --tool-store STORE --model-evidence-root MODEL --evaluator-evidence-root EVALUATOR --holdout-commitment COMMITMENT --holdout-fixture PRIVATE_TASK --holdout-salt PRIVATE_SALT]');
     return 0;
   }
   if (positionals.length === 1 && positionals[0] === 'holdout-commit') {
@@ -531,8 +630,11 @@ export async function main(argv = process.argv.slice(2)) {
     console.log(JSON.stringify(result, null, 2)); return 0;
   }
   if (positionals.length === 1 && positionals[0] === 'prepare') {
-    assert(values.plan && Object.keys(values).every(key => ['plan', 'tool-id'].includes(key)), 'Prepare takes a plan and its visible tools');
-    console.log(JSON.stringify(preparePlan(await read(values.plan), values['tool-id']), null, 2));
+    assert(values.plan && Object.keys(values).every(key => ['plan', 'tool-id', 'seed'].includes(key)),
+      'Prepare takes a plan, visible tools, and optional paired seeds');
+    const plan = await read(values.plan);
+    const prepared = values.seed ? preparePairedPlan(plan, values['tool-id'], values.seed) : preparePlan(plan, values['tool-id']);
+    console.log(JSON.stringify(prepared, null, 2));
     return 0;
   }
   if (positionals.length === 1 && positionals[0] === 'worker-input') {
@@ -542,7 +644,7 @@ export async function main(argv = process.argv.slice(2)) {
     console.log(JSON.stringify(workerInput(await read(values.plan), values['run-id'], Number(values.sequence)), null, 2));
     return 0;
   }
-  assert(!values['tool-id'] && !values['run-id'] && !values.sequence && !values.fixture && !values.salt,
+  assert(!values['tool-id'] && !values.seed && !values['run-id'] && !values.sequence && !values.fixture && !values.salt,
     'Use the holdout commands or worker-input for these options');
   assert.deepEqual(positionals, ['evaluate']); assert(values.plan && values.trials, 'Plan and trials are required');
   assert(!(values['holdout-commitment'] || values['holdout-fixture'] || values['holdout-salt']) || values['runs-root'],
