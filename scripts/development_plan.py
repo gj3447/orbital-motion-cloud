@@ -16,16 +16,22 @@ VOCAB = "https://gj3447.github.io/orbital_motion_cloud/development-plan/v1/"
 MP = "https://gj3447.github.io/orbital_motion_cloud/memory-plan/v1/"
 COMMON = {"id", "type", "label", "authority"}
 BINDING_COUNTS = ("comparedRequests", "originalMatches", "runnerChangeMatches", "metadataControlMatches")
+RETAINED_CAPACITY_FIELDS = ("retainedBytes", "retainedLimitBytes", "reservedBytes",
+                            "requestBytes", "reclaimShortfallBytes")
+SOURCE_PROJECTION_FIELDS = ("label", "authority", "sourceStatus", "observedOn", "path", "locator",
+                            "quote", "command", "result", "sha256", "freshnessSeconds",
+                            "registryRepository", "mainModuleRevision", *BINDING_COUNTS, *RETAINED_CAPACITY_FIELDS)
 FIELDS = {
  "prov:SoftwareAgent": set(),
  "Owner": {"repository"},
- "SourceArtifact": {"sourceKind","sourceStatus","path","sha256","bytes","locator","quote","command","observedOn","result","freshnessSeconds",*BINDING_COUNTS},
+ "SourceArtifact": {"sourceKind","sourceStatus","path","sha256","bytes","locator","quote","command","observedOn","result","freshnessSeconds","registryRepository","mainModuleRevision",*BINDING_COUNTS,*RETAINED_CAPACITY_FIELDS},
  "DefinitionElement": {"elementKind","developmentScope","derivedFrom"},
  "ExistingWork": {"graphPath","externalPlan","externalIds","identityMerge"},
  "WorkItem": {"status","relationshipStatus","ordinal","assignedTo","dependsOn","realizes","delegatesTo","evidence","derivedFrom","attributedTo","executionClass","targetPaths","inputContract","expectsOutput","requiresOutput","acceptance","budget","onFailure","stopWhen","userDecision","implementationUnits"},
  "ImplementationUnit": {"implementsWork","unitOwner","unitDependsOn","implementationStatus","targetPaths","completion","evidence","attributedTo"},
  "ResolutionPath": {"forWork","addresses","goalStep","evidence","attributedTo","pathState"},
  "ResolutionStep": {"assignedTo","requiresStep","stepKind","stepState","decisionFor","completion","evidence","proof","attributedTo"},
+ "RepositoryHandoff": {"relatedWork","ownerRepository","expectedModuleRevision","stepState","completion","evidence","proof","attributedTo"},
  "OutputContract": {"status","expectedProducer","assignedTo","requiredFields"},
  "AcceptanceCriterion": {"status","successCondition","negativeCases"},
  "CompetencyQuestion": {"sparql","expectedIds"},
@@ -41,6 +47,7 @@ REFS = {"assignedTo":"Owner","dependsOn":"WorkItem","realizes":"DefinitionElemen
  "expectedProducer":"WorkItem","workItems":"WorkItem","derivedFrom":"SourceArtifact","attributedTo":"prov:SoftwareAgent","owner":"Owner",
  "implementationUnits":"ImplementationUnit","implementsWork":"WorkItem","unitOwner":"Owner","unitDependsOn":"ImplementationUnit",
  "goalStep":"ResolutionStep","requiresStep":"ResolutionStep","proof":"SourceArtifact","decisionFor":"Blocker",
+ "relatedWork":"WorkItem",
  "blockedBy":"Blocker","verificationGaps":"Blocker","historicalBlockers":"Blocker","forWork":"WorkItem","addresses":"Blocker","conflictsWith":"SourceArtifact","actor":"Owner","decidedBy":"SourceArtifact",
  "diagnoses":"Blocker","comparisonEvidence":"SourceArtifact"}
 # A source keeps the authority of what it is; a label or summary never raises it.
@@ -54,12 +61,15 @@ BASIS_KINDS = {"REPRODUCED","OBSERVED_GATE","CAUSE_UNKNOWN","EVIDENCE_GAP","DECI
 TIME_SCOPES = {"AS_OF_RECORD","HISTORICAL_ONLY"}
 RESOLUTION_KINDS = {"TECHNICAL","USER_DECISION"}
 RESOLUTION_STATES = {"AVAILABLE","WAITING_USER","WAITING_OWNER","WAITING_RESOURCE","VERIFIED","EXHAUSTED"}
+HANDOFF_STATES = {"WAITING_OWNER","VERIFIED"}
 PATH_STATES = {"ACTIVE","HISTORICAL"}
 OPTION_STATUS = {"RECOMMENDED","ALTERNATIVE","NOT_RECOMMENDED","EXCLUDED"}
 def require(ok, message):
  if not ok: raise ValueError(message)
 def many(value):
  return value if isinstance(value,list) else [value]
+def source_projection(source):
+ return {field: source[field] for field in SOURCE_PROJECTION_FIELDS if field in source}
 def unique_object(pairs):
  result={}
  for k,v in pairs:
@@ -186,6 +196,27 @@ def model_check(model):
    require(n.get("status")=="NOT_EVALUATED" and n.get("negativeCases") and n.get("successCondition"),"Unmeasured acceptance")
   if kind=="ExistingWork":
    require(n.get("identityMerge") is False and n.get("externalIds") and isinstance(n.get("externalPlan"),str),"Existing work reference")
+  if kind=="RepositoryHandoff":
+   related=n.get("relatedWork")
+   require(isinstance(related,list) and related,"Repository handoff related work")
+   require(isinstance(n.get("ownerRepository"),str) and re.fullmatch(r"https://[A-Za-z0-9.-]+/[A-Za-z0-9._~!$&'()*+,;=:@%/-]+",n["ownerRepository"]),
+           "Repository handoff owner repository")
+   require(isinstance(n.get("expectedModuleRevision"),str) and re.fullmatch(r"[a-f0-9]{40}",n["expectedModuleRevision"]),
+           "Repository handoff expected module revision")
+   require(n.get("stepState") in HANDOFF_STATES and isinstance(n.get("completion"),str) and n["completion"].strip(),
+           "Repository handoff state or completion")
+   require(isinstance(n.get("evidence"),list) and len(n["evidence"]) >= 2 and n.get("attributedTo"),
+           "Repository handoff evidence")
+   if n["stepState"] == "VERIFIED":
+    proof=n.get("proof")
+    require(proof in n["evidence"] and nodes[proof]["authority"] != "USER_PRIMARY" and
+            nodes[proof]["sourceKind"] == "LIVE_OBSERVATION" and nodes[proof]["sourceStatus"] == "POINT_IN_TIME" and
+            nodes[proof].get("registryRepository") == n["ownerRepository"] and
+            nodes[proof].get("mainModuleRevision") == n["expectedModuleRevision"],
+            "Verified repository handoff proof")
+   else:
+    require("proof" not in n,"Pending repository handoff proof")
+   used_sources.update(n["evidence"])
   if kind=="SourceArtifact":
    status=n.get("sourceStatus")
    if any(key in n for key in BINDING_COUNTS):
@@ -202,13 +233,33 @@ def model_check(model):
     require(n["sourceKind"]=="LIVE_OBSERVATION" and n["sourceStatus"]=="POINT_IN_TIME" and
             type(n["freshnessSeconds"]) is int and n["freshnessSeconds"]>0,
             "Freshness applies only to a point-in-time observation")
+   registry_fields = {field for field in ("registryRepository", "mainModuleRevision") if field in n}
+   if registry_fields:
+    require(registry_fields == {"registryRepository", "mainModuleRevision"} and
+            n.get("sourceKind") == "LIVE_OBSERVATION" and n.get("sourceStatus") == "POINT_IN_TIME" and
+            isinstance(n["registryRepository"],str) and re.fullmatch(r"https://[A-Za-z0-9.-]+/[A-Za-z0-9._~!$&'()*+,;=:@%/-]+",n["registryRepository"]) and
+            isinstance(n["mainModuleRevision"],str) and re.fullmatch(r"[a-f0-9]{40}",n["mainModuleRevision"]),
+            "Repository pin observation contract")
+   retained_present = [field for field in RETAINED_CAPACITY_FIELDS if field in n]
+   if retained_present:
+    require(set(retained_present) == set(RETAINED_CAPACITY_FIELDS),
+            "Retained capacity fields require one complete retained-capacity observation")
+    require(n.get("sourceKind") == "LIVE_OBSERVATION" and n.get("sourceStatus") == "POINT_IN_TIME" and
+            n.get("freshnessSeconds") == 300, "Retained capacity needs the five-minute live census TTL")
+    require(all(type(n[field]) is int and n[field] >= 0 for field in RETAINED_CAPACITY_FIELDS),
+            "Retained capacity values must be nonnegative integers")
+    used = n["retainedBytes"] + n["reservedBytes"] + n["requestBytes"]
+    require(n["reclaimShortfallBytes"] == max(0, used - n["retainedLimitBytes"]),
+            "Retained capacity reclaim shortfall differs")
   if kind=="CompetencyQuestion":
    q=n.get("sparql","")
    require("SELECT" in q and not re.search(r"\b(SERVICE|FROM|LOAD|INSERT|DELETE|CREATE|CLEAR|DROP|MOVE|COPY|ADD)\b",q,re.I),"Read-only bounded SELECT required")
    require(isinstance(n.get("expectedIds"),list) and set(n["expectedIds"])<=nodes.keys(),"Question answers")
  diagnosis_profile="BlockerDiagnosis" in context
  resolution_profile={"ResolutionPath","ResolutionStep"} <= set(context)
+ handoff_profile="RepositoryHandoff" in context
  require(("ResolutionPath" in context)==("ResolutionStep" in context),"Resolution context is incomplete")
+ require(handoff_profile or not any(n["type"]=="RepositoryHandoff" for n in rows),"Repository handoff context missing")
  if not diagnosis_profile:
   require(not any(n["type"]=="BlockerDiagnosis" or "verificationGaps" in n or "historicalBlockers" in n for n in rows),
           "Diagnosis context missing")
@@ -480,7 +531,7 @@ def dataset(model):
  model_check(model)
  # No remote contexts, imports or SPARQL SERVICE are accepted by model_check.
  return Graph().parse(data=json.dumps(model),format="json-ld")
-def shape_check(data, shapes=ROOT/SHAPES, *, diagnosis_profile=True, resolution_profile=True):
+def shape_check(data, shapes=ROOT/SHAPES, *, diagnosis_profile=True, resolution_profile=True, handoff_profile=True):
  from rdflib import Graph,URIRef,RDF
  from rdflib.namespace import SH
  from pyshacl import validate
@@ -494,6 +545,8 @@ def shape_check(data, shapes=ROOT/SHAPES, *, diagnosis_profile=True, resolution_
  if not resolution_profile:
   targets.pop("resolutionPath");targets.pop("resolutionStep")
   schema.remove((URIRef(VOCAB+"ResolutionCoverageShape"),SH.targetClass,URIRef(MP+"WorkItem")))
+ if handoff_profile:
+  targets["handoff"]=len(set(data.subjects(RDF.type,URIRef(VOCAB+"RepositoryHandoff"))))
  require(all(targets.values()),"SHACL target coverage")
  conforms,_,report=validate(data,shacl_graph=schema,inference="none",advanced=False,do_owl_imports=False)
  return {"conforms":bool(conforms),"targets":targets,"triples":len(data),"report":str(report) if not conforms else None}
@@ -510,7 +563,8 @@ def questions(model, name=None):
 def check(model, root=ROOT):
  nodes=model_check(model);shapes=shape_check(
   dataset(model),diagnosis_profile="BlockerDiagnosis" in model["@context"],
-  resolution_profile={"ResolutionPath","ResolutionStep"} <= set(model["@context"]))
+  resolution_profile={"ResolutionPath","ResolutionStep"} <= set(model["@context"]),
+  handoff_profile="RepositoryHandoff" in model["@context"])
  require(shapes["conforms"],shapes["report"])
  return {"status":"PASS","scope":"LOCAL_PLAN_STRUCTURE_RDF_SHACL_EXACT_QUERY_ANSWERS_SOURCE_BYTES_DELEGATED_UIDS_ROLE_PATHS_AND_RECORDED_STATUS; observations are not re-read live","nodes":len(nodes),"shacl":shapes,
   "questions":len(questions(model)),"sources":verify_sources(model,root),"delegatedWork":verify_delegations(model,root),"roles":verify_roles(model,root),"execution":"NOT_STARTED","runtimeEffects":False}
@@ -549,7 +603,8 @@ def diagnose(model, name=None):
     row[key] = finding[key]
   row["evidence"] = [{key: nodes[src][key] for key in
                       ("id", "label", "sourceStatus", "authority", "observedOn", "path", "locator",
-                       "sha256", "command", "result", "quote", *BINDING_COUNTS) if key in nodes[src]}
+                       "sha256", "command", "result", "quote", *BINDING_COUNTS,
+                       *RETAINED_CAPACITY_FIELDS) if key in nodes[src]}
                      for src in finding["evidence"]]
   return row
 
@@ -565,9 +620,9 @@ def diagnose(model, name=None):
  return {"schema": "omc-blocker-diagnosis/1", "scope": "RECORDED_DIAGNOSES", "items": items}
 
 
-def resolutions(model, name=None):
+def resolutions(model, name=None, nodes=None):
  """Project the proposed AND/OR paths and the next actionable steps in a recorded plan."""
- nodes = model_check(model)
+ nodes = model_check(model) if nodes is None else nodes
  require("ResolutionPath" in model["@context"], "This plan revision predates resolution paths; use diagnose")
  works = sorted((n for n in nodes.values() if n["type"] == "WorkItem"), key=lambda n: n["ordinal"])
  if name is not None:
@@ -603,9 +658,7 @@ def resolutions(model, name=None):
  def collect_sources(ids):
   for uid in ids:
    if uid not in sources:
-    src = nodes[uid]
-    sources[uid] = {k: src[k] for k in ("label", "authority", "sourceStatus", "observedOn",
-                                         "path", "locator", "quote", "result", "sha256", "freshnessSeconds") if k in src}
+    sources[uid] = source_projection(nodes[uid])
 
  for path in sorted((n for n in nodes.values() if n["type"] == "ResolutionPath"), key=lambda n: n["id"]):
   if path["forWork"] not in by_work:
@@ -649,6 +702,76 @@ def resolutions(model, name=None):
  return {"schema": "omc-resolution-paths/1", "scope": "RECORDED_PLAN", "runtimeEffects": False,
          "latestObservationDate": max((s["observedOn"] for s in sources.values() if "observedOn" in s), default=None),
          "frontier": frontier, "items": items, "steps": steps, "sources": sources}
+
+def repository_handoffs(model, related_work=None, nodes=None):
+ """Return pending cross-repository graph registration separately from execution paths."""
+ nodes = model_check(model) if nodes is None else nodes
+ requested = set(related_work) if related_work is not None else None
+ rows = []
+ for handoff in sorted((node for node in nodes.values() if node["type"] == "RepositoryHandoff"), key=lambda node: node["id"]):
+  if handoff["stepState"] == "VERIFIED" or requested is not None and not requested.intersection(handoff["relatedWork"]):
+   continue
+  rows.append({"id": handoff["id"], "label": handoff["label"], "state": handoff["stepState"],
+               "relatedWork": handoff["relatedWork"], "ownerRepository": handoff["ownerRepository"],
+               "expectedModuleRevision": handoff["expectedModuleRevision"],
+               "completion": handoff["completion"], "evidence": handoff["evidence"]})
+ return rows
+
+def remaining(model, name=None):
+ """List each unfinished step once while preserving its active-path alternatives."""
+ nodes = model_check(model)
+ resolved = resolutions(model, name, nodes)
+ works = {node["id"]: node for node in nodes.values() if node["type"] == "WorkItem"}
+ remaining_steps = {}
+ work_items = []
+
+ for item in resolved["items"]:
+  work = works[item["work"]]
+  paths = []
+  for path in item["paths"]:
+   step_ids = [uid for uid in path["steps"]
+               if resolved["steps"][uid]["state"] not in {"VERIFIED", "EXHAUSTED"}]
+   paths.append({"id": path["id"], "label": path["label"], "addresses": path["addresses"],
+                 "goal": path["goal"], "stepIds": step_ids})
+   for uid in step_ids:
+    step = resolved["steps"][uid]
+    row = remaining_steps.setdefault(uid, {"id": uid, "label": step["label"], "state": step["state"],
+                                            "kind": step["kind"], "owner": step["owner"],
+                                            "requires": step["requires"], "unmet": step["unmet"],
+                                            "passCondition": step["passCondition"], "evidence": step["evidence"],
+                                            "workItems": [], "paths": []})
+    if item["work"] not in {value["id"] for value in row["workItems"]}:
+     row["workItems"].append({"id": item["work"], "label": item["label"]})
+    if path["id"] not in {value["id"] for value in row["paths"]}:
+     row["paths"].append({"id": path["id"], "label": path["label"],
+                          "addresses": path["addresses"], "goal": path["goal"]})
+  conditions = [{"id": condition["id"], "label": condition["label"], "relation": condition["relation"],
+                 "clearWhen": condition["clearWhen"], "pathIds": condition["paths"]}
+                for condition in item["conditions"]]
+  work_items.append({"id": item["work"], "label": item["label"], "dependsOn": work["dependsOn"],
+                     "acceptance": item["acceptance"], "conditions": conditions, "paths": paths})
+
+ def readiness(step):
+  if step["unmet"]:
+   return "WAITING_DEPENDENCY"
+  if step["state"] == "AVAILABLE":
+   return "READY"
+  return step["state"]
+
+ rows = sorted(remaining_steps.values(), key=lambda value: value["id"])
+ for row in rows:
+  row["readiness"] = readiness(row)
+ groups = {state: [row["id"] for row in rows if row["readiness"] == state]
+           for state in ("READY", "WAITING_USER", "WAITING_OWNER", "WAITING_RESOURCE", "WAITING_DEPENDENCY")}
+ handoffs = repository_handoffs(model, {item["id"] for item in work_items}, nodes)
+ source_ids = {source for row in rows for source in row["evidence"]}
+ source_ids.update(source for handoff in handoffs for source in handoff["evidence"])
+ sources = {uid: source_projection(nodes[uid]) for uid in sorted(source_ids)}
+ return {"schema": "omc-development-remaining/1",
+         "scope": "RECORDED_PLAN_AND_ACTIVE_RESOLUTION_PATHS; no live execution or authority",
+         "runtimeEffects": False, "latestObservationDate": resolved["latestObservationDate"],
+         "groups": groups, "workItems": work_items, "steps": rows, "sources": sources,
+         "repositoryHandoffs": handoffs}
 
 
 def development(model):
@@ -694,7 +817,7 @@ def development(model):
 
 def main():
  parser=argparse.ArgumentParser(description=__doc__)
- parser.add_argument("command",choices=["check","query","show","status","development","diagnose","resolve","export"])
+ parser.add_argument("command",choices=["check","query","show","status","development","diagnose","resolve","remaining","export"])
  parser.add_argument("name",nargs="?")
  parser.add_argument("--graph",type=Path,default=ROOT/GRAPH)
  args=parser.parse_args();model=load(args.graph)
@@ -703,6 +826,7 @@ def main():
  elif args.command=="status":value=status(model)
  elif args.command=="diagnose":value=diagnose(model,args.name)
  elif args.command=="resolve":value=resolutions(model,args.name)
+ elif args.command=="remaining":value=remaining(model,args.name)
  elif args.command=="development":value=development(model)
  elif args.command=="show":
   nodes=model_check(model);require(NS+str(args.name) in nodes,"Unknown node");value=nodes[NS+args.name]

@@ -164,6 +164,19 @@
   "decisionFor": {
    "@id": "dp:decisionFor",
    "@type": "@id"
+  },
+  "RepositoryHandoff": "dp:RepositoryHandoff",
+  "relatedWork": {
+   "@id": "dp:relatedWork",
+   "@type": "@id"
+  },
+  "ownerRepository": {
+   "@id": "dp:ownerRepository",
+   "@type": "@id"
+  },
+  "registryRepository": {
+   "@id": "dp:registryRepository",
+   "@type": "@id"
   }
  },
  "@graph": [
@@ -2546,7 +2559,7 @@
    "authority": "SECONDARY_AI",
    "observes": "urn:omc:development-plan:d03",
    "progress": "PARTIAL",
-   "observedOn": "2026-11-26",
+   "observedOn": "2026-11-29",
    "summary": "일반 sha256-stdin 작업의 출력 검증·회수를 포함한 두 표본의 중앙값을 실제 세 번째 Windows 작업 계획이 사용했고, 종료·동일 ID replay·reconcile을 확인했다. 고정 HOH campaign의 현재 성공 verifier·collector 표본은 0이며, EOF와 stage-cap timeout을 성공 단계 시간으로 수용하지 않는다. 일반 외부 archive와 비동기 verifier 인계는 부분 구현이다.",
    "evidence": [
     "urn:omc:development-plan:source:mobility-doc",
@@ -2633,12 +2646,14 @@
    "authority": "SECONDARY_AI",
    "observes": "urn:omc:development-plan:d06",
    "progress": "NOT_STARTED",
-   "observedOn": "2026-11-26",
-   "summary": "네 조건 scorer와 run·tool·model·hidden evaluator 영수증 결속 검사는 구현했다. 현재 등록 worker에는 동일 고정 workload에서 네 조건 모두의 모델 사용과 숨긴 평가 영수증을 제공하는 경로가 없어 실제 cohort는 INCOMPLETE다.",
+   "observedOn": "2026-11-29",
+   "summary": "네 조건의 회차·도구 노출과 외부 모델·채점 영수증을 연결하는 작업기를 격리 검증했다. 실물 실험은 HOH의 비공개 과제 commitment, 호환 모델·작업기, 토큰 예산과 독립 평가자 입력을 기다린다.",
    "evidence": [
     "urn:omc:development-plan:source:plan-doc",
     "urn:omc:development-plan:source:validation-doc",
-    "urn:omc:development-plan:source:obs-d06-four-condition-contract-20261126"
+    "urn:omc:development-plan:source:obs-d06-four-condition-contract-20261126",
+    "urn:omc:development-plan:source:d06-execute-trial-adapter-20261129",
+    "urn:omc:development-plan:source:private-holdout-reveal-20261129"
    ],
    "blockedBy": [],
    "verificationGaps": [
@@ -2874,7 +2889,7 @@
    "addresses": [
     "urn:omc:development-plan:blocker:d01-d05-next-campaign"
    ],
-   "goalStep": "urn:omc:development-plan:resolution-step:d01-d05-new-campaign-readback",
+   "goalStep": "urn:omc:development-plan:resolution-step:d01-compare-memory-outcomes",
    "evidence": [
     "urn:omc:development-plan:source:d01-fixed-campaign-outcomes-20261129"
    ],
@@ -3091,7 +3106,7 @@
    "addresses": [
     "urn:omc:development-plan:blocker:d01-d05-next-campaign"
    ],
-   "goalStep": "urn:omc:development-plan:resolution-step:d01-d05-new-campaign-readback",
+   "goalStep": "urn:omc:development-plan:resolution-step:d05-compare-physical-routes",
    "evidence": [
     "urn:omc:development-plan:source:d01-fixed-campaign-outcomes-20261129"
    ],
@@ -3146,9 +3161,10 @@
    "requiresStep": [],
    "stepKind": "TECHNICAL",
    "stepState": "WAITING_OWNER",
-   "completion": "HOH owner가 npm ci --offline 600초 TimeoutExpired를 재현 가능한 stage-cap 결함으로 분리하고, 성공·실패 구분이나 기존 3 GiB·입력 hash·profile pin을 낮추지 않는 수정안과 새 계약의 시간 상한을 제시한다. 이 단계는 ID 발급·제출을 하지 않는다.",
+   "completion": "HOH가 후보 5218e8b를 검토하고 채택할 작업기의 해시, 오프라인 설치와 후속 검사가 공유할 1,200초 마감, 종료 상태 기록 방식을 확정한다.",
    "evidence": [
-    "urn:omc:development-plan:source:d01-fixed-campaign-outcomes-20261129"
+    "urn:omc:development-plan:source:d01-fixed-campaign-outcomes-20261129",
+    "urn:omc:development-plan:source:dev01-deadline-candidates-20261129"
    ],
    "attributedTo": "urn:omc:agent:codex"
   },
@@ -3163,7 +3179,7 @@
    ],
    "stepKind": "USER_DECISION",
    "stepState": "WAITING_USER",
-   "completion": "사용자 원문이 수정 stage cap, input hash·profile pin, 새 고정 ID, 회차별·누적 시간과 3 GiB 한도를 별도 campaign으로 명시 승인한다. 기존 -01/-02 또는 소진된 2,400초 승인은 연장하지 않는다.",
+   "completion": "HOH가 과거 두 ID와 겹치지 않는 새 ID 두 개, 회차당 3 GiB·최대 1,200초, 누적 최대 2,400초, 고정 입력과 작업기 판본에 대한 사용자 결정을 원문으로 보존한다. 원래 캠페인의 남은 시간은 새 승인에 합산하지 않는다.",
    "evidence": [
     "urn:omc:development-plan:source:d01-fixed-campaign-outcomes-20261129"
    ],
@@ -3179,7 +3195,7 @@
    "authority": "SECONDARY_AI",
    "assignedTo": "urn:omc:memory-plan:owner:omc",
    "requiresStep": [
-    "urn:omc:development-plan:resolution-step:d01-d05-new-fixed-budget"
+    "urn:omc:development-plan:resolution-step:d01-d05-bind-new-profile"
    ],
    "stepKind": "TECHNICAL",
    "stepState": "WAITING_RESOURCE",
@@ -3292,11 +3308,11 @@
    "authority": "SECONDARY_AI",
    "assignedTo": "urn:omc:memory-plan:owner:omc",
    "requiresStep": [
-    "urn:omc:development-plan:resolution-step:d03-async-contract"
+    "urn:omc:development-plan:resolution-step:d03-two-eligible-attempts"
    ],
    "stepKind": "TECHNICAL",
    "stepState": "WAITING_RESOURCE",
-   "completion": "완전한 단계 증거와 동일 판본 표본만 다음 선택에 사용하고 누락·실패·겹침은 보류 사유로 남긴다.",
+   "completion": "후속 launch plan이 적격 두 표본의 조정자 경과 시간 중앙값을 estimated_external_phase_seconds로 읽고 어떤 표본을 사용했는지 확인한다. 두 표본이 없으면 INSUFFICIENT_SAMPLES로 남긴다.",
    "evidence": [
     "urn:omc:development-plan:source:obs-d03-lifecycle-20261126",
     "urn:omc:development-plan:source:tgf-resolution-literature-20261128",
@@ -3334,7 +3350,7 @@
    "requiresStep": [],
    "stepKind": "USER_DECISION",
    "stepState": "WAITING_USER",
-   "completion": "사용자 원문이 고정 WSL ID, 최대 1,200초, 10 TEST_CREDIT의 시험 회차를 승인한다.",
+   "completion": "HOH가 WSL의 d04-test-credit-20261126-01 한 회, 최대 1,200초·10 TEST_CREDIT 시험 계약에 대한 사용자 원문을 확인한다.",
    "evidence": [
     "urn:omc:development-plan:source:request"
    ],
@@ -3521,9 +3537,10 @@
    "requiresStep": [],
    "stepKind": "USER_DECISION",
    "stepState": "WAITING_USER",
-   "completion": "공개 자료, 참여자의 신뢰·실행·철회 범위 또는 공개 보류를 사용자가 직접 결정하고 원문을 D07 계약에 연결한다. 실제 공개는 해당 범위에서 별도 판정한다.",
+   "completion": "사용자가 METAHUMO 참여자에게 합성 예시의 세 필드(참여자·작업·상태)를 제공할지 보류할지, 참여 기기의 신뢰·위임·철회 범위를 지정한다. DW 실제 입력·주소·키는 보호한다.",
    "evidence": [
-    "urn:omc:development-plan:source:metahumo-p2p-definition"
+    "urn:omc:development-plan:source:metahumo-p2p-definition",
+    "urn:omc:development-plan:source:plan-doc"
    ],
    "attributedTo": "urn:omc:agent:codex",
    "decisionFor": [
@@ -3691,13 +3708,13 @@
   {
    "id": "urn:omc:development-plan:resolution-step:d08-user-decision",
    "type": "ResolutionStep",
-   "label": "D08 공존·대체와 공유 KG 발행의 사용자 결정",
+   "label": "D08 두 정의의 관계 선택",
    "authority": "SECONDARY_AI",
    "assignedTo": "urn:omc:memory-plan:owner:omc",
    "requiresStep": [],
    "stepKind": "USER_DECISION",
    "stepState": "WAITING_USER",
-   "completion": "사용자가 공존·대체·추가 검토와 공유 KG 반영·보류를 구분해 정하고 변경안에 원문을 연결한다. 별도 승인 없이 발행하지 않는다.",
+   "completion": "사용자가 두 정의의 공존, 대체 또는 관계 판정 보류를 선택하고 어떤 주장·판본에 적용하는지 원문으로 남긴다.",
    "evidence": [
     "urn:omc:development-plan:source:request"
    ],
@@ -3709,12 +3726,10 @@
   {
    "id": "urn:omc:development-plan:question:resolution-frontier",
    "type": "CompetencyQuestion",
-   "label": "모든 선행 해결 단계가 끝나지 않은 현재 실행 가능한 해결 단계는?",
+   "label": "활성 해결 경로에서 모든 선행 단계가 검증되어 바로 작업할 수 있는 단계는?",
    "authority": "SECONDARY_AI",
    "sparql": "PREFIX dp: <https://gj3447.github.io/orbital_motion_cloud/development-plan/v1/> SELECT DISTINCT ?id WHERE { ?path a dp:ResolutionPath ; dp:goalStep/dp:requiresStep* ?id . FILTER NOT EXISTS { ?path dp:pathState \"HISTORICAL\" } ?id a dp:ResolutionStep ; dp:stepState \"AVAILABLE\" . FILTER NOT EXISTS { ?id dp:requiresStep ?required . ?required dp:stepState ?state . FILTER(?state != \"VERIFIED\") } }",
-   "expectedIds": [
-    "urn:omc:development-plan:resolution-step:d06-holdout-protocol"
-   ]
+   "expectedIds": []
   },
   {
    "id": "urn:omc:development-plan:question:resolution-decisions",
@@ -3727,7 +3742,9 @@
     "urn:omc:development-plan:resolution-step:d04-user-budget",
     "urn:omc:development-plan:resolution-step:d05-root-approval",
     "urn:omc:development-plan:resolution-step:d07-user-scope",
-    "urn:omc:development-plan:resolution-step:d08-user-decision"
+    "urn:omc:development-plan:resolution-step:d08-user-decision",
+    "urn:omc:development-plan:resolution-step:d02-retained-cleanup-scope",
+    "urn:omc:development-plan:resolution-step:d08-publication-decision"
    ]
   },
   {
@@ -3737,7 +3754,8 @@
    "authority": "SECONDARY_AI",
    "sparql": "PREFIX dp: <https://gj3447.github.io/orbital_motion_cloud/development-plan/v1/> SELECT DISTINCT ?id WHERE { ?a a dp:ResolutionPath ; dp:forWork ?work ; dp:addresses ?id . ?b a dp:ResolutionPath ; dp:forWork ?work ; dp:addresses ?id . FILTER(?a != ?b) FILTER NOT EXISTS { ?a dp:pathState \"HISTORICAL\" } FILTER NOT EXISTS { ?b dp:pathState \"HISTORICAL\" } }",
    "expectedIds": [
-    "urn:omc:development-plan:blocker:wsl-refresh-rollout"
+    "urn:omc:development-plan:blocker:wsl-refresh-rollout",
+    "urn:omc:development-plan:blocker:wsl-retained-capacity"
    ]
   },
   {
@@ -4163,7 +4181,7 @@
    "assignedTo": "urn:omc:memory-plan:owner:hoh",
    "requiresStep": [],
    "stepKind": "TECHNICAL",
-   "stepState": "AVAILABLE",
+   "stepState": "WAITING_OWNER",
    "completion": "HOH owner가 실제 미노출 과제, 호환 worker·모델 판본, 회차별 token/실행 예산, 독립 평가자와 그 영수증 접근을 제공하고 결과 관측 전에 commitment·순서를 고정한다. OMC는 현재 보유한 adapter만으로 이 owner 입력·예산·실물 호출을 만들거나 효능을 판정할 수 없다.",
    "evidence": [
     "urn:omc:development-plan:source:obs-d06-four-condition-contract-20261126",
@@ -4200,7 +4218,8 @@
    "assignedTo": "urn:omc:memory-plan:owner:omc",
    "requiresStep": [
     "urn:omc:development-plan:resolution-step:d08-user-decision",
-    "urn:omc:development-plan:resolution-step:d08-mapping-package"
+    "urn:omc:development-plan:resolution-step:d08-mapping-package",
+    "urn:omc:development-plan:resolution-step:d08-publication-decision"
    ],
    "stepKind": "TECHNICAL",
    "stepState": "AVAILABLE",
@@ -4374,7 +4393,12 @@
    "freshnessSeconds": 300,
    "locator": ".local/ops/wsl-bootstrap-20261129-02/{native-readback-before,census,replay,native-readback-after}.json",
    "command": "cluster_owner.query(windows-metahumo-wsl); observer census-retained --approval wsl-retained-bootstrap-20261129; observer show-retained-census; launch plan hoh-feedback-browser --on windows-metahumo-wsl --memory 2G",
-   "result": "07:51–07:53 UTC. owner active=0, policy_sha256=2bda6142…, retained_bytes=35,020,446,837, retained_limit_bytes=34,359,738,368, reserved_disk_bytes=0. 같은 policy의 2 GiB HOH plan은 Retained owner storage budget으로 BLOCKED였다. 승인 ID wsl-retained-bootstrap-20261129의 60초·100만 항목 계측은 17.388초 뒤 ENTRY_LIMIT로 INCOMPLETE가 되었고 retained cache를 발행하지 않았다. 같은 ID readback은 같은 terminal record를 반환했다. owner 표본은 5분 TTL 안의 policy·owner·reservation에만 admission 근거다."
+   "result": "07:51–07:53 UTC. owner active=0, policy_sha256=2bda6142…, retained_bytes=35,020,446,837, retained_limit_bytes=34,359,738,368, reserved_disk_bytes=0. 같은 policy의 2 GiB HOH plan은 Retained owner storage budget으로 BLOCKED였다. 승인 ID wsl-retained-bootstrap-20261129의 60초·100만 항목 계측은 17.388초 뒤 ENTRY_LIMIT로 INCOMPLETE가 되었고 retained cache를 발행하지 않았다. 같은 ID readback은 같은 terminal record를 반환했다. owner 표본은 5분 TTL 안의 policy·owner·reservation에만 admission 근거다.",
+   "retainedBytes": 35020446837,
+   "retainedLimitBytes": 34359738368,
+   "reservedBytes": 0,
+   "requestBytes": 2147483648,
+   "reclaimShortfallBytes": 2808192117
   },
   {
    "id": "urn:omc:development-plan:source:d06-execute-trial-adapter-20261129",
@@ -4409,7 +4433,8 @@
    "authority": "SECONDARY_AI",
    "assignedTo": "urn:omc:memory-plan:owner:omc",
    "requiresStep": [
-    "urn:omc:development-plan:resolution-step:d02-complete-retained-sample"
+    "urn:omc:development-plan:resolution-step:d02-complete-retained-sample",
+    "urn:omc:development-plan:resolution-step:d02-retained-cleanup-scope"
    ],
    "stepKind": "TECHNICAL",
    "stepState": "WAITING_OWNER",
@@ -4452,6 +4477,217 @@
    "observedOn": "2026-11-29",
    "command": "proxmox-scratch run (prepare-runtime / Debian prepare --refresh-index / check-runtime / prepare-dependencies --offline-only); cli.py launch --catalog <고정 scratch 후보> plan 및 run --from-plan (d01-feedback-scratch-20261126-01)",
    "result": "16개 Debian archive를 검증해 private runtime에 설치했다. 오프라인 브라우저·폰트 canary 101ef043d28340a3832b6e05322cb23f와 backend offline npm 9e0b5c6a361f430983613968c4c5a7e2는 모두 종료 0·반납. Node·Chromium·한글 폰트·Playwright lock 해시는 11월 22일 WSL과 평가 VM 성공 기록과 각각 일치했다. 별도 카탈로그에서 HOH archive 4f6aea7a…의 dev-01 프로필을 등록하고 실제 3 GiB RAM·swap 0·2 GiB 디스크로 입장했다. 첫 고정 ID -01은 08:59:25~08:59:33 UTC, receipt 93917e74085442af8e04f376d98fde7d, 7.972055초·종료 2. 378바이트 입력은 정상 저장됐지만 verifier 전 JSON EOF로 실패했다. 같은 관리 경로의 합성 40바이트 재현도 입력 0, 업무 산출물·지급은 없었다. 원래 카탈로그는 수정하지 않았다."
+  },
+  {
+   "id": "urn:omc:development-plan:source:dev01-deadline-candidates-20261129",
+   "type": "SourceArtifact",
+   "label": "HOH 검증기와 OMC 실행 연결의 로컬 후보 판본",
+   "authority": "SECONDARY_AI",
+   "sourceKind": "LIVE_OBSERVATION",
+   "sourceStatus": "POINT_IN_TIME",
+   "observedOn": "2026-11-29",
+   "locator": "HOH 5218e8b1f2a7836c147863a9ecb6dcb0537035bd · OMC 000302ccfeec1dadd4816b256d88bcea32c5d4f2",
+   "command": "git rev-parse 000302c / git -C ../HOH rev-parse 5218e8b",
+   "result": "HOH 후보 작업기의 SHA-256은 5f48b61f664afa2183714a07ed18bc39de92f08a63bcf2acefce3ac65ce7d5e8이다. OMC 후보는 같은 마감 시각을 전달하고 새 캠페인과 발급 ID를 대조한다. 이 판본들은 로컬 수정안이다."
+  },
+  {
+   "id": "urn:omc:development-plan:source:tgf-hub-main-pin-20261129",
+   "type": "SourceArtifact",
+   "label": "인역강 본류에 등록된 연구 모듈 판본",
+   "authority": "SECONDARY_AI",
+   "sourceKind": "LIVE_OBSERVATION",
+   "sourceStatus": "POINT_IN_TIME",
+   "observedOn": "2026-11-29",
+   "locator": "THE_GREAT_FLOW c61ad124f5d44c29a0fb756c2533817d17b14028 · graph/research-modules.json",
+   "command": "git -C ../THE_GREAT_FLOW show main:graph/research-modules.json / git -C ../THE_GREAT_FLOW status --short -- graph/research-modules.json",
+   "result": "omc-executor-rollout의 ACTIVE 등록은 74f7f20b2d27a24e44c81d57804f497a5517b85f이다. 모듈 등록 파일에는 스테이지와 작업 사본에 각각 변경이 있다.",
+   "registryRepository": "https://github.com/gj3447/the-great-flow",
+   "mainModuleRevision": "74f7f20b2d27a24e44c81d57804f497a5517b85f"
+  },
+  {
+   "id": "urn:omc:development-plan:source:tgf-hub-candidate-pin-20261129",
+   "type": "SourceArtifact",
+   "label": "인역강 통합 후보와 연구 모듈 체크아웃의 판본",
+   "authority": "SECONDARY_AI",
+   "sourceKind": "LIVE_OBSERVATION",
+   "sourceStatus": "POINT_IN_TIME",
+   "observedOn": "2026-11-29",
+   "locator": "THE_GREAT_FLOW 5b2b86a7ee789fe05be676fc0b23924d02bfb5ac · research:module:ac101851-d39b-4878-ba33-d54692c743c8",
+   "command": "git -C ../THE_GREAT_FLOW show 5b2b86a:graph/research-modules.json / git rev-parse HEAD in omc-executor-rollout",
+   "result": "통합 후보의 ACTIVE 등록과 연구 모듈 HEAD는 b957a2628cff62ab32c5fd794463b503854bae2d에 일치한다."
+  },
+  {
+   "id": "urn:omc:development-plan:handoff:tgf-campaign-research-pin",
+   "type": "RepositoryHandoff",
+   "label": "인역강 본류에 D01·D05 연구 모듈 판본 통합",
+   "authority": "SECONDARY_AI",
+   "relatedWork": [
+    "urn:omc:development-plan:d01",
+    "urn:omc:development-plan:d05"
+   ],
+   "ownerRepository": "https://github.com/gj3447/the-great-flow",
+   "stepState": "WAITING_OWNER",
+   "completion": "인역강 소유자가 같은 등록의 동시 편집을 조정한 뒤 본류에서 합의한 모듈 판본을 다시 읽는다. 그 판본의 연구 질의가 D01·D05 각 경로에 연결된 연구 분야 네 개를 반환해야 한다.",
+   "evidence": [
+    "urn:omc:development-plan:source:tgf-hub-main-pin-20261129",
+    "urn:omc:development-plan:source:tgf-hub-candidate-pin-20261129"
+   ],
+   "attributedTo": "urn:omc:agent:codex",
+   "expectedModuleRevision": "b957a2628cff62ab32c5fd794463b503854bae2d"
+  },
+  {
+   "id": "urn:omc:development-plan:resolution-step:d01-d05-bind-new-profile",
+   "type": "ResolutionStep",
+   "label": "승인된 새 캠페인을 dev-01 실행 프로필에 연결",
+   "authority": "SECONDARY_AI",
+   "assignedTo": "urn:omc:memory-plan:owner:omc",
+   "requiresStep": [
+    "urn:omc:development-plan:resolution-step:d01-d05-new-fixed-budget"
+   ],
+   "stepKind": "TECHNICAL",
+   "stepState": "WAITING_OWNER",
+   "completion": "OMC가 후보 000302c 또는 채택한 후속 판본에서 HOH가 승인받아 발급한 ID와 입력·작업기 해시를 대조한다. 원래 두 ID를 재사용하지 않고 3 GiB·1,200초 한도와 같은 호스트의 마감 전달을 확인한다.",
+   "evidence": [
+    "urn:omc:development-plan:source:dev01-deadline-candidates-20261129",
+    "urn:omc:development-plan:source:d01-fixed-campaign-outcomes-20261129"
+   ],
+   "attributedTo": "urn:omc:agent:codex"
+  },
+  {
+   "id": "urn:omc:development-plan:resolution-step:d01-compare-memory-outcomes",
+   "type": "ResolutionStep",
+   "label": "같은 HOH 작업의 메모리 전후 측정과 입장 판정",
+   "authority": "SECONDARY_AI",
+   "assignedTo": "urn:omc:memory-plan:owner:omc",
+   "requiresStep": [
+    "urn:omc:development-plan:resolution-step:d01-d05-new-campaign-readback"
+   ],
+   "stepKind": "TECHNICAL",
+   "stepState": "WAITING_RESOURCE",
+   "completion": "메모리 계획 w11에서 같은 HOH 입력·자원 조건의 전후 결과를 확인한다. 입장 판정, cgroup 최고치·OOM·PSI, 작업 결과와 반납을 실행 ID에 연결한다. 실패나 표본 부족은 판정 보류 사유로 남긴다.",
+   "evidence": [
+    "urn:omc:development-plan:source:memory-plan-doc",
+    "urn:omc:development-plan:source:d01-fixed-campaign-outcomes-20261129"
+   ],
+   "attributedTo": "urn:omc:agent:codex"
+  },
+  {
+   "id": "urn:omc:development-plan:resolution-step:d05-compare-physical-routes",
+   "type": "ResolutionStep",
+   "label": "dev-01과 기준 물리 경로의 이득 비교",
+   "authority": "SECONDARY_AI",
+   "assignedTo": "urn:omc:memory-plan:owner:omc",
+   "requiresStep": [
+    "urn:omc:development-plan:resolution-step:d01-d05-new-campaign-readback"
+   ],
+   "stepKind": "TECHNICAL",
+   "stepState": "WAITING_RESOURCE",
+   "completion": "서로 다른 물리 호스트가 같은 입력·검사·예산으로 낸 성공 결과를 사전에 고정한 비교 규칙으로 평가한다. 음수 또는 문턱 미달도 기록하고 기준선 유지 여부를 판정한다. 부족한 표본은 미확인으로 남긴다.",
+   "evidence": [
+    "urn:omc:development-plan:source:mobility-doc",
+    "urn:omc:development-plan:source:d01-fixed-campaign-outcomes-20261129"
+   ],
+   "attributedTo": "urn:omc:agent:codex"
+  },
+  {
+   "id": "urn:omc:development-plan:resolution-step:d02-fresh-capacity-readback",
+   "type": "ResolutionStep",
+   "label": "새 WSL 보관량 표본으로 2 GiB가 들어가는지 확인",
+   "authority": "SECONDARY_AI",
+   "assignedTo": "urn:omc:memory-plan:owner:omc",
+   "requiresStep": [
+    "urn:omc:development-plan:resolution-step:d02-complete-retained-sample"
+   ],
+   "stepKind": "TECHNICAL",
+   "stepState": "WAITING_RESOURCE",
+   "completion": "소유자 정상 운영 중 나온 같은 정책의 5분 이내 완전한 표본으로 2 GiB 요청과 현재 예약량을 넣어 plan을 읽는다. FITS가 완료 조건이다. 별도의 정리 작업을 시작하지 않는다.",
+   "evidence": [
+    "urn:omc:development-plan:source:wsl-retained-census-20261129"
+   ],
+   "attributedTo": "urn:omc:agent:codex"
+  },
+  {
+   "id": "urn:omc:development-plan:resolution:d02-capacity-readback",
+   "type": "ResolutionPath",
+   "label": "정상 운영 중 확보된 공간을 새 표본에서 확인",
+   "authority": "SECONDARY_AI",
+   "forWork": "urn:omc:development-plan:d02",
+   "addresses": [
+    "urn:omc:development-plan:blocker:wsl-retained-capacity"
+   ],
+   "goalStep": "urn:omc:development-plan:resolution-step:d02-fresh-capacity-readback",
+   "evidence": [
+    "urn:omc:development-plan:source:wsl-retained-census-20261129"
+   ],
+   "attributedTo": "urn:omc:agent:codex"
+  },
+  {
+   "id": "urn:omc:development-plan:resolution-step:d02-retained-cleanup-scope",
+   "type": "ResolutionStep",
+   "label": "WSL에서 회수할 재생 가능 자료의 범위 결정",
+   "authority": "SECONDARY_AI",
+   "assignedTo": "urn:omc:memory-plan:owner:omc",
+   "requiresStep": [],
+   "stepKind": "USER_DECISION",
+   "stepState": "WAITING_USER",
+   "completion": "직접 정리를 선택할 경우, 소유자 정책상 재생 가능한 성공 CI 자료의 회수 범위에 대한 사용자 원문을 확보한다. 실행 영수증과 결과·입력 참조를 보존한다. 07:51 표본의 부족량은 2,808,192,117바이트였으며 실제 필요한 양은 새 표본으로 정한다.",
+   "evidence": [
+    "urn:omc:development-plan:source:wsl-retained-census-20261129"
+   ],
+   "attributedTo": "urn:omc:agent:codex",
+   "decisionFor": [
+    "urn:omc:development-plan:blocker:wsl-retained-capacity"
+   ]
+  },
+  {
+   "id": "urn:omc:development-plan:resolution-step:d03-two-eligible-attempts",
+   "type": "ResolutionStep",
+   "label": "D03 시간 예측에 적격인 서로 다른 성공 표본 두 건 확보",
+   "authority": "SECONDARY_AI",
+   "assignedTo": "urn:omc:memory-plan:owner:omc",
+   "requiresStep": [
+    "urn:omc:development-plan:resolution-step:d03-async-contract"
+   ],
+   "stepKind": "TECHNICAL",
+   "stepState": "WAITING_RESOURCE",
+   "completion": "동일 프로그램·작업기·archive·물리 경로에서 서로 다른 두 시도의 입력, archive 전달, verifier, collector와 반환 증거를 대조한다. 같은 ID 재조회, 미완료 단계, 실패 실행은 표본에서 제외한다.",
+   "evidence": [
+    "urn:omc:development-plan:source:async-scratch-plan-consumer-20261129",
+    "urn:omc:development-plan:source:d01-fixed-campaign-outcomes-20261129"
+   ],
+   "attributedTo": "urn:omc:agent:codex"
+  },
+  {
+   "id": "urn:omc:development-plan:resolution-step:d08-publication-decision",
+   "type": "ResolutionStep",
+   "label": "D08 공유 KG 발행 여부 선택",
+   "authority": "SECONDARY_AI",
+   "assignedTo": "urn:omc:memory-plan:owner:omc",
+   "requiresStep": [],
+   "stepKind": "USER_DECISION",
+   "stepState": "WAITING_USER",
+   "completion": "사용자가 공유 KG 발행 또는 발행 보류를 독립적으로 선택한다. 발행을 원하면 대상 주장과 판본을 특정한다. 정의 관계를 선택한 것만으로 발행하지 않는다.",
+   "evidence": [
+    "urn:omc:development-plan:source:plan-doc",
+    "urn:omc:development-plan:source:definition-graph"
+   ],
+   "attributedTo": "urn:omc:agent:codex",
+   "decisionFor": [
+    "urn:omc:development-plan:blocker:d08-decision"
+   ]
+  },
+  {
+   "id": "urn:omc:development-plan:question:shared-pending-steps",
+   "type": "CompetencyQuestion",
+   "label": "둘 이상의 개발 항목이 함께 기다리는 미완료 해결 단계는?",
+   "authority": "SECONDARY_AI",
+   "sparql": "PREFIX dp: <https://gj3447.github.io/orbital_motion_cloud/development-plan/v1/> SELECT DISTINCT ?id WHERE { ?p a dp:ResolutionPath ; dp:forWork ?w ; dp:goalStep/dp:requiresStep* ?id . ?q a dp:ResolutionPath ; dp:forWork ?v ; dp:goalStep/dp:requiresStep* ?id . FILTER(?w != ?v) FILTER NOT EXISTS { ?p dp:pathState \"HISTORICAL\" } FILTER NOT EXISTS { ?q dp:pathState \"HISTORICAL\" } ?id dp:stepState ?s . FILTER(?s NOT IN (\"VERIFIED\", \"EXHAUSTED\")) }",
+   "expectedIds": [
+    "urn:omc:development-plan:resolution-step:d01-d05-stage-cap-correction",
+    "urn:omc:development-plan:resolution-step:d01-d05-new-fixed-budget",
+    "urn:omc:development-plan:resolution-step:d01-d05-bind-new-profile",
+    "urn:omc:development-plan:resolution-step:d01-d05-new-campaign-readback"
+   ]
   }
  ]
 }

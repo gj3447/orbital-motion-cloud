@@ -27,11 +27,14 @@ class DevelopmentPlanTests(unittest.TestCase):
   by_blocker={b["id"]:b for b in work["conditions"]}
   self.assertGreaterEqual(len(by_blocker[p.NS+"blocker:wsl-refresh-rollout"]["paths"]),3)
   capacity=p.NS+"blocker:wsl-retained-capacity"
-  self.assertEqual(by_blocker[capacity]["paths"],[p.NS+"resolution:d02-capacity-recovery"])
+  self.assertEqual(set(by_blocker[capacity]["paths"]),{p.NS+"resolution:d02-capacity-"+name for name in ("readback","recovery")})
   self.assertEqual({path["id"] for path in work["historicalPaths"]},{p.NS+"resolution:d02-approved-census",p.NS+"resolution:d02-retained-observation"})
   choices={path["id"].removeprefix(p.NS+"resolution:"):path for path in work["paths"]}
   budget=p.NS+"resolution-step:d02-retained-budget"
   self.assertNotIn(budget, choices["d02-capacity-recovery"]["steps"])
+  cleanup=p.NS+"resolution-step:d02-retained-cleanup-scope"
+  self.assertIn(cleanup,choices["d02-capacity-recovery"]["waitingOn"])
+  self.assertNotIn(cleanup,choices["d02-capacity-readback"]["steps"])
   self.assertFalse(choices["d02-capacity-recovery"]["goalVerified"])
   self.assertNotIn("d02-approved-census",choices)
   self.assertEqual(work["historicalPaths"][0]["pathState"],"HISTORICAL")
@@ -125,12 +128,25 @@ class DevelopmentPlanTests(unittest.TestCase):
   next(n for n in model["@graph"] if n["id"]==p.NS+"resolution:memory-repeat")["pathState"]="ACTIVE"
   with self.assertRaisesRegex(ValueError,"historical blocker"):p.model_check(model)
 
+ def test_shared_campaign_has_distinct_measurement_goals_and_scoped_decisions(self):
+  uid=lambda name:p.NS+"resolution-step:"+name
+  shared=uid("d01-d05-new-campaign-readback")
+  for work,goal in (("d01","d01-compare-memory-outcomes"),("d05","d05-compare-physical-routes")):
+   path=next(r for r in p.resolutions(self.model,work)["items"][0]["paths"] if r["id"]==p.NS+"resolution:"+work+"-next-campaign")
+   self.assertEqual(path["goal"],uid(goal))
+   self.assertIn(shared,self.node("resolution-step:"+goal)["requiresStep"])
+   self.assertFalse(path["goalVerified"])
+  d08=p.resolutions(self.model,"d08")
+  relation,publication=uid("d08-user-decision"),uid("d08-publication-decision")
+  self.assertCountEqual(d08["frontier"]["WAITING_USER"],[relation,publication])
+  self.assertCountEqual(d08["steps"][uid("d08-record-definition")]["unmet"],[relation,publication])
+
  def test_real_plan_has_exact_answers_and_is_not_execution(self):
   result=p.check(self.model)
   self.assertEqual(result["status"],"PASS")
-  self.assertEqual(result["shacl"]["targets"],{"work":8,"implementation":5,"definition":13,"existing":3,"role":5,"observation":9,"blocker":17,"diagnosis":17,"resolutionPath":18,"resolutionStep":42,"option":5})
+  self.assertEqual(result["shacl"]["targets"],{"work":8,"implementation":5,"definition":13,"existing":3,"role":5,"observation":9,"blocker":17,"diagnosis":17,"resolutionPath":19,"resolutionStep":49,"option":5,"handoff":1})
   self.assertEqual({k:result["roles"][k] for k in ("roles","externalWorks","externalPaths")},{"roles":5,"externalWorks":29,"externalPaths":20})
-  self.assertEqual(result["questions"],24)
+  self.assertEqual(result["questions"],25)
   self.assertEqual(result["delegatedWork"],12)
   self.assertEqual(result["execution"],"NOT_STARTED")
   self.assertFalse(result["runtimeEffects"])
@@ -212,7 +228,7 @@ class DevelopmentPlanTests(unittest.TestCase):
  def test_blocker_diagnosis_questions_and_negative_cases(self):
   result=p.check(self.model)
   self.assertEqual(result["shacl"]["targets"]["diagnosis"],17)
-  self.assertEqual(result["questions"],24)
+  self.assertEqual(result["questions"],25)
   nodes=p.model_check(self.model)
   diagnoses=[n for n in nodes.values() if n["type"]=="BlockerDiagnosis"]
   by_basis={}

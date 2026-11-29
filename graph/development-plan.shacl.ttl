@@ -83,6 +83,38 @@ dp:SourceShape a sh:NodeShape ; sh:targetClass mp:SourceArtifact ;
  sh:property [ sh:path dp:observedOn ; sh:maxCount 1 ; sh:datatype xsd:date ] ;
  sh:property [ sh:path dp:sha256 ; sh:maxCount 1 ; sh:pattern "^[a-f0-9]{64}$" ] .
 
+dp:RetainedCapacitySourceShape a sh:NodeShape ;
+ sh:targetSubjectsOf dp:retainedBytes, dp:retainedLimitBytes, dp:reservedBytes,
+                     dp:requestBytes, dp:reclaimShortfallBytes ;
+ sh:class mp:SourceArtifact ;
+ sh:property [ sh:path dp:sourceKind ; sh:minCount 1 ; sh:maxCount 1 ; sh:hasValue "LIVE_OBSERVATION" ] ;
+ sh:property [ sh:path dp:sourceStatus ; sh:minCount 1 ; sh:maxCount 1 ; sh:hasValue "POINT_IN_TIME" ] ;
+ sh:property [ sh:path dp:freshnessSeconds ; sh:minCount 1 ; sh:maxCount 1 ; sh:datatype xsd:integer ; sh:hasValue 300 ] ;
+ sh:property [ sh:path dp:retainedBytes ; sh:minCount 1 ; sh:maxCount 1 ; sh:datatype xsd:integer ; sh:minInclusive 0 ] ;
+ sh:property [ sh:path dp:retainedLimitBytes ; sh:minCount 1 ; sh:maxCount 1 ; sh:datatype xsd:integer ; sh:minInclusive 0 ] ;
+ sh:property [ sh:path dp:reservedBytes ; sh:minCount 1 ; sh:maxCount 1 ; sh:datatype xsd:integer ; sh:minInclusive 0 ] ;
+ sh:property [ sh:path dp:requestBytes ; sh:minCount 1 ; sh:maxCount 1 ; sh:datatype xsd:integer ; sh:minInclusive 0 ] ;
+ sh:property [ sh:path dp:reclaimShortfallBytes ; sh:minCount 1 ; sh:maxCount 1 ; sh:datatype xsd:integer ; sh:minInclusive 0 ] ;
+ sh:sparql [
+  sh:prefixes dp:DiagnosisPrefixes ;
+  sh:message "Retained capacity fields must be absent together or form a five-minute complete census." ;
+  sh:select """SELECT $this WHERE {
+   $this dp:retainedBytes ?used ; dp:retainedLimitBytes ?limit ;
+    dp:reservedBytes ?reserved ; dp:requestBytes ?request ;
+    dp:reclaimShortfallBytes ?shortfall .
+   FILTER(?shortfall != IF((?used + ?reserved + ?request) > ?limit,
+                           (?used + ?reserved + ?request - ?limit), 0))
+  }""" ] .
+
+dp:RepositoryPinSourceShape a sh:NodeShape ;
+ sh:targetSubjectsOf dp:registryRepository, dp:mainModuleRevision ;
+ sh:property [ sh:path dp:registryRepository ; sh:minCount 1 ; sh:maxCount 1 ; sh:nodeKind sh:IRI ;
+               sh:pattern "^https://[A-Za-z0-9.-]+/[A-Za-z0-9._~!$&'()*+,;=:@%/-]+$" ] ;
+ sh:property [ sh:path dp:mainModuleRevision ; sh:minCount 1 ; sh:maxCount 1 ;
+               sh:pattern "^[a-f0-9]{40}$" ] ;
+ sh:property [ sh:path dp:sourceKind ; sh:hasValue "LIVE_OBSERVATION" ; sh:maxCount 1 ] ;
+ sh:property [ sh:path dp:sourceStatus ; sh:hasValue "POINT_IN_TIME" ; sh:maxCount 1 ] .
+
 dp:BindingComparisonShape a sh:NodeShape ;
  sh:targetSubjectsOf dp:comparedRequests, dp:originalMatches, dp:runnerChangeMatches, dp:metadataControlMatches ;
  sh:class mp:SourceArtifact ;
@@ -306,6 +338,37 @@ dp:ResolutionCoverageShape a sh:NodeShape ; sh:targetClass mp:WorkItem ;
   sh:select """SELECT $this WHERE {
    ?ob dp:observes $this ; (dp:blockedBy|dp:verificationGaps) ?blocker .
    FILTER NOT EXISTS { ?path a dp:ResolutionPath ; dp:forWork $this ; dp:addresses ?blocker }
+  }""" ] .
+
+dp:RepositoryHandoffShape a sh:NodeShape ; sh:targetClass dp:RepositoryHandoff ;
+ sh:property [ sh:path rdfs:label ; sh:minCount 1 ; sh:maxCount 1 ; sh:minLength 1 ] ;
+ sh:property [ sh:path dp:authority ; sh:hasValue "SECONDARY_AI" ; sh:maxCount 1 ] ;
+ sh:property [ sh:path dp:relatedWork ; sh:minCount 1 ; sh:class mp:WorkItem ] ;
+ sh:property [ sh:path dp:ownerRepository ; sh:minCount 1 ; sh:maxCount 1 ; sh:nodeKind sh:IRI ;
+               sh:pattern "^https://[A-Za-z0-9.-]+/[A-Za-z0-9._~!$&'()*+,;=:@%/-]+$" ] ;
+ sh:property [ sh:path dp:expectedModuleRevision ; sh:minCount 1 ; sh:maxCount 1 ;
+               sh:pattern "^[a-f0-9]{40}$" ] ;
+ sh:property [ sh:path dp:stepState ; sh:minCount 1 ; sh:maxCount 1 ;
+               sh:in ( "WAITING_OWNER" "VERIFIED" ) ] ;
+ sh:property [ sh:path dp:completion ; sh:minCount 1 ; sh:maxCount 1 ; sh:minLength 1 ] ;
+ sh:property [ sh:path mp:evidence ; sh:minCount 2 ; sh:class mp:SourceArtifact ] ;
+ sh:property [ sh:path dp:proof ; sh:maxCount 1 ; sh:class mp:SourceArtifact ] ;
+ sh:property [ sh:path prov:wasAttributedTo ; sh:minCount 1 ; sh:maxCount 1 ; sh:class prov:SoftwareAgent ] ;
+ sh:or ( [ sh:property [ sh:path dp:stepState ; sh:hasValue "WAITING_OWNER" ] ;
+           sh:property [ sh:path dp:proof ; sh:maxCount 0 ] ]
+         [ sh:property [ sh:path dp:stepState ; sh:hasValue "VERIFIED" ] ;
+           sh:property [ sh:path dp:proof ; sh:minCount 1 ] ] ) ;
+ sh:sparql [
+  sh:prefixes dp:DiagnosisPrefixes ;
+  sh:message "Verified repository handoff proof must re-read the matching owner registry and expected module revision." ;
+  sh:select """SELECT $this WHERE {
+   $this dp:stepState "VERIFIED" ; dp:ownerRepository ?owner ;
+         dp:expectedModuleRevision ?expected .
+   FILTER NOT EXISTS {
+    $this dp:proof ?proof ; mp:evidence ?proof .
+    ?proof dp:registryRepository ?owner ; dp:mainModuleRevision ?expected ;
+           dp:sourceKind "LIVE_OBSERVATION" ; dp:sourceStatus "POINT_IN_TIME" .
+   }
   }""" ] .
 
 dp:RouteOptionShape a sh:NodeShape ; sh:targetClass dp:RouteOption ;
