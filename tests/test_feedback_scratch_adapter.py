@@ -152,6 +152,60 @@ class ScratchFeedbackAdapterTests(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, "Choose --id"):
                 adapter.main(["run-live", "--id", self.run_id, "--id-from-input", "--node", "host:dev-01"])
 
+    def test_deadline_campaign_refuses_the_exhausted_20261126_budget_before_ledger_use(self):
+        campaign = {"schema": "hoh-feedback-scratch-campaign/1", "budget": "d01-scratch-memory-20261126",
+                    "run_id": self.run_id, "archive_sha256": "a" * 64, "node": "host:dev-01",
+                    "memory_bytes": 3 * 1024**3, "timeout_seconds": 1200}
+        with self.assertRaisesRegex(ValueError, "20261126"):
+            adapter.deadline_campaign_binding(self.root, campaign, fixture=True)
+
+    def test_deadline_parent_never_extends_the_adapter_entry_cap(self):
+        with patch.dict(os.environ, {"OMC_FEEDBACK_PARENT_DEADLINE_MONOTONIC": "1301"}, clear=False):
+            with self.assertRaisesRegex(ValueError, "cannot extend"):
+                adapter.deadline_parent_monotonic(100.0, 1200)
+        with patch.dict(os.environ, {"OMC_FEEDBACK_PARENT_DEADLINE_MONOTONIC": "850"}, clear=False):
+            self.assertEqual(adapter.deadline_parent_monotonic(100.0, 1200), (850.0, True))
+        with patch.dict(os.environ, {}, clear=True):
+            self.assertEqual(adapter.deadline_parent_monotonic(100.0, 1200), (1300.0, False))
+
+    def test_deadline_live_executes_fixture_with_fixed_bindings_and_default_run_live_is_unchanged(self):
+        self.worker.write_text(self.worker.read_text().replace(
+            'result={"schema":"hoh-feedback-cluster-result/1",',
+            'result={"deadline_env":{k:os.environ.get(k) for k in ("OMC_FEEDBACK_DEV01_OFFLINE_STAGE_DEADLINE","OMC_FEEDBACK_PARENT_DEADLINE_MONOTONIC")},"schema":"hoh-feedback-cluster-result/1",'))
+        probe = self.root / "deadline-probe"; probe.mkdir()
+        first = adapter.package_stage(probe, self.run_id, self.metadata, self.emit, self.worker)
+        rule = {"archive": first["archive_sha256"], "seconds": 1200, "attempts": 1, "perNode": 1, "node": "dev-01"}
+        campaign = {"schema": "hoh-feedback-scratch-campaign/1", "budget": adapter.DEV01_OFFLINE_DEADLINE_BUDGET,
+                    "run_id": self.run_id, "archive_sha256": first["archive_sha256"], "node": "host:dev-01",
+                    "memory_bytes": 3 * 1024**3, "timeout_seconds": 1200}
+        raw = adapter.encoded({"schema": "omc-feedback-scratch-input/1", "run_id": self.run_id, "campaign": campaign})
+        class Controller:
+            def package(controller_self, mode):
+                self.assertEqual(mode, "verify")
+                return self.metadata, {}, self.emit
+        hoh_root = self.root / "deadline-hoh"; (hoh_root / "scripts").mkdir(parents=True)
+        worker = hoh_root / "scripts" / "feedback-cluster-worker.py"; worker.write_bytes(self.worker.read_bytes())
+        cache = self.root / "deadline-cache"; cache.mkdir()
+        artifacts = self.root / ("reservation-" + "4" * 32) / "artifacts"; artifacts.mkdir(parents=True)
+        with patch.object(adapter, "managed_scratch_state", return_value=self.state), \
+                patch.object(adapter, "deadline_campaign_binding", return_value=(Controller(), rule)), \
+                patch.object(adapter, "runtime_preflight", return_value={"status": "READY"}), \
+                patch.object(adapter, "DEV01_OFFLINE_DEADLINE_WORKER_SHA256", sha(worker.read_bytes())), \
+                patch.dict(os.environ, {"STORAGE_PROJECT_CACHE": str(cache), "STORAGE_ARTIFACT_DIR": str(artifacts)}, clear=False):
+            value = adapter.run_live_dev01_offline_deadline(hoh_root, self.run_id, raw, fixture=True)
+        self.assertEqual(value["status"], "SUCCEEDED")
+        task = json.loads((self.state / self.run_id / "result.json").read_text())
+        self.assertEqual(task["deadline_env"]["OMC_FEEDBACK_DEV01_OFFLINE_STAGE_DEADLINE"], "1")
+        self.assertIsNotNone(task["deadline_env"]["OMC_FEEDBACK_PARENT_DEADLINE_MONOTONIC"])
+        with patch.object(adapter.sys, "stdin", SimpleNamespace(buffer=io.BytesIO(raw))), \
+                patch.object(adapter, "run_live_dev01_offline_deadline", return_value={"status": "SUCCEEDED"}) as deadline_live:
+            self.assertEqual(adapter.main(["run-live-dev01-offline-deadline", "--id", self.run_id]), 0)
+        self.assertEqual(deadline_live.call_args.args[1:], (self.run_id, raw))
+        with patch.object(adapter.sys, "stdin", SimpleNamespace(buffer=io.BytesIO(raw))), \
+                patch.object(adapter, "run_live", return_value={"status": "SUCCEEDED"}) as normal_live:
+            self.assertEqual(adapter.main(["run-live", "--id", self.run_id, "--node", "host:dev-01"]), 0)
+        self.assertNotIn("deadline_monotonic", normal_live.call_args.kwargs)
+
     @unittest.skipUnless((adapter.DEFAULT_HOH_ROOT / "scripts/feedback-cluster.py").is_file(),
                          "HOH campaign owner checkout is unavailable")
     def test_review_two_owner_issued_campaign_ids_and_reject_malformed_sibling(self):
