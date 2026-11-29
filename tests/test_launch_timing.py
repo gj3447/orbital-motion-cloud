@@ -129,6 +129,24 @@ class LaunchTimingTests(unittest.TestCase):
         return choose(c, "unit", base_plan(c), records,
                       input_sha256=hashlib.sha256(b"fixed").hexdigest(), input_present=True, now=time.time())
 
+    def test_measured_route_switch_uses_the_selected_owners_storage_preview(self):
+        from scripts.launch_timing import choose
+
+        c = catalog()
+        initial = base_plan(c)
+        self.assertEqual(initial["selected"], "worker-a")
+        for row in initial["candidates"]:
+            row["observation"]["retained_storage"] = {"status": (
+                "FITS" if row["node"] == "worker-a" else "NEEDS_OWNER_MEASUREMENT")}
+        initial["admission_preview"] = {"status": "PREVIEW_FITS"}
+        records = [record(c, "worker-a", 8), record(c, "worker-a", 10),
+                   record(c, "worker-b", 1), record(c, "worker-b", 2)]
+        result = choose(c, "unit", initial, records, input_sha256=launch.sha(b"fixed"),
+                        input_present=True, now=time.time())
+        self.assertEqual(result["selected"], "worker-b")
+        self.assertEqual(result["admission_preview"]["status"], "RECHECK_REQUIRED")
+        self.assertFalse(result["reservation_created"])
+
     def test_complete_matching_measurements_select_lower_median(self):
         c = catalog()
         records = [record(c, "worker-a", 8), record(c, "worker-a", 10),

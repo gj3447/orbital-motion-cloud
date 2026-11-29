@@ -30,7 +30,7 @@ python3 cli.py launch run sha256-stdin --id verified-input-01 --input ./input.bi
 - 모든 적격 후보에 서로 다른 표본이 두 건 이상 있어야 중앙 시간이 가장 짧은 후보를 고른다. 근거가 부족하면 기존 선택을 사용한다. 결과의 `timing_selection`에 경로별 표본과 사유가 남는다.
 - 자동 배정에서 최대 32개의 ID를 지정할 수 있다. `--on`이나 특정 노드의 `--prefer`는 별도 배정 방식이다. 현재의 권한·메모리·실행 파일·owner 입장 검사는 두 방식 모두에 적용한다.
 
-클러스터 후보의 `retained_storage`는 보관 중인 파일과 이미 약속한 디스크를 반영한 사전 조회다. 최근 5분 안의 소유자 표본으로 요청량을 수용하면 `FITS`, 공간이 모자라면 `BLOCKED`다. 현재 보관량을 확정할 수 없으면 `NEEDS_OWNER_MEASUREMENT`로 표시한다. 실제 입장 시에는 소유자가 잠금 안에서 다시 판단한다.
+클러스터 후보의 `retained_storage`는 보관 중인 파일과 이미 약속한 디스크를 반영한 사전 조회다. 최근 5분 안의 소유자 표본으로 요청량을 수용하면 `FITS`, 공간이 모자라면 `BLOCKED`다. 현재 보관량을 확정할 수 없으면 `NEEDS_OWNER_MEASUREMENT`로 표시한다. 이 경우 계획의 경로 상태는 `READY`일 수 있지만 `admission_preview.status`는 `RECHECK_REQUIRED`이며 디스크 입장이 확정된 뜻이 아니다. 실제 입장 시에는 소유자가 잠금 안에서 다시 판단한다.
 
 `next_action`이 `REFRESH_RETAINED`면 등록한 노드를 지정해 보관량을 갱신한 뒤 원래 계획을 다시 조회한다.
 

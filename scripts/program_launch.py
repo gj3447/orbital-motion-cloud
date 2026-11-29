@@ -515,6 +515,24 @@ def candidate_rank(c, row, prefer='auto'):
     return (row['node'] != prefer, -row['observation']['available_bytes'], row['node'])
 
 
+def admission_preview(selected):
+    """State what the read-only plan establishes about selected-owner storage."""
+    if selected is None:
+        return {'status': 'NO_SELECTED_ROUTE'}
+    storage = selected.get('observation', {}).get('retained_storage')
+    if not isinstance(storage, dict):
+        return {'status': 'NOT_REPORTED', 'scope': 'OWNER_RETAINED_STORAGE'}
+    storage_status = storage.get('status')
+    if storage_status == 'NEEDS_OWNER_MEASUREMENT':
+        return {'status': 'RECHECK_REQUIRED', 'scope': 'OWNER_RETAINED_STORAGE',
+                'reason': storage_status, 'next_action': storage.get('next_action')}
+    if storage_status == 'FITS':
+        return {'status': 'PREVIEW_FITS', 'scope': 'OWNER_RETAINED_STORAGE',
+                'next_action': 'OWNER_ADMISSION_RECHECK'}
+    return {'status': 'OWNER_ADMISSION_UNAVAILABLE', 'scope': 'OWNER_RETAINED_STORAGE',
+            'reason': storage_status}
+
+
 def plan(c, name, memory=None, on=None, prefer='auto', probe=observation, pinner=pin,
          admission_label='omc-program-launch'):
     require(name in c['programs'], 'Program not registered')
@@ -558,9 +576,11 @@ def plan(c, name, memory=None, on=None, prefer='auto', probe=observation, pinner
         if row['eligible'] and not 0 <= time.time() - row['observation']['at'] <= row['observation']['ttl']:
             row.update(eligible=False, reason='STALE_OBSERVATION')
     choices = sorted((x for x in rows if x['eligible']), key=lambda row: candidate_rank(c, row, prefer))
+    selected = choices[0] if choices else None
     return {'schema': 'omc-program-plan/1', 'program': name, 'catalog_sha256': digest(c), 'memory_bytes': memory,
-            'status': 'READY' if choices else 'WAITING', 'selected': choices[0]['node'] if choices else None,
+            'status': 'READY' if selected else 'WAITING', 'selected': selected['node'] if selected else None,
             'candidates': rows, 'reservation_created': False,
+            'admission_preview': admission_preview(selected),
             'selection_policy': 'DW_ONLY_PERSONAL_WORKER_THEN_LOCAL' if prefer == 'auto' else 'EXPLICIT_PREFERENCE'}
 
 

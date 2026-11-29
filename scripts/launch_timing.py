@@ -211,6 +211,8 @@ def choose(catalog, name, decision, records, *, input_sha256, input_present, now
                     else min(tied_rows, key=lambda row: launch.candidate_rank(catalog, row))["node"])
         reason = "MEASURED_TIE_DEFAULT_RANK"
     selection.update(applied=True, reason=reason)
+    selected_route = next(row for row in result["candidates"] if row["node"] == selected)
     result.update(selected=selected, selection_policy=policy,
+                  admission_preview=launch.admission_preview(selected_route),
                   timing_selection=selection)
     return result

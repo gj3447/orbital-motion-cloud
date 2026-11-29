@@ -304,6 +304,28 @@ class ClusterStorageAdmissionTests(unittest.TestCase):
         self.assertEqual(plan['selected'], 'eval')
         self.assertEqual(retained['status'], 'FITS')
         self.assertEqual(retained['requested_disk_bytes'], 4*GIB)
+        self.assertEqual(plan['admission_preview'], {
+            'status': 'PREVIEW_FITS', 'scope': 'OWNER_RETAINED_STORAGE',
+            'next_action': 'OWNER_ADMISSION_RECHECK'})
+
+    def test_launch_plan_keeps_route_ready_but_labels_unknown_retained_admission(self):
+        value = self.owner(time.time())
+        value.update(disk_request_version=1, max_run_bytes=8*GIB, disk_capacity_bytes=8*GIB,
+                     retained_bytes=None, retained_observation_age_seconds=301)
+        node = {**self.node(), 'adapter': 'cluster-job', 'authority': 'Dimension Walker',
+                'max_job_bytes': 4*GIB, 'reserve_bytes': 4*GIB, 'disk_request_version': 1,
+                'max_run_bytes': 8*GIB}
+        program = {'kind': 'batch', 'memory_bytes': 2*GIB, 'max_disk_bytes': 4*GIB,
+                   'profiles': {'eval': {'argv': ['/usr/bin/python3', '/owner.py', '--task', 'check'],
+                                         'cwd': '/state', 'executable_sha256': 'd'*64}}}
+        with patch.object(cluster_owner, 'query', return_value=value):
+            plan = launch.plan({'nodes': {'eval': node}, 'programs': {'check': program}}, 'check',
+                               probe=cluster_owner.observation, pinner=lambda *_: 'd'*64)
+        self.assertEqual((plan['status'], plan['selected'], plan['reservation_created']),
+                         ('READY', 'eval', False))
+        self.assertEqual(plan['admission_preview'], {
+            'status': 'RECHECK_REQUIRED', 'scope': 'OWNER_RETAINED_STORAGE',
+            'reason': 'NEEDS_OWNER_MEASUREMENT', 'next_action': 'OWNER_ADMISSION_RECHECK'})
 
     def test_preflight_uses_native_effective_disk_cap(self):
         value = self.owner(100)
