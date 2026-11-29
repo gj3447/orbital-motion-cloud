@@ -400,7 +400,7 @@ pathlib.Path(os.environ["OMC_CLUSTER_RESULT"]).write_text(json.dumps(result))
             self.assertEqual(held["status"], "INSUFFICIENT_SAMPLES")
             self.assertEqual(held["held_samples"][0]["reason"], "PROGRAM_BINDING_CHANGED")
 
-    def test_phase_timing_summary_keeps_waiting_gap_distinct_from_phase_medians(self):
+    def test_phase_timing_summary_keeps_unattributed_gap_distinct_from_phase_medians(self):
         phase_medians, gap = evidence.phase_timing_summary([
             {"phase_seconds": {"archive_stage": 1.0, "verifier": 2.0, "collector": 3.0},
              "coordinator_elapsed_seconds": 7.0},
@@ -414,6 +414,13 @@ pathlib.Path(os.environ["OMC_CLUSTER_RESULT"]).write_text(json.dumps(result))
                 {"phase_seconds": {"archive_stage": 1.0, "verifier": 1.0, "collector": 1.0},
                  "coordinator_elapsed_seconds": 2.0},
             ])
+
+    def test_component_medians_are_not_added_to_predict_total(self):
+        samples = [{"phase_seconds": dict(zip(evidence.PHASES, values)),
+                    "coordinator_elapsed_seconds": 9.0} for values in [(7, 1, 1), (1, 7, 1), (1, 1, 7)]]
+        components, gap = evidence.phase_timing_summary(samples)
+        self.assertEqual((sum(components.values()), gap), (3.0, 0.0))
+        self.assertEqual(evidence.statistics.median(s["coordinator_elapsed_seconds"] for s in samples), 9.0)
 
     def test_native_timing_reader_accepts_an_actual_adapter_stage_result(self):
         with tempfile.TemporaryDirectory() as temporary:
@@ -508,7 +515,7 @@ pathlib.Path(os.environ["OMC_CLUSTER_RESULT"]).write_text(json.dumps(result))
             self.assertNotIn("estimated_external_phase_breakdown_seconds", held)
             self.assertNotIn("estimated_external_phase_gap_seconds", held)
 
-    def test_deadline_timing_worker_uses_owner_literal_rule_or_holds_without_it(self):
+    def test_deadline_timing_worker_uses_the_owner_registry_and_pinned_adapter(self):
         with tempfile.TemporaryDirectory() as temporary:
             directory = Path(temporary).resolve()
             hoh = directory / "HOH"; scripts = hoh / "scripts"; scripts.mkdir(parents=True)
@@ -527,22 +534,34 @@ pathlib.Path(os.environ["OMC_CLUSTER_RESULT"]).write_text(json.dumps(result))
                     "archive": "a" * 64, "node": "dev-01", "runIds": run_ids,
                     "memoryBytes": 3 * 1024**3, "workerRevision": revision, "workerSha256": worker_sha}
             controller = scripts / "feedback-cluster.py"
-            controller.write_text("BUDGETS = " + repr({evidence.DEADLINE_SCRATCH_BUDGET: rule}) + "\n")
+            registry = {"d01-scratch-memory-20261126": {"archive":rule["archive"], "file":"original.json",
+                                                        "runIds":["original-one", "original-two"]},
+                        evidence.DEADLINE_SCRATCH_BUDGET: rule}
+            text = "BUDGETS = " + repr(registry) + "\n"
+            controller.write_text(text)
             campaign = {"schema": "hoh-feedback-scratch-campaign/1", "budget": evidence.DEADLINE_SCRATCH_BUDGET,
                         "run_id": run_ids[0], "archive_sha256": rule["archive"], "node": "host:dev-01",
                         "memory_bytes": 3 * 1024**3, "timeout_seconds": 1200}
-            profile = {"argv": ["adapter", "run-live-dev01-offline-deadline", "--id-from-input"],
-                       "executable_sha256": "a" * 64}
-            with patch.object(evidence, "DEADLINE_WORKER_REVISION", revision), \
-                    patch.object(evidence, "DEADLINE_WORKER_SHA256", worker_sha):
+            adapter = directory / "adapter.py"
+            adapter.write_text(f"DEV01_OFFLINE_DEADLINE_WORKER_REVISION = {revision!r}\n"
+                               f"DEV01_OFFLINE_DEADLINE_WORKER_SHA256 = {worker_sha!r}\n")
+            profile = {"argv": [str(adapter), "run-live-dev01-offline-deadline", "--id-from-input"],
+                       "executable_sha256": hashlib.sha256(adapter.read_bytes()).hexdigest()}
+            with patch.object(scratch, "DEFAULT_HOH_ROOT", hoh):
+                worker.write_bytes(b"shared checkout uses another revision")
                 binding = evidence.scratch_timing_worker_binding(profile, campaign, owner_root=hoh)
-            self.assertEqual(binding, {"mode": "DEADLINE_GIT_OBJECT", "worker_sha256": worker_sha,
-                                       "worker_revision": revision})
-            controller.write_text("BUDGETS = {}\n")
-            with patch.object(evidence, "DEADLINE_WORKER_REVISION", revision), \
-                    patch.object(evidence, "DEADLINE_WORKER_SHA256", worker_sha):
+                self.assertEqual(binding, {"mode": "DEADLINE_GIT_OBJECT", "worker_sha256": worker_sha,
+                                           "worker_revision": revision, "adapter_executable_sha256": profile["executable_sha256"],
+                                           "owner_controller_sha256": hashlib.sha256(controller.read_bytes()).hexdigest()})
+                with self.assertRaisesRegex(ValueError, "adapter bytes changed"):
+                    evidence.scratch_timing_worker_binding({**profile, "executable_sha256":"b"*64}, campaign, owner_root=hoh)
+                controller.write_text(text + "BUDGETS.pop(" + repr(evidence.DEADLINE_SCRATCH_BUDGET) + ")\n")
                 with self.assertRaisesRegex(ValueError, "unavailable"):
                     evidence.scratch_timing_worker_binding(profile, campaign, owner_root=hoh)
+                controller.write_text("BUDGETS = {}\n")
+                with self.assertRaisesRegex(ValueError, "unavailable"):
+                    evidence.scratch_timing_worker_binding(profile, campaign, owner_root=hoh)
+            worker.write_bytes(adopted)
             legacy = {"argv": ["adapter", "run-live", "--worker-sha256", worker_sha],
                       "executable_sha256": "a" * 64}
             self.assertEqual(evidence.scratch_timing_worker_binding(
@@ -581,7 +600,7 @@ pathlib.Path(os.environ["OMC_CLUSTER_RESULT"]).write_text(json.dumps(result))
                 return {"schema": "omc-program-plan/1", "program": "feedback-browser",
                         "memory_bytes": 3 * 1024**3, "status": "READY", "selected": "dev-01",
                         "candidates": [], "reservation_created": False}
-            with patch.object(evidence, "HOH_OWNER_ROOT", hoh), \
+            with patch.object(scratch, "DEFAULT_HOH_ROOT", hoh), patch.object(evidence, "HOH_OWNER_ROOT", hoh), \
                     patch.object(evidence.launch, "plan", side_effect=fresh_decision):
                 value = evidence.launch.plan_with_timing(
                     catalog, "feedback-browser", directory / "runs", (), target, on="dev-01",

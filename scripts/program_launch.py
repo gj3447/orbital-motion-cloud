@@ -1134,7 +1134,7 @@ def plan_with_timing(c, name, root, timing_runs, input_path=None, memory=None, o
                 'automatic_route_selection': 'NOT_PERFORMED',
                 'status': 'HOLD_WORKER_PIN_UNAVAILABLE',
                 'reason': str(error)[:200],
-                'next_action': 'REGISTER_THE_OWNER_DEADLINE_RULE_AND_RECHECK_THE_GIT_WORKER',
+                'next_action': 'RECHECK_REGISTERED_PROFILE_AND_OWNER_WORKER_PINS',
             }
         else:
             forecast = async_phase_evidence.next_native_scratch_timing(

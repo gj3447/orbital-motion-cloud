@@ -7,6 +7,7 @@ from __future__ import annotations
 
 import argparse
 import ast
+import re
 from datetime import datetime, timezone
 import hashlib
 import json
@@ -32,8 +33,7 @@ RECEIPT_CLOCK_SLOP_SECONDS = 1.0
 SCRATCH_RECEIPTS_ROOT = Path.home() / ".local" / "state" / "storage-guard" / "receipts"
 HOH_OWNER_ROOT = ROOT.parent / "HOH"
 DEADLINE_SCRATCH_BUDGET = "d01-offline-stage-deadline-20261129"
-DEADLINE_WORKER_REVISION = "83818a9ae67040bb8e3406a5062b540fdbc627c4"
-DEADLINE_WORKER_SHA256 = "3b5e184bbdabac0c64188d11d86f5cd4a4edf7a58b88f4fa4f9c79ca383e2911"
+
 
 
 def _digest(value, label):
@@ -58,27 +58,33 @@ def _timestamp(value, label):
     return parsed.astimezone(timezone.utc).timestamp()
 
 
-def _owner_budget_rules(owner_root):
-    root = Path(owner_root).absolute()
-    launch.require(root.is_dir() and not root.is_symlink() and root.resolve() == root,
-                   "HOH owner root is unavailable")
-    controller = root / "scripts" / "feedback-cluster.py"
-    launch.require(controller.is_file() and not controller.is_symlink() and controller.stat().st_size <= 1024 * 1024,
-                   "HOH controller is unavailable")
+def _literal_pins(path, names, *, expected_digest=None, maximum=512 * 1024):
+    """Read literal worker pins from the immutable registered adapter without running it."""
+    _, raw = _file_bytes(path, "Worker contract source", maximum)
+    if expected_digest is not None:
+        launch.require(launch.sha(raw) == expected_digest, "Registered timing adapter bytes changed")
     try:
-        tree = ast.parse(controller.read_text())
-    except (OSError, SyntaxError, UnicodeDecodeError) as error:
-        raise ValueError("HOH controller cannot be read") from error
-    values = []
-    for row in tree.body:
-        if isinstance(row, ast.Assign) and any(isinstance(target, ast.Name) and target.id == "BUDGETS"
-                                               for target in row.targets):
-            try:
-                values.append(ast.literal_eval(row.value))
-            except ValueError as error:
-                raise ValueError("HOH BUDGETS is not a literal owner rule") from error
-    launch.require(len(values) == 1 and isinstance(values[0], dict), "HOH BUDGETS is unavailable")
-    return root, values[0]
+        tree = ast.parse(raw)
+    except (SyntaxError, UnicodeDecodeError) as error:
+        raise ValueError("Worker contract source is unavailable") from error
+    pins = {}
+    for statement in tree.body:
+        if isinstance(statement, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)):
+            continue
+        # Refuse ambiguous or reassigned pins in this adapter ABI.
+        if isinstance(statement, ast.Assign) and len(statement.targets) == 1:
+            target = statement.targets[0]
+            if isinstance(target, ast.Name) and target.id in names:
+                launch.require(target.id not in pins, "Ambiguous worker contract declaration")
+                try:
+                    pins[target.id] = ast.literal_eval(statement.value)
+                except (ValueError, TypeError) as error:
+                    raise ValueError("Worker contract is not a literal declaration") from error
+                continue
+        if any(isinstance(expr, ast.Name) and expr.id in names for expr in ast.walk(statement)):
+            raise ValueError("Dynamic worker contract is unavailable to the read-only planner")
+    launch.require(set(pins) == set(names), "Worker contract declaration is unavailable")
+    return pins
 
 
 def scratch_timing_worker_binding(profile, campaign, *, owner_root=None):
@@ -93,44 +99,68 @@ def scratch_timing_worker_binding(profile, campaign, *, owner_root=None):
                    all(isinstance(value, str) for value in profile["argv"]) and
                    _digest_or_none(profile.get("executable_sha256")),
                    "Scratch profile is invalid")
-    argv = profile["argv"]
+    argv = []
+    for arg in profile["argv"]:
+        if arg.startswith(("--worker-sha256=", "--id=")):
+            argv.extend(arg.split("=", 1))
+        else:
+            argv.append(arg)
     launch.require(isinstance(campaign, dict) and campaign.get("schema") == "hoh-feedback-scratch-campaign/1",
                    "Scratch timing campaign is invalid")
-    if "run-live-dev01-offline-deadline" not in argv:
-        worker = Path(root).absolute() / "scripts" / "feedback-cluster-worker.py"
-        launch.require(worker.is_file() and not worker.is_symlink() and worker.stat().st_size <= 512 * 1024,
-                       "HOH checkout worker is unavailable")
-        raw = worker.read_bytes()
+    deadline_mode = "run-live-dev01-offline-deadline"
+    if deadline_mode not in argv:
+        _, raw = _file_bytes(Path(root) / "scripts/feedback-cluster-worker.py", "HOH checkout worker", 512 * 1024)
         worker_sha = launch.sha(raw)
         if "--worker-sha256" in argv:
             index = argv.index("--worker-sha256")
-            launch.require(index + 1 < len(argv) and argv[index + 1] == worker_sha,
+            launch.require(argv.count("--worker-sha256") == 1 and index + 1 < len(argv) and argv[index + 1] == worker_sha,
                            "Legacy scratch profile worker pin differs from the owner checkout")
         return {"mode": "CHECKOUT_WORKER", "worker_sha256": worker_sha}
-    launch.require(argv.count("run-live-dev01-offline-deadline") == 1 and "--id-from-input" in argv and
-                   campaign.get("budget") == DEADLINE_SCRATCH_BUDGET and
-                   campaign.get("node") == "host:dev-01" and campaign.get("memory_bytes") == 3 * 1024**3 and
-                   campaign.get("timeout_seconds") == 1200,
+
+    launch.require(argv[1:] in ([deadline_mode, "--id-from-input"], [deadline_mode, "--id", campaign.get("run_id")]) and
+                   campaign.get("budget") == DEADLINE_SCRATCH_BUDGET and campaign.get("node") == "host:dev-01" and
+                   campaign.get("memory_bytes") == 3 * 1024**3 and campaign.get("timeout_seconds") == 1200,
                    "Deadline scratch profile and campaign differ")
-    root, budgets = _owner_budget_rules(root)
+    root = Path(root).absolute()
+    # Use the same registered local owner interface as the executor. Merely
+    # parsing a dictionary literal would miss computed or withdrawn rules.
+    from .feedback_scratch_adapter import load_controller
+    try:
+        controller, owner_digest = load_controller(root)
+    except (ImportError, SyntaxError) as error:
+        raise ValueError("Registered HOH budget controller is unavailable") from error
+    budgets = getattr(controller, "BUDGETS", None)
+    launch.require(isinstance(budgets, dict), "HOH budget registry is unavailable")
     rule = budgets.get(DEADLINE_SCRATCH_BUDGET)
-    run_ids = rule.get("runIds") if isinstance(rule, dict) else None
-    launch.require(isinstance(rule, dict) and rule.get("archive") == campaign.get("archive_sha256") and
+    legacy = budgets.get("d01-scratch-memory-20261126")
+    launch.require(isinstance(rule, dict) and isinstance(legacy, dict), "Deadline campaign rule is unavailable")
+    run_ids, old_ids = rule.get("runIds"), legacy.get("runIds")
+    launch.require(rule.get("archive") == legacy.get("archive") == campaign.get("archive_sha256") and
+                   isinstance(rule.get("file"), str) and Path(rule["file"]).name == rule["file"] and
+                   rule["file"] != legacy.get("file") and rule["file"].endswith(".json") and
                    (rule.get("attempts"), rule.get("seconds"), rule.get("perNode"), rule.get("node")) ==
-                   (2, 2400, 2, "dev-01") and isinstance(run_ids, list) and len(run_ids) == 2 and
-                   len(set(run_ids)) == 2 and campaign.get("run_id") in run_ids and
-                   rule.get("memoryBytes") == 3 * 1024**3 and
-                   rule.get("workerRevision") == DEADLINE_WORKER_REVISION and
-                   rule.get("workerSha256") == DEADLINE_WORKER_SHA256,
-                   "Deadline campaign rule is unavailable or differs from the profile")
-    shown = subprocess.run(["git", "-C", str(root), "show",
-                            rule["workerRevision"] + ":scripts/feedback-cluster-worker.py"],
-                           capture_output=True, timeout=10, check=False)
+                   (2, 2400, 2, "dev-01") and isinstance(run_ids, list) and isinstance(old_ids, list) and
+                   all(isinstance(key, str) and launch.NAME.fullmatch(key) for key in run_ids + old_ids) and
+                   len(run_ids) == len(set(run_ids)) == len(old_ids) == len(set(old_ids)) == 2 and
+                   set(run_ids).isdisjoint(old_ids) and campaign.get("run_id") in run_ids and
+                   rule.get("memoryBytes") == 3 * 1024**3, "Deadline campaign rule differs from the profile")
+    pins = _literal_pins(argv[0], {"DEV01_OFFLINE_DEADLINE_WORKER_REVISION", "DEV01_OFFLINE_DEADLINE_WORKER_SHA256"},
+                         expected_digest=profile["executable_sha256"])
+    revision = rule.get("workerRevision")
+    worker_sha = rule.get("workerSha256")
+    launch.require(isinstance(revision, str) and re.fullmatch(r"[0-9a-f]{40}", revision) and
+                   revision == pins["DEV01_OFFLINE_DEADLINE_WORKER_REVISION"] and _digest_or_none(worker_sha) and
+                   worker_sha == pins["DEV01_OFFLINE_DEADLINE_WORKER_SHA256"],
+                   "Deadline worker pin differs between the profile and the owner rule")
+    try:
+        shown = subprocess.run(["git", "-C", str(root), "show", revision + ":scripts/feedback-cluster-worker.py"],
+                               capture_output=True, timeout=10, check=False)
+    except subprocess.TimeoutExpired as error:
+        raise ValueError("Deadline worker Git object read timed out") from error
     launch.require(shown.returncode == 0 and not shown.stderr and 0 < len(shown.stdout) <= 512 * 1024 and
-                   launch.sha(shown.stdout) == rule["workerSha256"],
-                   "Deadline worker Git object is unavailable or differs from the rule")
-    return {"mode": "DEADLINE_GIT_OBJECT", "worker_sha256": rule["workerSha256"],
-            "worker_revision": rule["workerRevision"]}
+                   launch.sha(shown.stdout) == worker_sha, "Deadline worker Git object is unavailable or differs from the rule")
+    return {"mode": "DEADLINE_GIT_OBJECT", "worker_sha256": worker_sha, "worker_revision": revision,
+            "owner_controller_sha256": owner_digest, "adapter_executable_sha256": profile["executable_sha256"]}
 
 
 def _digest_or_none(value):
@@ -527,11 +557,12 @@ def next_native_scratch_timing(samples, *, archive_sha256, worker_sha256, host_u
                 row["coordinator_elapsed_seconds"] for row in verified),
             "phase_seconds_median": phase_medians,
             "coordinator_phase_gap_seconds_median": gap_median,
+            "phase_summary_scope": "INDEPENDENT_COMPONENT_MEDIANS; gap is unattributed coordinator time",
             "next_action": "PASS_THIS_FIXED_SCOPE_TO_A_SEPARATE_PLANNER_CONSUMER"}
 
 
 def phase_timing_summary(samples):
-    """Summarize successful coordinator phases without treating gaps as work time."""
+    """Separate per-component medians from the median of end-to-end observations."""
     launch.require(isinstance(samples, list) and samples, "No successful coordinator samples")
     phase_medians = {}
     gaps = []
