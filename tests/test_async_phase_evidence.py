@@ -168,11 +168,16 @@ pathlib.Path(os.environ["OMC_CLUSTER_RESULT"]).write_text(json.dumps(result))
             "revision": "a" * 40,
         }))
         verifier_result = stage / "result.json"
+        artifact_digest = hashlib.sha256(b"x").hexdigest()
         verifier_result.write_text(json.dumps({
             "schema": "hoh-feedback-cluster-result/1", "state": "PASS",
             "archiveSha256": archive_sha256, "baseCommit": "a" * 40,
+            "artifacts": [{"name": "feedback-browser.json", "bytes": 1, "sha256": artifact_digest}],
         }))
-        artifacts = [{"name": "feedback-browser.json", "bytes": 1, "sha256": "b" * 64}]
+        artifacts = [{"name": "feedback-browser.json", "bytes": 1, "sha256": artifact_digest}]
+        artifact_directory = stage / "artifacts"
+        artifact_directory.mkdir()
+        (artifact_directory / "feedback-browser.json").write_bytes(b"x")
         collected_raw = json.dumps({"artifacts": artifacts}, ensure_ascii=False,
                                    sort_keys=True, separators=(",", ":")).encode()
         expected_attempt = attempt_id or ("attempt-" + hashlib.sha256(
@@ -401,6 +406,20 @@ pathlib.Path(os.environ["OMC_CLUSTER_RESULT"]).write_text(json.dumps(result))
                     sample["run_record"], archive_sha256=sample["archive_sha256"],
                     worker_sha256=sample["worker_sha256"], host_uid=sample["host_uid"], now=sample["now"])
             self.assertTrue(value["attempt_id"].startswith("attempt-"))
+
+    def test_native_timing_reader_rechecks_collected_artifact_bytes(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            sample = self.native_sample(Path(temporary), run_id="artifact-check")
+            record = json.loads(sample["run_record"].read_text())
+            work = Path(json.loads((sample["run_record"].parent / "stderr").read_text())["work_dir"])
+            artifact = work / "artifacts" / "feedback-scratch" / "artifact-check" / "artifacts" / "feedback-browser.json"
+            artifact.write_bytes(b"changed")
+            with patch.object(evidence, "SCRATCH_RECEIPTS_ROOT", sample["receipts"]), \
+                    patch.object(evidence.launch, "DEFAULT", sample["launch_default"]):
+                with self.assertRaisesRegex(ValueError, "Worker artifact bytes differ"):
+                    evidence.native_scratch_timing_sample(
+                        sample["run_record"], archive_sha256=sample["archive_sha256"],
+                        worker_sha256=sample["worker_sha256"], host_uid=sample["host_uid"], now=sample["now"])
 
     def test_plan_with_timing_consumes_only_two_matching_native_scratch_samples(self):
         with tempfile.TemporaryDirectory() as temporary:

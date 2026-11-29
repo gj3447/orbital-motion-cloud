@@ -338,7 +338,14 @@ def native_scratch_timing_sample(run_record, *, archive_sha256, worker_sha256, h
     launch.require(verifier == _artifact_file(stage_result_path, "Scratch verifier output"),
                    "Scratch verifier output differs from the phase evidence")
     collected = phases[2]["output_artifact"]
-    artifacts_raw = json.dumps({"artifacts": result.get("artifacts")}, ensure_ascii=False,
+    # The worker result and phase ledger only commit a digest of the artifact
+    # declaration.  Re-read the declared files from the sealed stage before a
+    # timing sample is allowed to represent successful collection.
+    from . import feedback_scratch_adapter
+    collected_artifacts = feedback_scratch_adapter.collect(stage_root, stage_result)
+    launch.require(result.get("artifacts") == collected_artifacts,
+                   "Scratch collected artifacts differ from the verifier declaration")
+    artifacts_raw = json.dumps({"artifacts": collected_artifacts}, ensure_ascii=False,
                                sort_keys=True, separators=(",", ":")).encode()
     launch.require(collected == {"name": "collected-artifacts.json", "sha256": launch.sha(artifacts_raw),
                                  "bytes": len(artifacts_raw)},
