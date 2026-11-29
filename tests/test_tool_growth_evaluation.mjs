@@ -297,6 +297,10 @@ test('owned model and evaluator receipts make a fully materialized cohort ready 
       row.outcome.evaluatorReceiptSha256 = sha256(evaluatorRaw);
     }
     const overflowReport = await materialize(scorePlan, overflow, roots);
+    const overflowCell = overflowReport.conditions.find(cell => cell.id === 'baseline-with-tools');
+    assert.equal(overflowCell.scoreAggregationStatus, 'NONFINITE_SUM');
+    assert.equal(overflowCell.scoreSum, null);
+    assert.equal(overflowCell.scoreCount, 2);
     assert.equal(overflowReport.pairedContrasts.summary.bMinusA.status, 'NONFINITE_SUM');
     assert.equal(overflowReport.pairedContrasts.summary.bMinusA.sum, null);
     assert.equal(overflowReport.pairedContrasts.summary.bMinusA.mean, null);

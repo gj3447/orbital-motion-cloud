@@ -361,8 +361,8 @@ function validateOutcomeValue(metric, value, status) {
     'Hidden evaluator score must be finite or UNKNOWN');
 }
 
-function pairedSummary(values) {
-  if (!values.length) return { status: 'NO_ELIGIBLE_PAIRS', count: 0, sum: 0, mean: null };
+function numericSummary(values, emptyStatus) {
+  if (!values.length) return { status: emptyStatus, count: 0, sum: 0, mean: null };
   let sum = 0;
   for (const value of values) {
     sum += value;
@@ -420,7 +420,8 @@ function pairedDescriptiveContrasts(plan, rows, receiptsVerified) {
     status: receiptsVerified ? 'DESCRIPTIVE' : 'UNVERIFIED_RECEIPTS',
     unit, pairedSeedCount: plan.pairedSeeds.length, eligibleSeedCount: pairs.length,
     excludedSeedCount: plan.pairedSeeds.length - pairs.length, excludedByReason, pairs,
-    summary: Object.fromEntries(Object.entries(summaries).map(([key, values]) => [key, pairedSummary(values)])),
+    summary: Object.fromEntries(Object.entries(summaries)
+      .map(([key, values]) => [key, numericSummary(values, 'NO_ELIGIBLE_PAIRS')])),
   };
 }
 
@@ -448,8 +449,9 @@ function evaluateReport(plan, evidence, { materialized = false, toolReuseVerifie
       passCount: successful.filter(row => row.outcome.value === 'PASS').length,
       failedCount: successful.filter(row => row.outcome.value === 'FAIL').length };
     const scores = successful.map(row => row.outcome.value).filter(value => typeof value === 'number');
-    const scoreSum = scores.reduce((sum, value) => sum + value, 0);
-    return { ...report, scoreCount: scores.length, scoreSum, scoreMean: scores.length ? scoreSum / scores.length : null };
+    const summary = numericSummary(scores, 'NO_SCORED_TRIALS');
+    return { ...report, scoreCount: summary.count, scoreSum: summary.sum, scoreMean: summary.mean,
+      scoreAggregationStatus: summary.status };
   });
   const totalTokens = conditions.reduce((sum, row) => sum + row.tokenUsage, 0);
   const reasons = [];
