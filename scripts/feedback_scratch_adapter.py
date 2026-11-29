@@ -44,7 +44,7 @@ RUN_ID = re.compile(r"[A-Za-z0-9][A-Za-z0-9_.-]{0,63}\Z")
 SHA256 = re.compile(r"[a-f0-9]{64}\Z")
 ARTIFACT_NAME = re.compile(r"feedback-[a-z-]+\.(json|png|zip)\Z")
 DEV01_OFFLINE_DEADLINE_BUDGET = "d01-offline-stage-deadline-20261129"
-DEV01_OFFLINE_DEADLINE_WORKER_SHA256 = "5f48b61f664afa2183714a07ed18bc39de92f08a63bcf2acefce3ac65ce7d5e8"
+DEV01_OFFLINE_DEADLINE_WORKER_SHA256 = "3b5e184bbdabac0c64188d11d86f5cd4a4edf7a58b88f4fa4f9c79ca383e2911"
 
 
 def require(value, message):
