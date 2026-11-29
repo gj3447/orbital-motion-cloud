@@ -404,3 +404,13 @@ AI 에이전트가 현재 관측에서 더 큰 여유가 필요하다고 판단�
 AI 제안 수정에는 현재 적용 중인 결정 ID가 필요하다. 동시에 이전 ID를 제출한 두 에이전트 중 한 제안만 수용하고, 완화 방향에는 시간당 변화 상한을 적용한다. 정책 비활성화와 필수 관측의 만료는 명시된 기본값으로 돌아가는 별도 전이다. 고정 시드의 200가지 조합과 급증·회수·고갈, 시각 충돌, 조언 경합 회귀는 `python3 -B -m unittest discover -s tests -p 'test_pool*.py'`로 재현한다.
 
 수정판 배포 뒤 08:56 UTC 자동 회차에서 세 소비 경로가 결정 `449d275cdd6b1c4492ab0deeeef7c6a1954aff8690a309f15bd03ea02169ed79`(시작 80%, 해제 75%)을 읽었다. 회차 `a48726b09b774e21a57ff5280693dc23`는 객체 139개를 처리해 09:01 UTC에 완료됐다. 20TB 사본의 전체 복원과 4TB 사본의 해시 검증이 기록됐고, 원본 파일 할당량 2,141,876,224 bytes를 회수했다. 종료 후 호스트 풀은 89.54%, HOH는 HTTP 200이었다.
+
+### 2026-11-29 롤백 후 남은 쓰기 잠금
+
+오전 회차가 계속 완료된 뒤 11:25 UTC의 읽기 전용 인벤토리가 `Rollback profile has a writer`로 멈췄다. 이때 보관 작업 ID는 아직 없었다. HOH 배포 영수증은 후보 서비스 정지 후 이전 데이터 디렉터리를 `post-cutover-1795951211442956291`로 옮긴 사실을 기록하고 있었다. Node의 배타적 파일 생성은 0바이트 파일에도 경로 존재 여부를 적용하며, Linux에서는 디렉터리 이름을 바꿔도 열린 파일 참조가 유지될 수 있다. 잠금의 나이와 크기만으로는 소유자가 종료됐다고 판단할 수 없다. [Node 파일 플래그](https://nodejs.org/api/fs.html#file-system-flags), [Linux rename](https://man7.org/linux/man-pages/man2/rename.2.html)
+
+운영 복구 시 archive·release 잠금 안에서 롤백 영수증의 정확한 경로와 inode를 대조하고 프로세스 참조·마운트·Docker 바인딩을 조사했다. 사용자가 없는 보존본의 marker 한 개를 같은 파일시스템의 비공개 정비 디렉터리로 이동해 inode를 보존했다. 재확인에서 보존본 head SHA, 운영 marker inode, 서비스 PID가 모두 일치했다. 새 watcher는 **작업 ID 발행 전 인벤토리**에서 그 정확한 충돌을 관측하면 1시간 단위로 재검사한다. 이 규칙은 원본 회수 도중 오류나 불명확한 작업 결과에 적용되지 않는다.
+
+앞선 동적 기준 검증에 사용한 방법은 게이지의 인접 관측 차이, 관측의 남은 유효시간, 현재 판본과 결속한 조건부 변경이다. RFC의 신선도와 조건부 쓰기는 로컬 설계에 적용한 비교 원칙이다. [Prometheus 게이지 변화량](https://prometheus.io/docs/prometheus/latest/querying/functions/#idelta), [RFC 9111 §4.2](https://www.rfc-editor.org/rfc/rfc9111.html#section-4.2), [RFC 9110 §13.1.1](https://www.rfc-editor.org/rfc/rfc9110.html#section-13.1.1)
+
+복구 후 회차 `04be8119f2e04f30b05f3faebb43571b`는 16:33 UTC에 `COMPLETE`를 반환했다. 객체 102개와 경로 675개에서 원본 파일 할당량 2,146,840,576 bytes를 회수했다. 20TB·4TB 양쪽 manifest가 같은 SHA-256 `dd49da3f436dae619e2fef30ac549fa10f4915df6ff93f56273e22ed8a88d2a3`와 복원 검증 결과를 가리켰다. 종료 후 HOH는 HTTP 200, 공유 풀은 88.32%였다.
