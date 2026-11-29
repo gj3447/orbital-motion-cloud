@@ -2565,7 +2565,8 @@
     "urn:omc:development-plan:source:request-catalog-preservation-20261129",
     "urn:omc:development-plan:source:legacy-start-intent-recovery-20261129",
     "urn:omc:development-plan:source:w08-original-owner-policy-readback-20261129",
-    "urn:omc:development-plan:source:d02-native-incomplete-measurement-20261129"
+    "urn:omc:development-plan:source:d02-native-incomplete-measurement-20261129",
+    "urn:omc:development-plan:source:mac-dedicated-ci-chu-phases-20261129"
    ],
    "blockedBy": [
     "urn:omc:development-plan:blocker:wsl-refresh-rollout",
@@ -2593,7 +2594,8 @@
     "urn:omc:development-plan:source:d01-fixed-campaign-outcomes-20261129",
     "urn:omc:development-plan:source:d03-collector-bytes-recheck-20261129",
     "urn:omc:development-plan:source:d03-worker-scoped-phase-medians-20261129",
-    "urn:omc:development-plan:source:d03-chu-dgx-two-measurements-20261129"
+    "urn:omc:development-plan:source:d03-chu-dgx-two-measurements-20261129",
+    "urn:omc:development-plan:source:mac-dedicated-ci-chu-phases-20261129"
    ],
    "blockedBy": [],
    "verificationGaps": [
@@ -2616,7 +2618,8 @@
     "urn:omc:development-plan:source:obs-d04-test-credit-20261126",
     "urn:omc:development-plan:source:resolution-readback-20261128",
     "urn:omc:development-plan:source:d04-worker-pin-readback-20261129",
-    "urn:omc:development-plan:source:d04-effective-feedback-dispatch-20261129"
+    "urn:omc:development-plan:source:d04-effective-feedback-dispatch-20261129",
+    "urn:omc:development-plan:source:mac-dedicated-ci-chu-phases-20261129"
    ],
    "blockedBy": [],
    "attributedTo": "urn:omc:agent:codex",
@@ -5040,9 +5043,9 @@
    "sourceKind": "LIVE_OBSERVATION",
    "sourceStatus": "POINT_IN_TIME",
    "observedOn": "2026-11-29",
-   "locator": "OMC 8bbb3dc · .local/chu-ci/d03-chu-dgx-20261129-{01,02}/record.json · .local/ops/dev-loop-20261129/d03-chu-{worker-readback,two-sample-next-plan,same-id-readback}.json",
+   "locator": "OMC 8bbb3dc · .local/chu-ci/d03-chu-dgx-20261129-{01,02}/record.json · .local/ops/dev-loop-20261129/d03-chu-{worker-readback,two-sample-next-plan,same-id-readback,native-terminal-readback}.json",
    "command": "cli.py launch plan chu-ci-check --on dgx --memory 4G --input .local/chu-ci/d03-chu-dgx-20261129-01/input.json --chu-timing-run d03-chu-dgx-20261129-01 --chu-timing-run d03-chu-dgx-20261129-02",
-   "result": "등록된 고정 커밋 CI 범위에서 CHU b41c83d078738f976af04737c6eadb452cfb48d2, archive 5b3106b9444468a86f0fb278a2909d048f84a4744998e1c0b3b3eaed0da40133, DGX 검증기 60b4d1a6…로 두 번 성공했다. 두 원래 native 영수증에 대응하는 chu-report.json 및 chu-evidence.ttl 바이트를 회수했다. 첫 회는 새 archive를 전송해 45.176382초, 두 번째는 저장된 archive를 재사용해 41.062023초였다. 같은 4 GiB 입력의 다음 계획은 두 ID를 읽어 전체 중앙값 43.1192025초와 단계별 중앙값(전송 0.774890초, 검증 39.826732초, 회수 2.517294초)을 반환했다. 예약은 없었다. 첫 ID를 다시 조회한 후 OMC·CHU 원장 바이트가 같았다."
+   "result": "등록된 고정 커밋 CI 범위에서 CHU b41c83d078738f976af04737c6eadb452cfb48d2, archive 5b3106b9444468a86f0fb278a2909d048f84a4744998e1c0b3b3eaed0da40133, DGX 검증기 60b4d1a6…로 두 번 성공했다. 두 원래 native 영수증에 대응하는 chu-report.json 및 chu-evidence.ttl 바이트를 회수했다. 첫 회는 새 archive를 전송해 45.176382초, 두 번째는 저장된 archive를 재사용해 41.062023초였다. 같은 4 GiB 입력의 다음 계획은 두 ID를 읽어 전체 중앙값 43.1192025초와 단계별 중앙값(전송 0.774890초, 검증 39.826732초, 회수 2.517294초)을 반환했다. 예약은 없었다. 첫 ID를 다시 조회한 후 OMC·CHU 원장 바이트가 같았다. DGX 소유자에게 원래 두 ID를 다시 조회해 종료 상태·요청 해시·산출물이 보관 영수증과 일치했고, 조회 시점에 실행 중 작업은 0건이었다."
   },
   {
    "id": "urn:omc:development-plan:resolution-step:d03-hoh-scratch-next-plan",
@@ -5063,6 +5066,18 @@
     "urn:omc:development-plan:source:d03-worker-scoped-phase-medians-20261129"
    ],
    "attributedTo": "urn:omc:agent:codex"
+  },
+  {
+   "id": "urn:omc:development-plan:source:mac-dedicated-ci-chu-phases-20261129",
+   "type": "SourceArtifact",
+   "label": "입운구 전용 Mac CI의 CHU 단계 회귀 검사",
+   "authority": "SECONDARY_AI",
+   "sourceKind": "LIVE_OBSERVATION",
+   "sourceStatus": "POINT_IN_TIME",
+   "observedOn": "2026-11-29",
+   "locator": ".local/ops/development-loop-20261129-ci06/result.json · 원본 스냅샷 e9024631b548c4760a500cb0adecf870d17111fc",
+   "command": "tests/cluster_core_regression.py --node mac-operator --state .local/ops/development-loop-20261129-ci06 --apply",
+   "result": "입운구 전용 omc-core-contract-tests 작업 omc-core-e9024631b548c476가 등록된 개인 Mac에서 성공했다. 366개 중 363개 통과, 3개 건너뜀, 실패·오류 0건이다. 소스 manifest SHA-256은 9ba81fee624b78ac5cb40f3f93a0ff3f0d0299f8ca4a7313cdc81374b90d20a1다."
   }
  ]
 }
