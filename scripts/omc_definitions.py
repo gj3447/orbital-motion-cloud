@@ -8,6 +8,7 @@ the shared KG.
 import argparse
 from collections import Counter
 from datetime import date
+import hashlib
 import json
 from pathlib import Path
 import re
@@ -214,23 +215,76 @@ def query(graph, facet=None, name=None):
             "facet": facet, "claims": _claims(graph, facet, {subject["id"] for subject in selected})}
 
 
+def proposal(graph, root=ROOT):
+    """Build the D08 review packet from validated local sources and the current module."""
+    from . import development_plan
+
+    validate(graph, root)
+    manifest_name = "APOSTLE_MODULE.json"
+    manifest_raw = local_path(root, manifest_name).read_bytes()
+    manifest = json.loads(manifest_raw)
+    require(manifest["schema"] == "apostle-module/1" and
+            manifest["identity"]["stable_entity_uid"] == SUBJECT, "Module persona binding changed")
+    ids = ["urn:omc:definition:claim:cloud", "urn:omc:definition:claim:multicluster-p2p-os"]
+    claims = {claim["id"]: claim for claim in _claims(graph, subject_ids={CONCEPT})}
+    source_refs = []
+    candidates = []
+    for uid in ids:
+        require(uid in claims, "Missing project definition: " + uid)
+        claim = claims[uid]
+        originals = [e for e in claim["evidence"] if e["authority"] == "USER_PRIMARY"]
+        require(originals, "Definition proposal requires the user's source: " + uid)
+        candidates.append({"claim_uid": uid, "authority": claim["authority"], "text": claim["label"],
+                           "excerpt_uids": [e["id"] for e in originals]})
+        for excerpt in originals:
+            source_refs.append({"claim_uid": uid, **excerpt})
+    plan = development_plan.resolutions(development_plan.load(root / development_plan.GRAPH), "d08")
+    pending, recorded = [], []
+    for step, choices in (("d08-user-decision", ["COEXIST", "SUPERSEDE", "DEFER"]),
+                          ("d08-publication-decision", ["PUBLISH", "DEFER"])):
+        uid = development_plan.NS + "resolution-step:" + step
+        decision = plan["steps"][uid]
+        require(decision["kind"] == "USER_DECISION", "Definition decision scope changed")
+        if decision["state"] == "WAITING_USER":
+            pending.append({"step": uid, "choices": choices})
+        else:
+            proof = decision["proof"]
+            recorded.append({"step": uid, "source_uid": proof, "source": plan["sources"][proof]})
+    return {
+        "schema": "omc-definition-proposal/1", "work": "urn:omc:development-plan:d08",
+        "authority": "SECONDARY_AI", "status": "DRAFT", "subject_uid": CONCEPT,
+        "proposed_changes": [
+            {"target": "shared-kg", "subject_uid": CONCEPT, "candidate_claims": candidates},
+            {"target": manifest_name, "base_sha256": hashlib.sha256(manifest_raw).hexdigest(),
+             "persona_uid": SUBJECT, "proposed_definition_refs": {
+                 "project_subject_uid": CONCEPT, "graph": MODEL, "claim_uids": ids}},
+        ],
+        "source_refs": source_refs,
+        "unresolved_items": pending, "recorded_decisions": recorded,
+    }
+
+
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
     commands = parser.add_subparsers(dest="command", required=True)
     commands.add_parser("check")
     commands.add_parser("list")
+    commands.add_parser("proposal", help="Print the source-bound D08 review packet")
     query_parser = commands.add_parser("query")
     query_parser.add_argument("--facet")
     query_parser.add_argument("--name")
     args = parser.parse_args(argv)
     try:
         graph = load()
-        checked = validate(graph)
-        if args.command == "list":
-            counts = Counter(row["facet"] for row in graph["@graph"] if row["type"] == "Claim")
-            result = {"ok": True, "facets": [{"facet": facet, "claims": counts[facet]} for facet in sorted(counts)]}
+        if args.command == "proposal":
+            result = proposal(graph)
         else:
-            result = checked if args.command == "check" else query(graph, getattr(args, "facet", None), getattr(args, "name", None))
+            result = validate(graph)
+            if args.command == "list":
+                counts = Counter(row["facet"] for row in graph["@graph"] if row["type"] == "Claim")
+                result = {"ok": True, "facets": [{"facet": facet, "claims": counts[facet]} for facet in sorted(counts)]}
+            elif args.command == "query":
+                result = query(graph, args.facet, args.name)
         print(json.dumps(result, ensure_ascii=False, indent=2, sort_keys=True))
         return 0
     except (OSError, ValueError, TypeError, KeyError) as error:

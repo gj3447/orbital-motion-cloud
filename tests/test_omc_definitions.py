@@ -1,6 +1,11 @@
 """Definition questions and provenance counterexamples for the OMC reading graph."""
 import copy
+import hashlib
+import json
+import subprocess
+import sys
 import unittest
+from unittest.mock import patch
 
 from scripts import omc_definitions as definitions
 
@@ -9,6 +14,54 @@ class DefinitionGraphTests(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
         cls.graph = definitions.load()
+
+    def test_proposal_cli_matches_the_d08_output_and_anchors_both_surfaces(self):
+        from scripts import development_plan
+
+        packet = json.loads(subprocess.check_output(
+            [sys.executable, "-B", "cli.py", "definition", "proposal"], cwd=definitions.ROOT))
+        rows = development_plan.model_check(development_plan.load())
+        contract = rows[development_plan.NS + "output:d08"]
+        self.assertTrue(set(contract["requiredFields"]).issubset(packet))
+        self.assertEqual((packet["status"], packet["subject_uid"]), ("DRAFT", definitions.CONCEPT))
+        kg, module = packet["proposed_changes"]
+        self.assertEqual(module["persona_uid"], definitions.SUBJECT)
+        self.assertEqual(module["base_sha256"], hashlib.sha256(
+            (definitions.ROOT / module["target"]).read_bytes()).hexdigest())
+        self.assertEqual(module["proposed_definition_refs"]["claim_uids"],
+                         [claim["claim_uid"] for claim in kg["candidate_claims"]])
+        self.assertTrue(all(claim["authority"] == "SECONDARY_AI" for claim in kg["candidate_claims"]))
+        for ref in packet["source_refs"]:
+            self.assertEqual(ref["authority"], "USER_PRIMARY")
+            source = ref["source"]
+            self.assertEqual(hashlib.sha256((definitions.ROOT / source["path"]).read_bytes()).hexdigest(),
+                             source["sha256"])
+        self.assertEqual(len(packet["unresolved_items"]), 2)
+        self.assertEqual(packet["recorded_decisions"], [])
+
+    def test_recorded_relation_does_not_select_publication(self):
+        from scripts import development_plan
+
+        model = development_plan.load()
+        uid = development_plan.NS + "resolution-step:d08-user-decision"
+        proof = development_plan.NS + "source:test-relation-decision"
+        step = next(row for row in model["@graph"] if row["id"] == uid)
+        model["@graph"].append({"id": proof, "type": "SourceArtifact", "label": "fixture",
+                                "authority": "USER_PRIMARY", "sourceStatus": "INLINE_QUOTE",
+                                "sourceKind": "USER_MESSAGE", "quote": "fixture: 관계 판정 보류"})
+        step.update(stepState="VERIFIED", proof=proof, evidence=[proof])
+        with patch.object(development_plan, "load", return_value=model):
+            packet = definitions.proposal(self.graph)
+        self.assertEqual([item["step"] for item in packet["unresolved_items"]],
+                         [development_plan.NS + "resolution-step:d08-publication-decision"])
+        self.assertEqual(packet["recorded_decisions"][0]["source_uid"], proof)
+
+    def test_proposal_rejects_a_claim_bound_to_the_other_subject(self):
+        graph = copy.deepcopy(self.graph)
+        claim = next(row for row in graph["@graph"] if row["id"].endswith(":claim:multicluster-p2p-os"))
+        claim["about"] = definitions.SUBJECT
+        with self.assertRaisesRegex(ValueError, "Missing project definition"):
+            definitions.proposal(graph)
 
     def test_names_find_both_subjects_and_exact_uid_narrows(self):
         for name in ("입운구", "입체운행구름", "OMC", "Orbital Motion Cloud"):
