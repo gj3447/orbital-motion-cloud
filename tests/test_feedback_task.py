@@ -5,6 +5,7 @@ import io
 import json
 from pathlib import Path
 import tempfile
+import sys
 import unittest
 from unittest.mock import patch
 from deploy import configure_feedback_task as feedback
@@ -12,7 +13,7 @@ from deploy.configure_feedback_task import INSTALL
 
 class FeedbackInstallTests(unittest.TestCase):
  def setUp(self):
-  self.temp=tempfile.TemporaryDirectory();self.addCleanup(self.temp.cleanup);self.root=Path(self.temp.name)
+  self.temp=tempfile.TemporaryDirectory();self.addCleanup(self.temp.cleanup);self.root=Path(self.temp.name).resolve()
   (self.root/"runs").mkdir();(self.root/"runtime").mkdir()
   self.base=self.root/"base.py";self.base.write_text("print('existing task')\n")
   self.config=self.root/"owner.json";self.policy={"enabled":True,"authority":"Dimension Walker","host_uid":"host:windows-metahumo-wsl",
@@ -23,6 +24,32 @@ class FeedbackInstallTests(unittest.TestCase):
   self.request={"config":str(self.config),"expected_policy":self.digest(self.config.read_bytes()),
    "worker":base64.b64encode(worker).decode(),"worker_sha256":self.digest(worker)}
  def digest(self,data):return hashlib.sha256(data).hexdigest()
+ def observe(self, policy):
+  raw=json.dumps(policy).encode();self.config.write_bytes(raw)
+  node={'authority':'Dimension Walker','uid':'host:windows-metahumo-wsl','adapter':'cluster-job',
+        'wsl_distribution':'OMC-CI','config':str(self.config),'policy_sha256':self.digest(raw)}
+  with patch('deploy.upgrade_cluster_archive.owner_command',side_effect=lambda _,code:[sys.executable,'-B','-c',code]):
+   return feedback.cluster_owner.feedback_worker_identity(node)
+ def test_observer_matches_the_installed_leaf_worker_and_honors_native_override(self):
+  self.install()
+  policy=json.loads(self.config.read_bytes());leaf=policy['feedback_extension']['worker_sha256']
+  result=self.observe(policy)
+  self.assertEqual((result['worker_sha256'], result['entrypoint_sha256'], result['dispatch_mode']),
+                   (leaf,policy['worker_sha256'],'FEEDBACK_EXTENSION'))
+  self.assertNotEqual(leaf,policy['worker_sha256'])
+  policy['task_workers']={'feedback-browser':{'path':str(self.base),'sha256':self.digest(self.base.read_bytes())}}
+  direct=self.observe(policy)
+  self.assertEqual(direct['dispatch_mode'],'DIRECT_TASK_WORKER')
+  self.assertEqual(direct['worker_sha256'],direct['entrypoint_sha256'])
+  self.assertEqual(direct['worker_sha256'],self.digest(self.base.read_bytes()))
+ def test_observer_refuses_a_changed_dispatch_or_payload_even_with_an_intact_entrypoint_pin(self):
+  self.install()
+  policy=json.loads(self.config.read_bytes())
+  original=policy['feedback_extension']
+  swapped={**policy,'feedback_extension':{**original,'worker':str(self.base),'worker_sha256':self.digest(self.base.read_bytes())}}
+  with self.assertRaisesRegex(ValueError,'Cannot verify'):self.observe(swapped)
+  Path(original['worker']).write_bytes(b'changed after installation')
+  with self.assertRaisesRegex(ValueError,'Cannot verify'):self.observe(policy)
  def install(self):
   env={}
   try:

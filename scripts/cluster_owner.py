@@ -238,32 +238,46 @@ def describe_observer(catalog, decision, catalog_directory):
             storage.update(next_action='REFRESH_RETAINED', refresh_provider='REGISTERED_OBSERVER')
 
 
-def feedback_worker_pin(n):
-    """Read the installed feedback verifier pin from the enrolled personal WSL policy."""
+def feedback_worker_identity(n):
+    """Read the enrolled entrypoint and the exact bytes selected for feedback-browser."""
+    import inspect
     from deploy.upgrade_cluster_archive import owner_command
+    from .feedback_dispatch import dispatcher_source, feedback_identity
     from .program_launch import require, SHA
     require(n['authority']=='Dimension Walker' and n['uid']=='host:windows-metahumo-wsl'
             and n['adapter']=='cluster-job' and n.get('wsl_distribution'), 'Expected personal WSL feedback owner')
-    code = """import hashlib,json,sys
+    code = inspect.getsource(dispatcher_source) + inspect.getsource(feedback_identity) + """
+import hashlib,json
 from pathlib import Path
-r=json.load(sys.stdin); raw=Path(r['config']).read_bytes()
-if hashlib.sha256(raw).hexdigest()!=r['policy_sha256']: raise ValueError('Owner policy changed')
+path=Path(r['config'])
+if path.resolve()!=path or not path.is_file(): raise ValueError('Owner policy path changed')
+with path.open('rb') as stream: raw=stream.read(1024*1024+1)
+if len(raw)>1024*1024 or hashlib.sha256(raw).hexdigest()!=r['policy_sha256']: raise ValueError('Owner policy changed')
 p=json.loads(raw)
-if not p['enabled'] or p['host_uid']!=r['host_uid'] or p['authority']!='Dimension Walker' or 'feedback-browser' not in p['tasks']: raise ValueError('Feedback task not enrolled')
-w=(p.get('task_workers') or {}).get('feedback-browser') or {'path':p['worker'],'sha256':p['worker_sha256']}
-path=Path(w['path'])
-if not path.is_file() or path.resolve()!=path or path.stat().st_size>1024*1024: raise ValueError('Worker path changed')
-digest=hashlib.sha256(path.read_bytes()).hexdigest()
-if digest!=w['sha256']: raise ValueError('Worker digest changed')
-print(json.dumps({'worker_sha256':digest,'host_uid':p['host_uid'],'policy_sha256':r['policy_sha256']}))"""
+if not p['enabled'] or p['host_uid']!=r['host_uid'] or p['authority']!='Dimension Walker': raise ValueError('Feedback owner changed')
+print(json.dumps({**feedback_identity(p),'host_uid':p['host_uid'],'policy_sha256':r['policy_sha256']}))"""
     request={'config':n['config'],'policy_sha256':n['policy_sha256'],'host_uid':n['uid']}
-    result=subprocess.run(owner_command(n,code),input=json.dumps(request).encode(),capture_output=True,timeout=15)
+    # PowerShell's encoded command has a native length limit. Pin the fixed
+    # observer in argv and send its bytes with the narrow read request on stdin.
+    expected=hashlib.sha256(code.encode()).hexdigest()
+    loader=("import hashlib,json,sys\nw=json.load(sys.stdin)\ns=w['source']\n"
+            f"if hashlib.sha256(s.encode()).hexdigest()!={expected!r}: raise ValueError('Observer changed')\n"
+            "exec(s,{'r':w['request']})")
+    result=subprocess.run(owner_command(n,loader),input=json.dumps({'source':code,'request':request}).encode(),
+                          capture_output=True,timeout=15)
     require(result.returncode==0 and len(result.stdout)<=4096,'Cannot verify installed feedback worker')
     receipt=json.loads(result.stdout)
     require(receipt.get('host_uid')==n['uid'] and receipt.get('policy_sha256')==n['policy_sha256']
-            and isinstance(receipt.get('worker_sha256'),str) and SHA.fullmatch(receipt['worker_sha256']),
+            and all(isinstance(receipt.get(k),str) and SHA.fullmatch(receipt[k])
+                    for k in ('entrypoint_sha256','worker_sha256'))
+            and receipt.get('dispatch_mode') in ('FEEDBACK_EXTENSION','DIRECT_TASK_WORKER','DIRECT_OWNER_WORKER'),
             'Worker observation differs from enrolled owner')
-    return receipt['worker_sha256']
+    return receipt
+
+
+def feedback_worker_pin(n):
+    """The verifier digest used by HOH and the MHC quote, behind any dispatcher."""
+    return feedback_worker_identity(n)['worker_sha256']
 
 
 def cancel(n,value):

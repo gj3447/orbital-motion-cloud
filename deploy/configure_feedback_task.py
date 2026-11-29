@@ -4,6 +4,7 @@ import base64
 import copy
 import fcntl
 import hashlib
+import inspect
 import json
 from pathlib import Path
 import subprocess
@@ -12,8 +13,9 @@ ROOT=Path(__file__).resolve().parents[1]
 sys.path.insert(0,str(ROOT))
 from deploy.install_cluster_runner import rollout_impact
 from scripts import program_launch as launch,cluster_owner
+from scripts.feedback_dispatch import dispatcher_source
 
-INSTALL=r"""
+INSTALL=inspect.getsource(dispatcher_source) + r"""
 import base64,fcntl,hashlib,json,pathlib,sys,os
 r=json.load(sys.stdin);path=pathlib.Path(r['config']);before=path.read_bytes();p=json.loads(before)
 assert hashlib.sha256(before).hexdigest()==r['expected_policy'],'Policy changed before extension'
@@ -34,12 +36,7 @@ worker=release/'feedback-worker.py'
 if worker.exists():assert worker.read_bytes()==data,'Immutable worker changed'
 else:worker.write_bytes(data);worker.chmod(0o644)
 wrapper=release/'dispatch.py'
-text=('import hashlib,runpy,sys\nfrom pathlib import Path\n'
- 'if len(sys.argv)==2 and sys.argv[1]=="feedback-browser":\n'
- '    target='+repr(str(worker))+'\n    expected='+repr(r['worker_sha256'])+'\n'
- 'else:\n    target='+repr(base)+'\n    expected='+repr(base_sha)+'\n'
- 'assert hashlib.sha256(Path(target).read_bytes()).hexdigest()==expected,"Worker bytes changed"\n'
- 'runpy.run_path(target,run_name="__main__")\n')
+text=dispatcher_source(str(worker),r['worker_sha256'],base,base_sha)
 if wrapper.exists():assert wrapper.read_text()==text,'Immutable dispatcher changed'
 else:wrapper.write_text(text);wrapper.chmod(0o644)
 backup=root/('owner.before-feedback-'+r['expected_policy']+'.json')
