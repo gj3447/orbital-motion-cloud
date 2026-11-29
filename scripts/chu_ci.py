@@ -18,7 +18,7 @@ import time
 
 ROOT=Path(__file__).resolve().parents[1]
 sys.path.insert(0,str(ROOT))
-from scripts import cluster_owner,program_launch as launch
+from scripts import chu_phase_evidence,cluster_owner,program_launch as launch
 
 REPOSITORIES={'CHU':'gj3447/CHU','CHU_OS':'gj3447/CHU_OS'}
 AREA=ROOT/'.local/chu-ci'
@@ -72,6 +72,118 @@ def owner_read(node, path):
     return base64.b64decode(r.stdout) if r.stdout.strip() else None
 
 
+def _result_status(value, task):
+    if value.get('status') == 'SUCCEEDED' and task.get('state') == 'success':
+        return 'SUCCEEDED'
+    return 'UNKNOWN' if value.get('status') in {'UNKNOWN', 'WAITING', 'START_INTENT'} else 'FAILED'
+
+
+def _verify_native_success(value, node, key, archive_sha256, revision, input_sha256):
+    receipt = value.get('owner_receipt')
+    task = receipt.get('task_result') if isinstance(receipt, dict) else None
+    launch.require(value.get('status') == 'SUCCEEDED' and value.get('returncode') == 0 and
+                   value.get('run_id') == key and value.get('execution_host_uid') == node['uid'] and
+                   isinstance(receipt, dict) and receipt.get('status') == 'SUCCEEDED' and
+                   receipt.get('returncode') == 0 and receipt.get('key') == key and
+                   receipt.get('host_uid') == node['uid'] and
+                   receipt.get('archive_sha256') == archive_sha256 and
+                   receipt.get('revision') == revision and receipt.get('input_sha256') == input_sha256 and
+                   isinstance(task, dict) and task.get('schema') == 'omc-chu-check/1' and
+                   task.get('state') == 'success' and task.get('archiveSha256') == archive_sha256 and
+                   isinstance(task.get('artifacts'), list),
+                   'Native CHU receipt or task result differs from the staged request')
+    return receipt, task
+
+
+def _record(local, *, key, repository, revision, archive_sha256, dropped, value, task,
+            stage, coordinator_seconds, collected, phase_reference=None, reason=None):
+    record = {
+        'schema': 'omc-chu-ci-run/1',
+        'runId': key,
+        'repository': repository,
+        'revision': revision,
+        'archiveSha256': archive_sha256,
+        'droppedFromArchive': dropped,
+        'status': value.get('status'),
+        'reason': reason if reason is not None else value.get('reason'),
+        'taskState': task.get('state'),
+        'machine': task.get('machine'),
+        'steps': task.get('steps'),
+        'chuRun': task.get('chuRun'),
+        'failure': task.get('failure'),
+        'nativeElapsedSeconds': (value.get('owner_receipt') or {}).get('elapsed_seconds'),
+        'peakSampledBytes': (value.get('owner_receipt') or {}).get('peak_sampled_bytes'),
+        'coordinatorSeconds': coordinator_seconds,
+        'stageReused': stage.get('reused'),
+        'collected': collected,
+    }
+    if phase_reference is not None:
+        record['phaseEvidence'] = phase_reference
+    launch.atomic(local / 'record.json', record)
+    return record
+
+
+def _existing_record(path, *, key, repository, revision, archive_sha256):
+    prior = json.loads(path.read_bytes())
+    launch.require(prior.get('schema') == 'omc-chu-ci-run/1' and prior.get('runId') == key and
+                   prior.get('repository') == repository and prior.get('revision') == revision and
+                   prior.get('archiveSha256') == archive_sha256, 'CHU producer record differs from replay')
+    return prior
+
+
+def _collect(node, directory, task, local):
+    """Keep CHU's existing external artifact readback for successes and failures."""
+    collected = {}
+    artifacts = task.get('artifacts', []) if isinstance(task, dict) else []
+    launch.require(isinstance(artifacts, list), 'Native CHU artifact list')
+    rows = []
+    for row in artifacts:
+        launch.require(isinstance(row,dict) and set(row)=={'name','bytes','sha256'} and
+                       isinstance(row['name'],str) and isinstance(row['bytes'],int) and
+                       isinstance(row['sha256'],str),'Native CHU artifact declaration')
+        target = chu_phase_evidence.artifact_path(local,row['name'])
+        blob=owner_read(node,str(directory/row['name']))
+        launch.require(blob is not None and len(blob)==row['bytes'] and hashlib.sha256(blob).hexdigest()==row['sha256'],
+                       'Artifact mismatch: '+row['name'])
+        chu_phase_evidence._write_once(target,blob,'Collected artifact')
+        rows.append(row);collected[row['name']]=row['bytes']
+    for artifact_name in ('chu-check.json','chu-check.stderr','bootstrap.log','rustup-init.log','elan-init.log'):
+        blob=owner_read(node,str(directory/artifact_name))
+        if blob is not None and len(blob)<=8*1024**2:
+            chu_phase_evidence._write_once(chu_phase_evidence.artifact_path(local,artifact_name),blob,'Supplemental artifact')
+    return rows, collected
+
+
+def _phase_reference(local, *, key, program_sha256, body, data, stage, stage_started, stage_finished,
+                     launch_result, launch_started, launch_finished, collector_started, collector_finished,
+                     node, revision, artifact_rows):
+    """Persist phase evidence only for a non-replayed native attempt."""
+    if launch_result.get('replayed'):
+        return None, 'REPLAYED_WITHOUT_CHU_PHASE_EVIDENCE'
+    with launch.run_lock(local / '.phase.lock'):
+        context=chu_phase_evidence.start(
+            local,run_id=key,program_sha256=program_sha256,request_body=body,stage_bytes=data,
+            stage_result=stage,stage_started_at=stage_started,stage_finished_at=stage_finished,
+        )
+        context=chu_phase_evidence.bind_launch(context,launch_result)
+        receipt=launch_result.get('owner_receipt') or {}
+        task=receipt.get('task_result') or {}
+        verifier_status=_result_status(launch_result,task)
+        if verifier_status!='SUCCEEDED':
+            chu_phase_evidence.record_verifier(context,status=verifier_status,started_at=launch_started,
+                                                finished_at=launch_finished)
+        else:
+            receipt,task=_verify_native_success(
+                launch_result,node,key,stage['sha256'],revision,hashlib.sha256(body).hexdigest(),
+            )
+            chu_phase_evidence.record_verifier(context,status='SUCCEEDED',started_at=launch_started,
+                                                finished_at=launch_finished,receipt=receipt)
+            chu_phase_evidence.record_collector(context,status='SUCCEEDED',started_at=collector_started,
+                                                finished_at=collector_finished,artifacts=artifact_rows)
+        run_raw=chu_phase_evidence.read_run_record_bytes(launch.DEFAULT.parent/'runs'/key/'run.json')
+        return chu_phase_evidence.reference(context,run_raw), None
+
+
 def run(name, commit, key):
     launch.token(key);launch.require(name in REPOSITORIES,'Unknown CHU repository')
     checkout=ROOT.parent/name;repository=REPOSITORIES[name]
@@ -80,29 +192,47 @@ def run(name, commit, key):
     launch.require(repository in node['source_scope']['projects'],'Repository outside the recorded DGX scope')
     data,dropped=package(checkout,revision,repository)
     local=AREA/key;local.mkdir(parents=True,exist_ok=True)
+    archive_sha256 = hashlib.sha256(data).hexdigest()
+    existing = local / 'record.json'
+    prior = (_existing_record(existing,key=key,repository=repository,revision=revision,archive_sha256=archive_sha256)
+             if existing.exists() else None)
     started=time.monotonic()
+    stage_started = time.time()
     stage=cluster_owner.stage(node,lambda output:output.write(data))
-    launch.require(stage['sha256']==hashlib.sha256(data).hexdigest(),'Staged archive differs')
-    request=local/'input.json'
+    stage_finished = time.time()
+    launch.require(stage['sha256']==archive_sha256 and stage.get('bytes') == len(data) and
+                   type(stage.get('reused')) is bool, 'Staged archive differs')
     body=json.dumps({'archive_sha256':stage['sha256'],'revision':revision},sort_keys=True,separators=(',',':')).encode()
+    request=local/'input.json'
     if request.exists():launch.require(request.read_bytes()==body,'Run input changed')
     else:request.write_bytes(body)
+    launch_started = time.time()
     value=launch.run(c,'chu-ci-check',launch.DEFAULT.parent/'runs',key,request,memory=4*1024**3,on='dgx')
+    launch_finished = time.time()
     receipt=value.get('owner_receipt') or {};task=receipt.get('task_result') or {}
-    directory=Path(node['state_root'])/'runs'/key;collected={}
-    for row in task.get('artifacts',[]):
-        blob=owner_read(node,str(directory/row['name']))
-        launch.require(blob is not None and len(blob)==row['bytes'] and hashlib.sha256(blob).hexdigest()==row['sha256'],'Artifact mismatch: '+row['name'])
-        (local/row['name']).write_bytes(blob);collected[row['name']]=row['bytes']
-    for name in ('chu-check.json','chu-check.stderr','bootstrap.log','rustup-init.log','elan-init.log'):
-        blob=owner_read(node,str(directory/name))
-        if blob is not None and len(blob)<=8*1024**2:(local/name).write_bytes(blob)
-    record={'schema':'omc-chu-ci-run/1','runId':key,'repository':repository,'revision':revision,'archiveSha256':stage['sha256'],
-            'droppedFromArchive':dropped,'status':value['status'],'reason':value.get('reason'),'taskState':task.get('state'),
-            'machine':task.get('machine'),'steps':task.get('steps'),'chuRun':task.get('chuRun'),'failure':task.get('failure'),
-            'nativeElapsedSeconds':receipt.get('elapsed_seconds'),'peakSampledBytes':receipt.get('peak_sampled_bytes'),
-            'coordinatorSeconds':round(time.monotonic()-started,3),'collected':collected}
-    launch.atomic(local/'record.json',record)
+    collector_started=time.time()
+    artifacts,collected=_collect(node,Path(node['state_root'])/'runs'/key,task,local)
+    collector_finished=time.time()
+    phase_reference = prior.get('phaseEvidence') if prior else None
+    phase_error = None
+    if phase_reference is None:
+        try:
+            phase_reference, phase_error = _phase_reference(
+                local,key=key,program_sha256=launch.digest(c['programs']['chu-ci-check']),body=body,data=data,
+                stage=stage,stage_started=stage_started,stage_finished=stage_finished,launch_result=value,
+                launch_started=launch_started,launch_finished=launch_finished,
+                collector_started=collector_started,collector_finished=collector_finished,node=node,revision=revision,
+                artifact_rows=artifacts,
+            )
+        except (OSError,ValueError,KeyError,TypeError,json.JSONDecodeError) as error:
+            phase_error='PHASE_EVIDENCE_UNAVAILABLE:'+str(error)[:180]
+    record=_record(local,key=key,repository=repository,revision=revision,archive_sha256=stage['sha256'],
+                   dropped=dropped,value=value,task=task,stage=stage,
+                   coordinator_seconds=round(time.monotonic()-started,3),collected=collected,
+                   phase_reference=phase_reference)
+    if phase_error:
+        record['phaseEvidenceError']=phase_error
+        launch.atomic(local/'record.json',record)
     return record
 
 

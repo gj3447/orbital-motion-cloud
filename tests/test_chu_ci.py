@@ -5,6 +5,7 @@ import subprocess
 import tarfile
 import tempfile
 import unittest
+from unittest.mock import patch
 
 from scripts import chu_ci, cluster_job as job
 
@@ -39,6 +40,17 @@ class ExclusionTests(unittest.TestCase):
         for name in ('repo/.env','repo/a/.env.local','repo/.netrc','repo/keys/id_ed25519'):
             self.assertTrue(chu_ci.excluded(member(name)),name)
         self.assertFalse(chu_ci.excluded(member('repo/environment.md')))
+
+
+class CollectionTests(unittest.TestCase):
+    def test_owner_read_never_receives_unallowlisted_artifact_name(self):
+        with tempfile.TemporaryDirectory() as folder:
+            local = Path(folder) / 'local'; local.mkdir()
+            task = {'artifacts': [{'name': '../outside', 'bytes': 0, 'sha256': 'a' * 64}]}
+            with patch.object(chu_ci, 'owner_read') as read:
+                with self.assertRaisesRegex(ValueError, 'name'):
+                    chu_ci._collect(scope(), Path('/remote/run'), task, local)
+            read.assert_not_called()
 
 
 if __name__=='__main__':

@@ -37,6 +37,7 @@ ROOT = Path(__file__).resolve().parents[1]
 DEFAULT = ROOT / '.local/launch/catalog.json'
 GIB = 1024**3
 MAX_TIMING_RUNS = 32
+CHU_TIMING_AREA = ROOT / '.local' / 'chu-ci'
 DISPATCH_TIMING_SCHEMA = 'omc-launch-dispatch-timing/1'
 RUN_TICKET_SCHEMA = 'omc-launch-ticket/1'
 MAX_PLAN_BYTES = 1024**2
@@ -1089,15 +1090,20 @@ def timing_records(root, ids):
 
 
 def plan_with_timing(c, name, root, timing_runs, input_path=None, memory=None, on=None, prefer='auto',
-                     expected_stdout_sha256=None, *, scratch_timing_runs=()):
+                     expected_stdout_sha256=None, *, scratch_timing_runs=(), chu_timing_runs=()):
     if expected_stdout_sha256 is not None:
         require(isinstance(expected_stdout_sha256, str) and SHA.fullmatch(expected_stdout_sha256),
                 'Expected stdout digest must be SHA-256')
     ids = timing_ids(timing_runs, on, prefer)
     if scratch_timing_runs:
-        require(not ids and on == 'dev-01' and on in c['programs'][name]['profiles'] and
+        require(not ids and not chu_timing_runs and on == 'dev-01' and on in c['programs'][name]['profiles'] and
                 c['nodes'][on]['adapter'] == 'scratch' and prefer == 'auto' and
                 0 < len(scratch_timing_runs) <= 16, 'Scratch timing requires a registered dev-01 scratch profile')
+    if chu_timing_runs:
+        require(not ids and not scratch_timing_runs and name == 'chu-ci-check' and on == 'dgx' and
+                on in c['programs'][name]['profiles'] and c['nodes'][on]['adapter'] == 'cluster-job' and
+                prefer == 'auto' and 0 < len(chu_timing_runs) <= 16,
+                'CHU timing requires the registered DGX CHU profile')
     data = workload_input(c['programs'][name], input_path)
     records = timing_records(root, ids)
     decision = plan(c, name, memory, on, prefer)
@@ -1149,6 +1155,41 @@ def plan_with_timing(c, name, root, timing_runs, input_path=None, memory=None, o
             decision['estimated_external_phase_seconds'] = forecast['coordinator_elapsed_seconds_median']
             decision['estimated_external_phase_breakdown_seconds'] = forecast['phase_seconds_median']
             decision['estimated_external_phase_gap_seconds'] = forecast['coordinator_phase_gap_seconds_median']
+    if chu_timing_runs:
+        if expected_stdout_sha256 is not None:
+            forecast = {'schema': 'omc-chu-async-next-plan/1', 'read_only': True,
+                        'automatic_route_selection': 'NOT_PERFORMED',
+                        'status': 'HOLD_CHU_OUTPUT_CONTRACT_UNSUPPORTED',
+                        'next_action': 'USE_THE_OWNER_CHU_RECEIPT_CONTRACT_WITHOUT_A_GENERIC_STDOUT_PREDICTION'}
+        elif decision['memory_bytes'] != c['programs'][name]['memory_bytes'] or decision['memory_bytes'] != 4 * GIB:
+            forecast = {'schema': 'omc-chu-async-next-plan/1', 'read_only': True,
+                        'automatic_route_selection': 'NOT_PERFORMED',
+                        'status': 'HOLD_CHU_MEMORY_CONTRACT_MISMATCH',
+                        'next_action': 'USE_THE_REGISTERED_4G_CHU_MEMORY_CONTRACT'}
+        else:
+            from . import chu_timing
+            try:
+                body = json.loads(data)
+            except (UnicodeDecodeError, json.JSONDecodeError) as error:
+                raise ValueError('CHU timing requires the fixed archive input') from error
+            require(isinstance(body, dict) and set(body) == {'archive_sha256', 'revision'} and
+                    isinstance(body['archive_sha256'], str) and SHA.fullmatch(body['archive_sha256']) and
+                    isinstance(body['revision'], str) and re.fullmatch(r'[a-f0-9]{40}', body['revision']),
+                    'CHU timing input differs from the staged archive contract')
+            samples = [token(key) for key in chu_timing_runs]
+            require(len(set(samples)) == len(samples), 'Duplicate CHU timing sample')
+            forecast = chu_timing.next_chu_timing(
+                [{'record_path': str(CHU_TIMING_AREA / key / 'record.json')} for key in samples],
+                runs_root=Path(root), expected_program_sha256=digest(c['programs'][name]),
+                expected_input_sha256=input_sha256, expected_archive_sha256=body['archive_sha256'],
+                expected_revision=body['revision'], expected_host_uid=c['nodes'][on]['uid'],
+                expected_execution_binding_sha256=execution_binding(c, name, on),
+                expected_memory_bytes=decision['memory_bytes'], now=time.time())
+        decision['chu_timing'] = forecast
+        if decision['status'] == 'READY' and forecast['status'] == 'READY_FOR_LATER_TIMING_PREDICTION':
+            decision['estimated_chu_phase_seconds'] = forecast['coordinator_elapsed_seconds_median']
+            decision['estimated_chu_phase_breakdown_seconds'] = forecast['phase_seconds_median']
+            decision['estimated_chu_phase_gap_seconds'] = forecast['coordinator_phase_gap_seconds_median']
     if decision['status'] == 'READY' and decision['selected']:
         decision['run_ticket'] = run_ticket(c, name, decision['selected'], decision['memory_bytes'],
                                             input_sha256, input_path is not None, expected_stdout_sha256)
@@ -1415,6 +1456,8 @@ def main(argv=None):
         if name == 'plan':
             cmd.add_argument('--scratch-timing-run', action='append', default=[], metavar='RUN_ID',
                              help='Forecast external phases from settled runs of the fixed dev-01 scratch program')
+            cmd.add_argument('--chu-timing-run', action='append', default=[], metavar='RUN_ID',
+                             help='Read two receipt-bound CHU stage samples for the registered DGX CHU profile')
         cmd.add_argument('--timing-run', action='append', default=[], metavar='RUN_ID',
                          help='Compare eligible routes using recent successful runs of this exact input (repeatable)')
         cmd.add_argument('--expected-stdout-sha256', metavar='SHA256',
@@ -1519,7 +1562,8 @@ def main(argv=None):
             value = {name: {'kind': p['kind'], 'nodes': list(p['profiles']) if p['kind'] == 'batch' else [p['node']]} for name, p in c['programs'].items()}
         elif a.action == 'plan':
             value = plan_with_timing(c, a.name, state, a.timing_run, a.input, a.memory, a.on, a.prefer,
-                                     expected_stdout_sha256=a.expected_stdout_sha256, scratch_timing_runs=a.scratch_timing_run)
+                                     expected_stdout_sha256=a.expected_stdout_sha256, scratch_timing_runs=a.scratch_timing_run,
+                                     chu_timing_runs=a.chu_timing_run)
         elif a.action == 'compare-plan':
             from .comparison_routes import comparison_routes
             value = comparison_routes(c, a.name, memory=a.memory)
