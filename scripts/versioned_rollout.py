@@ -11,6 +11,15 @@ from . import cluster_owner
 from . import program_launch as launch
 
 
+def matches_request(catalog, name, request):
+    if request.get('program_sha256') != launch.digest(catalog['programs'][name]):
+        return False
+    if 'binding_schema' not in request:
+        return request.get('catalog_sha256') == launch.digest(catalog)
+    return (request['binding_schema'] == 'omc-launch-intent/2' and
+            request.get('execution_binding_sha256') == launch.execution_binding(catalog, name, request.get('on')))
+
+
 def select(previous, current, root, name, key, node):
     """Select locally from persisted intent. An absent record is the only new request."""
     launch.token(key)
@@ -21,40 +30,29 @@ def select(previous, current, root, name, key, node):
         launch.require(program.get('kind') == 'batch' and node in program['profiles'] and
                        owner.get('adapter') == 'cluster-job' and owner.get('authority') == 'Dimension Walker',
                        'Both catalogs must enroll this personal cluster program and route')
-    directory = root / key
-    if not directory.exists() and not directory.is_symlink():
+    same_catalog = launch.digest(previous) == launch.digest(current)
+    if not same_catalog:
         old, new = previous['nodes'][node], current['nodes'][node]
         launch.require(old['uid'] == new['uid'] and old.get('physical_host_uid') and
                        old['physical_host_uid'] == new.get('physical_host_uid') and
                        old['runner_sha256'] != new['runner_sha256'], 'Expected two runner revisions on one physical owner')
+    directory = root / key
+    if not directory.exists() and not directory.is_symlink():
+        launch.require(not same_catalog, 'Expected two runner revisions on one physical owner')
         return 'current', None
     record = launch.saved_run_record(launch.run_directory(root, key, create=False))
     request = record['request']
     launch.require(record.get('schema') == 'omc-program-run/1' and record.get('run_id') == key and
                    request.get('program') == name and request.get('on') in (None, node) and
                    record.get('node') in (None, node), 'Existing request has a different route, ID or program')
-    if launch.digest(previous) == launch.digest(current):
+    if same_catalog:
         launch.require(request.get('catalog_sha256') == launch.digest(current) and
-                       request.get('program_sha256') == launch.digest(current['programs'][name]) and
-                       request.get('execution_binding_sha256') == launch.execution_binding(current, name, request['on']),
+                       matches_request(current, name, request),
                        'Current catalog does not match the original request')
         return 'current', record
-    old, new = previous['nodes'][node], current['nodes'][node]
-    launch.require(old['uid'] == new['uid'] and old.get('physical_host_uid') and
-                   old['physical_host_uid'] == new.get('physical_host_uid') and
-                   old['runner_sha256'] != new['runner_sha256'], 'Expected two runner revisions on one physical owner')
-    matches = []
-    for label, catalog in (('previous', previous), ('current', current)):
-        if request.get('binding_schema') == 'omc-launch-intent/2':
-            matched = request.get('execution_binding_sha256') == launch.execution_binding(catalog, name, request['on'])
-        else:
-            matched = 'binding_schema' not in request and request.get('catalog_sha256') == launch.digest(catalog)
-        if matched and request.get('program_sha256') == launch.digest(catalog['programs'][name]):
-            matches.append(label)
+    matches = [label for label, catalog in (('previous', previous), ('current', current))
+               if matches_request(catalog, name, request)]
     launch.require(len(matches) == 1, 'No unique enrolled revision matches the original request')
-    original_catalog = previous if matches[0] == 'previous' else current
-    launch.require(request.get('catalog_sha256') == launch.digest(original_catalog),
-                   'Selected catalog digest differs from the original request')
     return matches[0], record
 
 
@@ -68,7 +66,7 @@ def previous_for_record(current, root, key):
                    'Existing request has no catalog digest')
     if request['catalog_sha256'] == launch.digest(current):
         return current, None
-    previous, path = launch.load_catalog_snapshot(root.parent, request['catalog_sha256'])
+    previous, path = launch.load_catalog_snapshot(launch.snapshot_state_for_runs(root), request['catalog_sha256'])
     return previous, path
 
 

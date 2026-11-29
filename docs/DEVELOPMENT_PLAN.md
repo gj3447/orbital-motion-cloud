@@ -56,7 +56,7 @@ OMC 쪽 실행 진입점은 로컬 후보 브랜치 `codex/dev01-offline-deadlin
 
 ## 11월 29일 후속 개발 · 실행기 판본 선택
 
-새 실행은 기록을 쓰기 전에 검증한 catalog의 canonical bytes를 `.local/launch/catalogs/<sha256>.json`에 한 번 보관한다. `rollout select`는 기존 요청의 catalog digest에 맞는 이 보관본을 `--previous-catalog` 없이 읽을 수 있다. 보관본이 없는 과거 요청은 원본이 미확인으로 남으며 현재 catalog로 대체하지 않는다. 명시한 `--previous-catalog`도 원래 digest와 같아야 한다.
+새 실행은 요청을 기록하기 전에 검증한 카탈로그를 `.local/launch/catalogs/<catalog-digest>.json`에 한 번 보관한다. `rollout select`에서 `--previous-catalog`를 생략하면 원래 요청에 적힌 카탈로그 digest와 일치하는 판본만 자동 조회한다. 직접 판본을 지정한 기존 v2 요청은 원래 프로그램과 실행 결속을 대조한다. 설명만 바뀐 경우에도 이 결속은 유지된다. 보관본이 없는 과거 요청에는 원본 미확인을 반환한다.
 
 ```sh
 python3 cli.py rollout select PROGRAM --id RUN_ID --on NODE --catalog "$CURRENT"

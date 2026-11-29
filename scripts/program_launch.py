@@ -66,6 +66,16 @@ def digest(value):
     return sha(json.dumps(value, sort_keys=True, separators=(',', ':'), allow_nan=False).encode())
 
 
+def snapshot_state_for_runs(runs, *, create=False):
+    """Keep embedded run ledgers' snapshots inside their own storage boundary."""
+    if runs.name == 'runs':
+        return runs.parent
+    state = runs / '.launch-history'
+    if create:
+        state.mkdir(mode=0o700, exist_ok=True)
+    return state
+
+
 def catalog_snapshot_path(state, catalog_sha256):
     """Return one immutable catalog location beside the local launch ledger."""
     state = Path(state).absolute()
@@ -1182,7 +1192,7 @@ def run(c, name, root, key, input_path=None, memory=None, on=None, prefer='auto'
         # retain their original digest and are never reclassified using a later
         # catalog snapshot.
         if not record.exists():
-            capture_catalog_snapshot(root.parent, c)
+            capture_catalog_snapshot(snapshot_state_for_runs(root, create=True), c)
         refusals=[]
         if record.exists():
             old = load(record); require(same_intent(old['request'],request), 'Run ID already binds a different request')

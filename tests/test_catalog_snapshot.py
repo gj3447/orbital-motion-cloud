@@ -64,7 +64,7 @@ class CatalogSnapshotTests(unittest.TestCase):
             self.assertEqual(stored, value)
             self.assertTrue(path.is_file())
 
-    def test_rollout_uses_recorded_snapshot_and_rejects_wrong_explicit_catalog(self):
+    def test_rollout_uses_exact_snapshot_and_preserves_explicit_v2_binding_semantics(self):
         with tempfile.TemporaryDirectory() as temporary:
             state = Path(temporary).resolve()
             runs = state / 'runs'; runs.mkdir()
@@ -86,8 +86,10 @@ class CatalogSnapshotTests(unittest.TestCase):
             revision, record = rollout.select(resolved, current, runs, 'check', 'waiting-id', 'fixture')
             self.assertEqual((revision, record['status']), ('previous', 'WAITING'))
             wrong = copy.deepcopy(previous)
-            wrong['source_refs'] = ['test:wrong-explicit-catalog']
-            with self.assertRaisesRegex(ValueError, 'Selected catalog digest'):
+            wrong['source_refs'] = ['test:updated-description']
+            self.assertEqual(rollout.select(wrong, current, runs, 'check', 'waiting-id', 'fixture')[0], 'previous')
+            wrong['programs']['check']['timeout_seconds'] += 1
+            with self.assertRaisesRegex(ValueError, 'No unique'):
                 rollout.select(wrong, current, runs, 'check', 'waiting-id', 'fixture')
 
     def test_missing_snapshot_and_current_digest_fallback_are_distinct(self):
@@ -128,6 +130,23 @@ class CatalogSnapshotTests(unittest.TestCase):
             self.assertEqual((revision, record['status']), ('current', 'WAITING'))
             with self.assertRaisesRegex(ValueError, 'two distinct'):
                 rollout.dispatch(previous, current, runs, 'check', 'current-id', 'fixture')
+            request.pop('binding_schema')
+            request.pop('execution_binding_sha256')
+            launch.atomic(run / 'run.json', dict(record, request=request))
+            self.assertEqual(rollout.select(current, current, runs, 'check', 'current-id', 'fixture')[0], 'current')
+
+    def test_embedded_ledger_keeps_history_inside_its_root(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            parent = Path(temporary).resolve()
+            ledger = parent / 'embedded-ledger'
+            value = catalog()
+            result = launch.run(value, 'check', ledger, 'pending', on='fixture',
+                                planner=lambda *_: {'status': 'WAITING', 'selected': None, 'candidates': []})
+            self.assertEqual(result['status'], 'WAITING')
+            stored, path = launch.load_catalog_snapshot(launch.snapshot_state_for_runs(ledger), launch.digest(value))
+            self.assertEqual(stored, value)
+            self.assertTrue(path.is_relative_to(ledger))
+            self.assertFalse((parent / 'catalogs').exists())
 
     def test_rollout_select_cli_uses_snapshot_when_previous_catalog_is_omitted(self):
         with tempfile.TemporaryDirectory() as temporary:
