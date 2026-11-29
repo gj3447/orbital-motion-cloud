@@ -1,10 +1,14 @@
 import copy
+from contextlib import redirect_stderr
+import io
 import importlib.util
 import json
 from pathlib import Path
+import subprocess
 import tempfile
 import time
 import unittest
+from unittest.mock import patch
 
 from scripts import program_launch
 from scripts import comparison_routes
@@ -64,18 +68,72 @@ class ProxmoxParentCatalogTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "not running"):
             candidate.candidate_catalog(self.catalog(), bad)
 
+    def test_each_guest_identity_field_is_unique_and_consistent(self):
+        for field in ("id", "vmid", "name"):
+            with self.subTest(field=field):
+                bad = copy.deepcopy(self.inventory())
+                duplicate = {"id": "lxc/999", "type": "lxc", "vmid": 999,
+                             "name": "other", "node": "metahumo", "status": "running"}
+                duplicate[field] = bad[0][field]
+                bad.append(duplicate)
+                with self.assertRaisesRegex(ValueError, field + " is missing or ambiguous"):
+                    candidate.candidate_catalog(self.catalog(), bad)
+        bad_catalog = self.catalog()
+        bad_catalog["nodes"]["inspect-eval-01"]["physical_host_uid"] = "host:other"
+        with self.assertRaisesRegex(ValueError, "Invalid evaluation"):
+            candidate.candidate_catalog(bad_catalog, self.inventory())
+
     def test_existing_candidate_is_content_addressed_and_source_catalog_is_unchanged(self):
         value = self.catalog()
         candidate_catalog, _ = candidate.candidate_catalog(value, self.inventory())
         with tempfile.TemporaryDirectory() as folder:
             output = Path(folder) / ".local" / "launch"
             output.mkdir(parents=True)
-            first, digest = candidate.emit(output, candidate_catalog)
-            second, repeated = candidate.emit(output, candidate_catalog)
+            with patch.object(candidate, "OUTPUT_DIRECTORY", output):
+                first, digest = candidate.emit(candidate_catalog)
+                second, repeated = candidate.emit(candidate_catalog)
             self.assertEqual((first, digest), (second, repeated))
             self.assertEqual(first.name, "catalog.feedback-scratch-physical-" + digest[:16] + ".json")
             self.assertEqual(json.loads(first.read_text()), candidate_catalog)
         self.assertNotIn("physical_host_uid", value["nodes"]["dev-01"])
+
+    def test_interrupted_temp_never_becomes_a_final_candidate_and_retry_works(self):
+        value, _ = candidate.candidate_catalog(self.catalog(), self.inventory())
+        with tempfile.TemporaryDirectory() as folder:
+            output = Path(folder) / ".local" / "launch"
+            output.mkdir(parents=True)
+            with patch.object(candidate, "OUTPUT_DIRECTORY", output), \
+                    patch.object(candidate.os, "link", side_effect=InterruptedError("fixture interrupt")):
+                with self.assertRaises(InterruptedError):
+                    candidate.emit(value)
+            self.assertEqual(list(output.glob("catalog.feedback-scratch-physical-*.json")), [])
+            with patch.object(candidate, "OUTPUT_DIRECTORY", output):
+                path, _ = candidate.emit(value)
+            self.assertTrue(path.is_file())
+
+    def test_existing_partial_final_is_not_overwritten(self):
+        value, _ = candidate.candidate_catalog(self.catalog(), self.inventory())
+        raw = json.dumps(value, ensure_ascii=False, sort_keys=True, separators=(",", ":")).encode()
+        with tempfile.TemporaryDirectory() as folder:
+            output = Path(folder) / ".local" / "launch"
+            output.mkdir(parents=True)
+            target = output / ("catalog.feedback-scratch-physical-" + candidate.sha256(raw)[:16] + ".json")
+            target.write_bytes(b"partial")
+            with patch.object(candidate, "OUTPUT_DIRECTORY", output):
+                with self.assertRaisesRegex(ValueError, "Existing content-addressed candidate differs"):
+                    candidate.emit(value)
+            self.assertEqual(target.read_bytes(), b"partial")
+
+    def test_live_inventory_and_production_cli_have_no_caller_selected_source(self):
+        seen = []
+        def runner(command, **kwargs):
+            seen.append((command, kwargs))
+            return subprocess.CompletedProcess(command, 0, json.dumps(self.inventory()).encode(), b"")
+        inventory, command = candidate.live_inventory(runner=runner)
+        self.assertEqual(inventory, self.inventory())
+        self.assertEqual(command[-2:], ["proxmox", "pvesh get /cluster/resources --type vm --output-format json"])
+        with redirect_stderr(io.StringIO()), self.assertRaises(SystemExit):
+            candidate.main(["--inventory", "fixture.json"])
 
     def test_ct_and_vm_with_one_parent_do_not_count_as_two_physical_routes(self):
         value, _ = candidate.candidate_catalog(self.catalog(), self.inventory())

@@ -15,6 +15,7 @@ from pathlib import Path
 import re
 import subprocess
 import sys
+import tempfile
 
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -23,6 +24,10 @@ if str(ROOT) not in sys.path:
 MAX_BYTES = 1024 * 1024
 HOST_UID = re.compile(r"(?:ailab:)?host:[^\s:]+\Z")
 NAME = re.compile(r"[A-Za-z0-9][A-Za-z0-9_.-]{0,63}\Z")
+PROXMOX_ALIAS = "proxmox"
+SOURCE_CATALOG = ROOT / ".local/launch/catalog.feedback-scratch-080a0dc258486ee8.json"
+OUTPUT_DIRECTORY = ROOT / ".local/launch"
+EXPECTED_PHYSICAL_HOST_UID = "host:proxmox"
 TARGETS = {
     "dev-01": {"id": "lxc/307", "type": "lxc", "vmid": 307},
     "inspect-eval-01": {"id": "qemu/309", "type": "qemu", "vmid": 309},
@@ -41,15 +46,15 @@ def sha256(raw):
 def regular_json(path):
     path = Path(path).absolute()
     require(path.is_file() and not path.is_symlink(), "Inventory and catalog must be regular files")
-    raw = path.read_bytes()
+    with path.open("rb") as stream:
+        raw = stream.read(MAX_BYTES + 1)
     require(len(raw) <= MAX_BYTES, "Inventory or catalog exceeds 1 MiB")
     return json.loads(raw), raw
 
 
-def live_inventory(host, runner=subprocess.run):
-    require(isinstance(host, str) and NAME.fullmatch(host), "Invalid registered Proxmox host alias")
+def live_inventory(runner=subprocess.run):
     command = ["ssh", "-T", "-o", "BatchMode=yes", "-o", "StrictHostKeyChecking=yes",
-               "-o", "ConnectTimeout=8", host,
+               "-o", "ConnectTimeout=8", PROXMOX_ALIAS,
                "pvesh get /cluster/resources --type vm --output-format json"]
     result = runner(command, capture_output=True, timeout=30)
     require(result.returncode == 0, "Proxmox inventory command failed")
@@ -60,10 +65,18 @@ def live_inventory(host, runner=subprocess.run):
 def target_row(inventory, name):
     target = TARGETS[name]
     require(isinstance(inventory, list), "Proxmox inventory must be an array")
-    matches = [row for row in inventory if isinstance(row, dict) and
-               all(row.get(key) == value for key, value in target.items()) and row.get("name") == name]
-    require(len(matches) == 1, "Proxmox target identity is missing or ambiguous: " + name)
-    row = matches[0]
+    rows = [row for row in inventory if isinstance(row, dict)]
+    selected = []
+    for field in ("id", "vmid", "name"):
+        expected = name if field == "name" else target[field]
+        matches = [row for row in rows if row.get(field) == expected]
+        require(len(matches) == 1, "Proxmox target " + field + " is missing or ambiguous: " + name)
+        selected.append(matches[0])
+    require(all(row is selected[0] for row in selected), "Proxmox target identity fields disagree: " + name)
+    row = selected[0]
+    require(row.get("type") == target["type"] and row.get("id") == target["id"] and
+            row.get("vmid") == target["vmid"] and row.get("name") == name,
+            "Proxmox target identity is invalid: " + name)
     require(isinstance(row.get("node"), str) and NAME.fullmatch(row["node"]),
             "Proxmox target parent node is invalid: " + name)
     require(row.get("status") == "running", "Proxmox target is not running: " + name)
@@ -84,7 +97,7 @@ def candidate_catalog(catalog, inventory):
             dev.get("adapter") == "scratch" and dev.get("authority") == "Dimension Walker" and
             "physical_host_uid" not in dev, "Unexpected dev-01 source catalog binding")
     physical = evaluation.get("physical_host_uid") if isinstance(evaluation, dict) else None
-    require(isinstance(physical, str) and HOST_UID.fullmatch(physical) and
+    require(physical == EXPECTED_PHYSICAL_HOST_UID and HOST_UID.fullmatch(physical) and
             evaluation.get("uid") == "host:inspect-eval-01" and
             evaluation.get("adapter") == "cluster-job" and
             evaluation.get("authority") == "Dimension Walker", "Invalid evaluation physical-host binding")
@@ -99,47 +112,59 @@ def candidate_catalog(catalog, inventory):
                                    for name, row in (("dev-01", dev_row), ("inspect-eval-01", eval_row))}}
 
 
-def emit(output_directory, candidate):
-    output_directory = Path(output_directory).absolute()
-    require(output_directory.is_dir() and not output_directory.is_symlink() and
-            output_directory.name == "launch" and output_directory.parent.name == ".local",
+def bounded_existing(path):
+    require(path.is_file() and not path.is_symlink(), "Existing content-addressed candidate is invalid")
+    with path.open("rb") as stream:
+        raw = stream.read(MAX_BYTES + 1)
+    require(len(raw) <= MAX_BYTES, "Existing content-addressed candidate exceeds 1 MiB")
+    return raw
+
+
+def fsync_directory(directory):
+    descriptor = os.open(directory, os.O_RDONLY | os.O_DIRECTORY)
+    try:
+        os.fsync(descriptor)
+    finally:
+        os.close(descriptor)
+
+
+def emit(candidate, output_directory=None):
+    output_directory = Path(OUTPUT_DIRECTORY if output_directory is None else output_directory).absolute()
+    require(output_directory == OUTPUT_DIRECTORY.absolute() and output_directory.is_dir() and not output_directory.is_symlink(),
             "Candidate output must be this checkout's .local/launch directory")
     raw = json.dumps(candidate, ensure_ascii=False, sort_keys=True, separators=(",", ":"), allow_nan=False).encode()
     digest = sha256(raw)
     path = output_directory / ("catalog.feedback-scratch-physical-" + digest[:16] + ".json")
-    if path.exists():
-        require(path.is_file() and not path.is_symlink() and path.read_bytes() == raw,
-                "Existing content-addressed candidate differs")
-    else:
-        descriptor = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
+    descriptor, temporary = tempfile.mkstemp(prefix="." + path.name + ".", dir=output_directory)
+    temporary = Path(temporary)
+    try:
         with os.fdopen(descriptor, "wb") as stream:
+            os.fchmod(stream.fileno(), 0o600)
             stream.write(raw)
             stream.flush()
             os.fsync(stream.fileno())
+        try:
+            os.link(temporary, path)
+            fsync_directory(output_directory)
+        except FileExistsError:
+            require(bounded_existing(path) == raw, "Existing content-addressed candidate differs")
+    finally:
+        if temporary.exists():
+            temporary.unlink()
     return path, digest
 
 
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--catalog", required=True, type=Path)
-    parser.add_argument("--output-dir", required=True, type=Path)
-    source = parser.add_mutually_exclusive_group(required=True)
-    source.add_argument("--inventory", type=Path)
-    source.add_argument("--live-proxmox", action="store_true")
-    parser.add_argument("--proxmox-host", default="proxmox")
-    args = parser.parse_args(argv)
-    catalog, raw_catalog = regular_json(args.catalog)
-    if args.inventory:
-        inventory, raw_inventory = regular_json(args.inventory)
-        inventory_source = {"kind": "FILE", "path": str(args.inventory.absolute()), "sha256": sha256(raw_inventory)}
-    else:
-        inventory, command = live_inventory(args.proxmox_host)
-        raw_inventory = json.dumps(inventory, ensure_ascii=False, sort_keys=True, separators=(",", ":"), allow_nan=False).encode()
-        inventory_source = {"kind": "LIVE_PROXMOX", "command": command, "sha256": sha256(raw_inventory)}
+    parser.parse_args(argv)
+    catalog, raw_catalog = regular_json(SOURCE_CATALOG)
+    inventory, command = live_inventory()
+    raw_inventory = json.dumps(inventory, ensure_ascii=False, sort_keys=True, separators=(",", ":"), allow_nan=False).encode()
+    inventory_source = {"kind": "LIVE_PROXMOX", "command": command, "sha256": sha256(raw_inventory)}
     candidate, mapping = candidate_catalog(catalog, inventory)
-    path, digest = emit(args.output_dir, candidate)
+    path, digest = emit(candidate)
     print(json.dumps({"schema": "omc-proxmox-parent-catalog/1", "status": "CREATED_OR_REUSED",
-                      "source_catalog": {"path": str(args.catalog.absolute()), "sha256": sha256(raw_catalog)},
+                      "source_catalog": {"path": str(SOURCE_CATALOG), "sha256": sha256(raw_catalog)},
                       "inventory": inventory_source, "candidate": {"path": str(path), "sha256": digest},
                       "mapping": mapping, "effects": "CANDIDATE_CATALOG_ONLY"}, ensure_ascii=False, indent=2))
     return 0
