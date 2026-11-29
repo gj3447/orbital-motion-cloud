@@ -152,12 +152,42 @@ class ScratchFeedbackAdapterTests(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, "Choose --id"):
                 adapter.main(["run-live", "--id", self.run_id, "--id-from-input", "--node", "host:dev-01"])
 
-    def test_deadline_campaign_refuses_the_exhausted_20261126_budget_before_ledger_use(self):
-        campaign = {"schema": "hoh-feedback-scratch-campaign/1", "budget": "d01-scratch-memory-20261126",
-                    "run_id": self.run_id, "archive_sha256": "a" * 64, "node": "host:dev-01",
-                    "memory_bytes": 3 * 1024**3, "timeout_seconds": 1200}
-        with self.assertRaisesRegex(ValueError, "20261126"):
-            adapter.deadline_campaign_binding(self.root, campaign, fixture=True)
+    def test_two_id_deadline_campaign_uses_the_same_issued_ledger_contract_and_rejects_crossing(self):
+        old_ids = ["d01-feedback-scratch-20261126-01", "d01-feedback-scratch-20261126-02"]
+        new_ids = ["d01-feedback-deadline-20261129-01", "d01-feedback-deadline-20261129-02"]
+        archive = "a" * 64
+        old = {"file": "old.json", "attempts": 2, "seconds": 2400, "perNode": 2, "node": "dev-01",
+               "archive": archive, "runIds": old_ids}
+        new = {"file": "new.json", "attempts": 2, "seconds": 2400, "perNode": 2, "node": "dev-01",
+               "archive": archive, "runIds": new_ids}
+        class Controller:
+            AREA = self.root
+            BUDGETS = {"d01-scratch-memory-20261126": old, adapter.DEV01_OFFLINE_DEADLINE_BUDGET: new}
+        remote = self.root / "remote"; remote.mkdir()
+        def ledger(rule, ids, rows):
+            return {"schema": "hoh-feedback-execution/1", "maxVerifyAttempts": 2, "maxVerifySeconds": 2400,
+                    "maxAttemptsPerNode": 2, "archiveSha256": rule["archive"], "fixedNode": "dev-01",
+                    "fixedRunIds": ids, "verifyAttempts": rows}
+        rows = [{"runId": value, "archiveSha256": archive, "node": "dev-01", "timeoutSeconds": 1200} for value in new_ids]
+        (remote / new["file"]).write_text(json.dumps(ledger(new, new_ids, rows)))
+        (remote / old["file"]).write_text(json.dumps(ledger(old, old_ids, [])))
+        def campaign(run_id, budget=adapter.DEV01_OFFLINE_DEADLINE_BUDGET):
+            return {"schema": "hoh-feedback-scratch-campaign/1", "budget": budget, "run_id": run_id,
+                    "archive_sha256": archive, "node": "host:dev-01", "memory_bytes": 3 * 1024**3,
+                    "timeout_seconds": 1200}
+        with patch.object(adapter, "load_controller", return_value=(Controller(), "fixture")):
+            for run_id in new_ids:
+                self.assertEqual(adapter.deadline_campaign_binding(self.root, campaign(run_id), fixture=True)[1], new)
+            with self.assertRaises(ValueError):
+                adapter.deadline_campaign_binding(self.root, campaign(old_ids[0]), fixture=True)
+            (remote / new["file"]).write_text(json.dumps(ledger(new, new_ids, rows[:1])))
+            with self.assertRaisesRegex(ValueError, "not issued"):
+                adapter.deadline_campaign_binding(self.root, campaign(new_ids[1]), fixture=True)
+            (remote / new["file"]).write_text(json.dumps(ledger(new, new_ids, [rows[0], rows[0]])))
+            with self.assertRaisesRegex(ValueError, "duplicate"):
+                adapter.deadline_campaign_binding(self.root, campaign(new_ids[0]), fixture=True)
+            with self.assertRaises(ValueError):
+                adapter.deadline_campaign_binding(self.root, campaign(old_ids[0], "d01-scratch-memory-20261126"), fixture=True)
 
     def test_deadline_parent_never_extends_the_adapter_entry_cap(self):
         with patch.dict(os.environ, {"OMC_FEEDBACK_PARENT_DEADLINE_MONOTONIC": "1301"}, clear=False):
@@ -199,12 +229,15 @@ class ScratchFeedbackAdapterTests(unittest.TestCase):
         self.assertIsNotNone(task["deadline_env"]["OMC_FEEDBACK_PARENT_DEADLINE_MONOTONIC"])
         with patch.object(adapter.sys, "stdin", SimpleNamespace(buffer=io.BytesIO(raw))), \
                 patch.object(adapter, "run_live_dev01_offline_deadline", return_value={"status": "SUCCEEDED"}) as deadline_live:
-            self.assertEqual(adapter.main(["run-live-dev01-offline-deadline", "--id", self.run_id]), 0)
+            self.assertEqual(adapter.main(["run-live-dev01-offline-deadline", "--id-from-input"]), 0)
         self.assertEqual(deadline_live.call_args.args[1:], (self.run_id, raw))
+        with patch.object(adapter.sys, "stdin", SimpleNamespace(buffer=io.BytesIO(raw))):
+            with self.assertRaisesRegex(ValueError, "Choose --id"):
+                adapter.main(["run-live-dev01-offline-deadline", "--id", self.run_id, "--id-from-input"])
         with patch.object(adapter.sys, "stdin", SimpleNamespace(buffer=io.BytesIO(raw))), \
                 patch.object(adapter, "run_live", return_value={"status": "SUCCEEDED"}) as normal_live:
             self.assertEqual(adapter.main(["run-live", "--id", self.run_id, "--node", "host:dev-01"]), 0)
-        self.assertNotIn("deadline_monotonic", normal_live.call_args.kwargs)
+        self.assertNotIn("parent_deadline_monotonic", normal_live.call_args.kwargs)
 
     @unittest.skipUnless((adapter.DEFAULT_HOH_ROOT / "scripts/feedback-cluster.py").is_file(),
                          "HOH campaign owner checkout is unavailable")

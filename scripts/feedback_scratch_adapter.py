@@ -253,30 +253,38 @@ def load_controller(hoh_root: Path = DEFAULT_HOH_ROOT, *, fixture: bool = False)
     return module, digest(raw)
 
 
-def campaign_binding(hoh_root: Path, campaign: dict, *, fixture: bool = False) -> tuple[object, dict]:
-    """Accept only an exact entry already issued by HOH's parent attempt ledger."""
-    controller, _ = load_controller(hoh_root, fixture=fixture)
+def _issued_campaign_binding(hoh_root: Path, campaign: dict, budget: str, *, fixture: bool = False) -> tuple[object, dict]:
+    """Accept an exact HOH-issued D01 campaign using the shared parent ledger contract."""
     require(isinstance(campaign, dict) and set(campaign) == {"schema", "budget", "run_id", "archive_sha256", "node",
             "memory_bytes", "timeout_seconds"} and campaign.get("schema") == "hoh-feedback-scratch-campaign/1",
             "Invalid HOH scratch campaign")
-    rule = controller.BUDGETS.get(campaign["budget"])
-    require(rule is not None and campaign["budget"] == "d01-scratch-memory-20261126" and
-            (rule["attempts"], rule["seconds"], rule["perNode"], rule["node"]) == (2, 2400, 2, "dev-01") and
-            len(rule["runIds"]) == 2 and len(set(rule["runIds"])) == 2 and
-            campaign["run_id"] in rule["runIds"] and campaign["archive_sha256"] == rule["archive"] and
+    require(campaign["budget"] == budget, "Scratch campaign selects the wrong owner budget")
+    controller, _ = load_controller(hoh_root, fixture=fixture)
+    rule = controller.BUDGETS.get(budget)
+    run_ids = rule.get("runIds") if isinstance(rule, dict) else None
+    require(isinstance(rule, dict) and (rule.get("attempts"), rule.get("seconds"), rule.get("perNode"), rule.get("node")) ==
+            (2, 2400, 2, "dev-01") and isinstance(rule.get("file"), str) and SHA256.fullmatch(rule.get("archive", "")) and
+            isinstance(run_ids, list) and len(run_ids) == 2 and len(set(run_ids)) == 2 and
+            all(isinstance(value, str) and RUN_ID.fullmatch(value) for value in run_ids) and
+            campaign["run_id"] in run_ids and campaign["archive_sha256"] == rule["archive"] and
             campaign["node"] == "host:dev-01" and campaign["memory_bytes"] == 3 * 1024**3 and
             campaign["timeout_seconds"] == 1200, "Scratch campaign differs from the fixed HOH budget")
+    if budget == DEV01_OFFLINE_DEADLINE_BUDGET:
+        old_rule = controller.BUDGETS.get("d01-scratch-memory-20261126")
+        old_ids = old_rule.get("runIds") if isinstance(old_rule, dict) else None
+        require(isinstance(old_ids, list) and len(old_ids) == 2 and len(set(old_ids)) == 2 and
+                set(run_ids).isdisjoint(old_ids), "Deadline campaign IDs overlap the exhausted 20261126 campaign")
     state = Path(controller.AREA) / "remote" / rule["file"]
     value = json.loads(regular_bytes(state, MAX_RESULT_BYTES, "HOH scratch campaign ledger"))
     require(value.get("schema") == "hoh-feedback-execution/1" and value.get("maxVerifyAttempts") == 2 and
             value.get("maxVerifySeconds") == 2400 and value.get("maxAttemptsPerNode") == 2 and
             value.get("archiveSha256") == rule["archive"] and value.get("fixedNode") == rule["node"] and
-            value.get("fixedRunIds") == rule["runIds"], "HOH scratch campaign ledger differs")
+            value.get("fixedRunIds") == run_ids, "HOH scratch campaign ledger differs")
     attempts = value.get("verifyAttempts")
     require(isinstance(attempts, list) and len(attempts) <= rule["attempts"], "Scratch campaign attempt count differs")
     issued = set()
     for row in attempts:
-        require(isinstance(row, dict) and row.get("runId") in rule["runIds"] and row["runId"] not in issued and
+        require(isinstance(row, dict) and row.get("runId") in run_ids and row["runId"] not in issued and
                 row.get("archiveSha256") == rule["archive"] and row.get("node") == rule["node"] and
                 row.get("timeoutSeconds") == campaign["timeout_seconds"], "Invalid or duplicate scratch campaign attempt")
         issued.add(row["runId"])
@@ -284,43 +292,12 @@ def campaign_binding(hoh_root: Path, campaign: dict, *, fixture: bool = False) -
     return controller, rule
 
 
-def deadline_campaign_binding(hoh_root: Path, campaign: dict, *, fixture: bool = False) -> tuple[object, dict]:
-    """Validate the separately-issued, single dev-01 deadline campaign.
+def campaign_binding(hoh_root: Path, campaign: dict, *, fixture: bool = False) -> tuple[object, dict]:
+    return _issued_campaign_binding(hoh_root, campaign, "d01-scratch-memory-20261126", fixture=fixture)
 
-    This deliberately does not reinterpret the exhausted 20261126 campaign.
-    Its future owner rule must use the existing HOH verify-attempt ledger shape,
-    which keeps issuance and settlement under the HOH controller.
-    """
-    require(isinstance(campaign, dict) and set(campaign) == {"schema", "budget", "run_id", "archive_sha256", "node",
-            "memory_bytes", "timeout_seconds"} and campaign.get("schema") == "hoh-feedback-scratch-campaign/1",
-            "Invalid HOH deadline campaign")
-    require(campaign["budget"] == DEV01_OFFLINE_DEADLINE_BUDGET,
-            "The 20261126 scratch campaign cannot enter deadline mode")
-    controller, _ = load_controller(hoh_root, fixture=fixture)
-    rule = controller.BUDGETS.get(DEV01_OFFLINE_DEADLINE_BUDGET)
-    require(isinstance(rule, dict) and (rule.get("attempts"), rule.get("seconds"), rule.get("perNode"), rule.get("node")) ==
-            (1, 1200, 1, "dev-01") and isinstance(rule.get("file"), str) and SHA256.fullmatch(rule.get("archive", "")),
-            "Deadline campaign owner rule is unavailable or differs from the fixed request")
-    run_ids = rule.get("runIds")
-    if run_ids is None:
-        run_ids = [rule.get("runId")]
-    require(isinstance(run_ids, list) and len(run_ids) == 1 and isinstance(run_ids[0], str) and RUN_ID.fullmatch(run_ids[0]) and
-            campaign["run_id"] == run_ids[0] and campaign["archive_sha256"] == rule["archive"] and
-            campaign["node"] == "host:dev-01" and campaign["memory_bytes"] == 3 * 1024**3 and
-            campaign["timeout_seconds"] == 1200, "Deadline campaign differs from the fixed HOH budget")
-    state = Path(controller.AREA) / "remote" / rule["file"]
-    value = json.loads(regular_bytes(state, MAX_RESULT_BYTES, "HOH deadline campaign ledger"))
-    require(value.get("schema") == "hoh-feedback-execution/1" and value.get("maxVerifyAttempts") == 1 and
-            value.get("maxVerifySeconds") == 1200 and value.get("maxAttemptsPerNode") == 1 and
-            value.get("archiveSha256") == rule["archive"] and value.get("fixedNode") == "dev-01" and
-            value.get("fixedRunIds") == run_ids, "HOH deadline campaign ledger differs")
-    attempts = value.get("verifyAttempts")
-    require(isinstance(attempts, list) and len(attempts) <= 1, "Deadline campaign attempt count differs")
-    require(any(isinstance(row, dict) and row.get("runId") == campaign["run_id"] and
-                row.get("archiveSha256") == rule["archive"] and row.get("node") == "dev-01" and
-                row.get("timeoutSeconds") == 1200 for row in attempts),
-            "HOH deadline campaign is not issued")
-    return controller, rule
+
+def deadline_campaign_binding(hoh_root: Path, campaign: dict, *, fixture: bool = False) -> tuple[object, dict]:
+    return _issued_campaign_binding(hoh_root, campaign, DEV01_OFFLINE_DEADLINE_BUDGET, fixture=fixture)
 
 
 def effect_directory(cache: Path) -> Path:
@@ -616,8 +593,7 @@ def private_worker_environment(workspace: Path, bindings: dict) -> dict:
 
 
 def run_stage(state: Path, run_id: str, *, node: str, timeout: int = 1200, managed: bool = True,
-              attempt_id: str | None = None, worker_bindings: dict[str, str] | None = None,
-              deadline_monotonic: float | None = None) -> dict:
+              attempt_id: str | None = None, parent_deadline_monotonic: float | None = None) -> dict:
     if managed:
         require(direct_directory(state, "Adapter state") == managed_scratch_state(),
                 "Feedback stage is not in this reservation")
@@ -653,14 +629,13 @@ def run_stage(state: Path, run_id: str, *, node: str, timeout: int = 1200, manag
                    "OMC_CLUSTER_NODE": node}
     if managed:
         environment["OMC_FEEDBACK_OFFLINE"] = "1"
-    if worker_bindings is not None:
-        require(all(isinstance(key, str) and isinstance(value, str) for key, value in worker_bindings.items()),
-                "Worker deadline bindings are invalid")
-        environment.update(worker_bindings)
     process_timeout = timeout + 30
-    if deadline_monotonic is not None:
-        require(math.isfinite(deadline_monotonic), "Worker parent deadline is invalid")
-        remaining = deadline_monotonic - time.monotonic()
+    if parent_deadline_monotonic is not None:
+        require(node == "host:dev-01" and timeout == 1200 and managed and math.isfinite(parent_deadline_monotonic),
+                "Worker parent deadline is invalid")
+        environment["OMC_FEEDBACK_DEV01_OFFLINE_STAGE_DEADLINE"] = "1"
+        environment["OMC_FEEDBACK_PARENT_DEADLINE_MONOTONIC"] = repr(parent_deadline_monotonic)
+        remaining = parent_deadline_monotonic - time.monotonic()
         require(remaining > 0, "Parent deadline elapsed before the feedback worker")
         process_timeout = min(process_timeout, remaining)
     verifier_started = time.time()
@@ -1036,9 +1011,10 @@ def resume_verify_dependencies_offline(hoh_root: Path, run_id: str, node: str, t
         lock.close()
 
 
-def run_live(hoh_root: Path, run_id: str, node: str, raw_input: bytes, timeout: int, *,
-             fixture: bool = False, expected_worker_sha256: str | None = None) -> dict:
-    """One reservation owns package, seal, runtime preflight, worker and collection."""
+def _run_live_campaign(hoh_root: Path, run_id: str, node: str, raw_input: bytes, timeout: int, *,
+                       campaign_validator, fixture: bool, expected_worker_sha256: str | None = None,
+                       parent_deadline_monotonic: float | None = None, clock=time.monotonic) -> dict:
+    """Shared reservation/package/seal/run path; campaign admission stays owner-specific."""
     require(RUN_ID.fullmatch(run_id) and len(raw_input) <= MAX_RESULT_BYTES, "Invalid live scratch request")
     state = managed_scratch_state()
     envelope = json.loads(raw_input)
@@ -1049,7 +1025,7 @@ def run_live(hoh_root: Path, run_id: str, node: str, raw_input: bytes, timeout: 
             "Scratch input does not bind the requested run")
     require(isinstance(campaign, dict), "Scratch input has no HOH campaign binding")
     require(node == campaign.get("node"), "Scratch node differs from the HOH campaign")
-    controller, rule = campaign_binding(hoh_root, campaign, fixture=fixture)
+    controller, rule = campaign_validator(hoh_root, campaign, fixture=fixture)
     cache = Path(os.environ["STORAGE_PROJECT_CACHE"])
     worker = direct_directory(hoh_root, "HOH root") / "scripts" / "feedback-cluster-worker.py"
     if expected_worker_sha256 is not None:
@@ -1072,6 +1048,8 @@ def run_live(hoh_root: Path, run_id: str, node: str, raw_input: bytes, timeout: 
                 "delta": feedback_memory.delta(start_memory, finish_memory)}
 
     try:
+        if parent_deadline_monotonic is not None:
+            require(clock() < parent_deadline_monotonic, "Parent deadline elapsed before deadline packaging")
         metadata, _, emit = controller.package("verify")
         manifest = package_stage(state, run_id, metadata, emit, worker)
         require(expected_worker_sha256 is None or manifest["worker_sha256"] == expected_worker_sha256,
@@ -1087,7 +1065,8 @@ def run_live(hoh_root: Path, run_id: str, node: str, raw_input: bytes, timeout: 
         source = state / run_id / "live-request.json"
         write_once(source, encoded(request), "Live scratch request")
         seal_request(state, run_id, source, input_raw=raw_input)
-        value = run_stage(state, run_id, node=node, timeout=timeout)
+        value = run_stage(state, run_id, node=node, timeout=timeout,
+                          parent_deadline_monotonic=parent_deadline_monotonic)
         value["memory_observation"] = memory_observation()
         atomic_json(effect, {**value, **effect_binding(run_id, raw_input, campaign, worker), "updated_at_epoch": time.time()})
         return value
@@ -1097,6 +1076,13 @@ def run_live(hoh_root: Path, run_id: str, node: str, raw_input: bytes, timeout: 
         raise
     finally:
         lock.close()
+
+
+def run_live(hoh_root: Path, run_id: str, node: str, raw_input: bytes, timeout: int, *,
+             fixture: bool = False, expected_worker_sha256: str | None = None) -> dict:
+    """One reservation owns package, seal, runtime preflight, worker and collection."""
+    return _run_live_campaign(hoh_root, run_id, node, raw_input, timeout, campaign_validator=campaign_binding,
+                              fixture=fixture, expected_worker_sha256=expected_worker_sha256)
 
 
 def deadline_parent_monotonic(entry_monotonic: float, timeout: int) -> tuple[float, bool]:
@@ -1119,67 +1105,14 @@ def run_live_dev01_offline_deadline(hoh_root: Path, run_id: str, raw_input: byte
                                     clock=time.monotonic) -> dict:
     """Run only the separately-issued fixed dev-01 offline deadline candidate."""
     entry = clock()
-    require(RUN_ID.fullmatch(run_id) and len(raw_input) <= MAX_RESULT_BYTES, "Invalid deadline scratch request")
-    state = managed_scratch_state()
-    envelope = json.loads(raw_input)
-    binding = envelope.get("settlement_binding")
-    campaign = envelope.get("campaign")
-    require(set(envelope) == ({"schema", "run_id", "campaign"} | ({"settlement_binding"} if binding is not None else set())) and
-            envelope.get("schema") == "omc-feedback-scratch-input/1" and envelope.get("run_id") == run_id and
-            isinstance(campaign, dict) and campaign.get("node") == "host:dev-01",
-            "Deadline input does not bind the fixed dev-01 run")
-    controller, rule = deadline_campaign_binding(hoh_root, campaign, fixture=fixture)
-    worker = direct_directory(hoh_root, "HOH root") / "scripts" / "feedback-cluster-worker.py"
-    require(digest(regular_bytes(worker, 512 * 1024, "HOH deadline worker")) == DEV01_OFFLINE_DEADLINE_WORKER_SHA256,
-            "Registered deadline worker revision changed")
     deadline, externally_started = deadline_parent_monotonic(entry, 1200)
-    cache = Path(os.environ["STORAGE_PROJECT_CACHE"])
-    lock, effect, replay = begin_effect(cache, effect_binding(run_id, raw_input, campaign, worker))
-    if replay is not None:
-        lock.close()
-        return {**replay, "schema": "omc-feedback-scratch-result/1", "status": "SUCCEEDED"}
-    if __package__:
-        from . import feedback_memory
-    else:
-        import feedback_memory
-    start_memory = feedback_memory.capture(run_id)
-
-    def memory_observation():
-        finish_memory = feedback_memory.capture(run_id)
-        return {"start": start_memory, "finish": finish_memory,
-                "delta": feedback_memory.delta(start_memory, finish_memory)}
-
-    try:
-        require(clock() < deadline, "Parent deadline elapsed before deadline packaging")
-        metadata, _, emit = controller.package("verify")
-        manifest = package_stage(state, run_id, metadata, emit, worker)
-        require(manifest["worker_sha256"] == DEV01_OFFLINE_DEADLINE_WORKER_SHA256 and
-                manifest["archive_sha256"] == rule["archive"], "HOH deadline package differs from its issued campaign")
-        request = {"archive_sha256": manifest["archive_sha256"], "revision": manifest["revision"], "key": run_id,
-                   "task": "feedback-browser", "memory_bytes": 3 * 1024**3, "timeout_seconds": 1200,
-                   "policy_sha256": digest(encoded({"stage": manifest["archive_sha256"]})),
-                   "runner_sha256": digest(regular_bytes(Path(__file__), MAX_RESULT_BYTES, "Scratch adapter"))}
-        request["input_sha256"] = digest(raw_input)
-        if binding is not None:
-            request["settlement_binding"] = binding
-        source = state / run_id / "live-request.json"
-        write_once(source, encoded(request), "Deadline live scratch request")
-        seal_request(state, run_id, source, input_raw=raw_input)
-        value = run_stage(state, run_id, node="host:dev-01", timeout=1200,
-                          worker_bindings={"OMC_FEEDBACK_DEV01_OFFLINE_STAGE_DEADLINE": "1",
-                                           "OMC_FEEDBACK_PARENT_DEADLINE_MONOTONIC": repr(deadline)},
-                          deadline_monotonic=deadline)
-        value["deadline_adapter"] = {"mode": "DEV01_OFFLINE_VERIFY_PARENT_DEADLINE/1",
-                                     "external_parent_deadline": externally_started}
-        value["memory_observation"] = memory_observation()
-        atomic_json(effect, {**value, **effect_binding(run_id, raw_input, campaign, worker), "updated_at_epoch": time.time()})
-        return value
-    except BaseException:
-        atomic_json(effect, {**effect_binding(run_id, raw_input, campaign, worker), "status": "UNKNOWN",
-                             "updated_at_epoch": time.time(), "memory_observation": memory_observation()})
-        raise
-    finally:
-        lock.close()
+    value = _run_live_campaign(hoh_root, run_id, "host:dev-01", raw_input, 1200,
+                                campaign_validator=deadline_campaign_binding, fixture=fixture,
+                                expected_worker_sha256=DEV01_OFFLINE_DEADLINE_WORKER_SHA256,
+                                parent_deadline_monotonic=deadline, clock=clock)
+    value["deadline_adapter"] = {"mode": "DEV01_OFFLINE_VERIFY_PARENT_DEADLINE/1",
+                                 "external_parent_deadline": externally_started}
+    return value
 
 
 def prepare_runtime_live(hoh_root: Path, run_id: str, node: str, timeout: int = 1200, *, fixture: bool = False) -> dict:
@@ -1237,7 +1170,8 @@ def main(argv=None):
     live.add_argument("--worker-sha256", help="Require the registered HOH worker bytes before starting")
     deadline_live = sub.add_parser("run-live-dev01-offline-deadline",
                                    help="Run only HOH's separately-issued fixed dev-01 offline deadline candidate")
-    deadline_live.add_argument("--id", required=True)
+    deadline_live.add_argument("--id")
+    deadline_live.add_argument("--id-from-input", action="store_true")
     prepare = sub.add_parser("prepare-runtime", help="Prepare HOH's pinned runtime in the current managed scratch lease")
     prepare.add_argument("--id", required=True); prepare.add_argument("--node", default="host:dev-01"); prepare.add_argument("--timeout", type=int, default=1200)
     dependencies = sub.add_parser("prepare-dependencies", help="Populate and offline-check backend npm cache from sealed HOH verify bytes")
@@ -1277,6 +1211,13 @@ def main(argv=None):
     elif args.command == "run-live-dev01-offline-deadline":
         raw_input = sys.stdin.buffer.read(MAX_RESULT_BYTES + 1)
         require(len(raw_input) <= MAX_RESULT_BYTES and args.state is None, "Deadline live input or state is invalid")
+        if args.id_from_input:
+            require(args.id is None, "Choose --id or --id-from-input")
+            envelope = json.loads(raw_input)
+            require(isinstance(envelope, dict) and isinstance(envelope.get("run_id"), str), "Input has no run ID")
+            args.id = envelope["run_id"]
+        require(not args.id_from_input or RUN_ID.fullmatch(args.id), "Input run ID is invalid")
+        require(args.id is not None and RUN_ID.fullmatch(args.id), "Invalid deadline scratch run identity")
         value = run_live_dev01_offline_deadline(DEFAULT_HOH_ROOT, args.id, raw_input)
     elif args.command == "prepare-runtime":
         require(args.state is None, "Runtime preparation state is assigned by the managed reservation")
