@@ -406,8 +406,19 @@ def execute(n,p,profile,key,memory,data,directory, *, rollout_scope_sha256=None)
         response=transport(command(n,'run'),directory,source,wire,p['timeout_seconds']+60,20*1024**2)
         require(response['transport_error'] is None and response['returncode']!=255,'Cluster transport uncertain; reconcile same ID')
         raw=json.loads((wire/'stdout').read_bytes())
-    if raw.get('status')=='REJECTED' and raw.get('reason') in {
-            'OWNER_BUSY','MEMORY_RESERVE','DISK_RESERVE','Workspace disk reserve','Backing volume disk reserve','Retained owner storage budget'}:
+    measurement_unavailable = False
+    if raw.get('status') == 'REJECTED' and raw.get('reason') == 'RETAINED_STORAGE_MEASUREMENT_UNAVAILABLE':
+        fields = {'schema', 'status', 'reason', 'execution_started', 'host_uid', 'policy_sha256',
+                  'runner_sha256', 'python_sha256', 'key', 'input_sha256', 'request_sha256'}
+        require(response['transport_error'] is None and response['returncode'] == 0 and set(raw) == fields and
+                raw['schema'] == 'omc-cluster-admission-refusal/1' and raw['execution_started'] is False and
+                all(raw.get(name) == binding['expected'][name] for name in
+                    ('host_uid', 'policy_sha256', 'runner_sha256', 'python_sha256', 'key', 'input_sha256', 'request_sha256')),
+                'Retained measurement refusal does not bind the original request')
+        measurement_unavailable = True
+    if raw.get('status')=='REJECTED' and (raw.get('reason') in {
+            'OWNER_BUSY','MEMORY_RESERVE','DISK_RESERVE','Workspace disk reserve','Backing volume disk reserve','Retained owner storage budget'} or
+            measurement_unavailable):
         return {'returncode':125,'transport_error':None,'admission_refused':raw['reason']}
     require(raw.get('status')!='REJECTED','Cluster owner rejected: '+str(raw.get('reason','')))
     verify(n,raw)

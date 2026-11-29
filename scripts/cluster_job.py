@@ -44,6 +44,8 @@ CENSUS_APPROVAL_ID = 'wsl-retained-bootstrap-20261129'
 CENSUS_MAX_SECONDS = 60
 CENSUS_MAX_ENTRIES = 1000000
 CENSUS_MAX_RECORD_BYTES = 64 * 1024
+ADMISSION_REFUSAL_SCHEMA = 'omc-cluster-admission-refusal/1'
+RETAINED_MEASUREMENT_UNAVAILABLE = 'RETAINED_STORAGE_MEASUREMENT_UNAVAILABLE'
 
 
 def validate_source_scope(authority,host,scope=None):
@@ -144,6 +146,20 @@ def config(path):
 def identity(p):
     return {k: p[k] for k in ('host_uid', 'policy_sha256', 'python_sha256')} | {
         'runner_sha256': sha(__file__), 'guarded_cancel_version':1}
+
+
+def retained_measurement_refusal(p, request):
+    """Bind an admission refusal to the exact request without creating a run."""
+    current = identity(p)
+    return {
+        'schema': ADMISSION_REFUSAL_SCHEMA,
+        'status': 'REJECTED',
+        'reason': RETAINED_MEASUREMENT_UNAVAILABLE,
+        'execution_started': False,
+        **{key: current[key] for key in ('host_uid', 'policy_sha256', 'runner_sha256', 'python_sha256')},
+        **{key: request[key] for key in ('key', 'input_sha256')},
+        'request_sha256': digest(request),
+    }
 
 
 def memory_available():
@@ -506,6 +522,63 @@ def tree_bytes(root):
     return total
 
 
+class RetainedAdmissionUnavailable(ValueError):
+    """A native admission scan must not turn a missing entry into free capacity."""
+
+
+def descriptor_tree_bytes(root, *, deadline=None, entry_limit=None, max_depth=None, verify_root=False):
+    """Traverse direct descriptors with the existing retained-tree link semantics."""
+    root = Path(root).absolute()
+    require(root.is_dir() and not root.is_symlink() and root.resolve() == root,
+            'Retained root unavailable')
+    before = root.stat() if verify_root else None
+    flags = os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW
+    total = entries = 0
+
+    def visit(directory_fd, depth):
+        nonlocal total, entries
+        if max_depth is not None and depth > max_depth:
+            raise RetainedRefreshIncomplete('DEPTH_LIMIT')
+        with os.scandir(directory_fd) as directory:
+            for entry in directory:
+                if deadline is not None:
+                    refresh_tick(deadline)
+                entries += 1
+                if entry_limit is not None and entries > entry_limit:
+                    raise RetainedRefreshIncomplete('ENTRY_LIMIT')
+                if entry.is_dir(follow_symlinks=False):
+                    child_fd = os.open(entry.name, flags, dir_fd=directory_fd)
+                    try:
+                        visit(child_fd, depth + 1)
+                    finally:
+                        os.close(child_fd)
+                elif not (entry.is_symlink() and entry.is_dir(follow_symlinks=True)):
+                    total += entry.stat(follow_symlinks=False).st_size
+
+    descriptor = os.open(root, flags)
+    try:
+        visit(descriptor, 0)
+    finally:
+        os.close(descriptor)
+    if deadline is not None:
+        refresh_tick(deadline)
+    if verify_root:
+        after = root.stat()
+        require((before.st_dev, before.st_ino) == (after.st_dev, after.st_ino) and
+                root.is_dir() and not root.is_symlink() and root.resolve() == root,
+                'Retained root changed during admission')
+    return total, entries
+
+
+def complete_tree_bytes(root):
+    """Count one retained root completely or reject the native admission scan."""
+    try:
+        total, _ = descriptor_tree_bytes(root, verify_root=True)
+        return total
+    except (OSError, ValueError, RecursionError) as error:
+        raise RetainedAdmissionUnavailable('Retained storage measurement unavailable: ' + str(error)) from error
+
+
 class RetainedRefreshIncomplete(Exception):
     def __init__(self, reason):
         self.reason = reason
@@ -521,7 +594,7 @@ def retained_roots(p):
 
 
 def retained_bytes(p):
-    return sum(tree_bytes(root) for root in retained_roots(p))
+    return sum(complete_tree_bytes(root) for root in retained_roots(p))
 
 
 def refresh_tick(deadline):
@@ -530,38 +603,11 @@ def refresh_tick(deadline):
 
 
 def bounded_tree_bytes(root, *, deadline, entry_limit):
-    root = Path(root)
-    require(root.is_dir() and not root.is_symlink() and root.resolve() == root, 'Retained root changed')
-    flags = os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW
-    total = entries = 0
-
-    def visit(directory_fd, depth):
-        nonlocal total, entries
-        if depth > RETAINED_REFRESH_MAX_DEPTH:
-            raise RetainedRefreshIncomplete('DEPTH_LIMIT')
-        with os.scandir(directory_fd) as directory:
-            for entry in directory:
-                refresh_tick(deadline)
-                entries += 1
-                if entries > entry_limit:
-                    raise RetainedRefreshIncomplete('ENTRY_LIMIT')
-                if entry.is_dir(follow_symlinks=False):
-                    child_fd = os.open(entry.name, flags, dir_fd=directory_fd)
-                    try:
-                        visit(child_fd, depth + 1)
-                    finally:
-                        os.close(child_fd)
-                elif not (entry.is_symlink() and entry.is_dir(follow_symlinks=True)):
-                    # tree_bytes skips links to directories and counts other links by lstat size.
-                    total += entry.stat(follow_symlinks=False).st_size
-
-    fd = os.open(root, flags)
     try:
-        visit(fd, 0)
-        refresh_tick(deadline)
-    finally:
-        os.close(fd)
-    return total, entries
+        return descriptor_tree_bytes(root, deadline=deadline, entry_limit=entry_limit,
+                                     max_depth=RETAINED_REFRESH_MAX_DEPTH)
+    except ValueError as error:
+        raise ValueError('Retained root changed: ' + str(error)) from error
 
 
 def read_accounting_record(path, limit):
@@ -1120,7 +1166,12 @@ def run(p, request):
         require(state['available_bytes']>=request['memory_bytes']+p['reserve_bytes'],'MEMORY_RESERVE')
         require(not state['admission_blockers'],state['admission_blockers'][0] if state['admission_blockers'] else '')
         work_root=Path(p.get('work_root',p['root']+'/runs'))
-        retained=retained_bytes(p)
+        try:
+            retained=retained_bytes(p)
+        except RetainedAdmissionUnavailable:
+            # No request directory or accounting sample exists yet. The
+            # coordinator may preserve its ID as WAITING and recheck later.
+            return retained_measurement_refusal(p, request)
         save(root/'storage-accounting.json',{'bytes':retained,'observed_at_epoch':time.time(),
                                            'policy_sha256':p['policy_sha256']})
         require(retained+state.get('reserved_disk_bytes',0)+disk_budget<=p['max_retained_bytes'],'Retained owner storage budget')

@@ -83,6 +83,17 @@ class CompactionTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError,'binding'):job.compact_archive(self.policy,self.digest)
         self.assertEqual(outside.read_bytes(),self.raw)
 
+    def test_incomplete_retained_measurement_preserves_original_archive(self):
+        external = self.root.parent / "missing-retained-owner"
+        self.policy.update(
+            work_root=str(external / "runs"),
+            cache_root=str(external / "cache"),
+        )
+        with self.assertRaisesRegex(job.RetainedAdmissionUnavailable, "measurement unavailable"):
+            job.compact_archive(self.policy, self.digest)
+        self.assertEqual(self.path.read_bytes(), self.raw)
+        self.assertFalse(list(self.root.glob("*.compact.gz")))
+
     def test_failed_roundtrip_never_retires_original(self):
         real=job.archive_identity
         def check(path,limit):

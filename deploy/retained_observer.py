@@ -16,7 +16,7 @@ WHITELIST = (
     "CENSUS_SCHEMA", "CENSUS_APPROVAL_ID", "CENSUS_MAX_SECONDS", "CENSUS_MAX_ENTRIES", "CENSUS_MAX_RECORD_BYTES",
     "TERMINAL", "require", "sha", "identity", "Lock", "storage_paths", "volume_observation",
     "storage_snapshot", "storage_status", "require_storage", "RetainedRefreshIncomplete",
-    "retained_roots", "refresh_tick", "bounded_tree_bytes", "read_accounting_record",
+    "retained_roots", "refresh_tick", "descriptor_tree_bytes", "bounded_tree_bytes", "read_accounting_record",
     "refresh_active_runs", "cached_retained_sample", "save_retained_sample", "refresh_retained",
     "census_approval", "census_record_path", "save_census_record", "read_census_record",
     "census_retained", "show_retained_census",
