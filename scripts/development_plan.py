@@ -874,7 +874,7 @@ def development(model):
       for uid in work.get("implementationUnits",[])]})
  focus=questions(model,"implementation-focus")[0]["answers"]
  ready=questions(model,"implementation-ready")[0]["answers"]
- return {"schema":"omc-development-list/1","scope":"PLAN_AND_RECORDED_OBSERVATIONS; output and acceptance remain expected",
+ return {"schema":"omc-development-list/1","scope":"PLAN_AND_RECORDED_OBSERVATIONS; see each criterion's scoped acceptance state",
   "firstProductImplementation":focus,"implementationReady":ready,
   "implementationUnits":questions(model,"implementation-units")[0]["answers"],"items":items}
 

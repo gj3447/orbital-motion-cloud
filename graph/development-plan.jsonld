@@ -2516,7 +2516,8 @@
     "urn:omc:development-plan:source:dev01-offline-browser-and-admission-20261129",
     "urn:omc:development-plan:source:d01-fixed-campaign-outcomes-20261129",
     "urn:omc:development-plan:source:dev01-preflight-deadline-and-worker-object-20261129",
-    "urn:omc:development-plan:source:dev01-staged-deadline-profile-20261129"
+    "urn:omc:development-plan:source:dev01-staged-deadline-profile-20261129",
+    "urn:omc:development-plan:source:d01-owner-issued-deadline-interop-20261129"
    ],
    "blockedBy": [
     "urn:omc:development-plan:blocker:d01-d05-next-campaign"
@@ -2635,7 +2636,9 @@
     "urn:omc:development-plan:source:d01-fixed-campaign-outcomes-20261129",
     "urn:omc:development-plan:source:d05-ct307-vm309-physical-parents-20261129",
     "urn:omc:development-plan:source:dev01-preflight-deadline-and-worker-object-20261129",
-    "urn:omc:development-plan:source:dev01-staged-deadline-profile-20261129"
+    "urn:omc:development-plan:source:dev01-staged-deadline-profile-20261129",
+    "urn:omc:development-plan:source:d05-round2-applicability-20261129",
+    "urn:omc:development-plan:source:d01-owner-issued-deadline-interop-20261129"
    ],
    "blockedBy": [
     "urn:omc:development-plan:blocker:d01-d05-next-campaign",
@@ -2661,13 +2664,15 @@
    "observes": "urn:omc:development-plan:d06",
    "progress": "NOT_STARTED",
    "observedOn": "2026-11-29",
-   "summary": "네 조건의 회차·도구 노출과 외부 모델·채점 영수증을 연결하는 작업기를 격리 검증했다. 실물 실험은 HOH의 비공개 과제 commitment, 호환 모델·작업기, 토큰 예산과 독립 평가자 입력을 기다린다.",
+   "summary": "세대별 작업기가 네 조건, 같은 seed와 모델·평가 원시 영수증을 연결한다. 정상 순서의 도구 재사용과 실제 선택 경로를 확인하는 코드를 검증했다. 실물 네 조건 실험은 HOH의 비공개 과제·모델·토큰 예산·평가자를 기다린다.",
    "evidence": [
     "urn:omc:development-plan:source:plan-doc",
     "urn:omc:development-plan:source:validation-doc",
     "urn:omc:development-plan:source:obs-d06-four-condition-contract-20261126",
     "urn:omc:development-plan:source:d06-execute-trial-adapter-20261129",
-    "urn:omc:development-plan:source:private-holdout-reveal-20261129"
+    "urn:omc:development-plan:source:private-holdout-reveal-20261129",
+    "urn:omc:development-plan:source:d06-paired-owner-score-20261129",
+    "urn:omc:development-plan:source:d06-native-route-and-tool-order-20261129"
    ],
    "blockedBy": [],
    "verificationGaps": [
@@ -2702,7 +2707,7 @@
    "observes": "urn:omc:development-plan:d08",
    "progress": "PREPARED",
    "observedOn": "2026-11-29",
-   "summary": "definition proposal 명령으로 프로젝트 정의와 사도 선언 변경안, 원문 두 건, 두 사용자 결정의 미결 상태를 함께 출력해 검증했다. 정의 관계와 공유 KG 발행 여부는 별도 판단을 기다린다.",
+   "summary": "D08 원문 두 건과 현재 모듈에서 로컬 변경안을 다시 생성해 전달한 고정 파일과 대조했다. 산출물 수용 기준은 LOCAL_PROPOSAL_VERIFIED다. 관계와 발행은 각각 사용자 판정 대기다.",
    "evidence": [
     "urn:omc:development-plan:source:definition-graph",
     "urn:omc:development-plan:source:plan-doc",
@@ -3185,7 +3190,8 @@
    "evidence": [
     "urn:omc:development-plan:source:d01-fixed-campaign-outcomes-20261129",
     "urn:omc:development-plan:source:dev01-deadline-candidates-20261129",
-    "urn:omc:development-plan:source:dev01-preflight-deadline-and-worker-object-20261129"
+    "urn:omc:development-plan:source:dev01-preflight-deadline-and-worker-object-20261129",
+    "urn:omc:development-plan:source:d01-owner-issued-deadline-interop-20261129"
    ],
    "attributedTo": "urn:omc:agent:codex"
   },
@@ -3513,7 +3519,9 @@
     "urn:omc:development-plan:source:obs-d06-four-condition-contract-20261126",
     "urn:omc:development-plan:source:d06-ordered-menu-20261129",
     "urn:omc:development-plan:source:async-scratch-plan-consumer-20261129",
-    "urn:omc:development-plan:source:d06-execute-trial-adapter-20261129"
+    "urn:omc:development-plan:source:d06-execute-trial-adapter-20261129",
+    "urn:omc:development-plan:source:d06-paired-owner-score-20261129",
+    "urn:omc:development-plan:source:d06-native-route-and-tool-order-20261129"
    ],
    "attributedTo": "urn:omc:agent:codex",
    "proof": "urn:omc:development-plan:source:d06-execute-trial-adapter-20261129"
@@ -3533,7 +3541,9 @@
    "completion": "동일 과제와 모델을 지원하는 등록 worker와 별개 물리 경로에서 도구 증가 유무 × 재배치 유무 네 조건을 실행한다. 고정 시행 수·평가자·모델·실행·도구 재사용 영수증을 확인하고 성공률과 비용으로 채택 또는 보류를 기록한다.",
    "evidence": [
     "urn:omc:development-plan:source:obs-d06-four-condition-contract-20261126",
-    "urn:omc:development-plan:source:tgf-resolution-literature-20261128"
+    "urn:omc:development-plan:source:tgf-resolution-literature-20261128",
+    "urn:omc:development-plan:source:d06-paired-owner-score-20261129",
+    "urn:omc:development-plan:source:d06-native-route-and-tool-order-20261129"
    ],
    "attributedTo": "urn:omc:agent:codex"
   },
@@ -4579,12 +4589,13 @@
    ],
    "stepKind": "TECHNICAL",
    "stepState": "WAITING_OWNER",
-   "completion": "OMC가 a758b90 또는 채택한 후속 판본으로 승인된 새 campaign ID·입력·작업기 해시와 HOH 소유자 rule의 workerRevision을 대조한다. 과거 ID와 공유 작업기 바이트를 보존하고 3 GiB·1,200초 한도와 같은 호스트의 마감 전달을 확인한다.",
+   "completion": "OMC가 7ea8c95 또는 채택한 후속 판본으로 승인된 새 캠페인 ID와 입력을 대조한다. HOH 발급 원장과 소유자 규칙의 메모리·작업기 revision·SHA가 모두 일치해야 한다. 과거 ID와 공유 작업기 바이트를 보존하고 3 GiB·1,200초 한도와 마감 전달을 확인한다.",
    "evidence": [
     "urn:omc:development-plan:source:dev01-deadline-candidates-20261129",
     "urn:omc:development-plan:source:d01-fixed-campaign-outcomes-20261129",
     "urn:omc:development-plan:source:dev01-preflight-deadline-and-worker-object-20261129",
-    "urn:omc:development-plan:source:dev01-staged-deadline-profile-20261129"
+    "urn:omc:development-plan:source:dev01-staged-deadline-profile-20261129",
+    "urn:omc:development-plan:source:d01-owner-issued-deadline-interop-20261129"
    ],
    "attributedTo": "urn:omc:agent:codex"
   },
@@ -4623,7 +4634,8 @@
     "urn:omc:development-plan:source:mobility-doc",
     "urn:omc:development-plan:source:d01-fixed-campaign-outcomes-20261129",
     "urn:omc:development-plan:source:d05-ct307-vm309-physical-parents-20261129",
-    "urn:omc:development-plan:source:dev01-staged-deadline-profile-20261129"
+    "urn:omc:development-plan:source:dev01-staged-deadline-profile-20261129",
+    "urn:omc:development-plan:source:d05-round2-applicability-20261129"
    ],
    "attributedTo": "urn:omc:agent:codex"
   },
@@ -4817,9 +4829,10 @@
    "stepState": "VERIFIED",
    "completion": "수정판이 사전 검사에도 같은 마감과 단계 상한을 적용하고, 서로 다른 작업기 판본을 가진 환경에서 이전 파일을 보존한 채 채택한 Git 객체만 해당 예약에 결속하는지 검사한다.",
    "evidence": [
-    "urn:omc:development-plan:source:dev01-preflight-deadline-and-worker-object-20261129"
+    "urn:omc:development-plan:source:dev01-preflight-deadline-and-worker-object-20261129",
+    "urn:omc:development-plan:source:d01-owner-issued-deadline-interop-20261129"
    ],
-   "proof": "urn:omc:development-plan:source:dev01-preflight-deadline-and-worker-object-20261129",
+   "proof": "urn:omc:development-plan:source:d01-owner-issued-deadline-interop-20261129",
    "attributedTo": "urn:omc:agent:codex"
   },
   {
@@ -4890,6 +4903,54 @@
    "expectedIds": [
     "urn:omc:development-plan:d08"
    ]
+  },
+  {
+   "id": "urn:omc:development-plan:source:d05-round2-applicability-20261129",
+   "type": "SourceArtifact",
+   "label": "2회차의 두 쌍과 현재 배정에서의 사용 여부",
+   "authority": "SECONDARY_AI",
+   "sourceKind": "LIVE_OBSERVATION",
+   "sourceStatus": "POINT_IN_TIME",
+   "observedOn": "2026-11-29",
+   "locator": ".local/ops/dev-loop-20261129/review-r2-decide.json · review-r2-next-plan.json",
+   "command": "python3 scripts/mobility_compare.py decide --round 2 / python3 scripts/mobility_compare.py next-plan --round 2",
+   "result": "기존 WSL과 평가 VM 비교는 A-B-B-A, 동일 입력·고정 3 GiB, 네 번 모두 성공이었다. 후보 시간 차이는 두 쌍에서 각각 32.818초와 53.271초 더 길어 HOLD_BASELINE이다. 11월 29일 다음 계획은 measurement_applicable=false, HOLD_UNCALIBRATED였다. 현재 작업기·정책·실행 결속이 달라 과거 시간을 새 dev-01 비교에 사용하지 않았다."
+  },
+  {
+   "id": "urn:omc:development-plan:source:d06-paired-owner-score-20261129",
+   "type": "SourceArtifact",
+   "label": "동일 seed의 네 조건과 점수형 평가 영수증 연결",
+   "authority": "SECONDARY_AI",
+   "sourceKind": "LIVE_OBSERVATION",
+   "sourceStatus": "POINT_IN_TIME",
+   "observedOn": "2026-11-29",
+   "locator": "OMC 464bba1, 63d6bf9 · tests/test_tool_growth_evaluation.mjs",
+   "command": "node --test tests/test_tool_growth_evaluation.mjs",
+   "result": "소유자가 pairedSeeds를 사전에 지정한 v3 계획에서 worker input과 모델 영수증을 같은 seed·시행 순서에 결속했다. 격리 시험에서 A,B,C,D의 PASS/FAIL 또는 유한 점수를 읽어 도구·배치·전체·상호작용 차이를 계산했다. 누락, 실패, UNKNOWN, 유한 범위를 벗어난 합계는 따로 집계했다. 실제 모델·독립 평가자의 운영 표본은 확인되지 않았다."
+  },
+  {
+   "id": "urn:omc:development-plan:source:d01-owner-issued-deadline-interop-20261129",
+   "type": "SourceArtifact",
+   "label": "HOH 발급 원장과 OMC 검증기의 판본 결속",
+   "authority": "SECONDARY_AI",
+   "sourceKind": "LIVE_OBSERVATION",
+   "sourceStatus": "POINT_IN_TIME",
+   "observedOn": "2026-11-29",
+   "locator": "HOH 49a251bb4750f302dd7e611034e0d287dd5a10a4 · OMC 7ea8c95a2d7aabd9e8b97991085f1353b4874cb5 · .local/ops/dev-loop-20261129/deadline-issued-profile",
+   "command": "HOH 소유자의 격리 pytest tests, OMC tests.test_feedback_scratch_adapter, 임시 원장 상호운용 시험 및 compare-plan",
+   "result": "원래 -01 INPUT_EOF 기록을 보존하는 계보에서 새 예산 미등록 시 발급을 거절했다. 임시 원장에서 재호출은 한 행을 유지했고, 작업기 revision·SHA와 메모리 약정이 어긋나면 OMC가 거절했다. 첫 시도가 미확정이거나 잔여 시간이 1,200초 미만이면 두 번째 고정 시도를 발급하지 않았다. HOH 루트 테스트 150건 통과·5건 건너뜀, OMC 어댑터 28건 통과. 새 독립 카탈로그 020d6773e301876bbed197ddaf28d7d2d83a1102e3d912af8e02a2c111db4739는 17:45 UTC 두 물리 경로를 반환했다. 운영 예산 규칙, 실물 ID 발급, 예약은 없었다. 작업 중인 HOH 원본 b3d5356f…에 맞춘 패치는 git apply --check 및 격리 적용 후 바이트 대조를 통과했다. 실제 소유자 파일에는 적용하지 않았다. 이 overlay로 실제 소유자의 원본 입력을 다시 패키징해 검증용 617개 파일과 원래 archive SHA-256 4f6aea7a…를 확인했다. 변경한 vendor 바이트는 거절됐다."
+  },
+  {
+   "id": "urn:omc:development-plan:source:d06-native-route-and-tool-order-20261129",
+   "type": "SourceArtifact",
+   "label": "D06 물리 부모·선택 경로와 도구 등록 순서의 증거 검증",
+   "authority": "SECONDARY_AI",
+   "sourceKind": "LIVE_OBSERVATION",
+   "sourceStatus": "POINT_IN_TIME",
+   "observedOn": "2026-11-29",
+   "locator": "OMC b910975, 2dc19ec, 636574d · .local/ops/dev-loop-20261129/physical-evidence-native-readback.json · OMC 1ff5c60",
+   "command": "node --test tests/test_tool_growth_evaluation.mjs 및 기존 실물 run에 대한 d06_physical_route_evidence.py 읽기 검증",
+   "result": "원래 카탈로그 digest·프로그램·실행 결속·선택된 호스트·소유자 영수증과 관측 유효시간을 대조했다. 기존 평가 VM run에서 host:proxmox 결속을 확인했다. WSL run은 등록 부모가 있으나 실행 시작이 관측 유효시간 밖이어서 미확인이다. 이 두 run은 경로 판독기 검증용이다. 도구 실행이 등록보다 먼저 기록된 반례는 거절했다. 실제 D06 네 조건 표본은 0건이다. 원장과 소유자 영수증의 종료 상태가 모순되는 회귀를 포함해 D06 Node 테스트 15건이 통과했다."
   }
  ]
 }
