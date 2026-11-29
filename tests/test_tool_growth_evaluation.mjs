@@ -62,10 +62,12 @@ const physicalFixture = async (directory, { firstParent = 'host:proxmox', second
     const hostUid = automatic ? catalog.hosts.automatic : catalog.hosts.fixed;
     row.execution.hostUid = hostUid;
     row.execution.executionBindingSha256 = automatic ? catalog.automatic : catalog.fixed;
-    const ownerReceipt = { host_uid: hostUid, key: row.execution.runId, status: 'SUCCEEDED', started_at_epoch: stale ? 1031 : 1010 };
+    const ownerReceipt = { host_uid: hostUid, key: row.execution.runId, status: 'SUCCEEDED', returncode: 0,
+      started_at_epoch: stale ? 1031 : 1010 };
     row.execution.ownerReceiptSha256 = digest(ownerReceipt);
     const node = automatic ? 'dev-01' : 'delltower';
-    const record = { schema: 'omc-program-run/1', run_id: row.execution.runId, node, status: 'SUCCEEDED', execution_host_uid: hostUid,
+    const record = { schema: 'omc-program-run/1', run_id: row.execution.runId, node, status: 'SUCCEEDED',
+      returncode: 0, execution_host_uid: hostUid,
       request: { binding_schema: 'omc-launch-intent/2', catalog_sha256: catalog.digest,
         program_sha256: catalog.program, execution_binding_sha256: row.execution.executionBindingSha256,
         program: p.workload.programId, input_sha256: p.workload.inputSha256, on: automatic ? null : node },
@@ -151,6 +153,14 @@ test('a recorded candidate on a different selected route and an empty cohort can
     const report = await materialize(fixture.plan, fixture.evidence, roots);
     assert.equal(report.physicalRouteEvidence.routes[0].status, 'SELECTED_ROUTE_MISMATCH');
     assert.equal(report.physicalRouteEvidence.comparison, 'INCOMPLETE');
+    record.owner_receipt.status = 'FAILED';
+    record.owner_receipt.returncode = 2;
+    row.execution.ownerReceiptSha256 = digest(record.owner_receipt);
+    const conflicting = Buffer.from(JSON.stringify(record));
+    row.execution.runRecordSha256 = sha256(conflicting);
+    await writeFile(path, conflicting);
+    await assert.rejects(materialize(fixture.plan, fixture.evidence, { runsRoot: fixture.runs }),
+      /Native terminal status differs/);
   } finally { await rm(directory, { recursive: true, force: true }); }
 });
 

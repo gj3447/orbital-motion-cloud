@@ -118,9 +118,12 @@ def route(trial, runs_root, catalog_state):
         row.update(status="CATALOG_BINDING_MISMATCH")
         return row
     receipt = record.get("owner_receipt")
+    native_code = receipt.get("returncode", receipt.get("exit_code")) if isinstance(receipt, dict) else None
     if (record.get("run_id") != trial["runId"] or record.get("status") != trial["trialStatus"] or
             record.get("status") not in {"SUCCEEDED", "FAILED", "CANCELLED"} or
             record.get("execution_host_uid") != trial["executionHostUid"] or not isinstance(receipt, dict) or
+            type(native_code) is not int or type(record.get("returncode")) is not int or
+            native_code != record["returncode"] or (native_code == 0) != (record["status"] == "SUCCEEDED") or
             receipt.get("status") != record["status"] or
             receipt.get("host_uid") != trial["executionHostUid"] or receipt.get("key") != trial["runId"] or
             node.get("uid") != trial["executionHostUid"]):

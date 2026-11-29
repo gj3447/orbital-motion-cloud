@@ -606,6 +606,19 @@ export async function materialize(plan, evidence, { runsRoot, toolStore = null, 
     assert.equal(record.value.status, trial.status, 'Run status differs');
     assert.equal(record.value.run_id, runId, 'Run record ID differs');
     assert.equal(record.value.owner_receipt.key, runId, 'Owner receipt run ID differs');
+    if (trial.status !== 'UNKNOWN') {
+      const native = record.value.owner_receipt;
+      if (native.status !== undefined) {
+        assert.equal(native.status === 'CANCELLED' ? 'FAILED' : native.status, trial.status,
+          'Native terminal status differs from the trial');
+      }
+      for (const code of [record.value.returncode, native.returncode ?? native.exit_code]) {
+        if (code !== undefined && code !== null) {
+          assert(Number.isInteger(code) && (code === 0) === (trial.status === 'SUCCEEDED'),
+            'Terminal exit code differs from the trial');
+        }
+      }
+    }
     if (trial.execution.toolEvidence !== null) {
       assert(toolStore, 'Tool store is required for a tool-enabled trial');
       assert.equal(catalog.get('manifest'), trial.execution.toolEvidence.catalogSha256, 'Tool catalog changed');
