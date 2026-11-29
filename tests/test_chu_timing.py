@@ -98,7 +98,7 @@ class ChuTimingTests(unittest.TestCase):
                                                  on="dgx", chu_timing_runs=("new-one", "new-two"))
             self.assertEqual(value["selected"], "dgx")
             self.assertFalse(value["reservation_created"])
-            self.assertEqual(value["estimated_chu_phase_seconds"], 10.0)
+            self.assertEqual(value["estimated_external_phase_seconds"], 10.0)
             self.assertEqual([Path(row["record_path"]).parent.name for row in called["rows"]], ["new-one", "new-two"])
             self.assertEqual(called["kwargs"]["expected_archive_sha256"], SHA)
             self.assertEqual(called["kwargs"]["expected_revision"], REVISION)

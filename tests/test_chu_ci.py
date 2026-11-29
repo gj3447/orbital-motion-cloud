@@ -43,6 +43,40 @@ class ExclusionTests(unittest.TestCase):
 
 
 class CollectionTests(unittest.TestCase):
+    def test_native_failure_can_retrieve_a_partial_report_and_repair_cached_bytes(self):
+        with tempfile.TemporaryDirectory() as folder:
+            local = Path(folder)
+            target = local / 'chu-report.json'
+            target.write_bytes(b'damaged')
+            body = b'{}'
+            row = {'name': target.name, 'bytes': len(body), 'sha256': chu_ci.launch.sha(body)}
+            values = {target.name: body, 'bootstrap.log': b'failure detail'}
+            with patch.object(chu_ci, 'owner_read', side_effect=lambda node, path: values.get(Path(path).name)):
+                rows, collected = chu_ci._collect(scope(), Path('/remote/run'), {'state': 'failure', 'artifacts': [row]}, local)
+            self.assertEqual(rows, [row])
+            self.assertEqual(collected, {target.name: len(body)})
+            self.assertEqual(target.read_bytes(), body)
+            self.assertEqual((local / 'bootstrap.log').read_bytes(), b'failure detail')
+
+    def test_replay_preserves_original_stage_cache_and_phase_reference(self):
+        with tempfile.TemporaryDirectory() as folder:
+            local = Path(folder)
+            digest = chu_ci.launch.sha(b'archive')
+            record = {'schema': 'omc-chu-ci-run/1', 'runId': 'fixed', 'repository': 'gj3447/CHU',
+                      'revision': 'a' * 40, 'archiveSha256': digest, 'status': 'SUCCEEDED',
+                      'taskState': 'success', 'stageReused': False, 'phaseEvidence': {'attempt_id': 'original'}}
+            raw = json.dumps(record).encode()
+            (local / 'record.json').write_bytes(raw)
+            stage = {'sha256': digest, 'bytes': 7, 'reused': True}
+            replay = {'replayed': True, 'status': 'SUCCEEDED', 'owner_receipt': {'task_result': {'state': 'success'}}}
+            with patch.object(chu_ci.cluster_owner, 'stage', return_value=stage), \
+                 patch.object(chu_ci.launch, 'run', return_value=replay), \
+                 patch.object(chu_ci, '_collect', return_value=([], {})):
+                result = chu_ci._run_locked({}, {'state_root': '/owner'}, 'fixed', 'gj3447/CHU',
+                                            record['revision'], b'archive', [], local)
+            self.assertEqual(result, record)
+            self.assertEqual((local / 'record.json').read_bytes(), raw)
+
     def test_owner_read_never_receives_unallowlisted_artifact_name(self):
         with tempfile.TemporaryDirectory() as folder:
             local = Path(folder) / 'local'; local.mkdir()

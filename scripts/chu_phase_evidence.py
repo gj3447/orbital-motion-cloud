@@ -8,6 +8,7 @@ from pathlib import Path
 import re
 
 from . import async_phase_evidence as phase
+from . import chu_ci_worker
 from . import owner_receipt
 from . import program_launch as launch
 
@@ -24,9 +25,10 @@ MAX_RECORD_BYTES = 1024 * 1024
 MAX_ARTIFACT_BYTES = 8 * 1024**2
 CHU_MEMORY_BYTES = 4 * 1024**3
 NAME = re.compile(r"[A-Za-z0-9][A-Za-z0-9_.-]{0,127}\Z")
-
-
+CHU_ARTIFACT_NAMES = tuple(target for _, target in chu_ci_worker.ARTIFACTS)
 _require = launch.require
+_require(len(CHU_ARTIFACT_NAMES) == 2 and len(set(CHU_ARTIFACT_NAMES)) == 2 and
+         all(NAME.fullmatch(name) for name in CHU_ARTIFACT_NAMES), "CHU worker artifact contract")
 
 
 def _canonical(value):
@@ -236,7 +238,8 @@ def record_collector(context, *, status, started_at, finished_at, artifacts=None
     if status == "SUCCEEDED":
         _require(isinstance(artifacts, list) and len(artifacts) <= 64, "Collector artifacts")
         rows = sorted(artifacts, key=lambda row: row["name"])
-        _require(len(rows) == len({row["name"] for row in rows}), "Duplicate collector artifact")
+        _require([row.get("name") if isinstance(row, dict) else None for row in rows] == sorted(CHU_ARTIFACT_NAMES),
+                 "CHU worker artifact set")
         raw = _canonical({"artifacts": rows})
         _write_once(context["paths"]["collector"], raw, "Collector manifest")
         output = _artifact(COLLECTOR_FILE, raw)
@@ -295,6 +298,7 @@ def read_chu_timing_sample(record_path, *, runs_root, expected_program_sha256, e
         local, paths = _paths(Path(record_path).parent)
         _require(record.get("schema") == "omc-chu-ci-run/1" and record.get("status") == "SUCCEEDED" and
                  record.get("taskState") == "success", "CHU record is not a success")
+        _require(local.name == record["runId"], "CHU local evidence path differs from run")
         reference = record.get("phaseEvidence")
         _require(isinstance(reference, dict) and set(reference) == {
             "schema", "attempt_id", "evidence_sha256", "metadata_sha256", "launch_run_sha256"
@@ -326,7 +330,7 @@ def read_chu_timing_sample(record_path, *, runs_root, expected_program_sha256, e
                  receipt.get("returncode") == 0 and receipt.get("task") == "chu-check" and
                  receipt.get("memory_bytes") == CHU_MEMORY_BYTES and
                  type(started_at) in (int, float) and type(finished_at) in (int, float) and
-                 started_at <= finished_at <= now + phase.RECEIPT_CLOCK_SLOP_SECONDS,
+                 started_at <= finished_at <= now and now - finished_at <= phase.MAX_NATIVE_SAMPLE_AGE_SECONDS,
                  "Native CHU receipt does not bind this success")
         binding = owner_receipt.from_record(run, "cluster-job", run_dir)
         owner_receipt.verify(receipt, binding)
@@ -361,6 +365,8 @@ def read_chu_timing_sample(record_path, *, runs_root, expected_program_sha256, e
         expected_artifacts = sorted(task.get("artifacts", []), key=lambda row: row.get("name", ""))
         _require(metadata.get("collector_artifact") == _artifact(COLLECTOR_FILE, manifest_raw) and
                  manifest_raw == _canonical(manifest) and manifest.get("artifacts") == expected_artifacts and
+                 [row.get("name") if isinstance(row, dict) else None for row in expected_artifacts] ==
+                 sorted(CHU_ARTIFACT_NAMES) and
                  task.get("schema") == "omc-chu-check/1" and task.get("state") == "success" and
                  task.get("archiveSha256") == record["archiveSha256"] and
                  task.get("repository") == record["repository"] and task.get("revision") == record["revision"] and
@@ -385,6 +391,10 @@ def read_chu_timing_sample(record_path, *, runs_root, expected_program_sha256, e
                  collector_phase["input_artifact"] == metadata["validator_artifact"] and
                  collector_phase["output_artifact"] == metadata["collector_artifact"],
                  "CHU phase artifacts differ from their persisted metadata")
+        _require(archive_phase["finished_at_epoch"] <= started_at + phase.RECEIPT_CLOCK_SLOP_SECONDS and
+                 verifier_phase["started_at_epoch"] - phase.RECEIPT_CLOCK_SLOP_SECONDS <= started_at and
+                 finished_at <= verifier_phase["finished_at_epoch"] + phase.RECEIPT_CLOCK_SLOP_SECONDS,
+                 "CHU coordinator phases do not contain native execution")
         return {
             "schema": SAMPLE_SCHEMA,
             "status": "ELIGIBLE",

@@ -1151,10 +1151,6 @@ def plan_with_timing(c, name, root, timing_runs, input_path=None, memory=None, o
                                  'execution_binding_sha256': execution_binding(c, name, on)})
             forecast['worker_binding'] = worker
         decision['scratch_timing'] = forecast
-        if decision['status'] == 'READY' and forecast['status'] == 'READY_FOR_LATER_TIMING_PREDICTION':
-            decision['estimated_external_phase_seconds'] = forecast['coordinator_elapsed_seconds_median']
-            decision['estimated_external_phase_breakdown_seconds'] = forecast['phase_seconds_median']
-            decision['estimated_external_phase_gap_seconds'] = forecast['coordinator_phase_gap_seconds_median']
     if chu_timing_runs:
         if expected_stdout_sha256 is not None:
             forecast = {'schema': 'omc-chu-async-next-plan/1', 'read_only': True,
@@ -1186,10 +1182,11 @@ def plan_with_timing(c, name, root, timing_runs, input_path=None, memory=None, o
                 expected_execution_binding_sha256=execution_binding(c, name, on),
                 expected_memory_bytes=decision['memory_bytes'], now=time.time())
         decision['chu_timing'] = forecast
-        if decision['status'] == 'READY' and forecast['status'] == 'READY_FOR_LATER_TIMING_PREDICTION':
-            decision['estimated_chu_phase_seconds'] = forecast['coordinator_elapsed_seconds_median']
-            decision['estimated_chu_phase_breakdown_seconds'] = forecast['phase_seconds_median']
-            decision['estimated_chu_phase_gap_seconds'] = forecast['coordinator_phase_gap_seconds_median']
+    if ((scratch_timing_runs or chu_timing_runs) and decision['status'] == 'READY'
+            and forecast['status'] == 'READY_FOR_LATER_TIMING_PREDICTION'):
+        decision['estimated_external_phase_seconds'] = forecast['coordinator_elapsed_seconds_median']
+        decision['estimated_external_phase_breakdown_seconds'] = forecast['phase_seconds_median']
+        decision['estimated_external_phase_gap_seconds'] = forecast['coordinator_phase_gap_seconds_median']
     if decision['status'] == 'READY' and decision['selected']:
         decision['run_ticket'] = run_ticket(c, name, decision['selected'], decision['memory_bytes'],
                                             input_sha256, input_path is not None, expected_stdout_sha256)

@@ -5,6 +5,7 @@ import tempfile
 import unittest
 
 from scripts import chu_phase_evidence as evidence
+from scripts import async_phase_evidence as phase
 from scripts import owner_receipt
 
 
@@ -31,13 +32,14 @@ class ChuPhaseEvidenceTests(unittest.TestCase):
                 "policy_sha256": native_request["policy_sha256"],
                 "runner_sha256": native_request["runner_sha256"]}
         binding = owner_receipt.bind(node, native_request, input_sha, "cluster-job")
-        artifact_raw = b"checked"
-        artifact = {"name": "report.json", "sha256": _sha(artifact_raw), "bytes": len(artifact_raw)}
+        artifact_bytes = {"chu-report.json": b"checked", "chu-evidence.ttl": b"evidence"}
+        artifacts = [{"name": name, "sha256": _sha(raw), "bytes": len(raw)}
+                     for name, raw in sorted(artifact_bytes.items())]
         receipt = {**binding["expected"], "status": "SUCCEEDED", "returncode": 0,
                    "started_at_epoch": 110.0, "finished_at_epoch": 120.0,
                    "task_result": {"schema": "omc-chu-check/1", "state": "success",
                                    "archiveSha256": archive_sha, "repository": "gj3447/CHU",
-                                   "revision": revision, "node": "host:dgx", "artifacts": [artifact]}}
+                                   "revision": revision, "node": "host:dgx", "artifacts": artifacts}}
         request = {"program": "chu-ci-check", "program_sha256": program_sha, "catalog_sha256": "f" * 64,
                    "input_sha256": input_sha, "memory": evidence.CHU_MEMORY_BYTES, "on": "dgx",
                    "prefer": "auto", "binding_schema": "omc-launch-intent/2",
@@ -50,9 +52,10 @@ class ChuPhaseEvidenceTests(unittest.TestCase):
                                  stage_started_at=100.0, stage_finished_at=101.0)
         context = evidence.bind_launch(context, result)
         evidence.record_verifier(context, status="SUCCEEDED", started_at=110.0, finished_at=120.0, receipt=receipt)
-        evidence.artifact_path(local, artifact["name"]).write_bytes(artifact_raw)
+        for name, raw in artifact_bytes.items():
+            evidence.artifact_path(local, name).write_bytes(raw)
         evidence.record_collector(context, status="SUCCEEDED", started_at=121.0, finished_at=122.0,
-                                  artifacts=[artifact])
+                                  artifacts=artifacts)
         run = {"schema": "omc-program-run/1", "run_id": "run-1", "status": "SUCCEEDED", "returncode": 0,
                "node": "dgx", "execution_host_uid": "host:dgx", "request": request,
                "native_request_binding": binding, "owner_receipt": receipt,
@@ -103,6 +106,36 @@ class ChuPhaseEvidenceTests(unittest.TestCase):
             record["taskState"] = "failure"; fixture[0].write_text(json.dumps(record, sort_keys=True))
             value = self._read(fixture)
         self.assertEqual(value["status"], "HELD")
+
+    def test_missing_worker_artifact_is_held(self):
+        with tempfile.TemporaryDirectory() as folder:
+            fixture = self._fixture(folder)
+            (fixture[0].parent / "chu-evidence.ttl").unlink()
+            value = self._read(fixture)
+        self.assertEqual(value["status"], "HELD")
+
+    def test_stale_sample_is_held(self):
+        with tempfile.TemporaryDirectory() as folder:
+            fixture = self._fixture(folder)
+            record_path, runs, program_sha, input_sha, *_ = fixture
+            value = evidence.read_chu_timing_sample(
+                record_path, runs_root=runs, expected_program_sha256=program_sha,
+                expected_input_sha256=input_sha,
+                now=120.0 + phase.MAX_NATIVE_SAMPLE_AGE_SECONDS + 1)
+        self.assertEqual(value["status"], "HELD")
+
+    def test_phase_window_that_misses_native_execution_is_held(self):
+        with tempfile.TemporaryDirectory() as folder:
+            fixture = self._fixture(folder); record_path, *_rest, record = fixture
+            evidence_path = record_path.parent / evidence.EVIDENCE_FILE
+            value = json.loads(evidence_path.read_text())
+            value["attempts"][0]["phases"][1].update(started_at_epoch=121.0, finished_at_epoch=122.0)
+            value["attempts"][0]["phases"][2].update(started_at_epoch=123.0, finished_at_epoch=124.0)
+            raw = json.dumps(value, sort_keys=True, separators=(",", ":")).encode(); evidence_path.write_bytes(raw)
+            record["phaseEvidence"]["evidence_sha256"] = _sha(raw)
+            record_path.write_text(json.dumps(record, sort_keys=True))
+            sample = self._read(fixture)
+        self.assertEqual(sample["status"], "HELD")
 
     def test_fixture_has_one_nonduplicated_attempt(self):
         with tempfile.TemporaryDirectory() as folder:

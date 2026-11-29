@@ -18,6 +18,7 @@ import time
 
 ROOT=Path(__file__).resolve().parents[1]
 sys.path.insert(0,str(ROOT))
+from scripts.placement import atomic_bytes
 from scripts import chu_phase_evidence,cluster_owner,program_launch as launch
 
 REPOSITORIES={'CHU':'gj3447/CHU','CHU_OS':'gj3447/CHU_OS'}
@@ -66,10 +67,15 @@ def package(checkout, revision, repository):
 
 def owner_read(node, path):
     from deploy.upgrade_cluster_archive import owner_command
-    code='import base64,pathlib,sys;p=pathlib.Path(%r);sys.stdout.write(base64.b64encode(p.read_bytes()).decode() if p.is_file() else "")'%path
+    limit = chu_phase_evidence.MAX_ARTIFACT_BYTES
+    code = (f"import base64,pathlib,sys\np=pathlib.Path({path!r})\n"
+            f"if not p.is_file() or p.is_symlink() or p.stat().st_size>{limit}: sys.stdout.write('-')\n"
+            "else:\n"
+            f" with p.open('rb') as f: raw=f.read({limit + 1})\n"
+            f" sys.stdout.write(base64.b64encode(raw).decode() if len(raw)<={limit} else '-')")
     r=subprocess.run(owner_command(node,code),capture_output=True,timeout=60)
     launch.require(r.returncode==0,'Owner read failed: '+r.stderr.decode(errors='replace')[-300:])
-    return base64.b64decode(r.stdout) if r.stdout.strip() else None
+    return None if r.stdout == b'-' else base64.b64decode(r.stdout, validate=True)
 
 
 def _result_status(value, task):
@@ -136,21 +142,25 @@ def _collect(node, directory, task, local):
     collected = {}
     artifacts = task.get('artifacts', []) if isinstance(task, dict) else []
     launch.require(isinstance(artifacts, list), 'Native CHU artifact list')
+    names = [row.get('name') for row in artifacts if isinstance(row, dict)]
+    launch.require(len(names) == len(artifacts) and
+                   all(isinstance(name, str) and name in chu_phase_evidence.CHU_ARTIFACT_NAMES for name in names) and
+                   len(set(names)) == len(names), 'Invalid native CHU artifact name')
     rows = []
     for row in artifacts:
         launch.require(isinstance(row,dict) and set(row)=={'name','bytes','sha256'} and
-                       isinstance(row['name'],str) and isinstance(row['bytes'],int) and
-                       isinstance(row['sha256'],str),'Native CHU artifact declaration')
+                       type(row['bytes']) is int and 0 <= row['bytes'] <= chu_phase_evidence.MAX_ARTIFACT_BYTES and
+                       isinstance(row['sha256'],str) and launch.SHA.fullmatch(row['sha256']),'Native CHU artifact declaration')
         target = chu_phase_evidence.artifact_path(local,row['name'])
         blob=owner_read(node,str(directory/row['name']))
         launch.require(blob is not None and len(blob)==row['bytes'] and hashlib.sha256(blob).hexdigest()==row['sha256'],
                        'Artifact mismatch: '+row['name'])
-        chu_phase_evidence._write_once(target,blob,'Collected artifact')
+        atomic_bytes(target, blob)
         rows.append(row);collected[row['name']]=row['bytes']
     for artifact_name in ('chu-check.json','chu-check.stderr','bootstrap.log','rustup-init.log','elan-init.log'):
         blob=owner_read(node,str(directory/artifact_name))
         if blob is not None and len(blob)<=8*1024**2:
-            chu_phase_evidence._write_once(chu_phase_evidence.artifact_path(local,artifact_name),blob,'Supplemental artifact')
+            atomic_bytes(chu_phase_evidence.artifact_path(local, artifact_name), blob)
     return rows, collected
 
 
@@ -160,6 +170,8 @@ def _phase_reference(local, *, key, program_sha256, body, data, stage, stage_sta
     """Persist phase evidence only for a non-replayed native attempt."""
     if launch_result.get('replayed'):
         return None, 'REPLAYED_WITHOUT_CHU_PHASE_EVIDENCE'
+    if launch_result.get('status') == 'WAITING':
+        return None, 'NATIVE_EXECUTION_NOT_CONFIRMED'
     with launch.run_lock(local / '.phase.lock'):
         context=chu_phase_evidence.start(
             local,run_id=key,program_sha256=program_sha256,request_body=body,stage_bytes=data,
@@ -192,6 +204,12 @@ def run(name, commit, key):
     launch.require(repository in node['source_scope']['projects'],'Repository outside the recorded DGX scope')
     data,dropped=package(checkout,revision,repository)
     local=AREA/key;local.mkdir(parents=True,exist_ok=True)
+    launch.require(local.resolve() == local and not local.is_symlink(), 'Invalid CHU run directory')
+    with launch.run_lock(local / '.coordinator.lock'):
+        return _run_locked(c, node, key, repository, revision, data, dropped, local)
+
+
+def _run_locked(c, node, key, repository, revision, data, dropped, local):
     archive_sha256 = hashlib.sha256(data).hexdigest()
     existing = local / 'record.json'
     prior = (_existing_record(existing,key=key,repository=repository,revision=revision,archive_sha256=archive_sha256)
@@ -213,7 +231,10 @@ def run(name, commit, key):
     collector_started=time.time()
     artifacts,collected=_collect(node,Path(node['state_root'])/'runs'/key,task,local)
     collector_finished=time.time()
-    phase_reference = prior.get('phaseEvidence') if prior else None
+    if value.get('replayed') and prior and (prior.get('status'), prior.get('taskState')) == (value['status'], task.get('state')):
+        # Re-reading the same artifacts cannot replace the original stage time or cache state.
+        return prior
+    phase_reference = prior.get('phaseEvidence') if prior and value.get('replayed') else None
     phase_error = None
     if phase_reference is None:
         try:

@@ -59,13 +59,17 @@ def load(path):
 
 
 def atomic(path, value):
+    atomic_bytes(path, canonical(value) + b'\n')
+
+
+def atomic_bytes(path, raw):
     path = Path(path)
     path.parent.mkdir(parents=True, exist_ok=True, mode=0o700)
     temporary = path.with_name('.' + path.name + '.' + uuid.uuid4().hex)
     try:
         with temporary.open('xb') as stream:
             os.chmod(temporary, 0o600)
-            stream.write(canonical(value) + b'\n')
+            stream.write(raw)
             stream.flush()
             os.fsync(stream.fileno())
         os.replace(temporary, path)
