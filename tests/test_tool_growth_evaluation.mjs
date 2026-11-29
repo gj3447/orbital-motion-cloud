@@ -141,6 +141,11 @@ test('owned model and evaluator receipts make a fully materialized cohort ready 
     }
     const evidence = { schema: 'omc-d06-four-condition-trials/1', planSha256: digest(p), trials: rows };
     const holdout = { holdoutCommitment: commitmentPath, holdoutFixture: fixturePath, holdoutSalt: saltPath };
+    const unrevealed = await materialize(p, evidence, {
+      runsRoot: runs, toolStore: store, modelEvidenceRoot: models, evaluatorEvidenceRoot: evaluators,
+    });
+    assert.equal(unrevealed.status, 'INCOMPLETE');
+    assert(unrevealed.reasons.includes('HOLDOUT_COMMITMENT_VERIFICATION_REQUIRED'));
     const report = await materialize(p, evidence, { runsRoot: runs, toolStore: store, modelEvidenceRoot: models, evaluatorEvidenceRoot: evaluators, ...holdout });
     assert.equal(report.status, 'READY_FOR_EFFECT_ANALYSIS', JSON.stringify(report));
     assert.deepEqual(report.reasons, []);
@@ -164,7 +169,7 @@ test('owned model and evaluator receipts make a fully materialized cohort ready 
     const prior = digest(fixed);
     const ordered = structuredClone(evidence);
     ordered.planSha256 = prior;
-    const roots = { runsRoot: runs, toolStore: store, modelEvidenceRoot: models, evaluatorEvidenceRoot: evaluators };
+    const roots = { runsRoot: runs, toolStore: store, modelEvidenceRoot: models, evaluatorEvidenceRoot: evaluators, ...holdout };
     for (const row of ordered.trials) {
       const slots = fixed.trialOrder.flatMap((condition, index) => condition === row.conditionId ? [index + 1] : []);
       row.sequence = slots[row.attempt - 1];

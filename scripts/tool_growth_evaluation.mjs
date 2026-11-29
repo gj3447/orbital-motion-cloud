@@ -354,6 +354,7 @@ function evaluateReport(plan, evidence, { materialized = false, toolReuseVerifie
   if (baselineHosts.size && rebalancedHosts.size && [...rebalancedHosts].some(host => baselineHosts.has(host))) reasons.push('DISTINCT_REBALANCED_ROUTE_REQUIRED');
   if (!modelUsageVerified) reasons.push('MODEL_OWNER_USAGE_RECEIPT_REQUIRED');
   if (!hiddenEvaluationVerified) reasons.push('HIDDEN_EVALUATOR_RECEIPT_REQUIRED');
+  if (!holdoutCommitmentVerified) reasons.push('HOLDOUT_COMMITMENT_VERIFICATION_REQUIRED');
   const fullSchedule = plan.budget.trialsPerCondition * plan.conditions.length;
   if (rows.length === fullSchedule && [...sequences].sort((left, right) => left - right).some((sequence, index) => sequence !== index + 1)) reasons.push('TRIAL_ORDER_SEQUENCE_INVALID');
   return { schema: REPORT_SCHEMA, planSha256: digest(plan), status: reasons.length ? 'INCOMPLETE' : 'READY_FOR_EFFECT_ANALYSIS',
