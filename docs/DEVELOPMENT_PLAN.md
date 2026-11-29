@@ -56,10 +56,11 @@ OMC 쪽 실행 진입점은 로컬 후보 브랜치 `codex/dev01-offline-deadlin
 
 ## 11월 29일 후속 개발 · 실행기 판본 선택
 
-같은 배치 프로그램에 구판과 신판을 함께 등록했을 때 `rollout select`는 기존 요청의 실행 결속으로 판본을 찾는다. 아래 명령은 현재 카탈로그 옆의 `runs`를 읽는다. `OLD`는 보관한 구판 카탈로그, `CURRENT`는 신판 카탈로그다. 두 카탈로그에 같은 프로그램 이름과 같은 물리 장비가 등록돼 있어야 한다.
+새 실행은 기록을 쓰기 전에 검증한 catalog의 canonical bytes를 `.local/launch/catalogs/<sha256>.json`에 한 번 보관한다. `rollout select`는 기존 요청의 catalog digest에 맞는 이 보관본을 `--previous-catalog` 없이 읽을 수 있다. 보관본이 없는 과거 요청은 원본이 미확인으로 남으며 현재 catalog로 대체하지 않는다. 명시한 `--previous-catalog`도 원래 digest와 같아야 한다.
 
 ```sh
-python3 cli.py rollout select PROGRAM --id RUN_ID --on NODE --previous-catalog "$OLD" --catalog "$CURRENT"
+python3 cli.py rollout select PROGRAM --id RUN_ID --on NODE --catalog "$CURRENT"
+python3 cli.py launch --catalog "$CURRENT" catalog-snapshot
 ```
 
 `rollout run`은 기존 ID로 재개한다. 독립적인 새 작업의 최초 제출에만 `--new-request`를 지정하면 신판을 선택한다. 잘못 입력한 미등록 ID는 기본 호출에서 거절된다. 기존 `WAITING`은 원래 판본·입력·자원 조건으로 다시 입장을 확인한다. 입력이 저장되기 전에 대기한 요청은 원본 파일을 `--input`으로 전달한다. 이미 시작했는지 불확실한 요청은 원래 작업기의 영수증을 조회한다. 새 기동에는 두 작업기가 보고한 원장·자원 상한의 일치와 실제 입장 잠금 안에서의 재확인이 필요하다. 각 호출은 명시한 ID 한 건만 처리한다. 종료 코드 0은 실행 성공, 3은 입장 대기, 4는 동일 ID를 다시 조회해야 하는 미확정 상태다. 입력·판본 거절은 2, 확인된 작업 실패는 1이다.

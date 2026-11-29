@@ -21,18 +21,28 @@ def select(previous, current, root, name, key, node):
         launch.require(program.get('kind') == 'batch' and node in program['profiles'] and
                        owner.get('adapter') == 'cluster-job' and owner.get('authority') == 'Dimension Walker',
                        'Both catalogs must enroll this personal cluster program and route')
-    old, new = previous['nodes'][node], current['nodes'][node]
-    launch.require(old['uid'] == new['uid'] and old.get('physical_host_uid') and
-                   old['physical_host_uid'] == new.get('physical_host_uid') and
-                   old['runner_sha256'] != new['runner_sha256'], 'Expected two runner revisions on one physical owner')
     directory = root / key
     if not directory.exists() and not directory.is_symlink():
+        old, new = previous['nodes'][node], current['nodes'][node]
+        launch.require(old['uid'] == new['uid'] and old.get('physical_host_uid') and
+                       old['physical_host_uid'] == new.get('physical_host_uid') and
+                       old['runner_sha256'] != new['runner_sha256'], 'Expected two runner revisions on one physical owner')
         return 'current', None
     record = launch.saved_run_record(launch.run_directory(root, key, create=False))
     request = record['request']
     launch.require(record.get('schema') == 'omc-program-run/1' and record.get('run_id') == key and
                    request.get('program') == name and request.get('on') in (None, node) and
                    record.get('node') in (None, node), 'Existing request has a different route, ID or program')
+    if launch.digest(previous) == launch.digest(current):
+        launch.require(request.get('catalog_sha256') == launch.digest(current) and
+                       request.get('program_sha256') == launch.digest(current['programs'][name]) and
+                       request.get('execution_binding_sha256') == launch.execution_binding(current, name, request['on']),
+                       'Current catalog does not match the original request')
+        return 'current', record
+    old, new = previous['nodes'][node], current['nodes'][node]
+    launch.require(old['uid'] == new['uid'] and old.get('physical_host_uid') and
+                   old['physical_host_uid'] == new.get('physical_host_uid') and
+                   old['runner_sha256'] != new['runner_sha256'], 'Expected two runner revisions on one physical owner')
     matches = []
     for label, catalog in (('previous', previous), ('current', current)):
         if request.get('binding_schema') == 'omc-launch-intent/2':
@@ -42,7 +52,24 @@ def select(previous, current, root, name, key, node):
         if matched and request.get('program_sha256') == launch.digest(catalog['programs'][name]):
             matches.append(label)
     launch.require(len(matches) == 1, 'No unique enrolled revision matches the original request')
+    original_catalog = previous if matches[0] == 'previous' else current
+    launch.require(request.get('catalog_sha256') == launch.digest(original_catalog),
+                   'Selected catalog digest differs from the original request')
     return matches[0], record
+
+
+def previous_for_record(current, root, key):
+    """Use the recorded immutable catalog when an explicit previous file is omitted."""
+    directory = launch.run_directory(root, key, create=False)
+    record = launch.saved_run_record(directory)
+    request = record.get('request')
+    launch.require(isinstance(request, dict) and isinstance(request.get('catalog_sha256'), str) and
+                   launch.SHA.fullmatch(request['catalog_sha256']),
+                   'Existing request has no catalog digest')
+    if request['catalog_sha256'] == launch.digest(current):
+        return current, None
+    previous, path = launch.load_catalog_snapshot(root.parent, request['catalog_sha256'])
+    return previous, path
 
 
 def shared_scope(previous, current, node):
@@ -63,6 +90,8 @@ def shared_scope(previous, current, node):
 
 def dispatch(previous, current, root, name, key, node, input_path=None, *, new_request=False,
              memory=None, expected_stdout_sha256=None):
+    launch.require(launch.digest(previous) != launch.digest(current),
+                   'rollout run requires two distinct enrolled revisions')
     revision, record = select(previous, current, root, name, key, node)
     launch.require(record is not None or new_request, 'Unknown request ID; a separate new request requires --new-request')
     launch.require(not new_request or revision == 'current', 'Existing request belongs to the previous runner')
@@ -117,7 +146,7 @@ def main(argv=None):
     parser.add_argument('program')
     parser.add_argument('--id', required=True)
     parser.add_argument('--on', required=True)
-    parser.add_argument('--previous-catalog', type=Path, required=True)
+    parser.add_argument('--previous-catalog', type=Path)
     parser.add_argument('--catalog', type=Path, default=launch.DEFAULT)
     parser.add_argument('--input', type=Path)
     parser.add_argument('--memory', type=launch.size)
@@ -125,13 +154,21 @@ def main(argv=None):
     parser.add_argument('--new-request', action='store_true', help='Allow creation of an independent request on the current runner')
     args = parser.parse_args(argv)
     try:
-        catalogs = [launch.validate(launch.load(path)) for path in (args.previous_catalog, args.catalog)]
-        common = (*catalogs, args.catalog.absolute().parent / 'runs', args.program, args.id, args.on)
+        current = launch.validate(launch.load(args.catalog))
+        root = args.catalog.absolute().parent / 'runs'
+        if args.previous_catalog is None:
+            launch.require(not args.new_request, 'A new request requires --previous-catalog')
+            previous, snapshot_path = previous_for_record(current, root, args.id)
+        else:
+            previous = launch.validate(launch.load(args.previous_catalog))
+            snapshot_path = None
+        common = (previous, current, root, args.program, args.id, args.on)
         if args.action == 'select':
             launch.require(not args.new_request and args.input is None and args.memory is None and
                            args.expected_stdout_sha256 is None, 'Execution options require the run command')
             revision, record = select(*common)
-            result = {'revision': revision, 'run_id': args.id, 'status': record['status'] if record else 'NEW'}
+            result = {'revision': revision, 'run_id': args.id, 'status': record['status'] if record else 'NEW',
+                      **({'previous_catalog_snapshot': str(snapshot_path)} if snapshot_path else {})}
             exit_code = 0
         else:
             result = dispatch(*common, args.input, new_request=args.new_request, memory=args.memory,

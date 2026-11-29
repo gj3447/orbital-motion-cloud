@@ -30,7 +30,7 @@ from urllib.parse import quote, urlsplit
 import uuid
 from contextlib import contextmanager
 
-from .placement import atomic, load, require
+from .placement import atomic, canonical, load, require
 from .execution_observation import observe
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -40,6 +40,8 @@ MAX_TIMING_RUNS = 32
 DISPATCH_TIMING_SCHEMA = 'omc-launch-dispatch-timing/1'
 RUN_TICKET_SCHEMA = 'omc-launch-ticket/1'
 MAX_PLAN_BYTES = 1024**2
+MAX_CATALOG_SNAPSHOT_BYTES = 2 * 1024**2
+CATALOG_SNAPSHOT_DIRECTORY = 'catalogs'
 NAME = re.compile(r'[a-zA-Z0-9][a-zA-Z0-9_.-]{0,63}\Z')
 SHA = re.compile(r'[a-f0-9]{64}\Z')
 SSH = ['ssh', '-T', '-o', 'BatchMode=yes', '-o', 'StrictHostKeyChecking=yes',
@@ -62,6 +64,65 @@ def sha(raw):
 
 def digest(value):
     return sha(json.dumps(value, sort_keys=True, separators=(',', ':'), allow_nan=False).encode())
+
+
+def catalog_snapshot_path(state, catalog_sha256):
+    """Return one immutable catalog location beside the local launch ledger."""
+    state = Path(state).absolute()
+    require(state.is_dir() and not state.is_symlink() and state.resolve() == state,
+            'Launch state must be a direct directory')
+    require(isinstance(catalog_sha256, str) and SHA.fullmatch(catalog_sha256),
+            'Catalog snapshot digest is invalid')
+    directory = state / CATALOG_SNAPSHOT_DIRECTORY
+    if directory.exists():
+        require(directory.is_dir() and not directory.is_symlink() and directory.resolve() == directory,
+                'Catalog snapshot directory is invalid')
+    return directory / (catalog_sha256 + '.json')
+
+
+def capture_catalog_snapshot(state, catalog):
+    """Store one verified canonical catalog byte sequence, or re-read its prior copy."""
+    validate(catalog)
+    expected = digest(catalog)
+    path = catalog_snapshot_path(state, expected)
+    path.parent.mkdir(mode=0o700, exist_ok=True)
+    require(path.parent.is_dir() and not path.parent.is_symlink() and path.parent.resolve() == path.parent,
+            'Catalog snapshot directory is invalid')
+    lock_path = path.parent / '.lock'
+    descriptor = os.open(lock_path, os.O_WRONLY | os.O_CREAT | os.O_APPEND | getattr(os, 'O_NOFOLLOW', 0), 0o600)
+    with os.fdopen(descriptor, 'a') as lock:
+        fcntl.flock(lock, fcntl.LOCK_EX)
+        if path.exists():
+            require(path.is_file() and not path.is_symlink() and path.stat().st_size <= MAX_CATALOG_SNAPSHOT_BYTES,
+                    'Catalog snapshot must be a bounded regular file')
+            raw = path.read_bytes()
+            stored = load(path)
+            validate(stored)
+            require(digest(stored) == expected and raw == canonical(catalog) + b'\n',
+                    'Catalog snapshot differs from its immutable digest')
+            return {'status': 'EXISTING', 'catalog_sha256': expected, 'path': path}
+        atomic(path, catalog)
+        require(path.is_file() and not path.is_symlink() and path.stat().st_size <= MAX_CATALOG_SNAPSHOT_BYTES,
+                'Catalog snapshot write failed')
+        raw = path.read_bytes()
+        stored = load(path)
+        validate(stored)
+        require(digest(stored) == expected and raw == canonical(catalog) + b'\n',
+                'Catalog snapshot readback differs')
+        return {'status': 'CAPTURED', 'catalog_sha256': expected, 'path': path}
+
+
+def load_catalog_snapshot(state, catalog_sha256):
+    """Read a prior catalog only when its immutable bytes match a recorded digest."""
+    path = catalog_snapshot_path(state, catalog_sha256)
+    require(path.is_file() and not path.is_symlink() and path.stat().st_size <= MAX_CATALOG_SNAPSHOT_BYTES,
+            'Recorded catalog snapshot is unavailable')
+    raw = path.read_bytes()
+    value = load(path)
+    validate(value)
+    require(digest(value) == catalog_sha256 and raw == canonical(value) + b'\n',
+            'Recorded catalog snapshot is corrupted')
+    return value, path
 
 
 def size(value):
@@ -1117,6 +1178,11 @@ def run(c, name, root, key, input_path=None, memory=None, on=None, prefer='auto'
         if plan_ticket is not None:
             request['plan_ticket_sha256'] = plan_ticket['sha256']
         record = directory / 'run.json'
+        # Capture before durable intent or WAITING state.  Existing records
+        # retain their original digest and are never reclassified using a later
+        # catalog snapshot.
+        if not record.exists():
+            capture_catalog_snapshot(root.parent, c)
         refusals=[]
         if record.exists():
             old = load(record); require(same_intent(old['request'],request), 'Run ID already binds a different request')
@@ -1344,6 +1410,7 @@ def main(argv=None):
     rollout.add_argument('--memory', type=size)
     sub.add_parser('feedback-plan', help='Plan the fixed HOH feedback workload using verified route timings')
     feedback = sub.add_parser('verify-feedback', help='Recheck a saved HOH feedback browser run and its collected files')
+    sub.add_parser('catalog-snapshot', help='Capture or re-read the selected validated catalog beside launch state')
     feedback.add_argument('id', help='Existing OMC launch run ID')
     feedback.add_argument('--artifacts', type=Path, required=True, help='HOH directory containing the collected result.json and artifacts')
     sub.add_parser('show').add_argument('id')
@@ -1420,6 +1487,9 @@ def main(argv=None):
             path = state/token(a.run)/'invocation.json' if a.run else a.catalog
             value = graph(validate(load(path)), path)
         elif a.action == 'check': value = {'status': 'VALID', 'programs': len(c['programs']), 'nodes': len(c['nodes']), 'catalog_sha256': digest(c)}
+        elif a.action == 'catalog-snapshot':
+            snapshot = capture_catalog_snapshot(state.parent, c)
+            value = {**snapshot, 'path': str(snapshot['path'])}
         elif a.action == 'list':
             value = {name: {'kind': p['kind'], 'nodes': list(p['profiles']) if p['kind'] == 'batch' else [p['node']]} for name, p in c['programs'].items()}
         elif a.action == 'plan':
