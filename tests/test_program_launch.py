@@ -2,6 +2,7 @@ import copy
 import hashlib
 import io
 import json
+import os
 from pathlib import Path
 import shlex
 import shutil
@@ -323,9 +324,148 @@ class LaunchTests(unittest.TestCase):
         c['programs']['hash']['profiles']['dtd']['storage_profile'] = 'hswm-native'
         with self.assertRaisesRegex(ValueError, 'Storage profile requires local scratch owner'):
             l.validate(c)
+
+    def test_scratch_plan_uses_native_disk_budget_and_keeps_capacity_refusal(self):
+        c = catalog()
+        program = c['programs']['hash']
+        program['profiles']['dev-01']['storage_profile'] = 'hswm-native'
+        program['max_disk_bytes'] = l.GIB
+        response = {'available': 1, 'observed_epoch': time.time(), 'storage_budget_preview_protocol': 1,
+                    'resource_headroom': {'blockers': [], 'available_memory_bytes': 64*l.GIB,
+                                          'limits': {'min_available_memory_bytes': 8*l.GIB}},
+                    'submission': {'can_attempt_admission': True, 'blockers': []}}
+        capacity = {'schema': 'storage-budget-preview/v1', 'storage_profile': 'hswm-native', 'tier': 'bulk',
+                    'requested_bytes': l.GIB, 'reservation_created': False}
+        for status in ('BLOCKED', 'UNAVAILABLE', 'READY'):
+            with self.subTest(status=status):
+                storage = {**capacity, 'status': status}
+                if status == 'BLOCKED':
+                    storage['reason'] = 'Thin pool is critical'
+                replies = [json.dumps(value).encode() for value in (response, {**response, 'storage_budget': storage})]
+                with (patch.object(l, 'query', side_effect=replies) as query,
+                      patch.object(l, 'observe', return_value={'memory_available_bytes': 64*l.GIB, 'boot_id': 'boot'})):
+                    result = l.plan(c, 'hash', memory=l.GIB, on='dev-01', probe=l.observation, pinner=lambda *a: 'a'*64)
+                argv = query.call_args_list[-1].args[1]
+                self.assertEqual(argv[:5], ['/bin/scratch', '--storage-profile', 'hswm-native', 'jobs', '--for-label'])
+                self.assertEqual(argv[-2:], ['--max-bytes', str(l.GIB)])
+                row = result['candidates'][0]
+                if status == 'READY':
+                    self.assertEqual(result['status'], 'READY')
+                    self.assertFalse(row['observation']['storage_budget']['reservation_created'])
+                else:
+                    self.assertEqual(result['status'], 'WAITING')
+                    self.assertEqual(row['owner_admission']['storage_budget']['status'], status)
+                    if status == 'BLOCKED':
+                        self.assertIn('Thin pool is critical', row['reason'])
         c = catalog(); c['programs']['hash']['profiles']['dev-01']['storage_profile'] = 'wrong/name'
         with self.assertRaises(ValueError):
             l.validate(c)
+
+    def test_pinned_read_only_preview_keeps_legacy_runner_capacity_refusal(self):
+        c = catalog()
+        program = c['programs']['hash']
+        program['profiles']['dev-01']['storage_profile'] = 'hswm-native'
+        program['max_disk_bytes'] = l.GIB
+        preview = '/opt/omc/storage-budget-preview'
+        admission = {'available': 1, 'observed_epoch': time.time(),
+                     'implementation_sha256': 'd' * 64,
+                     'resource_headroom': {'blockers': [], 'available_memory_bytes': 64*l.GIB,
+                                           'limits': {'min_available_memory_bytes': 8*l.GIB}},
+                     'submission': {'can_attempt_admission': True, 'blockers': []}}
+        receipt = {'schema': 'storage-budget-preview/v1', 'storage_profile': 'hswm-native',
+                   'tier': 'bulk', 'requested_bytes': l.GIB, 'reservation_created': False,
+                   'runner_implementation_sha256': 'd' * 64,
+                   'preview_implementation_sha256': 'c' * 64,
+                   'status': 'BLOCKED', 'reason': 'Thin pool is critical'}
+        binding = {'helper': preview, 'runner_wrapper_sha256': 'b' * 64,
+                   'runner_implementation_sha256': 'd' * 64, 'helper_sha256': 'c' * 64}
+        replies = [json.dumps(value).encode() for value in (admission, receipt)]
+        with (patch.object(l, 'query', side_effect=replies) as query,
+              patch.object(l, 'pin', return_value='b' * 64),
+              patch.object(l, 'local_storage_preview_binding', return_value=binding),
+              patch.object(l, 'observe', return_value={'memory_available_bytes': 64*l.GIB, 'boot_id': 'boot'})):
+            result = l.plan(c, 'hash', memory=l.GIB, on='dev-01', probe=l.observation,
+                            pinner=lambda *a: 'a'*64, admission_label='omc-preview')
+        row = result['candidates'][0]
+        self.assertEqual(result['status'], 'WAITING')
+        self.assertEqual(row['owner_admission']['storage_budget']['status'], 'BLOCKED')
+        helper = query.call_args_list[-1].args[1]
+        self.assertEqual(helper[:5], ['/usr/bin/python3', '-B', preview, '--wrapper', '/bin/scratch'])
+        self.assertEqual(helper[-2:], ['--max-bytes', str(l.GIB)])
+        self.assertEqual(row['owner_admission']['storage_budget']['runner_implementation_sha256'], 'd' * 64)
+
+    def test_bulk_refusal_selects_another_registered_personal_owner(self):
+        c = catalog()
+        remote = dict(uid='host:windows-metahumo-wsl', adapter='cluster-job', authority='Dimension Walker',
+                      runner='/opt/runner.py', python='/usr/bin/python3', config='/opt/owner.json',
+                      state_root='/var/lib/omc', ssh=['wsl'], reserve_bytes=2*l.GIB,
+                      max_job_bytes=4*l.GIB, source_ref='test:wsl',
+                      policy_sha256='a'*64, runner_sha256='b'*64, python_sha256='c'*64)
+        c['nodes']['wsl'] = remote
+        c['programs']['hash']['profiles']['wsl'] = dict(
+            argv=['/usr/bin/python3', '/opt/runner.py', '--task', 'hash'], cwd='/var/lib/omc',
+            executable_sha256='a'*64)
+        def observe_owner(node):
+            if node['adapter'] == 'scratch':
+                raise l.AdmissionBlocked('Thin pool is critical', {'storage_budget': {'status': 'BLOCKED'}})
+            return probe(node)
+        result = l.plan(c, 'hash', prefer='dev-01', probe=observe_owner, pinner=lambda *a: 'a'*64)
+        self.assertEqual(result['selected'], 'wsl')
+        self.assertFalse(result['reservation_created'])
+        reasons = {row['node']:row.get('reason') for row in result['candidates']}
+        self.assertEqual(reasons['dev-01'], 'Thin pool is critical')
+        self.assertEqual(reasons['delltower'], 'AUTHORITY_BOUNDARY')
+
+    def test_storage_preview_discovery_is_local_scratch_only(self):
+        self.assertIsNone(l.local_storage_preview_binding(catalog()['nodes']['dtd'], {}))
+        self.assertIsNone(l.local_storage_preview_binding(catalog()['nodes']['dev-01'], {}))
+
+    def test_preview_uses_the_default_profile_without_a_none_argument(self):
+        c = catalog()
+        c['programs']['hash']['max_disk_bytes'] = l.GIB
+        preview = '/opt/omc/storage-budget-preview'
+        admission = {'available': 1, 'observed_epoch': time.time(), 'implementation_sha256': 'd' * 64,
+                     'resource_headroom': {'blockers': [], 'available_memory_bytes': 64*l.GIB,
+                                           'limits': {'min_available_memory_bytes': 8*l.GIB}},
+                     'submission': {'can_attempt_admission': True, 'blockers': []}}
+        receipt = {'schema': 'storage-budget-preview/v1', 'storage_profile': None, 'tier': 'bulk',
+                   'requested_bytes': l.GIB, 'reservation_created': False,
+                   'runner_implementation_sha256': 'd' * 64,
+                   'preview_implementation_sha256': 'c' * 64, 'status': 'READY'}
+        binding = {'helper': preview, 'runner_wrapper_sha256': 'b' * 64,
+                   'runner_implementation_sha256': 'd' * 64, 'helper_sha256': 'c' * 64}
+        with (patch.object(l, 'query', side_effect=[json.dumps(admission).encode(), json.dumps(receipt).encode()]) as query,
+              patch.object(l, 'pin', return_value='b' * 64),
+              patch.object(l, 'local_storage_preview_binding', return_value=binding),
+              patch.object(l, 'observe', return_value={'memory_available_bytes': 64*l.GIB, 'boot_id': 'boot'})):
+            result = l.plan(c, 'hash', memory=l.GIB, on='dev-01', probe=l.observation, pinner=lambda *a: 'a'*64)
+        self.assertEqual(result['status'], 'READY')
+        self.assertNotIn('--storage-profile', query.call_args_list[-1].args[1])
+
+    def test_storage_preview_descriptor_is_bound_to_the_current_runner_and_helper(self):
+        with tempfile.TemporaryDirectory() as directory:
+            home = Path(directory)
+            runner_sha = 'd' * 64
+            root = home / '.local/lib/orca-setting/storage-budget-preview' / runner_sha
+            root.mkdir(parents=True)
+            helper = root / 'run.py'
+            helper.write_text('# preview\n')
+            helper.chmod(0o500)
+            helper_sha = hashlib.sha256(helper.read_bytes()).hexdigest()
+            binding = {'schema': 'storage-budget-preview-binding/v1', 'owner_uid': os.getuid(),
+                       'safe_mode': 'READ_ONLY', 'runner_implementation_sha256': runner_sha,
+                       'runner_wrapper_sha256': 'b' * 64, 'helper': str(helper), 'helper_sha256': helper_sha}
+            path = root / 'binding.json'
+            path.write_text(json.dumps(binding)); path.chmod(0o600)
+            with patch.object(l.Path, 'home', return_value=home):
+                result = l.local_storage_preview_binding(catalog()['nodes']['dev-01'],
+                                                         {'implementation_sha256': runner_sha})
+                self.assertEqual(result['helper'], str(helper))
+                helper.chmod(0o600)
+                helper.write_text('# changed\n')
+                with self.assertRaisesRegex(ValueError, 'helper differs'):
+                    l.local_storage_preview_binding(catalog()['nodes']['dev-01'],
+                                                    {'implementation_sha256': runner_sha})
 
     def test_owner_pressure_freshness_and_profile_checked(self):
         c = catalog(); n = c['nodes']['dtd']

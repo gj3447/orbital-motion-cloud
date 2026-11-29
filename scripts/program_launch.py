@@ -22,6 +22,7 @@ import shlex
 import shutil
 import signal
 import socket
+import stat
 import subprocess
 import sys
 import time
@@ -274,6 +275,42 @@ def query(n, argv, timeout=25):
     return r.stdout
 
 
+def local_storage_preview_binding(n, admission):
+    """Read an optional immutable helper binding for the exact local runner."""
+    if n['adapter'] != 'scratch':
+        return None
+    runner_sha = admission.get('implementation_sha256')
+    if not SHA.fullmatch(runner_sha or ''):
+        return None
+    root = Path.home() / '.local/lib/orca-setting/storage-budget-preview' / runner_sha
+    path = root / 'binding.json'
+    if not path.exists():
+        return None
+    root_info = root.lstat()
+    require(root.is_dir() and not root.is_symlink() and root_info.st_uid == os.getuid() and
+            stat.S_IMODE(root_info.st_mode) == 0o700,
+            'Local storage preview release directory is not a direct owner directory')
+    info = path.lstat()
+    require(path.is_file() and not path.is_symlink() and info.st_uid == os.getuid() and
+            stat.S_IMODE(info.st_mode) == 0o600 and info.st_size <= 16384,
+            'Local storage preview binding is not a direct owner file')
+    binding = json.loads(path.read_text())
+    require(set(binding) == {'schema', 'owner_uid', 'safe_mode', 'runner_implementation_sha256',
+                             'runner_wrapper_sha256', 'helper', 'helper_sha256'} and
+            binding['schema'] == 'storage-budget-preview-binding/v1' and
+            binding['owner_uid'] == os.getuid() and binding['safe_mode'] == 'READ_ONLY' and
+            binding['runner_implementation_sha256'] == runner_sha and
+            SHA.fullmatch(binding['runner_wrapper_sha256']) and SHA.fullmatch(binding['helper_sha256']),
+            'Local storage preview binding contract differs')
+    helper = Path(binding['helper'])
+    helper_info = helper.lstat()
+    require(helper.is_file() and not helper.is_symlink() and helper.resolve() == helper and
+            helper_info.st_uid == os.getuid() and stat.S_IMODE(helper_info.st_mode) == 0o500 and
+            helper.is_relative_to(root) and sha(helper.read_bytes()) == binding['helper_sha256'],
+            'Local storage preview helper differs')
+    return {**binding, 'helper': str(helper)}
+
+
 def pin(n, argv, cwd):
     if n['adapter'] == 'cluster-job':
         from . import cluster_owner
@@ -358,11 +395,51 @@ def observation(n):
         admission_argv.extend(['jobs', '--for-label', n.get('launch_label', 'omc-program-launch'),
                                '--ram-bytes', str(n.get('launch_ram_bytes', n['max_job_bytes']))])
         admission = json.loads(query(n, admission_argv))
+        disk_budget = n.get('launch_disk_bytes')
+        storage = None
+        if disk_budget is not None and admission.get('storage_budget_preview_protocol') == 1:
+            admission = json.loads(query(n, [*admission_argv, '--max-bytes', str(disk_budget)]))
+            receipt = admission.get('storage_budget')
+            require(isinstance(receipt, dict) and receipt.get('schema') == 'storage-budget-preview/v1' and
+                    receipt.get('tier') == 'bulk' and receipt.get('storage_profile') == profile and
+                    receipt.get('requested_bytes') == disk_budget and receipt.get('reservation_created') is False and
+                    receipt.get('status') in {'READY', 'BLOCKED', 'UNAVAILABLE'}, 'Owner storage receipt does not match the launch')
+            storage = {'status': receipt['status'], 'requested_bytes': disk_budget, 'reservation_created': False}
+            reason = receipt.get('reason')
+            if isinstance(reason, str) and reason.isprintable() and len(reason) <= 160:
+                storage['reason'] = reason
+        elif disk_budget is not None and (preview := local_storage_preview_binding(n, admission)):
+            require(pin(n, [n['runner']], n['launch_cwd']) == preview['runner_wrapper_sha256'],
+                    'Local storage preview runner wrapper changed')
+            preview_argv = ['/usr/bin/python3', '-B', preview['helper'], '--wrapper', n['runner']]
+            if profile is not None:
+                preview_argv.extend(['--storage-profile', profile])
+            preview_argv.extend(['--label', n.get('launch_label', 'omc-program-launch'),
+                                 '--ram-bytes', str(n.get('launch_ram_bytes', n['max_job_bytes'])),
+                                 '--max-bytes', str(disk_budget)])
+            receipt = json.loads(query(n, preview_argv))
+            require(isinstance(receipt, dict) and receipt.get('schema') == 'storage-budget-preview/v1' and
+                    receipt.get('tier') == 'bulk' and receipt.get('storage_profile') == profile and
+                    receipt.get('requested_bytes') == disk_budget and receipt.get('reservation_created') is False and
+                    receipt.get('status') in {'READY', 'BLOCKED', 'UNAVAILABLE'} and
+                    receipt.get('runner_implementation_sha256') == preview['runner_implementation_sha256'] and
+                    receipt.get('preview_implementation_sha256') == preview['helper_sha256'],
+                    'Pinned storage preview receipt does not match the launch')
+            storage = {'status': receipt['status'], 'requested_bytes': disk_budget, 'reservation_created': False,
+                       'runner_implementation_sha256': receipt['runner_implementation_sha256'],
+                       'preview_implementation_sha256': receipt['preview_implementation_sha256']}
+            reason = receipt.get('reason')
+            if isinstance(reason, str) and reason.isprintable() and len(reason) <= 160:
+                storage['reason'] = reason
         resources = admission['resource_headroom']
         submission = admission.get('submission')
         diagnostic = admission_diagnostic(admission, label=n.get('launch_label', 'omc-program-launch'),
                                           ram_bytes=n.get('launch_ram_bytes', n['max_job_bytes']),
                                           storage_profile=profile)
+        if storage is not None:
+            diagnostic['storage_budget'] = storage
+            if storage['status'] != 'READY':
+                raise AdmissionBlocked('Managed scratch storage: ' + storage.get('reason', storage['status']), diagnostic)
         if not (admission.get('available', 0) > 0 and not resources.get('blockers') and
                 isinstance(submission, dict) and submission.get('can_attempt_admission') is True):
             reasons = diagnostic['cpu_memory_headroom']['blockers'] + diagnostic['submission']['blockers']
@@ -389,6 +466,7 @@ def observation(n):
                 'owner_reserve_bytes': resources['limits']['min_available_memory_bytes'],
                 'owner_room_bytes': room, 'owner_state': 'MANAGED_SCRATCH_ADMISSION_REQUIRED',
                 'ram_admission_protocol':1 if ram is not None else 0,
+                **({'storage_budget': storage} if storage is not None else {}),
                 'reservation': False, 'boot_id': raw['boot_id']}
     raw = json.loads(query(n, [n['observer'], 'status', '--json']))
     require(raw['node'] == n['owner_node'] and raw['profile'] == n.get('profile'), 'Owner/profile identity mismatch')
@@ -456,7 +534,7 @@ def plan(c, name, memory=None, on=None, prefer='auto', probe=observation, pinner
             rows.append({'node': host, 'host_uid': n['uid'], 'eligible': False, 'reason': 'AUTHORITY_BOUNDARY'}); continue
         if n['adapter'] == 'scratch':
             n.update(launch_cwd=profile['cwd'], launch_label=admission_label,
-                     launch_ram_bytes=memory,
+                     launch_ram_bytes=memory, launch_disk_bytes=p['max_disk_bytes'],
                      **({'launch_storage_profile': profile['storage_profile']} if 'storage_profile' in profile else {}))
         if n['adapter'] == 'cluster-job' and 'max_disk_bytes' in p:
             n['launch_disk_bytes'] = p['max_disk_bytes']
