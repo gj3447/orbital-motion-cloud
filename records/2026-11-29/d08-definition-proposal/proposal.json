@@ -1,0 +1,92 @@
+{
+  "authority": "SECONDARY_AI",
+  "proposed_changes": [
+    {
+      "candidate_claims": [
+        {
+          "authority": "SECONDARY_AI",
+          "claim_uid": "urn:omc:definition:claim:cloud",
+          "excerpt_uids": [
+            "urn:omc:definition:excerpt:cloud"
+          ],
+          "text": "사용자는 입운구를 HSWM·HOH·기존 연구와 연결되는 ‘agent 시대의 cloud’라고 부른다."
+        },
+        {
+          "authority": "SECONDARY_AI",
+          "claim_uid": "urn:omc:definition:claim:multicluster-p2p-os",
+          "excerpt_uids": [
+            "urn:omc:definition:excerpt:multicluster-p2p-os"
+          ],
+          "text": "입운구는 전체 컴퓨터가 피어로 참여하는 멀티클러스터 기반 운영체제다."
+        }
+      ],
+      "subject_uid": "omc:continuous:omc",
+      "target": "shared-kg"
+    },
+    {
+      "base_sha256": "de4fa3bd931c4bf05e8e24bcebee8e850fe2b50270edc8d118b618bd3e382df6",
+      "persona_uid": "sym:Character:입체운행구름",
+      "proposed_definition_refs": {
+        "claim_uids": [
+          "urn:omc:definition:claim:cloud",
+          "urn:omc:definition:claim:multicluster-p2p-os"
+        ],
+        "graph": "graph/omc-definitions.jsonld",
+        "project_subject_uid": "omc:continuous:omc"
+      },
+      "target": "APOSTLE_MODULE.json"
+    }
+  ],
+  "recorded_decisions": [],
+  "schema": "omc-definition-proposal/1",
+  "source_refs": [
+    {
+      "authority": "USER_PRIMARY",
+      "claim_uid": "urn:omc:definition:claim:cloud",
+      "date": "2026-10-17",
+      "id": "urn:omc:definition:excerpt:cloud",
+      "locator": "L1",
+      "quote": "agent 시대의 cloud 야 입운구는 ㅇㅇ; 제대로 hswm 과 hoh 과 그 싹다 연결돼는거야 우리 기존 연구들과 ㅇㅇ",
+      "source": {
+        "authority": "USER_PRIMARY",
+        "id": "omc:continuous:source-agent-cloud",
+        "path": "records/2026-10-17/continuous-tool-growth/user-agent-cloud.txt",
+        "sha256": "e0856aec8eb47a47153984c055e0488655ac6d34a2209d0f46f299f0b8890751"
+      }
+    },
+    {
+      "authority": "USER_PRIMARY",
+      "claim_uid": "urn:omc:definition:claim:multicluster-p2p-os",
+      "date": "2026-11-24",
+      "id": "urn:omc:definition:excerpt:multicluster-p2p-os",
+      "locator": "L1",
+      "quote": "kg 로 꼼꼼하게 구축해줘봐 그 입운구는 그 멀티 클러스터 기반의 os 야 전체 컴퓨터 p2p 의 ㅇㅇ",
+      "source": {
+        "authority": "USER_PRIMARY",
+        "id": "urn:omc:definition:source:multicluster-p2p-os",
+        "path": "records/2026-11-24/multicluster-p2p-os/user-verbatim.txt",
+        "sha256": "5afda07fc499195e1db93602a331ec793e90e4c070ad9a529da2e1e9ab9a04c9"
+      }
+    }
+  ],
+  "status": "DRAFT",
+  "subject_uid": "omc:continuous:omc",
+  "unresolved_items": [
+    {
+      "choices": [
+        "COEXIST",
+        "SUPERSEDE",
+        "DEFER"
+      ],
+      "step": "urn:omc:development-plan:resolution-step:d08-user-decision"
+    },
+    {
+      "choices": [
+        "PUBLISH",
+        "DEFER"
+      ],
+      "step": "urn:omc:development-plan:resolution-step:d08-publication-decision"
+    }
+  ],
+  "work": "urn:omc:development-plan:d08"
+}

@@ -1528,13 +1528,15 @@
    "type": "AcceptanceCriterion",
    "label": "정의를 KG와 모듈 선언에 반영하는 변경안 판정",
    "authority": "SECONDARY_AI",
-   "status": "NOT_EVALUATED",
+   "status": "LOCAL_PROPOSAL_VERIFIED",
    "successCondition": "KG 엔티티와 모듈 선언에 넣을 정의 변경안이 원문 참조와 함께 준비되고, 사용자 판정이 필요한 항목이 분리돼 있다.",
    "negativeCases": [
     "AI 요약을 사용자 정전으로 승격",
     "대체 여부를 AI가 확정",
     "쓰기 권한 없이 KG 변경"
-   ]
+   ],
+   "proof": "urn:omc:development-plan:source:d08-reviewed-draft-20261129",
+   "reviewContractSha256": "bfce395080e55d5f8d5a70efebc9e9522ae03ce630e7a65689b5cb3b47d6efa2"
   },
   {
    "id": "urn:omc:development-plan:question:next",
@@ -4867,6 +4869,27 @@
    "locator": ".local/ops/dev-loop-20261129/recovered-mac-operator.json · native request SHA-256 1732846b3717c1f486fa5d60f980356c12eb66f33720d94a419c9809ec213b52",
    "command": "cli.py launch reconcile toolchain-mac-operator-bbaa817a 및 기존 run.json 재조회",
    "result": "원래 요청의 카탈로그·프로그램·입력·메모리·실행기, 저장한 전송 요청·응답과 현재 소유자의 종료 영수증을 대조했다. Mac operator의 기존 기록 한 건이 START_INTENT에서 SUCCEEDED(종료 코드 0)로 복구됐다. 추가 기동은 0건이다. MacBook의 별도 요청은 등록 경로에서 SSH timeout이라 미확정으로 유지했다. 이 회수는 WSL 대기 요청이나 dev-01 신규 검증 회차를 소비하지 않았다."
+  },
+  {
+   "id": "urn:omc:development-plan:source:d08-reviewed-draft-20261129",
+   "type": "SourceArtifact",
+   "label": "D08 로컬 정의 변경안 원본",
+   "authority": "SECONDARY_AI",
+   "sourceKind": "OWNER_DOCUMENT",
+   "sourceStatus": "PINNED_BYTES",
+   "path": "records/2026-11-29/d08-definition-proposal/proposal.json",
+   "sha256": "6889b56496c63d8b66ee7e126d6631ceb653ac5e10d919d4236debaa74dac76c",
+   "bytes": 3198
+  },
+  {
+   "id": "urn:omc:development-plan:question:verified-local-outputs",
+   "type": "CompetencyQuestion",
+   "label": "원문·모듈과 대조할 수 있는 고정된 변경안을 전달한 개발 항목은?",
+   "authority": "SECONDARY_AI",
+   "sparql": "PREFIX mp: <https://gj3447.github.io/orbital_motion_cloud/memory-plan/v1/> PREFIX dp: <https://gj3447.github.io/orbital_motion_cloud/development-plan/v1/> SELECT DISTINCT ?id WHERE { ?id a mp:WorkItem ; mp:acceptance ?criterion . ?criterion dp:status \"LOCAL_PROPOSAL_VERIFIED\" ; dp:proof ?source . ?source dp:sourceStatus \"PINNED_BYTES\" }",
+   "expectedIds": [
+    "urn:omc:development-plan:d08"
+   ]
   }
  ]
 }

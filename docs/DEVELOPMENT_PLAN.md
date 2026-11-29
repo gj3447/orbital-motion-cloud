@@ -1,11 +1,13 @@
 # 입운구 개발 순서 계획
 
 2026-11-10 · SECONDARY_AI 설계(Claude). 독자: 사용자와 OMC 작업을 시작하는 담당자.
-**D01–D08의 상위 수용 판정은 열려 있다.** 구현한 기능과 남은 개발은 `python3 cli.py development`에서, 장비에서 확인한 결과와 막힌 조건은 `python3 cli.py development status`에서 조회한다.
+**D08의 로컬 변경안은 산출물 검증을 통과했다.** 정의 관계와 공유 KG 발행 결정은 열려 있다. D01–D07의 전체 수용 기준도 미판정이다. 구현한 기능과 남은 개발은 `python3 cli.py development`에서, 장비에서 확인한 결과와 막힌 조건은 `python3 cli.py development status`에서 조회한다.
 
 ## 남은 작업 조회
 
 `python3 cli.py development remaining`은 D01–D08의 활성 경로에 남은 단계를 작업 ID별로 한 번씩 보여준다. 예를 들어 `python3 cli.py development remaining d02`는 WSL의 보관 공간과 실행기 교체를 각각 어떤 경로로 해결할 수 있는지 보여준다.
+
+`python3 cli.py development acceptance d08`은 전달한 변경안의 고정 바이트를 확인하고 원문, 모듈 선언과 결정 기록에서 변경안을 다시 만들어 일치 여부를 검사한다. 두 결정은 각각 사용자 원문을 기다린다. [D08 검토용 변경안](../records/2026-11-29/d08-definition-proposal/proposal.json)
 
 | 항목 | 먼저 필요한 것 | 완료 판정에 쓰는 증거 |
 |---|---|---|

@@ -66,7 +66,18 @@ dp:OutputShape a sh:NodeShape ; sh:targetClass mp:OutputContract ;
  sh:property [ sh:path dp:requiredFields ; sh:minCount 1 ; sh:datatype xsd:string ; sh:minLength 1 ] .
 
 dp:AcceptanceShape a sh:NodeShape ; sh:targetClass mp:AcceptanceCriterion ;
- sh:property [ sh:path dp:status ; sh:hasValue "NOT_EVALUATED" ; sh:maxCount 1 ] ;
+ sh:property [ sh:path dp:status ; sh:minCount 1 ; sh:maxCount 1 ] ;
+ sh:or ( [ sh:property [ sh:path dp:status ; sh:hasValue "NOT_EVALUATED" ] ;
+           sh:property [ sh:path dp:proof ; sh:maxCount 0 ] ;
+           sh:property [ sh:path dp:reviewContractSha256 ; sh:maxCount 0 ] ]
+         [ sh:property [ sh:path dp:status ; sh:hasValue "LOCAL_PROPOSAL_VERIFIED" ] ;
+           sh:property [ sh:path dp:proof ; sh:minCount 1 ; sh:maxCount 1 ; sh:class mp:SourceArtifact ;
+             sh:node [ sh:property [ sh:path dp:sourceKind ; sh:hasValue "OWNER_DOCUMENT" ] ;
+                       sh:property [ sh:path dp:sourceStatus ; sh:hasValue "PINNED_BYTES" ] ] ] ;
+           sh:property [ sh:path dp:reviewContractSha256 ; sh:minCount 1 ; sh:maxCount 1 ;
+                         sh:datatype xsd:string ; sh:pattern "^[a-f0-9]{64}$" ] ;
+           sh:property [ sh:path [ sh:inversePath mp:acceptance ] ;
+                         sh:hasValue <urn:omc:development-plan:d08> ] ] ) ;
  sh:property [ sh:path dp:successCondition ; sh:minCount 1 ; sh:maxCount 1 ; sh:minLength 1 ] ;
  sh:property [ sh:path dp:negativeCases ; sh:minCount 1 ; sh:datatype xsd:string ; sh:minLength 1 ] .
 

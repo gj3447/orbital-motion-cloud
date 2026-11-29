@@ -1,4 +1,5 @@
 import copy
+import hashlib
 from contextlib import redirect_stdout
 import io
 import json
@@ -146,7 +147,8 @@ class DevelopmentPlanTests(unittest.TestCase):
   self.assertEqual(result["status"],"PASS")
   self.assertEqual(result["shacl"]["targets"],{"work":8,"implementation":5,"definition":13,"existing":3,"role":5,"observation":9,"blocker":17,"diagnosis":17,"resolutionPath":19,"resolutionStep":51,"option":5,"handoff":1})
   self.assertEqual({k:result["roles"][k] for k in ("roles","externalWorks","externalPaths")},{"roles":5,"externalWorks":29,"externalPaths":20})
-  self.assertEqual(result["questions"],25)
+  self.assertEqual(result["questions"],26)
+  self.assertEqual(result["verifiedOutputs"],[p.NS+"d08"])
   self.assertEqual(result["delegatedWork"],12)
   self.assertEqual(result["execution"],"NOT_STARTED")
   self.assertFalse(result["runtimeEffects"])
@@ -228,7 +230,7 @@ class DevelopmentPlanTests(unittest.TestCase):
  def test_blocker_diagnosis_questions_and_negative_cases(self):
   result=p.check(self.model)
   self.assertEqual(result["shacl"]["targets"]["diagnosis"],17)
-  self.assertEqual(result["questions"],25)
+  self.assertEqual(result["questions"],26)
   nodes=p.model_check(self.model)
   diagnoses=[n for n in nodes.values() if n["type"]=="BlockerDiagnosis"]
   by_basis={}
@@ -375,7 +377,7 @@ class DevelopmentPlanTests(unittest.TestCase):
    for n in self.model["@graph"]:
     for path in ([n["path"]] if "path" in n else [])+n.get("targetPaths",[]):
      target=root/"repo"/path;target.parent.mkdir(parents=True,exist_ok=True);shutil.copyfile(p.ROOT/path,target)
-   self.assertEqual(p.verify_sources(self.model,root/"repo")["pinned"],14)
+   self.assertEqual(p.verify_sources(self.model,root/"repo")["pinned"],15)
    (root/"repo"/source["path"]).write_text("입운구는 다른 것이다\n")
    with self.assertRaisesRegex(ValueError,"Source bytes changed"):p.verify_sources(self.model,root/"repo")
    shutil.copyfile(p.ROOT/source["path"],root/"repo"/source["path"]);(root/"repo/scripts/rebalance.py").unlink()
@@ -453,6 +455,52 @@ class DevelopmentPlanTests(unittest.TestCase):
   with self.assertRaisesRegex(ValueError,"disagree on role: hoh"):p.compare_counterpart(nodes,json.dumps(hoh))
   hoh["@graph"].pop(1)
   with self.assertRaisesRegex(ValueError,"HOH role missing: omc"):p.compare_counterpart(nodes,json.dumps({"@graph":hoh["@graph"][:0]+[dict(hoh["@graph"][0],**{"b:responsibilities":nodes[p.NS+"role:hoh"]["responsibilities"]})]}))
+
+ def test_reviewed_draft_remains_separate_from_publication_and_runtime_acceptance(self):
+  report=p.acceptance(self.model)
+  reviewed=[row for row in report["items"] if row["state"]!="NOT_EVALUATED"]
+  self.assertEqual([row["work"] for row in reviewed],[p.NS+"d08"])
+  draft=reviewed[0]
+  self.assertEqual(draft["state"],"LOCAL_PROPOSAL_VERIFIED")
+  self.assertEqual(set(draft["pendingDecisions"]),set(p.resolutions(self.model,"d08")["frontier"]["WAITING_USER"]))
+  self.assertEqual(draft["recordedDecisions"],[])
+  self.assertEqual(p.remaining(self.model,"d08")["sources"][draft["proof"]]["sha256"],draft["sha256"])
+  self.node("accept:d08")["successCondition"]="실제 공유 KG 발행 완료"
+  with self.assertRaisesRegex(ValueError,"requirements changed"):
+   p.model_check(self.model)
+
+ def test_a_verified_draft_cannot_be_used_to_accept_measured_work(self):
+  from rdflib import Graph
+  proposal=self.node("accept:d08")
+  measured=self.node("accept:d05")
+  for key in ("status","proof","reviewContractSha256"):
+   measured[key]=proposal[key]
+  with self.assertRaisesRegex(ValueError,"No local proposal reviewer"):
+   p.model_check(self.model)
+  raw=Graph().parse(data=json.dumps(self.model),format="json-ld")
+  self.assertFalse(p.shape_check(raw)["conforms"])
+
+ def test_review_rejects_even_a_repinned_packet_with_fabricated_decisions(self):
+  from scripts import omc_definitions
+  graph=omc_definitions.load()
+  artifact=self.node("source:d08-reviewed-draft-20261129")
+  with tempfile.TemporaryDirectory() as tmp:
+   root=Path(tmp)
+   for path in {omc_definitions.MODEL,"APOSTLE_MODULE.json",artifact["path"],
+                *(row["path"] for row in graph["@graph"] if row["type"]=="Source")}:
+    dest=root/path
+    dest.parent.mkdir(parents=True,exist_ok=True)
+    shutil.copyfile(p.ROOT/path,dest)
+   file=root/artifact["path"]
+   packet=json.loads(file.read_bytes())
+   packet["unresolved_items"]=[]
+   file.write_text(json.dumps(packet,ensure_ascii=False))
+   with self.assertRaisesRegex(ValueError,"digest mismatch"):
+    p.acceptance(self.model,"d08",root)
+   raw=file.read_bytes()
+   artifact.update(bytes=len(raw),sha256=hashlib.sha256(raw).hexdigest())
+   with self.assertRaisesRegex(ValueError,"differs from the validated sources"):
+    p.acceptance(self.model,"d08",root)
 
 if __name__=="__main__":
  unittest.main()

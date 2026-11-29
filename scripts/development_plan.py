@@ -33,7 +33,7 @@ FIELDS = {
  "ResolutionStep": {"assignedTo","requiresStep","stepKind","stepState","decisionFor","completion","evidence","proof","attributedTo"},
  "RepositoryHandoff": {"relatedWork","ownerRepository","expectedModuleRevision","stepState","completion","evidence","proof","attributedTo"},
  "OutputContract": {"status","expectedProducer","assignedTo","requiredFields"},
- "AcceptanceCriterion": {"status","successCondition","negativeCases"},
+ "AcceptanceCriterion": {"status","successCondition","negativeCases","proof","reviewContractSha256"},
  "CompetencyQuestion": {"sparql","expectedIds"},
  "Plan": {"status","executionStatus","runtimeEffects","recordedAt","workItems","derivedFrom","attributedTo","scope","description"},
  "RoleBoundary": {"owner","checkout","responsibilities","excludes","ownsPaths","derivedFrom"},
@@ -76,6 +76,16 @@ def unique_object(pairs):
   require(k not in result, "Duplicate JSON key")
   result[k]=v
  return result
+
+
+def review_contract_digest(work, output, criterion):
+ """Fingerprint the requirements reviewed, independently of the verdict and its evidence."""
+ scope = {key:work[key] for key in ("id","assignedTo","executionClass","targetPaths","inputContract",
+                                    "dependsOn","budget","userDecision","stopWhen")}
+ fields = {"work": scope, "output": output, "criterion": criterion["id"], "condition": criterion["successCondition"],
+           "negativeCases": criterion["negativeCases"]}
+ return hashlib.sha256(json.dumps(fields, sort_keys=True, separators=(",", ":"),
+                                  ensure_ascii=False).encode()).hexdigest()
 def load(path=ROOT/GRAPH):
  raw=Path(path).read_bytes();require(len(raw)<=1024*1024,"Plan size bound")
  return json.loads(raw,object_pairs_hook=unique_object)
@@ -193,7 +203,20 @@ def model_check(model):
   if kind=="OutputContract":
    require(n.get("status")=="EXPECTED" and n.get("requiredFields") and len(n["requiredFields"])==len(set(n["requiredFields"])),"Output contract")
   if kind=="AcceptanceCriterion":
-   require(n.get("status")=="NOT_EVALUATED" and n.get("negativeCases") and n.get("successCondition"),"Unmeasured acceptance")
+   require(n.get("negativeCases") and n.get("successCondition"),"Missing acceptance condition")
+   if n.get("status")=="LOCAL_PROPOSAL_VERIFIED":
+    work=nodes.get(NS+"d08",{})
+    require(work.get("acceptance")==n["id"] and work.get("executionClass")=="PROPOSAL",
+            "No local proposal reviewer for this acceptance criterion")
+    source=nodes.get(n.get("proof"),{})
+    require(source.get("sourceKind")=="OWNER_DOCUMENT" and source.get("sourceStatus")=="PINNED_BYTES",
+            "Proposal acceptance requires a pinned owner output")
+    require(n.get("reviewContractSha256")==review_contract_digest(work,nodes[work["expectsOutput"]],n),
+            "Reviewed proposal requirements changed")
+    used_sources.add(source["id"])
+   else:
+    require(n.get("status")=="NOT_EVALUATED" and "proof" not in n and "reviewContractSha256" not in n,
+            "Unmeasured acceptance")
   if kind=="ExistingWork":
    require(n.get("identityMerge") is False and n.get("externalIds") and isinstance(n.get("externalPlan"),str),"Existing work reference")
   if kind=="RepositoryHandoff":
@@ -560,6 +583,39 @@ def questions(model, name=None):
   answers.append({"id":n["id"],"question":n["label"],"answers":[{"id":i,"label":nodes[i]["label"]} for i in ids]})
  require(answers,"Unknown query")
  return answers
+def acceptance(model, name=None, root=ROOT):
+ """Recheck delivered outputs against their scoped criteria and current source bytes."""
+ if __package__:
+  from . import graph_checks, omc_definitions
+ else:
+  sys.path.insert(0,str(ROOT))
+  from scripts import graph_checks, omc_definitions
+ nodes=model_check(model)
+ works=sorted((row for row in nodes.values() if row["type"]=="WorkItem"), key=lambda w:w["ordinal"])
+ if name is not None:
+  works=[work for work in works if name in (work["id"],work["id"].removeprefix(NS))]
+  require(works,"Unknown work item: "+name)
+ results=[]
+ for work in works:
+  criterion=nodes[work["acceptance"]]
+  row={"work":work["id"],"criterion":criterion["id"],"condition":criterion["successCondition"],
+       "state":criterion["status"]}
+  if criterion["status"]=="LOCAL_PROPOSAL_VERIFIED":
+   source=nodes[criterion["proof"]]
+   raw=graph_checks.source_bytes(root,source)
+   packet=json.loads(raw,object_pairs_hook=unique_object)
+   output=nodes[work["expectsOutput"]]
+   require(isinstance(packet,dict) and set(output["requiredFields"])<=packet.keys(),
+           "Delivered proposal lacks a required output field")
+   expected=omc_definitions.proposal(omc_definitions.load(root),root,plan_model=model)
+   require(packet==expected,"Delivered proposal differs from the validated sources, manifest or decisions")
+   row.update(proof=source["id"],path=source["path"],sha256=source["sha256"],
+              pendingDecisions=[decision["step"] for decision in packet["unresolved_items"]],
+              recordedDecisions=[decision["step"] for decision in packet["recorded_decisions"]])
+  results.append(row)
+ return {"scope":"WORK_OUTPUT_CRITERIA","runtimeEffects":False,"items":results}
+
+
 def check(model, root=ROOT):
  nodes=model_check(model);shapes=shape_check(
   dataset(model),diagnosis_profile="BlockerDiagnosis" in model["@context"],
@@ -567,7 +623,9 @@ def check(model, root=ROOT):
   handoff_profile="RepositoryHandoff" in model["@context"])
  require(shapes["conforms"],shapes["report"])
  return {"status":"PASS","scope":"LOCAL_PLAN_STRUCTURE_RDF_SHACL_EXACT_QUERY_ANSWERS_SOURCE_BYTES_DELEGATED_UIDS_ROLE_PATHS_AND_RECORDED_STATUS; observations are not re-read live","nodes":len(nodes),"shacl":shapes,
-  "questions":len(questions(model)),"sources":verify_sources(model,root),"delegatedWork":verify_delegations(model,root),"roles":verify_roles(model,root),"execution":"NOT_STARTED","runtimeEffects":False}
+  "questions":len(questions(model)),"sources":verify_sources(model,root),
+  "verifiedOutputs":[row["work"] for row in acceptance(model,root=root)["items"] if row["state"]=="LOCAL_PROPOSAL_VERIFIED"],
+  "delegatedWork":verify_delegations(model,root),"roles":verify_roles(model,root),"execution":"NOT_STARTED","runtimeEffects":False}
 def status(model):
  """Each work's recorded observation, its blockers and the D05 route options, without re-measuring."""
  nodes=model_check(model);rows=[]
@@ -691,9 +749,12 @@ def resolutions(model, name=None, nodes=None):
                        "asOf": finding["asOf"], "clearWhen": finding["clearWhen"],
                        "paths": [p["id"] for p in paths if uid in p["addresses"]]})
   acceptance = nodes[work["acceptance"]]
+  if "proof" in acceptance:
+   collect_sources([acceptance["proof"]])
   items.append({"work": work["id"], "label": work["label"], "conditions": conditions, "paths": paths,
                 "acceptance": {"id": acceptance["id"], "state": acceptance["status"],
-                               "condition": acceptance["successCondition"]},
+                               "condition": acceptance["successCondition"],
+                               **({"proof":acceptance["proof"]} if "proof" in acceptance else {})},
                 "historicalBlockers": observation.get("historicalBlockers", []),
                 "historicalPaths": historical_by_work[work["id"]]})
  active_steps={uid for paths in by_work.values() for path in paths for uid in path["steps"]}
@@ -765,6 +826,7 @@ def remaining(model, name=None):
            for state in ("READY", "WAITING_USER", "WAITING_OWNER", "WAITING_RESOURCE", "WAITING_DEPENDENCY")}
  handoffs = repository_handoffs(model, {item["id"] for item in work_items}, nodes)
  source_ids = {source for row in rows for source in row["evidence"]}
+ source_ids.update(item["acceptance"]["proof"] for item in work_items if "proof" in item["acceptance"])
  source_ids.update(source for handoff in handoffs for source in handoff["evidence"])
  sources = {uid: source_projection(nodes[uid]) for uid in sorted(source_ids)}
  return {"schema": "omc-development-remaining/1",
@@ -800,7 +862,8 @@ def development(model):
                           if path["type"]=="ResolutionPath" and path["forWork"]==work["id"]]}
        if "ResolutionPath" in model["@context"] else {}),
     "output":{"id":output["id"],"label":output["label"],"requiredFields":output["requiredFields"]},
-    "acceptance":{"id":acceptance["id"],"successCondition":acceptance["successCondition"],"negativeCases":acceptance["negativeCases"]},
+    "acceptance":{"id":acceptance["id"],"state":acceptance["status"],"successCondition":acceptance["successCondition"],
+                  "negativeCases":acceptance["negativeCases"],**({"proof":acceptance["proof"]} if "proof" in acceptance else {})},
     "observation":{"progress":observation["progress"],"observedOn":observation["observedOn"],"summary":observation["summary"]},
     "blockers":[{"id":uid,"label":nodes[uid]["label"],"needsUserDecision":nodes[uid]["needsUserDecision"]} for uid in observation["blockedBy"]],
     "verificationGaps":observation.get("verificationGaps",[]),"historicalBlockers":observation.get("historicalBlockers",[]),
@@ -817,7 +880,7 @@ def development(model):
 
 def main():
  parser=argparse.ArgumentParser(description=__doc__)
- parser.add_argument("command",choices=["check","query","show","status","development","diagnose","resolve","remaining","export"])
+ parser.add_argument("command",choices=["check","query","show","status","development","diagnose","resolve","remaining","acceptance","export"])
  parser.add_argument("name",nargs="?")
  parser.add_argument("--graph",type=Path,default=ROOT/GRAPH)
  args=parser.parse_args();model=load(args.graph)
@@ -827,6 +890,7 @@ def main():
  elif args.command=="diagnose":value=diagnose(model,args.name)
  elif args.command=="resolve":value=resolutions(model,args.name)
  elif args.command=="remaining":value=remaining(model,args.name)
+ elif args.command=="acceptance":value=acceptance(model,args.name)
  elif args.command=="development":value=development(model)
  elif args.command=="show":
   nodes=model_check(model);require(NS+str(args.name) in nodes,"Unknown node");value=nodes[NS+args.name]

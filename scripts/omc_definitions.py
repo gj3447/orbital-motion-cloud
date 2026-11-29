@@ -215,7 +215,7 @@ def query(graph, facet=None, name=None):
             "facet": facet, "claims": _claims(graph, facet, {subject["id"] for subject in selected})}
 
 
-def proposal(graph, root=ROOT):
+def proposal(graph, root=ROOT, *, plan_model=None):
     """Build the D08 review packet from validated local sources and the current module."""
     from . import development_plan
 
@@ -238,7 +238,9 @@ def proposal(graph, root=ROOT):
                            "excerpt_uids": [e["id"] for e in originals]})
         for excerpt in originals:
             source_refs.append({"claim_uid": uid, **excerpt})
-    plan = development_plan.resolutions(development_plan.load(root / development_plan.GRAPH), "d08")
+    if plan_model is None:
+        plan_model = development_plan.load(root / development_plan.GRAPH)
+    plan = development_plan.resolutions(plan_model, "d08")
     pending, recorded = [], []
     for step, choices in (("d08-user-decision", ["COEXIST", "SUPERSEDE", "DEFER"]),
                           ("d08-publication-decision", ["PUBLISH", "DEFER"])):
