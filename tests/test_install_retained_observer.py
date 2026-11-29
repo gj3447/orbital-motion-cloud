@@ -85,3 +85,28 @@ class ObserverPublicationTests(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, 'differs from execution owner'):
                 cluster_owner.refresh_retained({**self.node, 'policy_sha256':'b'*64}, registration=reg)
             self.assertEqual(query.call_count, 1)
+
+    def test_census_checks_idle_and_reconciles_without_resubmitting(self):
+        reg = cluster_owner.census_registration(self.root, 'wsl')
+        self.assertNotEqual(reg, cluster_owner.observer_registration(self.root, 'wsl'))
+        reg.write_text(json.dumps(self.pin))
+        key = 'wsl-retained-bootstrap-20261129'
+        calls = []
+        def reply(node, action='status', **kw):
+            calls.append(action)
+            if action == 'status':
+                return {**self.guard, 'active': 0}
+            self.assertEqual(node['runner'], cluster_owner.observer_path(self.node, self.pin))
+            self.assertEqual((kw['approval']['max_seconds'], kw['approval']['max_entries']), (60, 1000000))
+            return {**kw['guard'], 'schema':'omc-retained-census/1','approval':kw['approval'],
+                    'status':'COMPLETE','retained_bytes':12345,'entries_scanned':99,'observed_at_epoch':1234}
+        with patch.object(cluster_owner, 'query', side_effect=reply):
+            first = cluster_owner.retained_census(self.node, reg, key)
+            self.assertEqual(first, cluster_owner.retained_census(self.node, reg, key, show=True))
+            self.assertEqual(calls, ['status','census-retained','show-retained-census'])
+            with self.assertRaisesRegex(ValueError, 'Unknown one-time'):
+                cluster_owner.retained_census(self.node, reg, 'different-run')
+        with patch.object(cluster_owner, 'query', return_value={**self.guard, 'active':1}) as query:
+            with self.assertRaisesRegex(ValueError, 'must be idle'):
+                cluster_owner.retained_census(self.node, reg, key)
+            query.assert_called_once_with(self.node)

@@ -10,6 +10,7 @@ import subprocess
 import sys
 ROOT=Path(__file__).resolve().parents[1]
 sys.path.insert(0,str(ROOT))
+from deploy.install_cluster_runner import rollout_impact
 from scripts import program_launch as launch,cluster_owner
 
 INSTALL=r"""
@@ -81,14 +82,22 @@ print(json.dumps({'policy_sha256':hashlib.sha256(path.read_bytes()).hexdigest(),
 """
 
 def main():
- ap=argparse.ArgumentParser(description=__doc__);ap.add_argument('--worker',required=True,type=Path);ap.add_argument('--apply',action='store_true');ap.add_argument('--fix-stage-capacity',action='store_true',help='Preserve all caps; bound incoming bytes to actual remaining package space')
+ ap=argparse.ArgumentParser(description=__doc__);ap.add_argument('--worker',type=Path);ap.add_argument('--apply',action='store_true');ap.add_argument('--impact-only',action='store_true',help='Read local launch intents that a feedback worker policy rotation would strand');ap.add_argument('--fix-stage-capacity',action='store_true',help='Preserve all caps; bound incoming bytes to actual remaining package space')
  ap.add_argument('--node',default='windows-metahumo-wsl',help='Registered personal cluster-job owner with a known physical host')
- a=ap.parse_args();c=launch.validate(launch.load(launch.DEFAULT));original=copy.deepcopy(c);n=c['nodes'][a.node]
- raw=a.worker.read_bytes();require=launch.require
+ a=ap.parse_args();require=launch.require
+ require(not (a.apply and a.impact_only),'Choose one feedback extension mode')
+ c=launch.validate(launch.load(launch.DEFAULT));original=copy.deepcopy(c);n=c['nodes'][a.node]
+ impact=rollout_impact(c,a.node,launch.DEFAULT.parent/'runs')
+ if a.impact_only:
+  require(a.worker is None and not a.fix_stage_capacity,'Impact-only does not read or install a worker')
+  print(json.dumps(impact));return
+ require(a.worker is not None,'Worker is required unless --impact-only')
+ raw=a.worker.read_bytes()
  require(len(raw)<64*1024 and n['authority']=='Dimension Walker' and n['adapter']=='cluster-job','Bounded personal worker')
  # A comparison route must name its physical machine; an unknown one cannot pair with another host.
  require(bool(n.get('physical_host_uid')),'Physical host required')
  require(not a.fix_stage_capacity or a.node=='windows-metahumo-wsl','Stage repair is defined for the WSL owner only')
+ require(impact['status']=='CLEAR_AT_OBSERVATION','Local requests would be stranded or need reconciliation; inspect --impact-only')
  before=cluster_owner.query(n);require(before['active']==0,'Existing owner busy')
  payload={'config':n['config'],'host_uid':n['uid'],'expected_policy':n['policy_sha256'],'worker':base64.b64encode(raw).decode(),'worker_sha256':hashlib.sha256(raw).hexdigest()}
  payload.update(fix_stage_capacity=a.fix_stage_capacity,expected_runner=n['runner_sha256'])
@@ -106,6 +115,8 @@ def main():
  with launch.DEFAULT.with_suffix('.lock').open('a') as lock:
   fcntl.flock(lock,fcntl.LOCK_EX)
   require(launch.load(launch.DEFAULT)==original,'Catalog changed before install')
+  require(rollout_impact(c,a.node,launch.DEFAULT.parent/'runs')['status']=='CLEAR_AT_OBSERVATION',
+          'Pending local requests appeared before install; inspect --impact-only')
   r=subprocess.run(owner_command(n,loader),input=json.dumps(payload).encode(),capture_output=True,timeout=45)
   require(r.returncode==0,'Extension failed: '+r.stderr.decode(errors='replace')[-1000:])
   outcome=json.loads(r.stdout)

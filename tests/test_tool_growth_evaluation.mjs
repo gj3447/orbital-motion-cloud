@@ -5,7 +5,7 @@ import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { spawnSync } from 'node:child_process';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { digest, evaluate, materialize, preparePlan, validatePlan, workerInput } from '../scripts/tool_growth_evaluation.mjs';
+import { digest, evaluate, executeTrial, materialize, preparePlan, validatePlan, workerInput } from '../scripts/tool_growth_evaluation.mjs';
 
 const hex = value => value.repeat(64);
 const sha256 = value => createHash('sha256').update(value).digest('hex');
@@ -166,6 +166,31 @@ test('owned model and evaluator receipts make a fully materialized cohort ready 
       await writeFile(path, raw);
       row.execution.modelUsageReceiptSha256 = sha256(raw);
     }
+    const callbackRow = ordered.trials[0];
+    const { modelUsageReceiptSha256: _previousModelReceipt, ...callbackExecution } = callbackRow.execution;
+    const providerOutput = Buffer.from('provider-backed output');
+    const callbackResult = await executeTrial(fixed, {
+      execution: callbackExecution, sequence: callbackRow.sequence,
+    }, {
+      async invokeModel(input) {
+        const value = { schema: input.requiredReceipts.modelUsage, runId: input.runId,
+          executionBindingSha256: callbackRow.execution.executionBindingSha256,
+          ownerReceiptSha256: callbackRow.execution.ownerReceiptSha256, model: input.model,
+          workload: input.workload, tokenUsage: 41, outputSha256: sha256(providerOutput),
+          planSha256: input.planSha256, sequence: input.sequence, visibleToolIds: input.visibleToolIds };
+        return { output: providerOutput, usageReceipt: { raw: JSON.stringify(value), value } };
+      },
+      async evaluateHidden(context) {
+        const value = { schema: context.workerInput.requiredReceipts.hiddenEvaluator, runId: context.workerInput.runId,
+          ownerReceiptSha256: context.execution.ownerReceiptSha256, workload: context.workerInput.workload,
+          evaluatorSha256: context.workerInput.requiredReceipts.evaluatorSha256,
+          modelOutputSha256: context.outputSha256, value: 'PASS' };
+        return { raw: JSON.stringify(value), value };
+      },
+    });
+    ordered.trials[0] = callbackResult.trial;
+    await writeFile(join(models, callbackResult.trial.execution.runId + '.json'), callbackResult.modelUsageReceipt);
+    await writeFile(join(evaluators, callbackResult.trial.execution.runId + '.json'), callbackResult.hiddenEvaluatorReceipt);
     assert.equal((await materialize(fixed, ordered, roots)).status, 'READY_FOR_EFFECT_ANALYSIS');
     const shuffled = structuredClone(ordered);
     shuffled.trials[0].sequence++;
@@ -209,6 +234,68 @@ test('prepared worker input fixes the trial condition, visible tools, and receip
   assert.equal(withTools.requiredReceipts.evaluatorSha256, fixed.acceptance.evaluatorSha256);
   assert.throws(() => workerInput(plan(), 'worker-run-3', 1), /prepared version 2/);
   assert.throws(() => workerInput(fixed, 'worker-run-4', 9), /Invalid worker sequence/);
+});
+
+test('provider callbacks receive the fixed condition and return owner-issued raw receipts', async () => {
+  const fixed = preparePlan(plan(), ['fixed-tool']);
+  const execution = { hostUid: 'host:baseline', placementMode: 'baseline', runId: 'provider-run',
+    executionBindingSha256: hex('a'), runRecordSha256: hex('b'), ownerReceiptSha256: hex('c'), toolEvidence: null };
+  const output = Buffer.from('provider output');
+  let evaluatorCalled = false;
+  const result = await executeTrial(fixed, { execution, sequence: 1 }, {
+    async invokeModel(input) {
+      assert.equal(input.conditionId, 'baseline-without-tools');
+      assert.deepEqual(input.visibleToolIds, []);
+      assert.throws(() => { input.model.tokenBudget = 1; }, TypeError);
+      assert.throws(() => { input.workload.uid = 'changed'; }, TypeError);
+      assert.throws(() => { input.visibleToolIds.push('fixed-tool'); }, TypeError);
+      const value = { schema: 'omc-d06-model-usage-receipt/2', runId: input.runId,
+        executionBindingSha256: execution.executionBindingSha256, ownerReceiptSha256: execution.ownerReceiptSha256,
+        model: input.model, workload: input.workload, tokenUsage: 37, outputSha256: sha256(output),
+        planSha256: input.planSha256, sequence: input.sequence, visibleToolIds: input.visibleToolIds };
+      return { output, usageReceipt: { raw: JSON.stringify(value), value } };
+    },
+    async evaluateHidden(context) {
+      evaluatorCalled = true;
+      assert.equal(context.output.toString(), output.toString());
+      assert.deepEqual(context.workerInput.visibleToolIds, []);
+      assert.throws(() => { context.workerInput.model.id = 'changed'; }, TypeError);
+      assert.throws(() => { context.execution.ownerReceiptSha256 = hex('d'); }, TypeError);
+      const value = { schema: 'omc-d06-hidden-evaluator-receipt/1', runId: context.workerInput.runId,
+        ownerReceiptSha256: execution.ownerReceiptSha256, workload: context.workerInput.workload,
+        evaluatorSha256: fixed.acceptance.evaluatorSha256, modelOutputSha256: context.outputSha256, value: 'PASS' };
+      return { raw: JSON.stringify(value), value };
+    },
+  });
+  assert(evaluatorCalled);
+  assert.equal(result.trial.tokenUsage, 37);
+  assert.equal(result.trial.outcome.value, 'PASS');
+  assert.equal(result.trial.execution.modelUsageReceiptSha256, sha256(result.modelUsageReceipt));
+  await assert.rejects(executeTrial(fixed, {
+    execution: { ...execution, toolEvidence: { catalogSha256: hex('e'), requestId: execution.runId,
+      runPayloadSha256: hex('f'), toolIds: ['fixed-tool'] } }, sequence: 1,
+  }, { async invokeModel() { throw Error('tool validation must precede model execution'); }, async evaluateHidden() {} }),
+  /Tool-free execution supplied tool evidence/);
+  await assert.rejects(executeTrial(fixed, { execution, sequence: 1 }, {
+    async invokeModel(input) {
+      const value = { schema: 'omc-d06-model-usage-receipt/2', runId: input.runId,
+        executionBindingSha256: execution.executionBindingSha256, ownerReceiptSha256: execution.ownerReceiptSha256,
+        model: input.model, workload: input.workload, tokenUsage: 101, outputSha256: sha256(output),
+        planSha256: input.planSha256, sequence: input.sequence, visibleToolIds: input.visibleToolIds };
+      return { output, usageReceipt: { raw: JSON.stringify(value), value } };
+    },
+    async evaluateHidden() { throw Error('budget validation must precede evaluation'); },
+  }), /token budget exceeded/);
+  await assert.rejects(executeTrial(fixed, { execution, sequence: 1 }, {
+    async invokeModel(input) {
+      const value = { schema: 'omc-d06-model-usage-receipt/2', runId: input.runId,
+        executionBindingSha256: execution.executionBindingSha256, ownerReceiptSha256: hex('d'),
+        model: input.model, workload: input.workload, tokenUsage: 37, outputSha256: sha256(output),
+        planSha256: input.planSha256, sequence: input.sequence, visibleToolIds: input.visibleToolIds };
+      return { output, usageReceipt: { raw: JSON.stringify(value), value } };
+    },
+    async evaluateHidden() { throw Error('owner binding validation must precede evaluation'); },
+  }), /owner receipt differs/);
 });
 
 test('CLI returns a bounded incomplete result until every condition is observed', async () => {

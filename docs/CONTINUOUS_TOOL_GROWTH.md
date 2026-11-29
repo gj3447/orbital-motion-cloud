@@ -235,6 +235,12 @@ node --test tests/test_continuous_tool_reuse_experiment.mjs
 
 ## 확인한 결과와 남은 연결
 
+### D06 제공자·평가자 callback 계약
+
+executeTrial(plan, { execution, sequence }, { invokeModel, evaluateHidden })는 준비한 D06 v2 계획의 한 회차를 제공자와 평가자에게 전달한다. 제공자는 고정된 모델·과제·배치·도구 목록·토큰 상한을 받고, 실제 출력 바이트와 자기 원시 모델 사용 영수증을 돌려준다. 평가자는 그 출력 바이트와 모델 영수증을 읽어 자기 원시 평가 영수증을 돌려준다. 어댑터는 두 영수증의 원시 JSON 바이트, run ID, 계획 해시, 회차, 모델·과제·도구 목록, 실행 owner 영수증, 토큰 수와 출력 해시를 대조해 materialize()가 소비할 trial을 만든다.
+
+두 callback이 다르다는 사실은 별도 호출 경계만 뜻한다. 독립 기관의 평가나 모델 실행 실측은 owner가 발행한 native run·모델 사용·hidden evaluator 영수증을 materialize()가 다시 확인할 때만 성립한다. 현재 OMC에는 그 D06 원시 영수증을 발행하는 등록 제공자가 없어 실제 네 조건 효과는 INCOMPLETE다.
+
 60개 원자의 native 수용·저널 재생·RDF·SHACL·10개 정확한 답을 확인한다.
 도구 카탈로그가 0 → 1 → 2로 증가하고, 다른 프로세스에서 재발견·실행·평가되는 경로를 검증한다.
 부정 평가 이후 다음 실행의 거절, 실패 보존, 중복 요청, 출처·payload 변조, 원격 질의,

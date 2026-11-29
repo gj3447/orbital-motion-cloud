@@ -1318,6 +1318,10 @@ def main(argv=None):
     sub.add_parser('retire', help='Release a confirmed edge systemd unit; preserve its files and local result').add_argument('id')
     refresh = sub.add_parser('refresh-retained', help='Ask one enrolled cluster owner to measure its retained storage')
     refresh.add_argument('--node', required=True)
+    census = sub.add_parser('retained-census', help='Measure once, or read back the same approved WSL census')
+    census.add_argument('--node', required=True, choices=['windows-metahumo-wsl'])
+    census.add_argument('--approval-id', required=True)
+    census.add_argument('--show', action='store_true', help='Read the recorded result without starting a scan')
     maintenance = sub.add_parser('maintain', help='Reclaim verified successful CI scratch on an enabled cluster owner; preserve run evidence')
     maintenance.add_argument('--node', required=True)
     maintenance.add_argument('--compact-archive', help='Losslessly compress one settled CI input by its original SHA-256; keep run evidence')
@@ -1406,6 +1410,10 @@ def main(argv=None):
             require(a.node in c['nodes'] and c['nodes'][a.node]['adapter']=='cluster-job','Installed cluster owner required')
             value = cluster_owner.refresh_retained(c['nodes'][a.node],
                 registration=cluster_owner.observer_registration(a.catalog.parent, a.node))
+        elif a.action == 'retained-census':
+            from . import cluster_owner
+            value = cluster_owner.retained_census(c['nodes'][a.node], cluster_owner.census_registration(a.catalog.parent, a.node),
+                                                 a.approval_id, show=a.show)
         elif a.action == 'maintain':
             from . import cluster_owner
             require(a.node in c['nodes'] and c['nodes'][a.node]['adapter']=='cluster-job','Installed cluster owner required')

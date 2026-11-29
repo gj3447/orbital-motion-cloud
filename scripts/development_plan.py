@@ -19,12 +19,12 @@ BINDING_COUNTS = ("comparedRequests", "originalMatches", "runnerChangeMatches", 
 FIELDS = {
  "prov:SoftwareAgent": set(),
  "Owner": {"repository"},
- "SourceArtifact": {"sourceKind","sourceStatus","path","sha256","bytes","locator","quote","command","observedOn","result",*BINDING_COUNTS},
+ "SourceArtifact": {"sourceKind","sourceStatus","path","sha256","bytes","locator","quote","command","observedOn","result","freshnessSeconds",*BINDING_COUNTS},
  "DefinitionElement": {"elementKind","developmentScope","derivedFrom"},
  "ExistingWork": {"graphPath","externalPlan","externalIds","identityMerge"},
  "WorkItem": {"status","relationshipStatus","ordinal","assignedTo","dependsOn","realizes","delegatesTo","evidence","derivedFrom","attributedTo","executionClass","targetPaths","inputContract","expectsOutput","requiresOutput","acceptance","budget","onFailure","stopWhen","userDecision","implementationUnits"},
  "ImplementationUnit": {"implementsWork","unitOwner","unitDependsOn","implementationStatus","targetPaths","completion","evidence","attributedTo"},
- "ResolutionPath": {"forWork","addresses","goalStep","evidence","attributedTo"},
+ "ResolutionPath": {"forWork","addresses","goalStep","evidence","attributedTo","pathState"},
  "ResolutionStep": {"assignedTo","requiresStep","stepKind","stepState","decisionFor","completion","evidence","proof","attributedTo"},
  "OutputContract": {"status","expectedProducer","assignedTo","requiredFields"},
  "AcceptanceCriterion": {"status","successCondition","negativeCases"},
@@ -53,7 +53,8 @@ BLOCKER_KINDS = {"MEMORY_PRESSURE","HARDWARE_CAPACITY","USER_DECISION","OWNER_BO
 BASIS_KINDS = {"REPRODUCED","OBSERVED_GATE","CAUSE_UNKNOWN","EVIDENCE_GAP","DECISION_REQUIRED"}
 TIME_SCOPES = {"AS_OF_RECORD","HISTORICAL_ONLY"}
 RESOLUTION_KINDS = {"TECHNICAL","USER_DECISION"}
-RESOLUTION_STATES = {"AVAILABLE","WAITING_USER","WAITING_OWNER","WAITING_RESOURCE","VERIFIED"}
+RESOLUTION_STATES = {"AVAILABLE","WAITING_USER","WAITING_OWNER","WAITING_RESOURCE","VERIFIED","EXHAUSTED"}
+PATH_STATES = {"ACTIVE","HISTORICAL"}
 OPTION_STATUS = {"RECOMMENDED","ALTERNATIVE","NOT_RECOMMENDED","EXCLUDED"}
 def require(ok, message):
  if not ok: raise ValueError(message)
@@ -82,7 +83,7 @@ def model_check(model):
  for k,v in context.items():
   require(not isinstance(v,list),"Context arrays unsupported")
   if isinstance(v,dict):require(set(v)<={"@id","@type"},"Remote/nested context forbidden")
- rows=model["@graph"];require(isinstance(rows,list) and 1<=len(rows)<=256,"Node bound")
+ rows=model["@graph"];require(isinstance(rows,list) and 1<=len(rows)<=512,"Node bound")
  nodes={}
  for row in rows:
   require(isinstance(row,dict),"Node object")
@@ -197,6 +198,10 @@ def model_check(model):
     require((status=="PINNED_BYTES")==("sha256" in n),"Only pinned sources carry a digest")
    # A user's words are pinned or quoted, never read from a document that can change.
    require(n["authority"]!="USER_PRIMARY" or status!="LIVE_PATH","User source must be immutable")
+   if "freshnessSeconds" in n:
+    require(n["sourceKind"]=="LIVE_OBSERVATION" and n["sourceStatus"]=="POINT_IN_TIME" and
+            type(n["freshnessSeconds"]) is int and n["freshnessSeconds"]>0,
+            "Freshness applies only to a point-in-time observation")
   if kind=="CompetencyQuestion":
    q=n.get("sparql","")
    require("SELECT" in q and not re.search(r"\b(SERVICE|FROM|LOAD|INSERT|DELETE|CREATE|CLEAR|DROP|MOVE|COPY|ADD)\b",q,re.I),"Read-only bounded SELECT required")
@@ -320,14 +325,23 @@ def resolution_check(rows, nodes, observed, used_sources):
  for path in paths:
   work=path.get("forWork")
   addresses=path.get("addresses")
+  path_state=path.get("pathState","ACTIVE")
   require(isinstance(work,str) and work in current and isinstance(addresses,list) and addresses,
           "Resolution path scope")
-  require(set(addresses)<=current[work],"Resolution path addresses historical or unrelated blocker")
+  require(path_state in PATH_STATES,"Resolution path state")
+  known=current[work]|set(observed[work].get("historicalBlockers",[]))
+  require(set(addresses)<=known,"Resolution path addresses unrelated blocker")
   require(isinstance(path.get("goalStep"),str) and path["goalStep"] in steps and
           isinstance(path.get("evidence"),list) and path["evidence"] and
           isinstance(path.get("attributedTo"),str),"Resolution path contract")
-  for blocker in addresses:
-   path_by_pair.add((work,blocker))
+  if path_state=="ACTIVE":
+   require(set(addresses)<=current[work],"Active resolution path addresses historical blocker")
+   for blocker in addresses:
+    path_by_pair.add((work,blocker))
+  else:
+   require(set(addresses)<=set(observed[work].get("historicalBlockers",[])) and
+           steps[path["goalStep"]]["stepState"] in {"VERIFIED","EXHAUSTED"},
+           "Historical path needs a historical blocker and a recorded terminal outcome")
   goal_steps.add(path["goalStep"]);used_sources.update(path["evidence"])
  for work, blockers in current.items():
   require(all((work,blocker) in path_by_pair for blocker in blockers),"Current blocker lacks resolution path")
@@ -347,11 +361,12 @@ def resolution_check(rows, nodes, observed, used_sources):
           isinstance(step.get("attributedTo"),str),"Resolution step contract")
   require(not (kind=="TECHNICAL" and state=="WAITING_USER"),"Technical resolution step waits for user")
   require(kind!="USER_DECISION" or state in {"WAITING_USER","VERIFIED"},"User decision resolution state")
+  require(not (kind=="USER_DECISION" and state=="EXHAUSTED"),"User decision cannot be exhausted")
   if kind=="USER_DECISION":
    require(isinstance(step.get("decisionFor"),list) and step["decisionFor"],"Missing decision scope")
   else: require("decisionFor" not in step,"Technical step cannot grant a decision")
   proof=step.get("proof")
-  if state=="VERIFIED":
+  if state in {"VERIFIED","EXHAUSTED"}:
    require(proof in step["evidence"],"Verified resolution step proof")
    source=nodes[proof]
    if kind=="USER_DECISION":
@@ -559,6 +574,7 @@ def resolutions(model, name=None):
   works = [n for n in works if name in (n["id"], n["id"].removeprefix(NS))]
   require(works, "Unknown work item: " + name)
  by_work = {w["id"]: [] for w in works}
+ historical_by_work = {w["id"]: [] for w in works}
  steps = {}
  sources = {}
  observations = {n["observes"]: n for n in nodes.values() if n["type"] == "StatusObservation"}
@@ -589,19 +605,23 @@ def resolutions(model, name=None):
    if uid not in sources:
     src = nodes[uid]
     sources[uid] = {k: src[k] for k in ("label", "authority", "sourceStatus", "observedOn",
-                                         "path", "locator", "quote", "result", "sha256") if k in src}
+                                         "path", "locator", "quote", "result", "sha256", "freshnessSeconds") if k in src}
 
  for path in sorted((n for n in nodes.values() if n["type"] == "ResolutionPath"), key=lambda n: n["id"]):
   if path["forWork"] not in by_work:
    continue
   ordered = {}
   visit(path["goalStep"], ordered)
+  path_state = path.get("pathState","ACTIVE")
   frontier = [s for s in ordered if steps[s]["state"] != "VERIFIED" and not steps[s]["unmet"]]
   ready = [s for s in frontier if steps[s]["state"] == "AVAILABLE"]
-  waiting = [s for s in frontier if steps[s]["state"] != "AVAILABLE"]
-  by_work[path["forWork"]].append({"id": path["id"], "label": path["label"], "addresses": path["addresses"],
+  waiting = [s for s in frontier if steps[s]["state"] not in {"AVAILABLE","EXHAUSTED"}]
+  exhausted = [s for s in frontier if steps[s]["state"] == "EXHAUSTED"]
+  row = {"id": path["id"], "label": path["label"], "addresses": path["addresses"], "pathState": path_state,
     "goal": path["goalStep"], "steps": list(ordered), "availableNow": ready, "waitingOn": waiting,
-    "goalVerified": steps[path["goalStep"]]["state"] == "VERIFIED", "evidence": path["evidence"]})
+    "exhausted": exhausted, "goalVerified": steps[path["goalStep"]]["state"] == "VERIFIED",
+    "evidence": path["evidence"]}
+  (by_work if path_state == "ACTIVE" else historical_by_work)[path["forWork"]].append(row)
   collect_sources(path["evidence"])
  for step in steps.values():
   collect_sources(step["evidence"])
@@ -621,8 +641,10 @@ def resolutions(model, name=None):
   items.append({"work": work["id"], "label": work["label"], "conditions": conditions, "paths": paths,
                 "acceptance": {"id": acceptance["id"], "state": acceptance["status"],
                                "condition": acceptance["successCondition"]},
-                "historicalBlockers": observation.get("historicalBlockers", [])})
- frontier = {state: [uid for uid, step in steps.items() if step["state"] == state and not step["unmet"]]
+                "historicalBlockers": observation.get("historicalBlockers", []),
+                "historicalPaths": historical_by_work[work["id"]]})
+ active_steps={uid for paths in by_work.values() for path in paths for uid in path["steps"]}
+ frontier = {state: [uid for uid, step in steps.items() if uid in active_steps and step["state"] == state and not step["unmet"]]
              for state in ("AVAILABLE", "WAITING_USER", "WAITING_OWNER", "WAITING_RESOURCE")}
  return {"schema": "omc-resolution-paths/1", "scope": "RECORDED_PLAN", "runtimeEffects": False,
          "latestObservationDate": max((s["observedOn"] for s in sources.values() if "observedOn" in s), default=None),

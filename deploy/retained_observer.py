@@ -13,10 +13,13 @@ WHITELIST = (
     "MIB", "RETAINED_REFRESH_MAX_SECONDS", "RETAINED_REFRESH_MAX_ENTRIES",
     "RETAINED_REFRESH_MAX_DEPTH", "RETAINED_REFRESH_MAX_RUN_RECORDS",
     "RETAINED_REFRESH_MAX_RECORD_BYTES", "RETAINED_REFRESH_MAX_CACHE_BYTES",
+    "CENSUS_SCHEMA", "CENSUS_APPROVAL_ID", "CENSUS_MAX_SECONDS", "CENSUS_MAX_ENTRIES", "CENSUS_MAX_RECORD_BYTES",
     "TERMINAL", "require", "sha", "identity", "Lock", "storage_paths", "volume_observation",
     "storage_snapshot", "storage_status", "require_storage", "RetainedRefreshIncomplete",
     "retained_roots", "refresh_tick", "bounded_tree_bytes", "read_accounting_record",
     "refresh_active_runs", "cached_retained_sample", "save_retained_sample", "refresh_retained",
+    "census_approval", "census_record_path", "save_census_record", "read_census_record",
+    "census_retained", "show_retained_census",
 )
 
 
@@ -105,16 +108,36 @@ def guarded_refresh(p, expected, observer_sha256):
     return {**original, "observer_sha256": observer_sha256, **result}
 
 
+def guarded_census(p, expected, approval, observer_sha256, *, show=False):
+    fields = ("host_uid", "policy_sha256", "runner_sha256", "python_sha256", "observer_sha256")
+    require(isinstance(expected, dict) and set(expected) == set(fields), "Observer guard fields")
+    original = owner_identity(p)
+    require(all(expected[name] == original[name] for name in original) and
+            expected["observer_sha256"] == observer_sha256, "Observer or owner identity changed")
+    result = show_retained_census(p, original, approval) if show else census_retained(p, original, approval)
+    return {**original, "observer_sha256": observer_sha256, **result}
+
+
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--config", required=True)
-    parser.add_argument("action", choices=["refresh-retained"])
+    parser.add_argument("action", choices=["refresh-retained", "census-retained", "show-retained-census"])
     parser.add_argument("--expected", required=True)
+    parser.add_argument("--approval")
     args = parser.parse_args(argv)
     try:
         require(len(args.expected.encode("utf-8")) <= 2048, "Observer guard size")
         observer = sha(__file__)
-        result = guarded_refresh(observer_config(args.config), json.loads(args.expected), observer)
+        policy = observer_config(args.config)
+        expected = json.loads(args.expected)
+        if args.action == "refresh-retained":
+            require(args.approval is None, "Refresh does not accept census approval")
+            result = guarded_refresh(policy, expected, observer)
+        else:
+            require(isinstance(args.approval, str) and len(args.approval.encode("utf-8")) <= 4096,
+                    "Census approval is required")
+            result = guarded_census(policy, expected, json.loads(args.approval), observer,
+                                    show=args.action == "show-retained-census")
         print(json.dumps(result, sort_keys=True))
         return 0
     except Exception as error:

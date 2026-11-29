@@ -7,6 +7,7 @@ from pathlib import Path
 import tempfile
 import unittest
 from unittest.mock import patch
+from deploy import configure_feedback_task as feedback
 from deploy.configure_feedback_task import INSTALL
 
 class FeedbackInstallTests(unittest.TestCase):
@@ -73,4 +74,35 @@ class FeedbackInstallTests(unittest.TestCase):
   self.assertEqual(runner.read_bytes(),before)
   self.assertIn('expected_bytes is None',Path(new['runner']).read_text())
   for key in ['max_memory_bytes','reserve_bytes','max_parallel','custom']:self.assertEqual(new[key],self.policy[key])
+
+ def test_apply_refuses_pending_launches_before_owner_or_worker_install(self):
+  worker=self.root/'candidate.py';worker.write_text("print('candidate')\n")
+  catalog={'schema':'omc-program-catalog/1','authority':'OWNER_LOCAL_CONFIGURATION','source_refs':['test:feedback'],
+   'nodes':{'wsl':{'uid':'host:wsl','physical_host_uid':'physical:wsl','adapter':'cluster-job','authority':'Dimension Walker',
+                   'runner':'/owner/runner.py','python':'/usr/bin/python3','config':'/owner/owner.json','state_root':'/owner',
+                   'runner_sha256':'a'*64,'python_sha256':'b'*64,'policy_sha256':'c'*64,'reserve_bytes':1024**3,'max_job_bytes':1024**3}},
+   'programs':{}}
+  with patch.object(feedback.launch,'load',return_value=catalog), \
+       patch.object(feedback.launch,'validate',side_effect=lambda value:value), \
+       patch.object(feedback,'rollout_impact',return_value={'status':'PENDING_REQUESTS','affected_waiting':['old-id'],'unsettled':[]}), \
+       patch.object(feedback.cluster_owner,'query') as query, \
+       patch('sys.argv',['configure_feedback_task.py','--node','wsl','--worker',str(worker),'--apply']):
+   with self.assertRaisesRegex(ValueError,'stranded'):
+    feedback.main()
+  query.assert_not_called()
+
+ def test_impact_only_does_not_read_worker_or_contact_owner(self):
+  catalog={'schema':'omc-program-catalog/1','authority':'OWNER_LOCAL_CONFIGURATION','source_refs':['test:feedback'],
+   'nodes':{'wsl':{'uid':'host:wsl','physical_host_uid':'physical:wsl','adapter':'cluster-job','authority':'Dimension Walker'}},'programs':{}}
+  output=io.StringIO()
+  expected={'node':'wsl','status':'PENDING_REQUESTS','affected_waiting':['old-id'],'unsettled':[]}
+  with patch.object(feedback.launch,'load',return_value=catalog), \
+       patch.object(feedback.launch,'validate',side_effect=lambda value:value), \
+       patch.object(feedback,'rollout_impact',return_value=expected), \
+       patch.object(feedback.cluster_owner,'query') as query, \
+       patch('sys.argv',['configure_feedback_task.py','--node','wsl','--impact-only']), \
+       contextlib.redirect_stdout(output):
+   feedback.main()
+  self.assertEqual(json.loads(output.getvalue()),expected)
+  query.assert_not_called()
 if __name__=="__main__":unittest.main()

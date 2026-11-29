@@ -39,6 +39,11 @@ RETAINED_REFRESH_MAX_DEPTH = 64
 RETAINED_REFRESH_MAX_RUN_RECORDS = 8192
 RETAINED_REFRESH_MAX_RECORD_BYTES = 16 * MIB
 RETAINED_REFRESH_MAX_CACHE_BYTES = 64 * 1024
+CENSUS_SCHEMA = 'omc-retained-census/1'
+CENSUS_APPROVAL_ID = 'wsl-retained-bootstrap-20261129'
+CENSUS_MAX_SECONDS = 60
+CENSUS_MAX_ENTRIES = 1000000
+CENSUS_MAX_RECORD_BYTES = 64 * 1024
 
 
 def validate_source_scope(authority,host,scope=None):
@@ -619,6 +624,11 @@ def save_retained_sample(path, value, deadline):
             os.fsync(stream.fileno())
         refresh_tick(deadline)
         os.replace(temporary,path)
+        directory = os.open(path.parent, os.O_RDONLY | os.O_DIRECTORY)
+        try:
+            os.fsync(directory)
+        finally:
+            os.close(directory)
     finally:
         temporary.unlink(missing_ok=True)
 
@@ -686,6 +696,110 @@ def refresh_retained(p, expected):
         return {'schema':'omc-retained-refresh/1','status':'INCOMPLETE','reason':'STORAGE_READ_ERROR',
                 'retained_limit_bytes':p['max_retained_bytes'],
                 'elapsed_seconds':round(time.monotonic()-started,3)}
+
+
+def census_approval(p, expected, approval):
+    fields = {'schema','id','host_uid','policy_sha256','runner_sha256','python_sha256',
+              'max_seconds','max_entries'}
+    require(isinstance(approval, dict) and set(approval) == fields and
+            approval['schema'] == 'omc-retained-census-approval/1' and
+            approval['id'] == CENSUS_APPROVAL_ID and
+            approval['max_seconds'] == CENSUS_MAX_SECONDS and approval['max_entries'] == CENSUS_MAX_ENTRIES,
+            'Census approval contract')
+    observed = identity(p)
+    current = {name: observed[name] for name in
+               ('host_uid', 'policy_sha256', 'runner_sha256', 'python_sha256')}
+    require(isinstance(expected, dict) and set(expected) == set(current) and
+            all(expected[name] == current[name] == approval[name] for name in current),
+            'Census owner identity changed')
+    return current
+
+
+def census_record_path(p, approval):
+    root = Path(p['root'])
+    return root / ('retained-census-' + approval['id'] + '.json')
+
+
+def save_census_record(path, value):
+    temporary = path.with_name('.' + path.name + '.' + str(os.getpid()) + '.writing')
+    try:
+        with temporary.open('x') as stream:
+            os.chmod(temporary, 0o600)
+            json.dump(value, stream, sort_keys=True)
+            stream.flush()
+            os.fsync(stream.fileno())
+        os.replace(temporary, path)
+        directory = os.open(path.parent, os.O_RDONLY | os.O_DIRECTORY)
+        try:
+            os.fsync(directory)
+        finally:
+            os.close(directory)
+    finally:
+        temporary.unlink(missing_ok=True)
+
+
+def read_census_record(p, approval):
+    path = census_record_path(p, approval)
+    value, _ = read_accounting_record(path, CENSUS_MAX_RECORD_BYTES)
+    require(value.get('schema') == CENSUS_SCHEMA and value.get('approval') == approval,
+            'Census result belongs to another approval')
+    return value
+
+
+def census_retained(p, expected, approval):
+    """Consume one approval and publish only a complete sample to the native cache."""
+    current = census_approval(p, expected, approval)
+    path = census_record_path(p, approval)
+    started = time.monotonic()
+    try:
+        with Lock(Path(p['root']) / 'owner.lock', blocking=False), Lock(Path(p['root']) / 'stage.lock', blocking=False):
+            if path.exists():
+                return read_census_record(p, approval)
+            if '_path' in p:
+                require(sha(p['_path']) == p['policy_sha256'], 'Census owner policy changed')
+            current = census_approval(p, expected, approval)
+            record = {**current, 'schema': CENSUS_SCHEMA, 'approval': approval, 'status': 'START_INTENT',
+                      'started_at_epoch': time.time()}
+            save_census_record(path, record)
+            deadline = started + CENSUS_MAX_SECONDS
+            try:
+                require_storage(p)
+                active, entries = refresh_active_runs(p, deadline=deadline, entry_limit=CENSUS_MAX_ENTRIES)
+                if active:
+                    result = {**record, 'status': 'INCOMPLETE', 'reason': 'ACTIVE_OWNER_RUN',
+                              'entries_scanned': entries, 'elapsed_seconds': round(time.monotonic() - started, 3)}
+                else:
+                    total = 0
+                    for root in retained_roots(p):
+                        value, count = bounded_tree_bytes(root, deadline=deadline,
+                                                          entry_limit=CENSUS_MAX_ENTRIES - entries)
+                        total += value
+                        entries += count
+                    refresh_tick(deadline)
+                    observed = time.time()
+                    save_retained_sample(Path(p['root']) / 'storage-accounting.json',
+                                         {'bytes': total, 'observed_at_epoch': observed,
+                                          'policy_sha256': p['policy_sha256']}, deadline)
+                    result = {**record, 'status': 'COMPLETE', 'retained_bytes': total,
+                              'retained_limit_bytes': p['max_retained_bytes'], 'entries_scanned': entries,
+                              'observed_at_epoch': observed, 'finished_at_epoch': time.time(),
+                              'elapsed_seconds': round(time.monotonic() - started, 3)}
+            except RetainedRefreshIncomplete as error:
+                result = {**record, 'status': 'INCOMPLETE', 'reason': error.reason,
+                          'elapsed_seconds': round(time.monotonic() - started, 3)}
+            except (OSError, ValueError, KeyError, TypeError):
+                result = {**record, 'status': 'INCOMPLETE', 'reason': 'STORAGE_READ_ERROR',
+                          'elapsed_seconds': round(time.monotonic() - started, 3)}
+            save_census_record(path, result)
+            return result
+    except BlockingIOError:
+        return {**current, 'schema': CENSUS_SCHEMA, 'approval': approval, 'status': 'INCOMPLETE',
+                'reason': 'OWNER_OR_STAGE_BUSY', 'elapsed_seconds': round(time.monotonic() - started, 3)}
+
+
+def show_retained_census(p, expected, approval):
+    census_approval(p, expected, approval)
+    return read_census_record(p, approval)
 
 
 def maintenance(p):

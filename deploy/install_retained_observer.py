@@ -112,6 +112,8 @@ def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--node', required=True, choices=[NODE])
     parser.add_argument('--apply', action='store_true')
+    parser.add_argument('--census', action='store_true',
+                        help='Enroll the single-use census observer beside the ordinary refresh registration')
     parser.add_argument('--verification', type=Path, help='Successful OMC core native regression directory')
     args = parser.parse_args(argv)
     catalog = launch.validate(launch.load(launch.DEFAULT))
@@ -129,7 +131,8 @@ def main(argv=None):
     pin = {'schema': 'omc-retained-observer/1', **guard, 'observer_sha256': launch.sha(data),
            'tested_revision': revision}
     location = cluster_owner.observer_path(node, pin)
-    registration = cluster_owner.observer_registration(launch.DEFAULT.parent, args.node)
+    registry = cluster_owner.census_registration if args.census else cluster_owner.observer_registration
+    registration = registry(launch.DEFAULT.parent, args.node)
     with launch.DEFAULT.with_suffix('.lock').open('a') as lock:
         fcntl.flock(lock, fcntl.LOCK_EX)
         launch.require(launch.load(launch.DEFAULT) == catalog, 'Catalog changed before publication')

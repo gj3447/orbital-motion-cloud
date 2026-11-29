@@ -41,6 +41,10 @@ python3 cli.py launch plan hoh-feedback-browser --on windows-metahumo-wsl
 
 최근 표본을 재사용하면 `FRESH_CACHE`, 새로 재면 `OWNER_SCAN`을 반환한다. 소유자는 활성 작업과 입력 전송을 확인하고 최대 15초의 측정 예산과 20만 개 항목 한도를 적용한다. 경합이나 불완전한 측정에는 `INCOMPLETE`와 이유가 남고, 다음 계획은 기존 표본의 유효기간을 따른다. 갱신을 지원하는 판본이 설치되기 전에는 `OWNER_REFRESH_UNSUPPORTED`를 반환한다.
 
+### WSL 단발 보관량 계측
+
+WSL에 별도로 승인된 단발 보관량 계측에는 `launch retained-census --node windows-metahumo-wsl --approval-id wsl-retained-bootstrap-20261129`를 사용한다. `deploy/install_retained_observer.py --census`로 검증된 별도 릴리스를 등록해야 한다. 승인 범위는 유휴 시 한 번, 최대 60초·100만 항목이다. **이 ID는 11월 29일에 소진됐다.** 재조회에는 같은 명령에 `--show`를 붙인다. `INCOMPLETE`와 `START_INTENT`는 저장량을 제공하지 않는다. 실행기 결속과 기본 15초·20만 항목 정책은 기존 경로를 따른다.
+
 ### 검증한 결과 회수 시간으로 배정하기
 
 출력 바이트를 미리 알고 있는 batch에는 `plan`과 `run` 양쪽에 `--expected-stdout-sha256`을 줄 수 있다. 값은 stdout 전체의 SHA-256이다. 검증 실패는 실패로 반환한다. 입력 snapshot, owner 호출, 로컬 결과 회수, 출력 검사 시간은 `run.json`의 `lifecycle`에 남는다. 동일 출력 계약과 경로에 결속된 성공 표본을 `--timing-run`으로 주면 `median_verified_total_seconds`를 비교한다. 원격 호출 안의 준비·실행 시간을 다시 합산하지 않는다.

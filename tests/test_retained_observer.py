@@ -55,6 +55,28 @@ class RetainedObserverTests(unittest.TestCase):
             capture_output=True, text=True, timeout=10)
         return result, json.loads(result.stdout)
 
+    def census_approval(self, **changes):
+        current = self.expected()
+        approval = {
+            "schema": "omc-retained-census-approval/1",
+            "id": "wsl-retained-bootstrap-20261129",
+            "host_uid": current["host_uid"],
+            "policy_sha256": current["policy_sha256"],
+            "runner_sha256": current["runner_sha256"],
+            "python_sha256": current["python_sha256"],
+            "max_seconds": 60,
+            "max_entries": 1000000,
+        }
+        return {**approval, **changes}
+
+    def census(self, action="census-retained", expected=None, approval=None):
+        result = subprocess.run(
+            [sys.executable, str(self.generated), "--config", str(self.config), action,
+             "--expected", json.dumps(expected or self.expected(), sort_keys=True),
+             "--approval", json.dumps(approval or self.census_approval(), sort_keys=True)],
+            capture_output=True, text=True, timeout=70)
+        return result, json.loads(result.stdout)
+
     def test_build_is_deterministic_and_whitelisted(self):
         first = observer.build_observer(observer.SOURCE.read_bytes())
         self.assertEqual(first, observer.build_observer(observer.SOURCE.read_bytes()))
@@ -126,6 +148,52 @@ class RetainedObserverTests(unittest.TestCase):
         self.assertEqual(result.returncode, 0)
         self.assertEqual((value["status"], value["reason"]), ("INCOMPLETE", "OWNER_OR_STAGE_BUSY"))
         self.assertFalse((self.owner_root / "storage-accounting.json").exists())
+
+    def test_census_is_one_approved_scan_and_never_replaces_refresh_cache(self):
+        cache = self.owner_root / "storage-accounting.json"
+        cache.write_text(json.dumps({"bytes": 9, "observed_at_epoch": 0,
+                                     "policy_sha256": self.expected()["policy_sha256"]}))
+        (self.owner_root / "payload-two").write_bytes(b"two")
+        first, value = self.census()
+        self.assertEqual(first.returncode, 0, first.stderr)
+        self.assertEqual(value["status"], "COMPLETE")
+        self.assertEqual(value["approval"], self.census_approval())
+        self.assertGreaterEqual(value["entries_scanned"], 1)
+        self.assertEqual(json.loads(cache.read_text())["bytes"], value["retained_bytes"])
+        receipt = self.owner_root / "retained-census-wsl-retained-bootstrap-20261129.json"
+        self.assertTrue(receipt.is_file())
+        (self.owner_root / "payload-three").write_bytes(b"three")
+        second, replay = self.census()
+        self.assertEqual(second.returncode, 0)
+        self.assertEqual(replay, value)
+        shown, readback = self.census("show-retained-census")
+        self.assertEqual((shown.returncode, readback), (0, value))
+
+    def test_census_refuses_changed_approval_and_never_restarts_a_crashed_intent(self):
+        approval = self.census_approval()
+        for changed in ({"id": "wsl-retained-bootstrap-20261129-again"}, {"max_entries": 200000}):
+            with self.subTest(changed=changed):
+                result, value = self.census(approval={**approval, **changed})
+                self.assertEqual((result.returncode, value["status"]), (2, "REJECTED"))
+        intent = {
+            "schema": "omc-retained-census/1",
+            "approval": approval,
+            "status": "START_INTENT",
+            **{name: approval[name] for name in ("host_uid", "policy_sha256", "runner_sha256", "python_sha256")},
+        }
+        path = self.owner_root / "retained-census-wsl-retained-bootstrap-20261129.json"
+        path.write_text(json.dumps(intent))
+        (self.owner_root / "would-be-counted").write_bytes(b"no second scan")
+        result, replay = self.census()
+        self.assertEqual((result.returncode, replay["status"]), (0, "START_INTENT"))
+        self.assertNotIn("retained_bytes", replay)
+
+    def test_census_active_or_busy_owner_does_not_publish_a_complete_measurement(self):
+        active = self.owner_root / "runs" / "active"
+        active.mkdir()
+        (active / "run.json").write_text(json.dumps({"status": "RUNNING"}))
+        result, value = self.census()
+        self.assertEqual((result.returncode, value["status"], value["reason"]), (0, "INCOMPLETE", "ACTIVE_OWNER_RUN"))
 
 
 if __name__ == "__main__":

@@ -26,11 +26,16 @@ class DevelopmentPlanTests(unittest.TestCase):
   work,=changed["items"]
   by_blocker={b["id"]:b for b in work["conditions"]}
   self.assertGreaterEqual(len(by_blocker[p.NS+"blocker:wsl-refresh-rollout"]["paths"]),3)
-  self.assertGreaterEqual(len(by_blocker[p.NS+"blocker:wsl-retained-coverage"]["paths"]),2)
+  capacity=p.NS+"blocker:wsl-retained-capacity"
+  self.assertEqual(by_blocker[capacity]["paths"],[p.NS+"resolution:d02-capacity-recovery"])
+  self.assertEqual({path["id"] for path in work["historicalPaths"]},{p.NS+"resolution:d02-approved-census",p.NS+"resolution:d02-retained-observation"})
   choices={path["id"].removeprefix(p.NS+"resolution:"):path for path in work["paths"]}
   budget=p.NS+"resolution-step:d02-retained-budget"
-  self.assertNotIn(budget, choices["d02-retained-observation"]["steps"])
-  self.assertIn(budget, choices["d02-approved-census"]["waitingOn"])
+  self.assertNotIn(budget, choices["d02-capacity-recovery"]["steps"])
+  self.assertFalse(choices["d02-capacity-recovery"]["goalVerified"])
+  self.assertNotIn("d02-approved-census",choices)
+  self.assertEqual(work["historicalPaths"][0]["pathState"],"HISTORICAL")
+  self.assertEqual(work["historicalPaths"][0]["exhausted"],[p.NS+"resolution-step:d02-census-readback"])
   d04=p.resolutions(self.model,"d04")["items"][0]["paths"][0]
   for step in ("d04-user-budget","d04-worker-pin"):
    self.assertIn(p.NS+"resolution-step:"+step,d04["waitingOn"])
@@ -43,9 +48,9 @@ class DevelopmentPlanTests(unittest.TestCase):
     self.assertTrue(all(positions[dep]<positions[uid] for dep in step["requires"]))
     self.assertEqual(uid in path["availableNow"],step["state"]=="AVAILABLE" and not step["unmet"])
    self.assertTrue(set(path["availableNow"]).isdisjoint(path["waitingOn"]))
-  self.assertEqual(shared,set(changed["steps"]))
+  self.assertEqual(shared,{uid for path in work["paths"] for uid in path["steps"]})
   self.assertTrue(set(changed["frontier"]["AVAILABLE"]).isdisjoint(changed["frontier"]["WAITING_USER"]))
-  self.assertFalse(any(path["goalVerified"] for item in all_work["items"] for path in item["paths"]))
+  self.assertTrue(any(path["goalVerified"] for path in work["historicalPaths"]))
   with self.assertRaisesRegex(ValueError,"Unknown work"):p.resolutions(self.model,"absent")
 
  def test_resolution_validation_rejects_cycles_fabricated_completion_and_uncovered_gates(self):
@@ -75,10 +80,35 @@ class DevelopmentPlanTests(unittest.TestCase):
   shape=p.shape_check(Graph().parse(data=json.dumps(model),format="json-ld"))
   self.assertFalse(shape["conforms"])
   self.assertIn("user-decision step",shape["report"])
+
+ def test_retained_census_keeps_exhausted_path_historical_and_capacity_current(self):
+  resolved=p.resolutions(self.model,"d02")
+  work,=resolved["items"]
+  capacity=p.NS+"blocker:wsl-retained-capacity"
+  coverage=p.NS+"blocker:wsl-retained-coverage"
+  self.assertIn(capacity,{row["id"] for row in work["conditions"]})
+  self.assertIn(coverage,work["historicalBlockers"])
+  self.assertNotIn(p.NS+"resolution-step:d02-census-readback",
+                   {uid for values in resolved["frontier"].values() for uid in values})
+  history=next(path for path in work["historicalPaths"] if path["id"]==p.NS+"resolution:d02-approved-census")
+  self.assertEqual((history["pathState"],history["exhausted"]),
+                   ("HISTORICAL",[p.NS+"resolution-step:d02-census-readback"]))
+  source=self.node("source:wsl-retained-census-20261129")
+  self.assertEqual(source["freshnessSeconds"],300)
+  self.assertIn("TTL",source["result"])
+  model=p.load()
+  next(n for n in model["@graph"] if n["id"]==p.NS+"resolution:d02-approved-census")["pathState"]="ACTIVE"
+  with self.assertRaisesRegex(ValueError,"historical blocker"):p.model_check(model)
+  model=p.load()
+  next(n for n in model["@graph"] if n["id"]==p.NS+"resolution-step:d02-census-readback").pop("proof")
+  with self.assertRaisesRegex(ValueError,"proof"):p.model_check(model)
+  model=p.load()
+  next(n for n in model["@graph"] if n["id"]==p.NS+"source:wsl-retained-census-20261129")["freshnessSeconds"]=0
+  with self.assertRaisesRegex(ValueError,"Freshness"):p.model_check(model)
  def test_real_plan_has_exact_answers_and_is_not_execution(self):
   result=p.check(self.model)
   self.assertEqual(result["status"],"PASS")
-  self.assertEqual(result["shacl"]["targets"],{"work":8,"implementation":5,"definition":13,"existing":3,"role":5,"observation":9,"blocker":14,"diagnosis":14,"resolutionPath":15,"resolutionStep":38,"option":5})
+  self.assertEqual(result["shacl"]["targets"],{"work":8,"implementation":5,"definition":13,"existing":3,"role":5,"observation":9,"blocker":15,"diagnosis":15,"resolutionPath":16,"resolutionStep":39,"option":5})
   self.assertEqual({k:result["roles"][k] for k in ("roles","externalWorks","externalPaths")},{"roles":5,"externalWorks":29,"externalPaths":20})
   self.assertEqual(result["questions"],24)
   self.assertEqual(result["delegatedWork"],12)
@@ -161,7 +191,7 @@ class DevelopmentPlanTests(unittest.TestCase):
 
  def test_blocker_diagnosis_questions_and_negative_cases(self):
   result=p.check(self.model)
-  self.assertEqual(result["shacl"]["targets"]["diagnosis"],14)
+  self.assertEqual(result["shacl"]["targets"]["diagnosis"],15)
   self.assertEqual(result["questions"],24)
   nodes=p.model_check(self.model)
   diagnoses=[n for n in nodes.values() if n["type"]=="BlockerDiagnosis"]
@@ -170,7 +200,8 @@ class DevelopmentPlanTests(unittest.TestCase):
   self.assertEqual([x["id"] for x in p.questions(self.model,"reproduced-blockers")[0]["answers"]],sorted(by_basis["REPRODUCED"]))
   current_unknown=[n["diagnoses"] for n in diagnoses if n["basisKind"]=="CAUSE_UNKNOWN" and n["timeScope"]=="AS_OF_RECORD"]
   self.assertEqual([x["id"] for x in p.questions(self.model,"unknown-causes")[0]["answers"]],sorted(current_unknown))
-  self.assertEqual([x["id"] for x in p.questions(self.model,"verification-gaps")[0]["answers"]],sorted(by_basis["EVIDENCE_GAP"]))
+  current_gaps=[n["diagnoses"] for n in diagnoses if n["basisKind"]=="EVIDENCE_GAP" and n["timeScope"]=="AS_OF_RECORD"]
+  self.assertEqual([x["id"] for x in p.questions(self.model,"verification-gaps")[0]["answers"]],sorted(current_gaps))
   historical=[n["diagnoses"] for n in diagnoses if n["timeScope"]=="HISTORICAL_ONLY"]
   self.assertEqual([x["id"] for x in p.questions(self.model,"historical-blockers")[0]["answers"]],sorted(historical))
   binding=self.node("source:obs-rolling-bindings-1325")
@@ -308,7 +339,7 @@ class DevelopmentPlanTests(unittest.TestCase):
    for n in self.model["@graph"]:
     for path in ([n["path"]] if "path" in n else [])+n.get("targetPaths",[]):
      target=root/"repo"/path;target.parent.mkdir(parents=True,exist_ok=True);shutil.copyfile(p.ROOT/path,target)
-   self.assertEqual(p.verify_sources(self.model,root/"repo")["pinned"],13)
+   self.assertEqual(p.verify_sources(self.model,root/"repo")["pinned"],14)
    (root/"repo"/source["path"]).write_text("입운구는 다른 것이다\n")
    with self.assertRaisesRegex(ValueError,"Source bytes changed"):p.verify_sources(self.model,root/"repo")
    shutil.copyfile(p.ROOT/source["path"],root/"repo"/source["path"]);(root/"repo/scripts/rebalance.py").unlink()

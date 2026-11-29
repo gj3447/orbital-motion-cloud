@@ -2447,7 +2447,7 @@
    "observes": "urn:omc:development-plan:d02",
    "progress": "PARTIAL",
    "observedOn": "2026-11-29",
-   "summary": "11월 29일 07시대 로컬 교체 영향은 대기 12건이고 직접 WSL 후보 결속은 9/9→0/9→9/9였다. 신구 실행기 공존과 응답 유실 복구는 격리 시험을 통과했다. WSL의 완전한 보관량 표본과 기존 요청별 종료는 미확인이다.",
+   "summary": "11월 29일 07시대 로컬 교체 영향은 대기 12건이고 직접 WSL 후보 결속은 9/9→0/9→9/9였다. 신구 실행기 공존과 응답 유실 복구는 격리 시험을 통과했다. 07:51–07:53 UTC에 같은 정책의 owner 표본 35,020,446,837 bytes가 32 GiB 한도보다 커 다음 2 GiB plan은 BLOCKED였다. 확대 계측은 17.388초 뒤 ENTRY_LIMIT로 종료되어 같은 승인 ID의 readback만 남겼다.",
    "evidence": [
     "urn:omc:development-plan:source:mobility-doc",
     "urn:omc:development-plan:source:obs-feedback-run",
@@ -2457,12 +2457,15 @@
     "urn:omc:development-plan:source:obs-wsl-observer-loop-20261126",
     "urn:omc:development-plan:source:resolution-readback-20261128",
     "urn:omc:development-plan:source:wsl-rollout-readback-20261129",
-    "urn:omc:development-plan:source:versioned-dispatch-20261129"
+    "urn:omc:development-plan:source:versioned-dispatch-20261129",
+    "urn:omc:development-plan:source:wsl-retained-census-20261129"
    ],
    "blockedBy": [
-    "urn:omc:development-plan:blocker:wsl-refresh-rollout"
+    "urn:omc:development-plan:blocker:wsl-refresh-rollout",
+    "urn:omc:development-plan:blocker:wsl-retained-capacity"
    ],
-   "verificationGaps": [
+   "verificationGaps": [],
+   "historicalBlockers": [
     "urn:omc:development-plan:blocker:wsl-retained-coverage"
    ],
    "attributedTo": "urn:omc:agent:codex"
@@ -2707,34 +2710,68 @@
   {
    "id": "urn:omc:development-plan:blocker:wsl-retained-coverage",
    "type": "Blocker",
-   "label": "WSL 보관량의 완전한 owner 관측 부재",
+   "label": "WSL 보관량 완전 표본 부재의 과거 기록",
    "authority": "SECONDARY_AI",
    "blockerKind": "VERIFICATION_PREREQUISITE",
    "needsUserDecision": false,
    "actor": "urn:omc:memory-plan:owner:omc",
    "evidence": [
     "urn:omc:development-plan:source:obs-wsl-observer-loop-20261126",
-    "urn:omc:development-plan:source:resolution-readback-20261128"
+    "urn:omc:development-plan:source:resolution-readback-20261128",
+    "urn:omc:development-plan:source:wsl-retained-census-20261129"
    ],
-   "detail": "별도 계측기는 주 실행기와 대기 요청을 보존했지만 20만 항목 한도에서 ENTRY_LIMIT로 멈췄다. 부분 합계는 보관 여유나 admission 허가로 쓰지 않는다.",
+   "detail": "11월 26일 기본 20만 항목 계측은 ENTRY_LIMIT로 멈췄다. 11월 29일 owner가 retained_bytes와 다음 plan의 BLOCKED 판정을 발행했으므로 이 표본 부재는 현재 차단 사유가 아니라 과거 계측 경계다.",
    "attributedTo": "urn:omc:agent:codex"
   },
   {
    "id": "urn:omc:development-plan:diagnosis:wsl-retained-coverage",
    "type": "BlockerDiagnosis",
-   "label": "WSL 완전 보관량 계측의 증거 공백",
+   "label": "WSL 완전 보관량 계측 공백의 과거 기록",
    "authority": "SECONDARY_AI",
    "diagnoses": "urn:omc:development-plan:blocker:wsl-retained-coverage",
    "basisKind": "EVIDENCE_GAP",
-   "timeScope": "AS_OF_RECORD",
-   "asOf": "2026-11-28",
+   "timeScope": "HISTORICAL_ONLY",
+   "asOf": "2026-11-29",
    "affectedOperation": "WSL의 retained-storage admission 재확인",
-   "symptom": "계측은 4.473초 뒤 ENTRY_LIMIT로 종료됐고 retained_bytes를 발행하지 않았다.",
-   "nextCheck": "기존 owner가 발행한 완전한 보관량 표본이 있는지 읽거나, 소유자가 범위와 한도를 승인한 유휴 단발 계측을 명시적으로 발행한다.",
-   "clearWhen": "owner 잠금 아래 얻은 완전한 관측이 현재 정책 판본·보관 한도·예약량과 결속되고 다음 plan이 그 표본을 읽는다.",
+   "symptom": "기본 계측은 4.473초 뒤 ENTRY_LIMIT로 종료됐고 당시 retained_bytes를 발행하지 않았다. 확대 단발 계측도 17.388초 뒤 ENTRY_LIMIT로 종료됐다.",
+   "nextCheck": "현재 차단 원인은 완결 owner 표본이 보인 용량 초과다. 표본 TTL 뒤에는 새 owner 표본으로 다시 판정한다.",
+   "clearWhen": "owner 잠금 아래 얻은 완전한 관측이 현재 정책 판본·보관 한도·예약량과 결속되고 다음 plan이 그 표본을 읽는 조건은 11월 29일 표본으로 충족했다.",
    "evidence": [
     "urn:omc:development-plan:source:obs-wsl-observer-loop-20261126",
-    "urn:omc:development-plan:source:resolution-readback-20261128"
+    "urn:omc:development-plan:source:resolution-readback-20261128",
+    "urn:omc:development-plan:source:wsl-retained-census-20261129"
+   ],
+   "attributedTo": "urn:omc:agent:codex"
+  },
+  {
+   "id": "urn:omc:development-plan:blocker:wsl-retained-capacity",
+   "type": "Blocker",
+   "label": "WSL retained 보관 한도 초과",
+   "authority": "SECONDARY_AI",
+   "blockerKind": "HARDWARE_CAPACITY",
+   "needsUserDecision": false,
+   "actor": "urn:omc:memory-plan:owner:omc",
+   "evidence": [
+    "urn:omc:development-plan:source:wsl-retained-census-20261129"
+   ],
+   "detail": "07:53 UTC owner 표본의 retained_bytes 35,020,446,837가 retained_limit_bytes 34,359,738,368보다 660,708,469 bytes 컸고, 2 GiB HOH plan은 Retained owner storage budget으로 BLOCKED였다. 이 표본은 5분 TTL 안의 같은 정책·owner·예약량에만 admission 근거다.",
+   "attributedTo": "urn:omc:agent:codex"
+  },
+  {
+   "id": "urn:omc:development-plan:diagnosis:wsl-retained-capacity",
+   "type": "BlockerDiagnosis",
+   "label": "WSL retained 한도 초과의 owner gate 관측",
+   "authority": "SECONDARY_AI",
+   "diagnoses": "urn:omc:development-plan:blocker:wsl-retained-capacity",
+   "basisKind": "OBSERVED_GATE",
+   "timeScope": "AS_OF_RECORD",
+   "asOf": "2026-11-29",
+   "affectedOperation": "WSL에서 2 GiB HOH 입력의 owner admission",
+   "symptom": "같은 owner의 두 readback이 retained_bytes 35,020,446,837와 한도 34,359,738,368를 보였고 plan은 BLOCKED였다.",
+   "nextCheck": "같은 policy와 owner의 5분 TTL 안 표본으로 재조회한다. TTL 만료 또는 정책·예약량 변화 뒤에는 새 owner 표본 없이 admission을 허용하지 않는다.",
+   "clearWhen": "유효한 새 owner 표본에서 retained_bytes와 예약량, 요청 2 GiB를 반영한 다음 plan이 FITS를 반환한다.",
+   "evidence": [
+    "urn:omc:development-plan:source:wsl-retained-census-20261129"
    ],
    "attributedTo": "urn:omc:agent:codex"
   },
@@ -2764,9 +2801,10 @@
    ],
    "goalStep": "urn:omc:development-plan:resolution-step:d02-complete-retained-sample",
    "evidence": [
-    "urn:omc:development-plan:source:obs-wsl-observer-loop-20261126"
+    "urn:omc:development-plan:source:wsl-retained-census-20261129"
    ],
-   "attributedTo": "urn:omc:agent:codex"
+   "attributedTo": "urn:omc:agent:codex",
+   "pathState": "HISTORICAL"
   },
   {
    "id": "urn:omc:development-plan:resolution:d02-drain-old-runner",
@@ -2997,13 +3035,15 @@
     "urn:omc:development-plan:resolution-step:d02-owner-complete-sample"
    ],
    "stepKind": "TECHNICAL",
-   "stepState": "WAITING_OWNER",
+   "stepState": "VERIFIED",
    "completion": "다음 plan이 동일 owner·정책의 유효기간 안에 있는 완전 표본으로 요청량과 예약량을 반영해 FITS 또는 BLOCKED를 설명한다. NEEDS_OWNER_MEASUREMENT가 남으면 미충족이다.",
    "evidence": [
     "urn:omc:development-plan:source:obs-wsl-observer-loop-20261126",
-    "urn:omc:development-plan:source:tgf-resolution-literature-20261128"
+    "urn:omc:development-plan:source:tgf-resolution-literature-20261128",
+    "urn:omc:development-plan:source:wsl-retained-census-20261129"
    ],
-   "attributedTo": "urn:omc:agent:codex"
+   "attributedTo": "urn:omc:agent:codex",
+   "proof": "urn:omc:development-plan:source:wsl-retained-census-20261129"
   },
   {
    "id": "urn:omc:development-plan:resolution-step:d02-resolve-old-requests",
@@ -3254,14 +3294,16 @@
     "urn:omc:development-plan:resolution-step:d06-scorer-verified"
    ],
    "stepKind": "TECHNICAL",
-   "stepState": "AVAILABLE",
+   "stepState": "VERIFIED",
    "completion": "도구 유무와 배치 조건을 동일 입력에서 적용하는 adapter가 모델 판본·실제 토큰 사용량·출력 해시와 hidden 평가자의 영수증을 같은 run ID에 묶는다. 성공과 불일치·재사용·누락에 대한 거절을 격리 검사한다.",
    "evidence": [
     "urn:omc:development-plan:source:obs-d06-four-condition-contract-20261126",
     "urn:omc:development-plan:source:d06-ordered-menu-20261129",
-    "urn:omc:development-plan:source:async-scratch-plan-consumer-20261129"
+    "urn:omc:development-plan:source:async-scratch-plan-consumer-20261129",
+    "urn:omc:development-plan:source:d06-execute-trial-adapter-20261129"
    ],
-   "attributedTo": "urn:omc:agent:codex"
+   "attributedTo": "urn:omc:agent:codex",
+   "proof": "urn:omc:development-plan:source:d06-execute-trial-adapter-20261129"
   },
   {
    "id": "urn:omc:development-plan:resolution-step:d06-materialized-cohort",
@@ -3362,15 +3404,17 @@
     "urn:omc:development-plan:resolution-step:d02-observer-deployed"
    ],
    "stepKind": "USER_DECISION",
-   "stepState": "WAITING_USER",
+   "stepState": "VERIFIED",
    "completion": "유휴 상태에서 1회, 최대 60초·100만 항목인 별도 초기 계측을 허용한다는 사용자 원문이 있어야 이 경로를 진행한다. 거절 또는 보류라면 실행하지 않고 기존 표본 경로를 검토한다.",
    "evidence": [
-    "urn:omc:development-plan:source:request"
+    "urn:omc:development-plan:source:request",
+    "urn:omc:development-plan:source:user-wsl-retained-census-20261129"
    ],
    "attributedTo": "urn:omc:agent:codex",
    "decisionFor": [
     "urn:omc:development-plan:blocker:wsl-retained-coverage"
-   ]
+   ],
+   "proof": "urn:omc:development-plan:source:user-wsl-retained-census-20261129"
   },
   {
    "id": "urn:omc:development-plan:resolution-step:d02-owner-complete-sample",
@@ -3380,13 +3424,15 @@
    "assignedTo": "urn:omc:memory-plan:owner:omc",
    "requiresStep": [],
    "stepKind": "TECHNICAL",
-   "stepState": "WAITING_OWNER",
+   "stepState": "VERIFIED",
    "completion": "기존 허용 한도 안에서 완료한 새 owner 표본 또는 정상 업무 중 이미 발행한 표본의 호스트·정책·수집 시각·전체 사용량을 확인한다. 오래된 값과 부분 합계는 제외한다.",
    "evidence": [
     "urn:omc:development-plan:source:obs-wsl-observer-loop-20261126",
-    "urn:omc:development-plan:source:tgf-resolution-literature-20261128"
+    "urn:omc:development-plan:source:tgf-resolution-literature-20261128",
+    "urn:omc:development-plan:source:wsl-retained-census-20261129"
    ],
-   "attributedTo": "urn:omc:agent:codex"
+   "attributedTo": "urn:omc:agent:codex",
+   "proof": "urn:omc:development-plan:source:wsl-retained-census-20261129"
   },
   {
    "id": "urn:omc:development-plan:resolution-step:d02-replan-owner-decision",
@@ -3495,10 +3541,9 @@
    "type": "CompetencyQuestion",
    "label": "모든 선행 해결 단계가 끝나지 않은 현재 실행 가능한 해결 단계는?",
    "authority": "SECONDARY_AI",
-   "sparql": "PREFIX dp: <https://gj3447.github.io/orbital_motion_cloud/development-plan/v1/> SELECT DISTINCT ?id WHERE { ?id a dp:ResolutionStep ; dp:stepState \"AVAILABLE\" . FILTER NOT EXISTS { ?id dp:requiresStep ?required . ?required dp:stepState ?state . FILTER(?state != \"VERIFIED\") } }",
+   "sparql": "PREFIX dp: <https://gj3447.github.io/orbital_motion_cloud/development-plan/v1/> SELECT DISTINCT ?id WHERE { ?path a dp:ResolutionPath ; dp:goalStep/dp:requiresStep* ?id . FILTER NOT EXISTS { ?path dp:pathState \"HISTORICAL\" } ?id a dp:ResolutionStep ; dp:stepState \"AVAILABLE\" . FILTER NOT EXISTS { ?id dp:requiresStep ?required . ?required dp:stepState ?state . FILTER(?state != \"VERIFIED\") } }",
    "expectedIds": [
-    "urn:omc:development-plan:resolution-step:d06-holdout-protocol",
-    "urn:omc:development-plan:resolution-step:d06-worker-contract"
+    "urn:omc:development-plan:resolution-step:d06-holdout-protocol"
    ]
   },
   {
@@ -3508,7 +3553,6 @@
    "authority": "SECONDARY_AI",
    "sparql": "PREFIX dp: <https://gj3447.github.io/orbital_motion_cloud/development-plan/v1/> SELECT DISTINCT ?id WHERE { ?id a dp:ResolutionStep ; dp:stepKind \"USER_DECISION\" ; dp:stepState \"WAITING_USER\" }",
    "expectedIds": [
-    "urn:omc:development-plan:resolution-step:d02-retained-budget",
     "urn:omc:development-plan:resolution-step:d04-user-budget",
     "urn:omc:development-plan:resolution-step:d05-root-approval",
     "urn:omc:development-plan:resolution-step:d07-user-scope",
@@ -3520,11 +3564,10 @@
    "type": "CompetencyQuestion",
    "label": "같은 작업의 같은 막힘에 해결 경로가 둘 이상 있는 blocker는?",
    "authority": "SECONDARY_AI",
-   "sparql": "PREFIX dp: <https://gj3447.github.io/orbital_motion_cloud/development-plan/v1/> SELECT DISTINCT ?id WHERE { ?a a dp:ResolutionPath ; dp:forWork ?work ; dp:addresses ?id . ?b a dp:ResolutionPath ; dp:forWork ?work ; dp:addresses ?id . FILTER(?a != ?b) }",
+   "sparql": "PREFIX dp: <https://gj3447.github.io/orbital_motion_cloud/development-plan/v1/> SELECT DISTINCT ?id WHERE { ?a a dp:ResolutionPath ; dp:forWork ?work ; dp:addresses ?id . ?b a dp:ResolutionPath ; dp:forWork ?work ; dp:addresses ?id . FILTER(?a != ?b) FILTER NOT EXISTS { ?a dp:pathState \"HISTORICAL\" } FILTER NOT EXISTS { ?b dp:pathState \"HISTORICAL\" } }",
    "expectedIds": [
     "urn:omc:development-plan:blocker:route-choice",
-    "urn:omc:development-plan:blocker:wsl-refresh-rollout",
-    "urn:omc:development-plan:blocker:wsl-retained-coverage"
+    "urn:omc:development-plan:blocker:wsl-refresh-rollout"
    ]
   },
   {
@@ -3807,8 +3850,7 @@
     "urn:omc:development-plan:blocker:four-condition-controls",
     "urn:omc:development-plan:blocker:memory-pressure",
     "urn:omc:development-plan:blocker:mhc-uncommitted",
-    "urn:omc:development-plan:blocker:phase-coverage",
-    "urn:omc:development-plan:blocker:wsl-retained-coverage"
+    "urn:omc:development-plan:blocker:phase-coverage"
    ]
   },
   {
@@ -3820,7 +3862,8 @@
    "expectedIds": [
     "urn:omc:development-plan:blocker:eval-vm-reachability",
     "urn:omc:development-plan:blocker:dev01-disk",
-    "urn:omc:development-plan:blocker:d05-storage-admission"
+    "urn:omc:development-plan:blocker:d05-storage-admission",
+    "urn:omc:development-plan:blocker:wsl-retained-coverage"
    ]
   },
   {
@@ -3833,12 +3876,14 @@
     "urn:omc:development-plan:resolution-step:d02-retained-budget"
    ],
    "stepKind": "TECHNICAL",
-   "stepState": "WAITING_OWNER",
+   "stepState": "VERIFIED",
    "completion": "기본 20만 항목·15초와 32 GiB 보관 정책을 유지한다. 별도 승인 범위에서만 잠금·시간·항목 수를 제한하며 실패·경합 시 부분값을 폐기하는 검사를 통과한다.",
    "evidence": [
-    "urn:omc:development-plan:source:resolution-readback-20261128"
+    "urn:omc:development-plan:source:resolution-readback-20261128",
+    "urn:omc:development-plan:source:wsl-retained-census-20261129"
    ],
-   "attributedTo": "urn:omc:agent:codex"
+   "attributedTo": "urn:omc:agent:codex",
+   "proof": "urn:omc:development-plan:source:wsl-retained-census-20261129"
   },
   {
    "id": "urn:omc:development-plan:resolution-step:d02-census-readback",
@@ -3850,12 +3895,14 @@
     "urn:omc:development-plan:resolution-step:d02-census-implementation"
    ],
    "stepKind": "TECHNICAL",
-   "stepState": "WAITING_OWNER",
+   "stepState": "EXHAUSTED",
    "completion": "소유자가 유휴 상태에서 완결한 1회 측정의 시각·정책·사용량을 다음 계획에서 대조하고 FITS 또는 BLOCKED를 확인한다. 상한에 닿으면 미해결로 중단한다.",
    "evidence": [
-    "urn:omc:development-plan:source:resolution-readback-20261128"
+    "urn:omc:development-plan:source:resolution-readback-20261128",
+    "urn:omc:development-plan:source:wsl-retained-census-20261129"
    ],
-   "attributedTo": "urn:omc:agent:codex"
+   "attributedTo": "urn:omc:agent:codex",
+   "proof": "urn:omc:development-plan:source:wsl-retained-census-20261129"
   },
   {
    "id": "urn:omc:development-plan:resolution:d02-approved-census",
@@ -3868,8 +3915,10 @@
    ],
    "goalStep": "urn:omc:development-plan:resolution-step:d02-census-readback",
    "evidence": [
-    "urn:omc:development-plan:source:obs-wsl-observer-loop-20261126"
+    "urn:omc:development-plan:source:obs-wsl-observer-loop-20261126",
+    "urn:omc:development-plan:source:wsl-retained-census-20261129"
    ],
+   "pathState": "HISTORICAL",
    "attributedTo": "urn:omc:agent:codex"
   },
   {
@@ -4128,6 +4177,73 @@
    "command": "python3 -B tests/cluster_core_regression.py --node mac-operator --state .local/ops/versioned-rollout-loop-20261129-02 --apply",
    "locator": "snapshot 4165e7a6f3af2b89d6f5e8db05e1f87bccc9c98e / manifest sha256:44a4d58f686afb88f02b3d5c472781aa343f4c489f6dd2cee3f076aa4eefa05a",
    "result": "첫 스냅샷에서 로컬 저장소 예비량 fixture의 디렉터리 권한이 macOS umask에 따라 달라져 실패했다. fixture에서 owner 디렉터리를 명시적으로 0700으로 만든 뒤 Mac owner SUCCEEDED. 255건 중 253건 통과·2건 건너뜀, 실패·오류 0. 실제 운영 WSL 실행기 설치 및 HOH 모델 호출은 포함하지 않는다."
+  },
+  {
+   "id": "urn:omc:development-plan:source:user-wsl-retained-census-20261129",
+   "type": "SourceArtifact",
+   "label": "유휴 WSL 한 회 계측 질문에 이어진 사용자 응답",
+   "authority": "USER_PRIMARY",
+   "sourceKind": "USER_MESSAGE",
+   "sourceStatus": "PINNED_BYTES",
+   "path": "records/2026-11-29/wsl-retained-census/user-verbatim.txt",
+   "bytes": 186,
+   "sha256": "2c0e6e94f53a4f85e104e9dd1a7f0e297b5eac491346bb1bd3d4bb6331dbd775"
+  },
+  {
+   "id": "urn:omc:development-plan:source:wsl-retained-census-20261129",
+   "type": "SourceArtifact",
+   "label": "WSL owner retained 표본과 승인된 1회 확대 계측",
+   "authority": "SECONDARY_AI",
+   "sourceKind": "LIVE_OBSERVATION",
+   "sourceStatus": "POINT_IN_TIME",
+   "observedOn": "2026-11-29",
+   "freshnessSeconds": 300,
+   "locator": ".local/ops/wsl-bootstrap-20261129-02/{native-readback-before,census,replay,native-readback-after}.json",
+   "command": "cluster_owner.query(windows-metahumo-wsl); observer census-retained --approval wsl-retained-bootstrap-20261129; observer show-retained-census; launch plan hoh-feedback-browser --on windows-metahumo-wsl --memory 2G",
+   "result": "07:51–07:53 UTC. owner active=0, policy_sha256=2bda6142…, retained_bytes=35,020,446,837, retained_limit_bytes=34,359,738,368, reserved_disk_bytes=0. 같은 policy의 2 GiB HOH plan은 Retained owner storage budget으로 BLOCKED였다. 승인 ID wsl-retained-bootstrap-20261129의 60초·100만 항목 계측은 17.388초 뒤 ENTRY_LIMIT로 INCOMPLETE가 되었고 retained cache를 발행하지 않았다. 같은 ID readback은 같은 terminal record를 반환했다. owner 표본은 5분 TTL 안의 policy·owner·reservation에만 admission 근거다."
+  },
+  {
+   "id": "urn:omc:development-plan:source:d06-execute-trial-adapter-20261129",
+   "type": "SourceArtifact",
+   "label": "D06 고정 회차 실행 adapter와 외부 소유 영수증의 격리 대조",
+   "authority": "SECONDARY_AI",
+   "sourceKind": "LIVE_OBSERVATION",
+   "sourceStatus": "POINT_IN_TIME",
+   "observedOn": "2026-11-29",
+   "command": "node --test tests/test_tool_growth_evaluation.mjs",
+   "result": "네 조건 workerInput에서 제한된 provider callback, 외부 소유 model usage·hidden evaluator 원시 영수증, materialize 대조까지 실행했다. 다른 owner, token budget, visible tool drift는 거절했다. 실제 모델·평가기 호출과 네 조건의 효과 판정은 수행하지 않았다."
+  },
+  {
+   "id": "urn:omc:development-plan:resolution:d02-capacity-recovery",
+   "type": "ResolutionPath",
+   "label": "보관 한도 안에서 HOH 작업 공간 회복",
+   "authority": "SECONDARY_AI",
+   "forWork": "urn:omc:development-plan:d02",
+   "addresses": [
+    "urn:omc:development-plan:blocker:wsl-retained-capacity"
+   ],
+   "goalStep": "urn:omc:development-plan:resolution-step:d02-recover-retained-space",
+   "evidence": [
+    "urn:omc:development-plan:source:wsl-retained-census-20261129"
+   ],
+   "attributedTo": "urn:omc:agent:codex"
+  },
+  {
+   "id": "urn:omc:development-plan:resolution-step:d02-recover-retained-space",
+   "type": "ResolutionStep",
+   "label": "WSL 보관량 회복과 같은 작업의 여유 재확인",
+   "authority": "SECONDARY_AI",
+   "assignedTo": "urn:omc:memory-plan:owner:omc",
+   "requiresStep": [
+    "urn:omc:development-plan:resolution-step:d02-complete-retained-sample"
+   ],
+   "stepKind": "TECHNICAL",
+   "stepState": "WAITING_OWNER",
+   "completion": "소유자가 승인된 보존·회수 절차로 공간을 마련한 뒤, 같은 정책의 5분 이내 완전 표본에서 예약량과 2 GiB 요청을 반영한 plan이 FITS여야 한다. BLOCKED·측정 필요는 미해결이다.",
+   "evidence": [
+    "urn:omc:development-plan:source:wsl-retained-census-20261129"
+   ],
+   "attributedTo": "urn:omc:agent:codex"
   }
  ]
 }

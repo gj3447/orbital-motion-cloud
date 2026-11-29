@@ -136,6 +136,109 @@ export function workerInput(plan, runId, sequence) {
   };
 }
 
+const ownerResult = (result, label) => {
+  assert(result && typeof result === 'object' && !Array.isArray(result), 'Missing ' + label + ' result');
+  assert(Buffer.isBuffer(result.raw) || typeof result.raw === 'string', label + ' raw bytes are required');
+  const raw = Buffer.isBuffer(result.raw) ? Buffer.from(result.raw) : Buffer.from(result.raw);
+  assert(raw.length > 0 && raw.length <= 1024 * 1024, label + ' raw bytes exceed the bound');
+  assert(result.value && typeof result.value === 'object' && !Array.isArray(result.value), label + ' value is required');
+  const parsed = JSON.parse(raw.toString('utf8'));
+  assert.deepEqual(parsed, result.value, label + ' raw/value identity differs');
+  return { raw, value: immutableJson(parsed) };
+};
+
+const outputBytes = (value, label) => {
+  assert(Buffer.isBuffer(value) || typeof value === 'string', label + ' output is required');
+  const raw = Buffer.isBuffer(value) ? Buffer.from(value) : Buffer.from(value);
+  assert(raw.length > 0 && raw.length <= 1024 * 1024, label + ' output exceeds the bound');
+  return raw;
+};
+
+const immutableJson = value => {
+  if (Array.isArray(value)) return Object.freeze(value.map(immutableJson));
+  if (value && typeof value === 'object') {
+    return Object.freeze(Object.fromEntries(Object.entries(value).map(([key, item]) => [key, immutableJson(item)])));
+  }
+  return value;
+};
+
+/**
+ * Invoke distinct owner callbacks for one preregistered D06 trial.
+ *
+ * The callbacks issue their own raw receipts. This adapter only constrains their
+ * inputs and returns those bytes plus a trial declaration for materialize().
+ * Separate callbacks preserve a call boundary but do not attest independent
+ * institutions or evaluation governance.
+ */
+export async function executeTrial(plan, { execution, sequence }, { invokeModel, evaluateHidden }) {
+  validatePlan(plan);
+  assert.equal(plan.schema, ORDERED_PLAN_SCHEMA, 'Trial execution requires a prepared version 2 plan');
+  assert(typeof invokeModel === 'function' && typeof evaluateHidden === 'function' && invokeModel !== evaluateHidden,
+    'Distinct model and hidden evaluator callbacks are required');
+  const pinnedExecution = immutableJson(execution);
+  exact(pinnedExecution, ['executionBindingSha256', 'hostUid', 'ownerReceiptSha256', 'placementMode', 'runId', 'runRecordSha256', 'toolEvidence']);
+  assert(id(pinnedExecution.runId) && typeof pinnedExecution.hostUid === 'string' && /^host:[a-z][a-z0-9-]{0,63}$/.test(pinnedExecution.hostUid),
+    'Invalid owner execution identity');
+  assert(hex(pinnedExecution.executionBindingSha256) && hex(pinnedExecution.runRecordSha256) && hex(pinnedExecution.ownerReceiptSha256),
+    'Missing owner execution receipts');
+  const input = immutableJson(workerInput(plan, pinnedExecution.runId, sequence));
+  assert.equal(pinnedExecution.placementMode, input.placementMode, 'Owner route differs from the preregistered condition');
+  if (input.visibleToolIds.length) {
+    assert(pinnedExecution.toolEvidence !== null, 'Tool-enabled execution lacks tool evidence');
+    exact(pinnedExecution.toolEvidence, ['catalogSha256', 'requestId', 'runPayloadSha256', 'toolIds']);
+    assert(hex(pinnedExecution.toolEvidence.catalogSha256) && hex(pinnedExecution.toolEvidence.runPayloadSha256) &&
+      pinnedExecution.toolEvidence.requestId === input.runId && Array.isArray(pinnedExecution.toolEvidence.toolIds) &&
+      pinnedExecution.toolEvidence.toolIds.length > 0 && pinnedExecution.toolEvidence.toolIds.every(id),
+    'Invalid tool execution evidence');
+    assert(pinnedExecution.toolEvidence.toolIds.every(tool => input.visibleToolIds.includes(tool)),
+      'Execution used a tool outside the preregistered menu');
+  } else assert.equal(pinnedExecution.toolEvidence, null, 'Tool-free execution supplied tool evidence');
+  const modelResult = await invokeModel(input);
+  const output = outputBytes(modelResult?.output, 'Model');
+  const model = ownerResult(modelResult?.usageReceipt, 'Model usage receipt');
+  const modelValue = model.value;
+  exact(modelValue, ['executionBindingSha256', 'model', 'outputSha256', 'ownerReceiptSha256', 'runId', 'schema',
+    'tokenUsage', 'workload', 'planSha256', 'sequence', 'visibleToolIds']);
+  assert.equal(modelValue.schema, 'omc-d06-model-usage-receipt/2', 'Unknown model usage receipt');
+  assert.equal(modelValue.runId, input.runId, 'Model receipt run differs');
+  assert.equal(modelValue.planSha256, input.planSha256, 'Model receipt plan differs');
+  assert.equal(modelValue.sequence, input.sequence, 'Model receipt sequence differs');
+  assert.deepEqual(modelValue.model, input.model, 'Model receipt model differs');
+  assert.deepEqual(modelValue.workload, input.workload, 'Model receipt workload differs');
+  assert.deepEqual(modelValue.visibleToolIds, input.visibleToolIds, 'Model received a different tool menu');
+  assert.equal(modelValue.executionBindingSha256, pinnedExecution.executionBindingSha256, 'Model receipt execution binding differs');
+  assert.equal(modelValue.ownerReceiptSha256, pinnedExecution.ownerReceiptSha256, 'Model receipt owner receipt differs');
+  assert(Number.isInteger(modelValue.tokenUsage) && modelValue.tokenUsage >= 0 &&
+    modelValue.tokenUsage <= input.model.tokenBudget, 'Model token budget exceeded');
+  assert.equal(modelValue.outputSha256, sha(output), 'Model output digest differs');
+  const evaluatorResult = await evaluateHidden(Object.freeze({
+    workerInput: input,
+    execution: pinnedExecution,
+    output: Buffer.from(output),
+    outputSha256: modelValue.outputSha256,
+    modelUsageReceipt: Buffer.from(model.raw),
+  }));
+  const evaluator = ownerResult(evaluatorResult, 'Hidden evaluator receipt');
+  const evaluatorValue = evaluator.value;
+  exact(evaluatorValue, ['evaluatorSha256', 'modelOutputSha256', 'ownerReceiptSha256', 'runId', 'schema', 'value', 'workload']);
+  assert.equal(evaluatorValue.schema, input.requiredReceipts.hiddenEvaluator, 'Unknown hidden evaluator receipt');
+  assert.equal(evaluatorValue.runId, input.runId, 'Hidden evaluator run differs');
+  assert.equal(evaluatorValue.ownerReceiptSha256, pinnedExecution.ownerReceiptSha256, 'Hidden evaluator owner receipt differs');
+  assert.deepEqual(evaluatorValue.workload, input.workload, 'Hidden evaluator workload differs');
+  assert.equal(evaluatorValue.evaluatorSha256, input.requiredReceipts.evaluatorSha256, 'Hidden evaluator identity differs');
+  assert.equal(evaluatorValue.modelOutputSha256, modelValue.outputSha256, 'Evaluator did not score the model output');
+  assert(['PASS', 'FAIL', 'UNKNOWN'].includes(evaluatorValue.value), 'Invalid hidden evaluator outcome');
+  const trial = {
+    attempt: input.attempt, sequence: input.sequence, conditionId: input.conditionId, status: 'SUCCEEDED',
+    tokenUsage: modelValue.tokenUsage, model: input.model, workload: input.workload,
+    execution: { ...pinnedExecution, modelUsageReceiptSha256: sha(model.raw) },
+    outcome: { evaluatorSha256: evaluatorValue.evaluatorSha256, evaluatorReceiptSha256: sha(evaluator.raw), value: evaluatorValue.value },
+  };
+  validateTrial(trial, plan, new Set(plan.conditions.map(condition => condition.id)));
+  return { schema: 'omc-d06-executed-trial/1', workerInput: input, trial, output, modelUsageReceipt: model.raw,
+    hiddenEvaluatorReceipt: evaluator.raw };
+}
+
 function validateTrial(trial, plan, conditionIds) {
   exact(trial, ['attempt', 'conditionId', 'execution', 'model', 'outcome', 'sequence', 'status', 'tokenUsage', 'workload']);
   positive(trial.attempt, 'attempt'); assert(conditionIds.has(trial.conditionId), 'Unknown condition');

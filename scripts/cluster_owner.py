@@ -112,16 +112,21 @@ def verify(n, value):
     require(value.get('host_uid')==n['uid'],'Cluster host identity')
 
 
-def query(n, action='status', key=None, *, timeout=None, archive_sha256=None, guard=None):
+def query(n, action='status', key=None, *, timeout=None, archive_sha256=None, guard=None, approval=None):
     from .program_launch import require
     args=['--key',key] if key else []
-    if action in {'cancel', 'refresh-retained'}:
+    census = action in {'census-retained', 'show-retained-census'}
+    require(census == (approval is not None), 'Census action requires its exact approval')
+    if action in {'cancel', 'refresh-retained'} or census:
         require(guard is not None, 'Cancellation requires the original execution guard' if action == 'cancel'
                 else 'Retained refresh requires the enrolled owner guard')
         serialized=json.dumps(guard,sort_keys=True,separators=(',',':'),allow_nan=False)
         # Windows PowerShell passes wsl.exe native command-line text. Escape
         # embedded JSON quotes for that hop; a POSIX ssh route accepts the JSON directly.
         args+=['--expected',subprocess.list2cmdline([serialized]) if n.get('wsl_distribution') else serialized]
+        if census:
+            encoded = json.dumps(approval, sort_keys=True, separators=(',', ':'), allow_nan=False)
+            args += ['--approval', subprocess.list2cmdline([encoded]) if n.get('wsl_distribution') else encoded]
     else:require(guard is None,'Unexpected owner guard')
     if archive_sha256:
         require(action in {'compact','repair-empty-stage'} and key is None,'Exact archive maintenance request required')
@@ -135,6 +140,11 @@ def query(n, action='status', key=None, *, timeout=None, archive_sha256=None, gu
 def observer_registration(catalog_directory, alias):
     from .program_launch import token
     return Path(catalog_directory) / ('retained-observer-' + token(alias) + '.json')
+
+
+def census_registration(catalog_directory, alias):
+    from .program_launch import token
+    return Path(catalog_directory) / ('retained-census-observer-' + token(alias) + '.json')
 
 
 def observer_path(n, pin):
@@ -178,6 +188,37 @@ def refresh_retained(n, *, registration=None):
         require(isinstance(value.get('reason'), str) and value['reason'] and 'retained_bytes' not in value,
                 'Incomplete retained refresh must report its blocker')
     return value
+
+
+def retained_census(n, registration, approval_id, *, show=False):
+    """Use the separately enrolled observer. The owner persists the single attempt before scanning."""
+    from .placement import load
+    from .program_launch import require
+    require(approval_id == 'wsl-retained-bootstrap-20261129', 'Unknown one-time retained census approval')
+    pin = load(registration)
+    target = {**n, 'runner': observer_path(n, pin)}
+    identity = {k: pin[k] for k in ('host_uid', 'policy_sha256', 'runner_sha256', 'python_sha256')}
+    guard = {**identity, 'observer_sha256': pin['observer_sha256']}
+    approval = {**identity, 'schema': 'omc-retained-census-approval/1', 'id': approval_id,
+                'max_seconds': 60, 'max_entries': 1_000_000}
+    if not show:
+        observed = query(n)
+        require(type(observed.get('active')) is int and observed['active'] == 0,
+                'Owner must be idle for the one-time census')
+    result = query(target, 'show-retained-census' if show else 'census-retained',
+                   guard=guard, approval=approval, timeout=30 if show else 85)
+    require(result.get('schema') == 'omc-retained-census/1' and result.get('approval') == approval and
+            all(result.get(k) == v for k, v in guard.items()), 'Unbound retained census result')
+    status = result.get('status')
+    if status == 'COMPLETE':
+        require(type(result.get('retained_bytes')) is int and result['retained_bytes'] >= 0 and
+                type(result.get('entries_scanned')) is int and 0 <= result['entries_scanned'] <= approval['max_entries'] and
+                type(result.get('observed_at_epoch')) in (int, float) and math.isfinite(result['observed_at_epoch']),
+                'Invalid complete retained census')
+    else:
+        require(status in {'START_INTENT', 'INCOMPLETE'} and 'retained_bytes' not in result,
+                'Incomplete census cannot supply a storage sample')
+    return result
 
 
 def describe_observer(catalog, decision, catalog_directory):
