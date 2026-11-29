@@ -1,0 +1,11 @@
+[Unit]
+Description=Refresh adaptive pool thresholds
+
+[Timer]
+OnBootSec=2min
+OnUnitInactiveSec=2min
+AccuracySec=10s
+Unit=omc-pool-thresholds.service
+
+[Install]
+WantedBy=timers.target

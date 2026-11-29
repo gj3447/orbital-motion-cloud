@@ -1,0 +1,10 @@
+[Unit]
+Description=Update OMC pool thresholds from storage and archive observations
+
+[Service]
+Type=oneshot
+ExecStart=%h/.local/bin/omc-pool-thresholds publish --policy %h/.config/omc/pool-thresholds/policy.json
+UMask=0077
+MemoryMax=96M
+CPUQuota=25%
+TimeoutStartSec=55s
