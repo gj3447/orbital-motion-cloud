@@ -214,8 +214,19 @@ def add_round(hist, state, now, window):
 
 
 def capacity(p):
-    require(hashlib.sha256(Path(p['capacity_cli']).read_bytes()).hexdigest()==p['capacity_cli_sha256'], 'Capacity adapter changed')
-    command = [sys.executable,'-B',p['capacity_cli'],'capacity','--config',p['archive_config']]
+    if 'archive_watch_policy' in p:
+        registration = read(p['archive_watch_policy'])
+        require(registration['pool_uuid']==p['pool_uuid'] and registration['owner_config']==p['archive_config'],
+                'Archive owner binding changed')
+        pins = registration['files']
+        release = hashlib.sha256(json.dumps(pins,sort_keys=True).encode()).hexdigest()
+        adapter = Path(p['archive_releases'])/release/'archive-hoh-objects.py'
+        expected = pins['archive-hoh-objects.py']
+    else:
+        adapter, expected = Path(p['capacity_cli']), p['capacity_cli_sha256']
+    require(adapter.resolve()==adapter and hashlib.sha256(adapter.read_bytes()).hexdigest()==expected,
+            'Capacity adapter changed')
+    command = [sys.executable,'-B',str(adapter),'capacity','--config',p['archive_config']]
     raw = subprocess.run(command, capture_output=True, check=True, timeout=35, text=True)
     v=json.loads(raw.stdout)
     require(v['schema']=='hoh/archive-capacity@1' and number(v['observed_at_epoch']) and

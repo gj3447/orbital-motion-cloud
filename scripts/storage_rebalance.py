@@ -140,7 +140,7 @@ def pool_threshold_decision(policy_path, pool_uuid, now):
             value.get('pool_uuid') == pool_uuid and value.get('mode') in {'ADAPTIVE', 'BASELINE'} and
             isinstance(value.get('reason'), str) and value['reason'] and
             isinstance(value.get('policy_sha256'), str) and re.fullmatch(r'[a-f0-9]{64}', value['policy_sha256']) and
-            (value.get('decision_id') is None or re.fullmatch(r'[a-f0-9]{64}', value['decision_id'])),
+            (value.get('decision_id') is None or isinstance(value.get('decision_id'),str) and re.fullmatch(r'[a-f0-9]{64}', value['decision_id'])),
             'Owner pool threshold decision differs')
     start, stop = value.get('start_percent'), value.get('stop_percent')
     require(type(start) in (int, float) and not isinstance(start, bool) and math.isfinite(start) and

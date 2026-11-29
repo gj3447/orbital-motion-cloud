@@ -108,3 +108,28 @@ class PoolThresholdTests(unittest.TestCase):
                 water.save(pool,dict(schema='storage-pool-observation/v1',pool_uuid='pool',epoch=2100,
                                      data_percent=91,size_bytes=100*water.GIB))
                 self.assertEqual(water.publish(self.path)['reason'],'AWAITING_RATE_SAMPLES')
+
+    def test_capacity_requires_the_registered_distinct_pair(self):
+        import hashlib
+        import subprocess
+        adapter=self.path.with_name('capacity.py')
+        adapter.write_text('pass')
+        self.p.update(capacity_cli=str(adapter),capacity_cli_sha256=hashlib.sha256(adapter.read_bytes()).hexdigest(),
+                      archive_config='fixture',destination_uuids={'primary':'a','backup':'b'})
+        report=dict(schema='hoh/archive-capacity@1',observed_at_epoch=1000,destinations=[
+            dict(role='primary',volume_uuid='a',eligible_bytes=1000),
+            dict(role='backup',volume_uuid='b',eligible_bytes=100)])
+        with patch.object(water.time,'time',return_value=1001), patch.object(water.subprocess,'run') as run:
+            run.return_value=subprocess.CompletedProcess([],0,json.dumps(report))
+            self.assertEqual(water.capacity(self.p),{'primary':1000,'backup':100})
+            report['destinations'][1]['volume_uuid']='a'
+            run.return_value=subprocess.CompletedProcess([],0,json.dumps(report))
+            with self.assertRaises(ValueError):water.capacity(self.p)
+            report['observed_at_epoch']=0
+            run.return_value=subprocess.CompletedProcess([],0,json.dumps(report))
+            with self.assertRaises(ValueError):water.capacity(self.p)
+
+    def test_disabled_publisher_only_reads_the_policy(self):
+        water.save(self.path,dict(self.p,enabled=False))
+        with patch.object(water,'capacity',side_effect=AssertionError('Disabled publisher queried storage')):
+            self.assertEqual(water.publish(self.path)['reason'],'DISABLED')
