@@ -155,7 +155,12 @@ def verify_legacy_cluster_terminal(raw, binding):
         return
     previous = binding.get('legacy_wire_receipt')
     require(isinstance(previous, dict), 'Legacy wire receipt is unavailable')
-    require(all(raw.get(key) == previous.get(key) for key in ('status', 'returncode', 'stdout', 'stderr')),
+    require(type(raw.get('returncode')) is int and
+            (raw['returncode'] == 0) == (raw.get('status') == 'SUCCEEDED') and
+            all(isinstance(raw.get(key), str) for key in ('stdout','stderr')),
+            'Legacy terminal receipt has incomplete exit or output evidence')
+    require(all(key in previous and raw[key] == previous[key] for key in ('status', 'returncode', 'stdout', 'stderr')) and
+            ('task_result' in raw) == ('task_result' in previous) and raw.get('task_result') == previous.get('task_result'),
             'Live native terminal receipt differs from the saved wire receipt')
 
 

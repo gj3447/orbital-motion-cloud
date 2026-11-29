@@ -79,6 +79,23 @@ class LegacyNativeReconcileTests(unittest.TestCase):
         self.assertFalse((directory / 'stdout').exists())
         self.assertFalse((directory / 'stderr').exists())
 
+    def test_incomplete_or_contradictory_terminal_evidence_cannot_restore_outputs(self):
+        directory, record, receipt = self.legacy_record()
+        for change in ('missing-output', 'contradictory-exit', 'different-task-result'):
+            with self.subTest(change=change):
+                stored = copy.deepcopy(receipt)
+                live = copy.deepcopy(receipt)
+                if change == 'missing-output':
+                    del stored['stdout'], live['stdout']
+                elif change == 'contradictory-exit':
+                    stored['returncode'] = live['returncode'] = 1
+                else:
+                    live['task_result'] = {'result': 'different'}
+                (directory / 'wire/stdout').write_text(json.dumps(stored))
+                with patch.object(cluster_owner, 'query', return_value=live), self.assertRaises(ValueError):
+                    cluster_owner.reconcile(self.node, copy.deepcopy(record), directory)
+                self.assertFalse((directory / 'stdout').exists())
+
     def test_local_wire_receipt_alone_never_promotes_success(self):
         directory, record, receipt = self.legacy_record()
         live = {**receipt, 'status': 'RUNNING'}
