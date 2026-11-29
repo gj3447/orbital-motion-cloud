@@ -7,7 +7,7 @@
  */
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
-import { spawn } from 'node:child_process';
+import { execFile } from 'node:child_process';
 import { lstat, readdir, readFile, realpath } from 'node:fs/promises';
 import { isAbsolute, relative, resolve, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -66,9 +66,7 @@ const directEvidenceFile = (root, runId) => {
 };
 
 const physicalRouteEvidence = async (trials, runsRoot, catalogRoot) => {
-  if (catalogRoot === null) return Object.freeze({ schema: 'omc-d06-physical-route-evidence/1',
-    status: 'NOT_REQUESTED', comparison: 'NOT_EVALUATED', routes: [],
-    baselinePhysicalHosts: [], rebalancedPhysicalHosts: [] });
+  if (catalogRoot === null) return null;
   assert(typeof catalogRoot === 'string' && catalogRoot, 'Catalog snapshot root is required');
   const request = { schema: 'omc-d06-physical-route-helper-request/1', trials: trials.map(trial => ({
     runId: trial.execution.runId, runRecordSha256: trial.execution.runRecordSha256,
@@ -79,26 +77,14 @@ const physicalRouteEvidence = async (trials, runsRoot, catalogRoot) => {
   const raw = Buffer.from(JSON.stringify(request));
   assert(raw.length <= 128 * 1024, 'Physical route request exceeds the bound');
   const result = await new Promise((resolveResult, rejectResult) => {
-    const child = spawn('/usr/bin/python3', ['-B', PHYSICAL_ROUTE_HELPER, '--runs-root', runsRoot,
-      '--catalog-root', catalogRoot], { stdio: ['pipe', 'pipe', 'pipe'] });
-    const stdout = [], stderr = [];
-    let bytes = 0, finished = false;
-    const timeout = setTimeout(() => { child.kill('SIGTERM'); }, 10_000);
-    const collect = (target, chunk) => {
-      bytes += chunk.length;
-      if (bytes > 1024 * 1024) { child.kill('SIGTERM'); return; }
-      target.push(chunk);
-    };
-    child.stdout.on('data', chunk => collect(stdout, chunk));
-    child.stderr.on('data', chunk => collect(stderr, chunk));
-    child.on('error', rejectResult);
-    child.on('close', code => {
-      if (finished) return;
-      finished = true; clearTimeout(timeout);
-      if (code !== 0) return rejectResult(new Error('Physical route helper failed: ' + Buffer.concat(stderr).toString('utf8').slice(-240)));
-      try { resolveResult(JSON.parse(Buffer.concat(stdout).toString('utf8'))); }
-      catch (error) { rejectResult(error); }
+    const child = execFile('/usr/bin/python3', ['-B', PHYSICAL_ROUTE_HELPER, '--runs-root', runsRoot,
+      '--catalog-root', catalogRoot], { timeout: 10_000, killSignal: 'SIGKILL', maxBuffer: 1024 * 1024 },
+    (error, stdout, stderr) => {
+      if (error) return rejectResult(new Error('Physical route helper failed: ' + (stderr || error.message).slice(-240)));
+      try { resolveResult(JSON.parse(stdout)); }
+      catch (parseError) { rejectResult(parseError); }
     });
+    child.stdin.on('error', rejectResult);
     child.stdin.end(raw);
   });
   exact(result, ['routes', 'schema']);
@@ -107,7 +93,7 @@ const physicalRouteEvidence = async (trials, runsRoot, catalogRoot) => {
   const routes = result.routes;
   for (let index = 0; index < trials.length; index += 1) {
     const route = routes[index], trial = trials[index];
-    exact(route, ['catalogSha256', 'executionHostUid', 'observedAtEpoch', 'physicalHostUid', 'placementMode', 'reason', 'runId', 'status', 'ttlSeconds']);
+    exact(route, ['registeredPhysicalHostUid', 'catalogSha256', 'executionHostUid', 'observedAtEpoch', 'physicalHostUid', 'placementMode', 'reason', 'runId', 'status', 'ttlSeconds']);
     assert.equal(route.runId, trial.execution.runId, 'Physical route run differs');
     assert.equal(route.executionHostUid, trial.execution.hostUid, 'Physical route host differs');
     assert.equal(route.placementMode, trial.execution.placementMode, 'Physical route placement differs');
@@ -126,7 +112,7 @@ const physicalRouteEvidence = async (trials, runsRoot, catalogRoot) => {
   const comparison = hasBaseline && hasRebalanced ? (incomplete ? 'INCOMPLETE' :
     [...rebalanced].some(host => baseline.has(host)) ? 'SAME_PHYSICAL_PARENT' : 'DISTINCT_PHYSICAL_PARENTS') : 'NOT_APPLICABLE';
   return Object.freeze({ schema: 'omc-d06-physical-route-evidence/1',
-    status: routes.every(route => route.status === 'VERIFIED') ? 'VERIFIED' : 'INCOMPLETE', comparison, routes,
+    status: routes.length > 0 && routes.every(route => route.status === 'VERIFIED') ? 'VERIFIED' : 'INCOMPLETE', comparison, routes,
     baselinePhysicalHosts: [...baseline].sort(), rebalancedPhysicalHosts: [...rebalanced].sort() });
 };
 

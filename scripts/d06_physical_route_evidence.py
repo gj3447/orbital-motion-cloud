@@ -20,6 +20,7 @@ ROOT = Path(__file__).resolve().parents[1]
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 from scripts import program_launch
+from scripts.comparison_routes import physical_host_uid
 
 
 SCHEMA = "omc-d06-physical-route-helper-request/1"
@@ -41,7 +42,7 @@ def bounded_stdin():
     require(0 < len(raw) <= MAX_REQUEST_BYTES, "Physical route request exceeds the bound")
     value = json.loads(raw)
     require(isinstance(value, dict) and set(value) == {"schema", "trials"} and
-            value["schema"] == SCHEMA and isinstance(value["trials"], list) and 0 < len(value["trials"]) <= 32,
+            value["schema"] == SCHEMA and isinstance(value["trials"], list) and len(value["trials"]) <= 32,
             "Physical route request schema")
     return value
 
@@ -57,8 +58,9 @@ def read_run(runs_root, run_id, expected_sha):
     path = directory / "run.json"
     require(path.is_file() and not path.is_symlink() and path.stat().st_size <= MAX_RUN_BYTES,
             "Run record unavailable")
-    raw = path.read_bytes()
-    require(len(raw) == path.stat().st_size and hashlib.sha256(raw).hexdigest() == expected_sha,
+    with path.open("rb") as stream:
+        raw = stream.read(MAX_RUN_BYTES + 1)
+    require(len(raw) <= MAX_RUN_BYTES and hashlib.sha256(raw).hexdigest() == expected_sha,
             "Run record bytes changed")
     return json.loads(raw)
 
@@ -74,7 +76,7 @@ def route(trial, runs_root, catalog_state):
             "Invalid physical route trial")
     row = {"runId": trial["runId"], "placementMode": trial["placementMode"],
            "executionHostUid": trial["executionHostUid"], "catalogSha256": None, "physicalHostUid": None,
-           "observedAtEpoch": None, "ttlSeconds": None, "status": "UNKNOWN", "reason": None}
+           "registeredPhysicalHostUid": None, "observedAtEpoch": None, "ttlSeconds": None, "status": "UNKNOWN", "reason": None}
     try:
         record = read_run(runs_root, trial["runId"], trial["runRecordSha256"])
     except (OSError, ValueError, TypeError, json.JSONDecodeError) as error:
@@ -93,6 +95,13 @@ def route(trial, runs_root, catalog_state):
     node_name = record.get("node")
     program = catalog["programs"].get(request.get("program"))
     node = catalog["nodes"].get(node_name) if isinstance(node_name, str) else None
+    plan = record.get("plan")
+    if (record.get("schema") != "omc-program-run/1" or request.get("binding_schema") != "omc-launch-intent/2" or
+            request.get("on") not in (None, node_name) or not isinstance(plan, dict) or
+            plan.get("status") != "READY" or plan.get("selected") != node_name or
+            plan.get("program") != trial["programId"]):
+        row.update(status="SELECTED_ROUTE_MISMATCH")
+        return row
     if (request.get("program") != trial["programId"] or request.get("input_sha256") != trial["inputSha256"] or
             not isinstance(program, dict) or not isinstance(node, dict) or node_name not in program.get("profiles", {})):
         row.update(status="PROGRAM_OR_PROFILE_UNAVAILABLE")
@@ -117,13 +126,18 @@ def route(trial, runs_root, catalog_state):
             node.get("uid") != trial["executionHostUid"]):
         row.update(status="TERMINAL_RECEIPT_OR_HOST_MISMATCH")
         return row
-    physical = node.get("physical_host_uid")
-    if not isinstance(physical, str) or not HOST_UID.fullmatch(physical):
+    physical = physical_host_uid(node)
+    if physical is None:
         row.update(status="PHYSICAL_PARENT_UNKNOWN")
         return row
-    candidates = record.get("plan", {}).get("candidates", [])
-    candidate = next((item for item in candidates if isinstance(item, dict) and item.get("node") == node_name), None)
-    observation = candidate.get("observation") if candidate else None
+    row["registeredPhysicalHostUid"] = physical
+    candidates = [item for item in (plan.get("candidates") or [])
+                  if isinstance(item, dict) and item.get("node") == node_name]
+    if (len(candidates) != 1 or candidates[0].get("eligible") is not True or
+            candidates[0].get("host_uid") != node["uid"]):
+        row.update(status="SELECTED_ROUTE_MISMATCH")
+        return row
+    observation = candidates[0].get("observation")
     started = receipt.get("started_at_epoch")
     if (not isinstance(observation, dict) or type(observation.get("at")) not in (int, float) or
             not math.isfinite(observation["at"]) or type(observation.get("ttl")) is not int or

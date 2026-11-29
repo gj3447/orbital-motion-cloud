@@ -14,7 +14,7 @@ import time
 from . import program_launch
 
 
-def _physical_host(node):
+def physical_host_uid(node):
     """Return a declared physical host identity or leave the mapping unknown.
 
     A catalog node UID is an execution identity. It can name a VM, WSL guest,
@@ -63,7 +63,7 @@ def comparison_routes(catalog, name, memory=None, *, planner=program_launch.plan
     for node_name in sorted(expected):
         planned, node = returned[node_name], catalog["nodes"][node_name]
         row = {"node": node_name, "host_uid": node["uid"], "adapter": node["adapter"],
-               "physical_host_uid": _physical_host(node), "eligible": False, "reason": None}
+               "physical_host_uid": physical_host_uid(node), "eligible": False, "reason": None}
         observation = planned.get("observation")
         if isinstance(observation, dict):
             row["observed_at_epoch"] = observation.get("at")

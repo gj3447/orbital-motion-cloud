@@ -65,19 +65,16 @@ const physicalFixture = async (directory, { firstParent = 'host:proxmox', second
     const ownerReceipt = { host_uid: hostUid, key: row.execution.runId, status: 'SUCCEEDED', started_at_epoch: stale ? 1031 : 1010 };
     row.execution.ownerReceiptSha256 = digest(ownerReceipt);
     const node = automatic ? 'dev-01' : 'delltower';
-    const record = { run_id: row.execution.runId, node, status: 'SUCCEEDED', execution_host_uid: hostUid,
-      request: { catalog_sha256: catalog.digest, program_sha256: null, execution_binding_sha256: row.execution.executionBindingSha256,
+    const record = { schema: 'omc-program-run/1', run_id: row.execution.runId, node, status: 'SUCCEEDED', execution_host_uid: hostUid,
+      request: { binding_schema: 'omc-launch-intent/2', catalog_sha256: catalog.digest,
+        program_sha256: catalog.program, execution_binding_sha256: row.execution.executionBindingSha256,
         program: p.workload.programId, input_sha256: p.workload.inputSha256, on: automatic ? null : node },
-      plan: { candidates: [{ node, observation: { at: 1000, ttl: 30, reservation: false } }] }, owner_receipt: ownerReceipt };
+      plan: { program: p.workload.programId, status: 'READY', selected: node,
+        candidates: [{ node, host_uid: hostUid, eligible: true, observation: { at: 1000, ttl: 30, reservation: false } }] },
+      owner_receipt: ownerReceipt };
     const raw = Buffer.from(JSON.stringify(record));
     row.execution.runRecordSha256 = sha256(raw);
     const run = join(runs, row.execution.runId); await mkdir(run); await writeFile(join(run, 'run.json'), raw, { mode: 0o600 });
-  }
-  for (const row of rows) {
-    const path = join(runs, row.execution.runId, 'run.json');
-    const record = JSON.parse(await readFile(path)); record.request.program_sha256 = catalog.program;
-    const raw = Buffer.from(JSON.stringify(record)); row.execution.runRecordSha256 = sha256(raw);
-    await writeFile(path, raw, { mode: 0o600 });
   }
   return { plan: p, evidence: { schema: 'omc-d06-four-condition-trials/1', planSha256: digest(p), trials: rows }, runs, catalogs };
 };
@@ -138,6 +135,25 @@ test('physical route helper distinguishes shared and distinct physical parents t
   } finally { await rm(directory, { recursive: true, force: true }); }
 });
 
+test('a recorded candidate on a different selected route and an empty cohort cannot prove placement', async () => {
+  const directory = await mkdtemp(join(tmpdir(), 'omc-d06-plan-selection-'));
+  try {
+    const fixture = await physicalFixture(directory);
+    const roots = { runsRoot: fixture.runs, catalogRoot: fixture.catalogs };
+    const empty = await materialize(fixture.plan, { ...fixture.evidence, trials: [] }, roots);
+    assert.equal(empty.physicalRouteEvidence.status, 'INCOMPLETE');
+    const row = fixture.evidence.trials[0], path = join(fixture.runs, row.execution.runId, 'run.json');
+    const record = JSON.parse(await readFile(path));
+    record.plan.selected = 'another-node';
+    const changed = Buffer.from(JSON.stringify(record));
+    row.execution.runRecordSha256 = sha256(changed);
+    await writeFile(path, changed);
+    const report = await materialize(fixture.plan, fixture.evidence, roots);
+    assert.equal(report.physicalRouteEvidence.routes[0].status, 'SELECTED_ROUTE_MISMATCH');
+    assert.equal(report.physicalRouteEvidence.comparison, 'INCOMPLETE');
+  } finally { await rm(directory, { recursive: true, force: true }); }
+});
+
 test('physical route helper marks stale or changed native evidence incomplete and CLI consumes catalog root', async () => {
   const directory = await mkdtemp(join(tmpdir(), 'omc-d06-physical-unproven-'));
   try {
@@ -145,6 +161,7 @@ test('physical route helper marks stale or changed native evidence incomplete an
     const report = await materialize(stale.plan, stale.evidence, { runsRoot: stale.runs, catalogRoot: stale.catalogs });
     assert.equal(report.physicalRouteEvidence.comparison, 'INCOMPLETE');
     assert(report.physicalRouteEvidence.routes.every(route => route.status === 'PHYSICAL_OBSERVATION_STALE'));
+    assert(report.physicalRouteEvidence.routes.every(route => route.registeredPhysicalHostUid && route.physicalHostUid === null));
     assert(report.reasons.includes('DISTINCT_PHYSICAL_REBALANCED_ROUTE_REQUIRED'));
 
     const planPath = join(directory, 'plan.json'), trialsPath = join(directory, 'trials.json');
