@@ -30,6 +30,7 @@ MAX_STAGE_MEMBERS = 2_000
 MAX_RESULT_BYTES = 256 * 1024
 MAX_ARTIFACT_BYTES = 8 * 1024**2
 MAX_RUNTIME_BYTES = 2 * 1024**3
+SHARED_NODE_SHA256 = "7fde7b8afa198da66257f42ee2001d874c7355631e6d1579a5fb5ef1f246df4c"
 ROOT = Path(__file__).resolve().parents[1]
 DEFAULT_HOH_ROOT = ROOT.parent / "HOH"
 RUN_ID = re.compile(r"[A-Za-z0-9][A-Za-z0-9_.-]{0,63}\Z")
@@ -44,6 +45,14 @@ def require(value, message):
 
 def digest(raw: bytes) -> str:
     return hashlib.sha256(raw).hexdigest()
+
+
+def file_sha256(path: Path) -> str:
+    result = hashlib.sha256()
+    with path.open("rb") as stream:
+        for chunk in iter(lambda: stream.read(1024 * 1024), b""):
+            result.update(chunk)
+    return result.hexdigest()
 
 
 def encoded(value) -> bytes:
@@ -100,16 +109,45 @@ def candidate_members(stage: Path) -> dict[str, bytes]:
     return files
 
 
-def runtime_preflight(cache: Path, stage: Path | None = None) -> dict:
-    """Only report an installed exact runtime. Downloading belongs to an owner-approved stage."""
+def runtime_inventory(cache: Path) -> dict:
+    """Read the paths used by the HOH offline worker without executing a cached program."""
     cache = direct_directory(cache, "Managed scratch cache")
-    node = cache / "feedback-runtime" / "node-v24.21.0-linux-x64" / "bin" / "node"
-    playwright = cache / "feedback-runtime" / "playwright-1.63.0" / "node_modules" / "playwright" / "package.json"
-    browser_root = cache / "feedback-runtime" / "browsers"
-    npm_cache = cache / "npm"
-    if not (node.is_file() and not node.is_symlink() and browser_root.is_dir() and npm_cache.is_dir()):
+    runtime = cache / "feedback-runtime"
+    playwright = runtime / "playwright-1.63.0"
+    node_path = Path("node-v24.21.0-linux-x64/bin/node")
+    shared_node = cache.parent / "tools" / node_path
+    def present(path, *, directory=False):
+        return path.resolve() == path and (path.is_dir() if directory else path.is_file())
+    shared = False
+    if present(shared_node) and shared_node.stat().st_size <= MAX_RUNTIME_BYTES:
+        shared = file_sha256(shared_node) == SHARED_NODE_SHA256
+    components = {
+        "node": shared or present(runtime / node_path),
+        "playwright_package": present(playwright / "package.json"),
+        "playwright_lock": present(playwright / "package-lock.json"),
+        "chromium_cache": present(runtime / "browsers", directory=True),
+        "private_libraries": present(runtime / "libraries/READY"),
+        "font_match": present(runtime / "libraries/usr/bin/fc-match"),
+        "font_cache": present(runtime / "font-cache", directory=True),
+        "npm_cache": present(cache / "npm", directory=True),
+    }
+    return {"schema": "omc-feedback-runtime-inventory/1", "components": components,
+            "missing": [name for name, exists in components.items() if not exists],
+            "node_source": "shared" if shared else "project" if components["node"] else None}
+
+
+def runtime_preflight(cache: Path, stage: Path | None = None) -> dict:
+    """Check required cache entries; the worker checks offline installation and launches Chromium."""
+    cache = direct_directory(cache, "Managed scratch cache")
+    inventory = runtime_inventory(cache)
+    if inventory["missing"]:
         return {"schema": "omc-feedback-scratch-runtime/1", "status": "WAITING_RUNTIME",
-                "reason": "PINNED_NODE_BROWSER_NPM_CACHE_UNAVAILABLE"}
+                "reason": "PINNED_NODE_BROWSER_NPM_CACHE_UNAVAILABLE", "inventory": inventory}
+    runtime = cache / "feedback-runtime"
+    node_root = cache.parent / "tools" if inventory["node_source"] == "shared" else runtime
+    node = node_root / "node-v24.21.0-linux-x64/bin/node"
+    playwright_root = runtime / "playwright-1.63.0"
+    playwright = playwright_root / "node_modules/playwright/package.json"
     require(node.stat().st_size <= MAX_RUNTIME_BYTES,
             "Pinned runtime exceeds scratch preflight bound")
     version = subprocess.run([str(node), "--version"], capture_output=True, text=True, timeout=10)
@@ -118,13 +156,16 @@ def runtime_preflight(cache: Path, stage: Path | None = None) -> dict:
         files = candidate_members(stage)
         require("browser-runtime/package-lock.json" in files and "repo/backend/ts/package-lock.json" in files,
                 "Sealed candidate lacks the exact runtime locks")
+        for name in ("package.json", "package-lock.json"):
+            require(regular_bytes(playwright_root / name, MAX_RESULT_BYTES, "Cached Playwright manifest")
+                    == files.get("browser-runtime/" + name), "Cached Playwright lock differs from the sealed candidate")
         if playwright.exists():
             require(not playwright.is_symlink() and playwright.stat().st_size <= MAX_RESULT_BYTES,
                     "Pinned Playwright manifest is invalid")
             value = json.loads(regular_bytes(playwright, MAX_RESULT_BYTES, "Pinned Playwright manifest"))
             require(value.get("version") == "1.63.0", "Pinned Playwright version changed")
     return {"schema": "omc-feedback-scratch-runtime/1", "status": "READY",
-            "node_sha256": digest(regular_bytes(node, MAX_RUNTIME_BYTES, "Pinned Node")),
+            "node_sha256": file_sha256(node), "inventory": inventory,
             "playwright_version": "1.63.0", "npm_cache": "OFFLINE_ONLY"}
 
 
@@ -189,6 +230,8 @@ def campaign_binding(hoh_root: Path, campaign: dict, *, fixture: bool = False) -
             "Invalid HOH scratch campaign")
     rule = controller.BUDGETS.get(campaign["budget"])
     require(rule is not None and campaign["budget"] == "d01-scratch-memory-20261126" and
+            (rule["attempts"], rule["seconds"], rule["perNode"], rule["node"]) == (2, 2400, 2, "dev-01") and
+            len(rule["runIds"]) == 2 and len(set(rule["runIds"])) == 2 and
             campaign["run_id"] in rule["runIds"] and campaign["archive_sha256"] == rule["archive"] and
             campaign["node"] == "host:dev-01" and campaign["memory_bytes"] == 3 * 1024**3 and
             campaign["timeout_seconds"] == 1200, "Scratch campaign differs from the fixed HOH budget")
@@ -198,10 +241,15 @@ def campaign_binding(hoh_root: Path, campaign: dict, *, fixture: bool = False) -
             value.get("maxVerifySeconds") == 2400 and value.get("maxAttemptsPerNode") == 2 and
             value.get("archiveSha256") == rule["archive"] and value.get("fixedNode") == rule["node"] and
             value.get("fixedRunIds") == rule["runIds"], "HOH scratch campaign ledger differs")
-    attempts = [row for row in value.get("verifyAttempts", []) if isinstance(row, dict) and row.get("runId") == campaign["run_id"]]
-    require(len(attempts) == 1 and attempts[0].get("archiveSha256") == rule["archive"] and
-            attempts[0].get("node") == rule["node"] and attempts[0].get("timeoutSeconds") == 1200,
-            "HOH scratch campaign is not issued")
+    attempts = value.get("verifyAttempts")
+    require(isinstance(attempts, list) and len(attempts) <= rule["attempts"], "Scratch campaign attempt count differs")
+    issued = set()
+    for row in attempts:
+        require(isinstance(row, dict) and row.get("runId") in rule["runIds"] and row["runId"] not in issued and
+                row.get("archiveSha256") == rule["archive"] and row.get("node") == rule["node"] and
+                row.get("timeoutSeconds") == campaign["timeout_seconds"], "Invalid or duplicate scratch campaign attempt")
+        issued.add(row["runId"])
+    require(campaign["run_id"] in issued, "HOH scratch campaign is not issued")
     return controller, rule
 
 
@@ -345,11 +393,47 @@ def collect(folder: Path, result: dict) -> list[dict]:
     return rows
 
 
-def run_stage(state: Path, run_id: str, *, node: str, timeout: int = 1200, managed: bool = True) -> dict:
+def phase_artifact(path: Path, limit: int, name: str) -> dict:
+    raw = regular_bytes(path, limit, "Async phase artifact")
+    return {"name": name, "sha256": digest(raw), "bytes": len(raw)}
+
+
+def async_phase_result(run_id: str, attempt_id: str, manifest: dict, input_artifact: dict, phases: list[dict]) -> tuple[dict, dict]:
+    """Validate measured local phases without promoting them to route selection."""
+    if __package__:
+        from . import async_phase_evidence
+    else:
+        sys.path.insert(0, str(ROOT))
+        from scripts import async_phase_evidence
+    evidence = {"schema": async_phase_evidence.ATTEMPT_SCHEMA, "run_id": run_id,
+                "attempt_id": attempt_id, "program_sha256": manifest["worker_sha256"],
+                "input_sha256": input_artifact["sha256"], "clock": "COORDINATOR_EPOCH_SECONDS",
+                "phases": phases}
+    return evidence, async_phase_evidence.audit_attempt(evidence)
+
+
+def stage_attempt_id(state: Path, run_id: str, *, managed: bool, supplied: str | None = None) -> str:
+    if supplied is not None:
+        require(not managed, "Managed scratch attempt ID derives from its reservation")
+        require(RUN_ID.fullmatch(supplied), "Invalid supplied attempt ID")
+        return supplied
+    if managed:
+        artifacts = Path(os.environ["STORAGE_ARTIFACT_DIR"]).absolute()
+        match = re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9_.-]{0,63}-([a-f0-9]{32})", artifacts.parent.name)
+        require(match is not None, "Managed scratch reservation attempt is unavailable")
+        seed = "reservation:" + match.group(1)
+    else:
+        seed = "fixture:" + str(Path(state).resolve())
+    return "attempt-" + digest((run_id + "\0" + seed).encode())[:32]
+
+
+def run_stage(state: Path, run_id: str, *, node: str, timeout: int = 1200, managed: bool = True,
+              attempt_id: str | None = None) -> dict:
     if managed:
         require(direct_directory(state, "Adapter state") == managed_scratch_state(),
                 "Feedback stage is not in this reservation")
     folder = direct_directory(state, "Adapter state") / run_id
+    attempt_id = stage_attempt_id(state, run_id, managed=managed, supplied=attempt_id)
     manifest = json.loads(regular_bytes(folder / "stage.json", MAX_RESULT_BYTES, "Stage manifest"))
     request = json.loads(regular_bytes(folder / "request.json", MAX_RESULT_BYTES, "Scratch request"))
     worker = Path(manifest["worker"])
@@ -361,11 +445,16 @@ def run_stage(state: Path, run_id: str, *, node: str, timeout: int = 1200, manag
     stage.mkdir(mode=0o700); workspace.mkdir(mode=0o700)
     if not managed:
         cache.mkdir(mode=0o700)
+    input_artifact = phase_artifact(folder / "input.json", MAX_RESULT_BYTES, "input.json")
+    require(request.get("input_sha256") == input_artifact["sha256"], "Sealed input file digest differs from request")
+    stage_started = time.time()
     archive = regular_bytes(folder / "stage.tar", MAX_STAGE_BYTES, "Selected source archive")
     require(digest(archive) == manifest["archive_sha256"], "Selected source archive changed")
     for name, raw in safe_tar_members(archive).items():
         output = stage / name; output.parent.mkdir(parents=True, exist_ok=True)
         output.write_bytes(raw); output.chmod(0o600)
+    stage_finished = time.time()
+    stage_artifact = phase_artifact(folder / "stage.tar", MAX_STAGE_BYTES, "stage.tar")
     runtime = runtime_preflight(cache, stage) if managed else {"status": "FIXTURE"}
     if runtime["status"] != "READY" and managed:
         return {"schema": "omc-feedback-scratch-result/1", "run_id": run_id, "status": "WAITING_RUNTIME",
@@ -375,6 +464,7 @@ def run_stage(state: Path, run_id: str, *, node: str, timeout: int = 1200, manag
                    "OMC_CLUSTER_NODE": node}
     if managed:
         environment["OMC_FEEDBACK_OFFLINE"] = "1"
+    verifier_started = time.time()
     result = subprocess.run([sys.executable, str(worker)], cwd=workspace, env={**os.environ, **environment},
                             capture_output=True, timeout=timeout + 30)
     require(result_path.is_file() and not result_path.is_symlink(), "Worker did not produce a result")
@@ -383,11 +473,31 @@ def run_stage(state: Path, run_id: str, *, node: str, timeout: int = 1200, manag
             task.get("baseCommit") == request["revision"] and task.get("node") == node,
             "Worker result does not bind the sealed request")
     require(task.get("settlementBinding") == request.get("settlement_binding"), "Worker settlement binding differs")
-    artifacts = collect(folder, task) if result.returncode == 0 and task.get("state") == "PASS" else []
+    verifier_finished = time.time()
+    verified = result.returncode == 0 and task.get("state") == "PASS"
+    verifier_output = phase_artifact(result_path, MAX_RESULT_BYTES, "result.json") if verified else None
+    phases = [{"name": "archive_stage", "status": "SUCCEEDED", "run_id": run_id, "attempt_id": attempt_id,
+               "started_at_epoch": stage_started, "finished_at_epoch": stage_finished,
+               "input_artifact": input_artifact, "output_artifact": stage_artifact},
+              {"name": "verifier", "status": "SUCCEEDED" if verified else "FAILED", "run_id": run_id,
+               "attempt_id": attempt_id, "started_at_epoch": verifier_started, "finished_at_epoch": verifier_finished,
+               "input_artifact": stage_artifact, "output_artifact": verifier_output}]
+    artifacts = []
+    if verified:
+        collector_started = time.time()
+        artifacts = collect(folder, task)
+        collector_finished = time.time()
+        collected_raw = encoded({"artifacts": artifacts})
+        collected = {"name": "collected-artifacts.json", "sha256": digest(collected_raw), "bytes": len(collected_raw)}
+        phases.append({"name": "collector", "status": "SUCCEEDED", "run_id": run_id, "attempt_id": attempt_id,
+                       "started_at_epoch": collector_started, "finished_at_epoch": collector_finished,
+                       "input_artifact": verifier_output, "output_artifact": collected})
+    evidence, audit = async_phase_result(run_id, attempt_id, manifest, input_artifact, phases)
     return {"schema": "omc-feedback-scratch-result/1", "run_id": run_id, "returncode": result.returncode,
-            "status": "SUCCEEDED" if result.returncode == 0 and task.get("state") == "PASS" else "FAILED",
+            "status": "SUCCEEDED" if verified else "FAILED",
             "task_result_sha256": digest(encoded(task)), "artifacts": artifacts,
-            "stdout_sha256": digest(result.stdout), "stderr_sha256": digest(result.stderr)}
+            "stdout_sha256": digest(result.stdout), "stderr_sha256": digest(result.stderr),
+            "async_phase_evidence": evidence, "async_phase_audit": audit}
 
 
 def run_live(hoh_root: Path, run_id: str, node: str, raw_input: bytes, timeout: int, *, fixture: bool = False) -> dict:
@@ -442,6 +552,8 @@ def main(argv=None):
     seal = sub.add_parser("seal-request"); seal.add_argument("--id", required=True); seal.add_argument("--request", type=Path, required=True)
     live = sub.add_parser("run-live"); live.add_argument("--id", required=True); live.add_argument("--node", required=True); live.add_argument("--timeout", type=int, default=1200)
     sub.add_parser("runtime-preflight")
+    inventory = sub.add_parser("runtime-inventory", help="Inspect the HOH offline worker cache without executing it")
+    inventory.add_argument("--cache", required=True, type=Path)
     args = parser.parse_args(argv)
     if args.command == "package":
         require(args.state is not None, "Package requires an explicit staging state")
@@ -458,6 +570,8 @@ def main(argv=None):
                 "Invalid scratch run identity or timeout")
         require(args.state is None, "Live scratch state is assigned by the managed reservation")
         value = run_live(DEFAULT_HOH_ROOT, args.id, args.node, sys.stdin.buffer.read(MAX_RESULT_BYTES + 1), args.timeout)
+    elif args.command == "runtime-inventory":
+        value = runtime_inventory(args.cache)
     else:
         state = managed_scratch_state()
         if args.state is not None:

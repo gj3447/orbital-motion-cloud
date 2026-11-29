@@ -1,11 +1,11 @@
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
 import { test } from 'node:test';
-import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
+import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { spawnSync } from 'node:child_process';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { digest, evaluate, materialize, validatePlan } from '../scripts/tool_growth_evaluation.mjs';
+import { digest, evaluate, materialize, preparePlan, validatePlan } from '../scripts/tool_growth_evaluation.mjs';
 
 const hex = value => value.repeat(64);
 const sha256 = value => createHash('sha256').update(value).digest('hex');
@@ -146,6 +146,33 @@ test('owned model and evaluator receipts make a fully materialized cohort ready 
     assert.throws(() => evaluate(p, wrongEvaluator), /Invalid hidden outcome/);
     const sameRoute = structuredClone(evidence); for (const row of sameRoute.trials) row.execution.hostUid = 'host:baseline';
     assert(evaluate(p, sameRoute).reasons.includes('DISTINCT_REBALANCED_ROUTE_REQUIRED'));
+
+    const fixed = preparePlan(p, ['fixed-tool']);
+    const prior = digest(fixed);
+    const ordered = structuredClone(evidence);
+    ordered.planSha256 = prior;
+    const roots = { runsRoot: runs, toolStore: store, modelEvidenceRoot: models, evaluatorEvidenceRoot: evaluators };
+    for (const row of ordered.trials) {
+      const slots = fixed.trialOrder.flatMap((condition, index) => condition === row.conditionId ? [index + 1] : []);
+      row.sequence = slots[row.attempt - 1];
+      const path = join(models, row.execution.runId + '.json');
+      const usage = JSON.parse(await readFile(path));
+      Object.assign(usage, { schema: 'omc-d06-model-usage-receipt/2', sequence: row.sequence,
+        planSha256: prior, visibleToolIds: row.execution.toolEvidence ? ['fixed-tool'] : [] });
+      const raw = JSON.stringify(usage);
+      await writeFile(path, raw);
+      row.execution.modelUsageReceiptSha256 = sha256(raw);
+    }
+    assert.equal((await materialize(fixed, ordered, roots)).status, 'READY_FOR_EFFECT_ANALYSIS');
+    const shuffled = structuredClone(ordered);
+    shuffled.trials[0].sequence++;
+    assert.throws(() => evaluate(fixed, shuffled), /registered position/);
+    const noTool = ordered.trials.find(row => !row.execution.toolEvidence);
+    const file = join(models, noTool.execution.runId + '.json');
+    const unexpected = { ...JSON.parse(await readFile(file)), visibleToolIds: ['fixed-tool'] };
+    await writeFile(file, JSON.stringify(unexpected));
+    noTool.execution.modelUsageReceiptSha256 = sha256(JSON.stringify(unexpected));
+    await assert.rejects(materialize(fixed, ordered, roots), /Visible tool menu differs/);
   } finally { await rm(directory, { recursive: true, force: true }); }
 });
 
@@ -175,6 +202,12 @@ test('CLI returns a bounded incomplete result until every condition is observed'
     const planPath = join(directory, 'plan.json'), trialsPath = join(directory, 'trials.json');
     await writeFile(planPath, JSON.stringify(p), { mode: 0o600 });
     await writeFile(trialsPath, JSON.stringify(evidence), { mode: 0o600 });
+    const prepare = spawnSync('python3', ['-B', 'cli.py', 'tool-evaluation', 'prepare', '--plan', planPath, '--tool-id', 'fixed-tool'],
+      { cwd: new URL('../', import.meta.url), encoding: 'utf8' });
+    assert.equal(prepare.status, 0, prepare.stderr);
+    const fixed = JSON.parse(prepare.stdout);
+    assert.deepEqual(fixed.trialOrder, [...p.conditions.map(c => c.id), ...p.conditions.slice(1).map(c => c.id), p.conditions[0].id]);
+    assert.deepEqual(fixed.enabledToolIds, ['fixed-tool']);
     const result = spawnSync(process.execPath, ['scripts/tool_growth_evaluation.mjs', 'evaluate', '--plan', planPath, '--trials', trialsPath],
       { cwd: new URL('../', import.meta.url), encoding: 'utf8' });
     assert.equal(result.status, 0, result.stderr);

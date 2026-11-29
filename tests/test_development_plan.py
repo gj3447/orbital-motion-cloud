@@ -203,13 +203,15 @@ class DevelopmentPlanTests(unittest.TestCase):
   from rdflib import Graph
   shape=p.shape_check(Graph().parse(data=json.dumps(self.model),format="json-ld"))
   self.assertFalse(shape["conforms"]);self.assertIn("BlockerDiagnosis",shape["report"])
-  self.model=p.load();self.node("source:resolution-readback-20261128").update(runnerChangeMatches=7)
+  comparison_id = reproduced["comparisonEvidence"].removeprefix(p.NS)
+  cohort = nodes[reproduced["comparisonEvidence"]]["comparedRequests"]
+  self.model=p.load();self.node(comparison_id).update(runnerChangeMatches=cohort + 1)
   with self.assertRaisesRegex(ValueError,"Invalid binding comparison counts"):p.model_check(self.model)
   shape=p.shape_check(Graph().parse(data=json.dumps(self.model),format="json-ld"))
   self.assertFalse(shape["conforms"]);self.assertIn("LessThanOrEquals",shape["report"])
-  for field,count in (("runnerChangeMatches",6),("metadataControlMatches",0)):
+  for field,count in (("runnerChangeMatches",cohort),("metadataControlMatches",0)):
    with self.subTest(field=field):
-    self.model=p.load();self.node("source:resolution-readback-20261128")[field]=count
+    self.model=p.load();self.node(comparison_id)[field]=count
     with self.assertRaisesRegex(ValueError,"does not isolate"):p.model_check(self.model)
     shape=p.shape_check(Graph().parse(data=json.dumps(self.model),format="json-ld"))
     self.assertFalse(shape["conforms"]);self.assertIn("does not isolate",shape["report"])

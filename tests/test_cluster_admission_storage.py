@@ -28,6 +28,8 @@ class ClusterStorageAdmissionTests(unittest.TestCase):
                       'max_retained_bytes': 4*GIB, 'disk_reserve_bytes': 0, 'aggregate_memory_bytes': GIB}
             config = root / 'owner.json'
             config.write_text(json.dumps(policy))
+            configured = job.config(config)
+            self.assertEqual(job.status(configured)['ledger_scope_sha256'], job.ledger_scope(configured))
             node = {'uid': policy['host_uid'], 'adapter': 'cluster-job', 'authority': policy['authority'],
                     'runner': str(runner), 'python': str(python), 'config': str(config),
                     'state_root': str(root), 'policy_sha256': job.sha(config), 'runner_sha256': job.sha(runner),
@@ -49,6 +51,47 @@ class ClusterStorageAdmissionTests(unittest.TestCase):
             self.assertEqual(preflight['retained_bytes'], result['retained_bytes'])
             self.assertGreaterEqual(preflight['retained_bytes'], 4096)
             self.assertEqual(list((root / 'runs').iterdir()), [])
+
+    def test_ledger_scope_rejects_same_path_after_native_ledger_replacement(self):
+        with tempfile.TemporaryDirectory() as folder:
+            parent = Path(folder).resolve()
+            root = parent / 'owner'
+            root.mkdir(); (root / 'runs').mkdir()
+            policy = {'root': str(root), 'host_uid': 'host:inspect-eval-01',
+                      'max_parallel': 1, 'aggregate_memory_bytes': 4*GIB,
+                      'reserve_bytes': 2*GIB, 'max_retained_bytes': 8*GIB,
+                      'disk_reserve_bytes': GIB, 'max_run_bytes': 2*GIB}
+            original = job.ledger_scope(policy)
+            moved = parent / 'owner-retired'
+            root.rename(moved)
+            root.mkdir(); (root / 'runs').mkdir()
+            replacement = job.ledger_scope(policy)
+            self.assertNotEqual(original, replacement)
+
+    def test_ledger_scope_changes_when_shared_admission_cap_changes(self):
+        with tempfile.TemporaryDirectory() as folder:
+            root = Path(folder).resolve()
+            (root / 'runs').mkdir()
+            policy = {'root': str(root), 'host_uid': 'host:inspect-eval-01',
+                      'max_parallel': 1, 'aggregate_memory_bytes': 4*GIB,
+                      'reserve_bytes': 2*GIB, 'max_retained_bytes': 8*GIB,
+                      'disk_reserve_bytes': GIB, 'max_run_bytes': 2*GIB}
+            original = job.ledger_scope(policy)
+            policy['aggregate_memory_bytes'] = 8*GIB
+            self.assertNotEqual(original, job.ledger_scope(policy))
+
+    def test_status_keeps_legacy_owner_without_a_runs_namespace_compatible(self):
+        with tempfile.TemporaryDirectory() as folder:
+            root = Path(folder).resolve()
+            policy = {'root': str(root), 'work_root': str(root), 'host_uid': 'host:inspect-eval-01',
+                      'policy_sha256': 'a'*64, 'python_sha256': 'b'*64,
+                      'max_memory_bytes': 128*1024**2, 'aggregate_memory_bytes': 128*1024**2,
+                      'reserve_bytes': 0, 'max_seconds': 30, 'max_parallel': 1, 'cpu_cores': 1,
+                      'max_run_bytes': 16*1024**2, 'max_retained_bytes': 64*1024**2,
+                      'disk_reserve_bytes': 0}
+            value = job.status(policy)
+            self.assertNotIn('ledger_scope_schema', value)
+            self.assertNotIn('ledger_scope_sha256', value)
 
     def test_refresh_negotiates_before_sending_a_guarded_measurement(self):
         node, observed = self.node(), self.owner(100)

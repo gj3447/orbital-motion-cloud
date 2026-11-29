@@ -3,6 +3,39 @@
 2026-11-10 · SECONDARY_AI 설계(Claude). 독자: 사용자와 OMC 작업을 시작하는 담당자.
 **D01–D08의 상위 수용 판정은 열려 있다.** 구현한 기능과 남은 개발은 `python3 cli.py development`에서, 장비에서 확인한 결과와 막힌 조건은 `python3 cli.py development status`에서 조회한다.
 
+## 11월 29일 구현과 확인 범위
+
+| 단계 | 확인한 동작 | 실제 작업에 남은 조건 |
+|---|---|---|
+| D01 고정 반복 계약 | HOH의 두 ID, 입력 archive, dev-01, 각 3 GiB·1,200초와 총 2,400초를 검증했다. OMC는 같은 원장의 다른 ID까지 검사해 중복, 추가 시도, 다른 입력이나 시간을 거절한다. | 같은 HOH 작업의 장비 실행, 압력 측정, 종료·반납을 두 번 관측 |
+| D02 실행기 교체 | `launch parallel-rollout-plan`에서 기존 ID의 판본·원장과 새 요청의 입장 조건을 비교한다. `WAITING`은 원래 결속을 보존한다. 29일 `--impact-only`에서 직접 교체의 영향은 대기 9건, 미확정 0건이었다. 현재 WSL 판본에 직접 결속된 7건을 재검사하면 실행기 해시만 바꿀 때 0/7, 무관한 설명만 바꿀 때 7/7이다. | 구판에 남은 각 요청의 실제 재개·종료, 신구 두 작업기의 공유 자원과 효과를 확인한 뒤 교체 |
+| D03 비동기 단계 | scratch adapter가 입력·아카이브·검증 결과·회수 목록의 SHA-256과 바이트를 같은 실행·시도에 연결하고 각 구간의 시작·종료를 기록한다. `python3 cli.py async-evidence audit --evidence RESULT.json --require-complete`로 누락·실패·구간 겹침을 확인한다. | 외부 작업기의 영수증과 대조하고, 적격 시도 ID와 시간만 후속 배치 계획에서 소비 |
+| D05 실행 환경 | `python3 scripts/feedback_scratch_adapter.py runtime-inventory --cache CACHE`가 파일을 실행하지 않고 HOH 작업기 캐시를 조회한다. dev-01에서 고정 archive `4f6aea7a…`는 일치했고 프로젝트와 공용 도구 경로 모두에 고정 Node가 없었다. Playwright 패키지·lock, Chromium 캐시, 전용 라이브러리, 폰트 도구·캐시, npm 캐시도 없었다. | 같은 cache의 오프라인 설치와 브라우저 실행 검증, 자원 입장 후 두 물리 경로 비교 |
+| D04 단일 지급 | MHC의 임시 SQLite 원장에서 정산을 커밋한 프로세스를 응답 전에 종료했다. 별도 프로세스가 원장을 다시 열고 같은 ID를 재조회했을 때 지급·영수증은 하나였고 예약 잔액은 0이었다. [MHC 회귀 검사](../../metahumocoin/tools/test_hoh_feedback_test_credit.py) | 승인된 1회 계약, 설치 작업기와 견적 판본 일치, 실제 HOH 영수증 |
+| D06 도구 노출·시행 순서 | `python3 cli.py tool-evaluation prepare --plan V1_PLAN.json --tool-id TOOL`로 네 조건의 순서와 노출 도구 목록을 고정한 v2 계획을 만든다. 기존 `evaluate`에서 모델 영수증의 `planSha256`, `sequence`, `visibleToolIds`를 비교한다. 도구를 끈 회차에 도구가 노출되거나 시행 순서가 바뀌면 거절한다. | 소유자가 사전에 고정한 실제 숨긴 과제, 동일 모델과 독립 평가자의 네 조건 실행 기록 |
+
+Mac 전용 CI `omc-core-f1c419de4579b9ec`에서 242건 중 240건이 통과했고 HOH 작업 사본이 필요한 2건은 건너뛰었다. HOH가 있는 dev-01에서는 해당 계약과 오프라인 작업기 검사를 별도로 실행했다. 같은 날 3 GiB HOH 경로 조회에서 WSL 한 곳만 적격이었고 평가 VM은 `MEMORY_RESERVE`였다. D04는 여전히 설치 작업기와 견적 작업기의 해시가 달라 `WAITING_WORKER_REVISION`이다.
+
+## 11월 29일 공개 범위와 정의 관계 검토안
+
+**D07 공개 검토용 합성 사례.** METAHUMO 참여자에게 보여 줄 후보는 공개 프로토콜의 필드 설명과 아래 가상 예시다. DW 장비의 실제 주소, 입력, 토큰, 원장과 영수증은 보호 대상으로 분류한다. 이 예시는 검토용이며 실제 공개 여부는 미결이다. [11월 22일 사용자 원문](../records/2026-11-22/metahumo-public-p2p-dw-private/user-verbatim.txt)
+
+| 검토할 주체와 요청 | 제안한 적용 범위 |
+|---|---|
+| 가상 참여자 `peer-example`이 합성 작업 `job-example`의 상태 `COMPLETE`를 조회 | 사용자가 합성 예시 공개를 선택하면 예시의 세 필드만 제공 |
+| 같은 참여자가 상태의 원본 DW 작업 입력이나 내부 장비 목록을 조회 | 요청 범위 밖으로 거절 |
+| 회사 장비에 부여한 실행 위임을 일반 P2P 참여자가 사용 | 별도 위임을 확인할 때까지 거절 |
+| 참여자가 공개 예시 제공을 철회 | 새 조회와 제공을 종료. 이미 전달된 사본의 회수 여부는 별도 확인 |
+
+**D08 정의 판본.** 로컬 정의 그래프에서 `urn:omc:definition:claim:cloud`와 `urn:omc:definition:claim:multicluster-p2p-os`는 모두 프로젝트 `omc:continuous:omc`를 가리킨다. 10월 17일 원문 해시는 `e0856aec…`, 11월 24일 원문 해시는 `5afda07f…`이며 전체 해시는 각 Source에 있다. 두 Claim의 문안은 AI 해석이고 인용문은 사용자 발화다. [10월 원문](../records/2026-10-17/continuous-tool-growth/user-agent-cloud.txt) · [11월 원문](../records/2026-11-24/multicluster-p2p-os/user-verbatim.txt) · [정의 그래프](../graph/omc-definitions.jsonld)
+
+| 사용자가 선택할 사항 | 조회 및 적용에 미치는 영향 |
+|---|---|
+| 공존 | 같은 프로젝트에서 두 주장을 각 출처와 함께 조회 |
+| 대체 | 새 주장을 현재 정의로 선택하고 이전 주장은 과거 판본으로 조회. 대체를 결정한 원문이 필요 |
+| 관계 결정 보류 | 현재 로컬 기록에서 두 주장과 출처만 조회 |
+| 공유 KG 발행 또는 발행 보류 | 관계 결정과 독립적으로 대상 주장·판본을 지정. 보류 시 로컬 검토안에 유지 |
+
 ## 11월 28일 남은 조건을 푸는 순서
 
 `python3 cli.py development resolve d02`는 대기 요청을 보존하는 실행기 전환과 WSL 보관량 측정을 따로 보여준다. 작업 ID를 생략하면 D01–D08 전체를 조회한다.

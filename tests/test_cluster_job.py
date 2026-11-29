@@ -40,6 +40,66 @@ class ClusterArchiveTests(unittest.TestCase):
         with self.assertRaises(ValueError):job.key('../run')
         with self.assertRaises(ValueError):job.run({}, {'key':'test'})
 
+    def test_active_old_native_record_blocks_new_runner_before_execution(self):
+        with tempfile.TemporaryDirectory() as folder:
+            root = Path(folder).resolve()
+            (root / 'runs').mkdir(); (root / 'packages').mkdir()
+            config = root / 'owner.json'
+            config.write_text(json.dumps({'fixture': 'parallel-rollout'}))
+            policy = {'root': str(root), 'host_uid': 'host:inspect-eval-01',
+                      'policy_sha256': job.sha(config), '_path': str(config),
+                      'python_sha256': 'c'*64,
+                      'max_memory_bytes': 128*1024**2, 'aggregate_memory_bytes': 128*1024**2,
+                      'reserve_bytes': 0, 'max_seconds': 30, 'max_parallel': 1, 'cpu_cores': 1,
+                      'max_run_bytes': 16*1024**2, 'max_retained_bytes': 64*1024**2,
+                      'disk_reserve_bytes': 0, 'tasks': {'check': 'fixture'}}
+            old = root / 'runs' / 'old'
+            old.mkdir()
+            (old / 'run.json').write_text(json.dumps({'status': 'START_INTENT', 'memory_bytes': 128*1024**2,
+                                                       'disk_bytes': 16*1024**2}))
+            archive = 'd'*64
+            (root / 'packages' / (archive + '.tar')).write_bytes(b'fixture')
+            request = {'key': 'new', 'task': 'check', 'archive_sha256': archive, 'revision': 'a'*40,
+                       'memory_bytes': 128*1024**2, 'timeout_seconds': 30, 'input_sha256': 'b'*64,
+                       'policy_sha256': policy['policy_sha256'], 'runner_sha256': job.sha(job.__file__),
+                       'disk_bytes': 16*1024**2}
+            with patch.object(job, 'memory_available', return_value=128*1024**2), \
+                    patch.object(job.subprocess, 'Popen') as process:
+                with self.assertRaisesRegex(ValueError, 'OWNER_BUSY'):
+                    job.run(policy, request)
+            process.assert_not_called()
+
+    def test_same_id_replays_native_terminal_effect_without_second_execution(self):
+        with tempfile.TemporaryDirectory() as folder:
+            root = Path(folder).resolve()
+            (root / 'runs').mkdir(); (root / 'packages').mkdir()
+            config = root / 'owner.json'
+            config.write_text(json.dumps({'fixture': 'same-id-replay'}))
+            policy = {'root': str(root), 'host_uid': 'host:inspect-eval-01',
+                      'policy_sha256': job.sha(config), '_path': str(config),
+                      'python_sha256': 'c'*64,
+                      'max_memory_bytes': 128*1024**2, 'aggregate_memory_bytes': 128*1024**2,
+                      'reserve_bytes': 0, 'max_seconds': 30, 'max_parallel': 1, 'cpu_cores': 1,
+                      'max_run_bytes': 16*1024**2, 'max_retained_bytes': 64*1024**2,
+                      'disk_reserve_bytes': 0, 'tasks': {'check': 'fixture'}}
+            request = {'key': 'same', 'task': 'check', 'archive_sha256': 'd'*64, 'revision': 'a'*40,
+                       'memory_bytes': 128*1024**2, 'timeout_seconds': 30, 'input_sha256': 'b'*64,
+                       'policy_sha256': policy['policy_sha256'], 'runner_sha256': job.sha(job.__file__),
+                       'disk_bytes': 16*1024**2}
+            directory = root / 'runs' / request['key']
+            directory.mkdir()
+            (directory / 'stdout').write_text('one-effect')
+            (directory / 'stderr').write_text('')
+            (directory / 'run.json').write_text(json.dumps({
+                **job.identity(policy), **request, 'request_sha256': job.digest(request),
+                'status': 'SUCCEEDED', 'returncode': 0,
+            }))
+            with patch.object(job.subprocess, 'Popen') as process:
+                replayed = job.run(policy, request)
+            self.assertEqual(replayed['status'], 'SUCCEEDED')
+            self.assertEqual(replayed['stdout'], 'one-effect')
+            process.assert_not_called()
+
     def test_pre_admission_refusal_can_retry_same_id_without_wire_collision(self):
         with tempfile.TemporaryDirectory() as folder:
             directory=Path(folder);(directory/'wire').mkdir()

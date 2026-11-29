@@ -24,7 +24,7 @@ SUITES=('tests.test_runtime_contract_audit','tests.test_owner_receipt','tests.te
         'tests.test_cluster_admission_storage','tests.test_retained_refresh','tests.test_retained_observer',
         'tests.test_install_retained_observer','tests.test_cluster_maintenance','tests.test_stage_capacity',
         'tests.test_cluster_archive_compaction','tests.test_feedback_evidence','tests.test_mobility_compare',
-        'tests.test_mobility_replay')
+        'tests.test_mobility_replay','tests.test_feedback_scratch_adapter','tests.test_async_phase_evidence')
 WORKER='''import hashlib,json,os,pathlib,sys,unittest
 root=pathlib.Path(os.environ['OMC_CLUSTER_SOURCE'])
 meta=json.loads((root/'cluster-input.json').read_text())
@@ -36,7 +36,7 @@ os.chdir(root/'repo');sys.path.insert(0,str(root/'repo'))
 suite=unittest.defaultTestLoader.loadTestsFromNames(meta['suites'])
 result=unittest.TextTestRunner(verbosity=2).run(suite)
 report={'schema':'omc-core-regression/1','snapshotCommit':meta['revision'],'sourceManifestSha256':meta['sourceManifestSha256'],
- 'tests':result.testsRun,'expectedFindings':[test.id() for test,_ in result.expectedFailures],
+ 'tests':result.testsRun,'skipped':len(result.skipped),'expectedFindings':[test.id() for test,_ in result.expectedFailures],
  'failures':[{'test':test.id(),'trace':trace} for test,trace in result.failures],
  'errors':[{'test':test.id(),'trace':trace} for test,trace in result.errors],
  'unexpectedSuccesses':[test.id() for test in result.unexpectedSuccesses],
@@ -47,7 +47,7 @@ raise SystemExit(0 if result.wasSuccessful() else 1)
 
 
 def snapshot(state):
-    files={}
+    files={'repo/cli.py': (ROOT/'cli.py').read_bytes()}
     for dirname in ('scripts','tests','deploy','research'):
         for path in sorted((ROOT/dirname).rglob('*.py')):
             if path.is_symlink() or '__pycache__' in path.parts:continue

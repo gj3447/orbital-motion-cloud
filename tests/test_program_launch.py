@@ -1,5 +1,6 @@
 import copy
 import hashlib
+import io
 import json
 from pathlib import Path
 import shlex
@@ -9,7 +10,7 @@ import sys
 import tempfile
 import time
 import unittest
-from unittest.mock import patch
+from unittest.mock import Mock, patch
 
 from scripts import program_launch as l
 
@@ -45,6 +46,128 @@ def planning(c, name, memory=None, on=None, prefer='dev-01'):
 
 
 class LaunchTests(unittest.TestCase):
+    def test_parallel_rollout_requires_shared_native_ledger_and_distinct_runner(self):
+        c = catalog()
+        c['nodes']['wsl'] = dict(uid='host:windows-metahumo-wsl', adapter='cluster-job', authority='Dimension Walker',
+                                 runner='/opt/runner-new.py', python='/usr/bin/python3', config='/opt/owner.json',
+                                 state_root='/var/lib/omc', ssh=['wsl'], reserve_bytes=2*l.GIB,
+                                 max_job_bytes=4*l.GIB, source_ref='test:wsl',
+                                 policy_sha256='a'*64, runner_sha256='b'*64, python_sha256='c'*64)
+        c['programs']['new'] = copy.deepcopy(c['programs']['hash'])
+        c['programs']['new']['profiles'] = {'wsl': dict(argv=['/usr/bin/python3', '/opt/runner-new.py', '--task', 'check'],
+                                                            cwd='/var/lib/omc', executable_sha256='c'*64)}
+        c['programs']['new']['source_ref'] = 'test:new-runner'
+        old_identity = {'host_uid': 'host:windows-metahumo-wsl', 'policy_sha256': 'd'*64,
+                        'runner_sha256': 'e'*64, 'python_sha256': 'c'*64}
+        old = {'schema': 'omc-program-run/1', 'run_id': 'old', 'status': 'UNKNOWN', 'node': 'wsl',
+               'execution_host_uid': old_identity['host_uid'], 'execution_owner': 'cluster-job',
+               'owner_ledger_scope_schema': 'omc-cluster-ledger-scope/1',
+               'owner_ledger_scope_sha256': 'f'*64,
+               'request': {'binding_schema': 'omc-launch-intent/2', 'execution_binding_sha256': '1'*64},
+               'plan': {'candidates': [{'node': 'wsl', 'host_uid': old_identity['host_uid'],
+                                        'observation': {'owner_identity': old_identity}}]}}
+        fresh = {'at': time.time(), 'ttl': 30, 'available_bytes': 8*l.GIB, 'owner_room_bytes': 4*l.GIB,
+                 'owner_state': 'SYSTEMD_CGROUP', 'reservation': False,
+                 'ledger_scope_schema': 'omc-cluster-ledger-scope/1',
+                 'ledger_scope_sha256': 'f'*64,
+                 'owner_identity': {'host_uid': old_identity['host_uid'], 'policy_sha256': 'a'*64,
+                                    'runner_sha256': 'b'*64, 'python_sha256': 'c'*64}}
+        def planner(catalog_value, name, memory, on, prefer):
+            self.assertEqual((name, memory, on, prefer), ('new', None, 'wsl', 'auto'))
+            return {'schema': 'omc-program-plan/1', 'status': 'READY', 'selected': 'wsl',
+                    'candidates': [{'node': 'wsl', 'host_uid': old_identity['host_uid'],
+                                    'eligible': True, 'observation': fresh}]}
+        value = l.parallel_rollout_plan(c, old, 'new', 'new-run', planner=planner)
+        self.assertEqual(value['status'], 'PREPARED_NOT_EXECUTED')
+        self.assertFalse(value['reservation_created'])
+        self.assertFalse(value['execution_started'])
+        self.assertEqual(value['ledger_scope_sha256'], 'f'*64)
+        self.assertIn('DUPLICATE_EFFECT_RECEIPT_RECONCILIATION', value['isolated_fixture_required'])
+        old.pop('owner_ledger_scope_sha256')
+        with self.assertRaisesRegex(ValueError, 'ledger scope proof'):
+            l.parallel_rollout_plan(c, old, 'new', 'new-run', planner=planner)
+
+    def test_parallel_rollout_rejects_same_runner_and_different_ledger(self):
+        c = catalog()
+        c['nodes']['wsl'] = dict(uid='host:windows-metahumo-wsl', adapter='cluster-job', authority='Dimension Walker',
+                                 runner='/opt/runner.py', python='/usr/bin/python3', config='/opt/owner.json',
+                                 state_root='/var/lib/omc', ssh=['wsl'], reserve_bytes=2*l.GIB,
+                                 max_job_bytes=4*l.GIB, source_ref='test:wsl',
+                                 policy_sha256='a'*64, runner_sha256='b'*64, python_sha256='c'*64)
+        c['programs']['new'] = copy.deepcopy(c['programs']['hash'])
+        c['programs']['new']['profiles'] = {'wsl': dict(argv=['/usr/bin/python3', '/opt/runner.py', '--task', 'check'],
+                                                            cwd='/var/lib/omc', executable_sha256='c'*64)}
+        identity = {'host_uid': 'host:windows-metahumo-wsl', 'policy_sha256': 'a'*64,
+                    'runner_sha256': 'b'*64, 'python_sha256': 'c'*64}
+        old = {'schema': 'omc-program-run/1', 'run_id': 'old', 'status': 'START_INTENT', 'node': 'wsl',
+               'execution_host_uid': identity['host_uid'], 'execution_owner': 'cluster-job',
+               'owner_ledger_scope_schema': 'omc-cluster-ledger-scope/1',
+               'owner_ledger_scope_sha256': 'f'*64,
+               'request': {'binding_schema': 'omc-launch-intent/2', 'execution_binding_sha256': '1'*64},
+               'plan': {'candidates': [{'node': 'wsl', 'host_uid': identity['host_uid'],
+                                        'observation': {'owner_identity': identity}}]}}
+        fresh = {'at': time.time(), 'ttl': 30, 'available_bytes': 8*l.GIB, 'owner_room_bytes': 4*l.GIB,
+                 'owner_state': 'SYSTEMD_CGROUP', 'reservation': False,
+                 'ledger_scope_schema': 'omc-cluster-ledger-scope/1', 'ledger_scope_sha256': '0'*64,
+                 'owner_identity': identity}
+        planner = lambda *args: {'status': 'READY', 'selected': 'wsl',
+                                 'candidates': [{'node': 'wsl', 'observation': fresh}]}
+        with self.assertRaisesRegex(ValueError, 'not distinct'):
+            l.parallel_rollout_plan(c, old, 'new', 'new-run', planner=planner)
+        c['nodes']['wsl']['runner_sha256'] = 'd'*64
+        fresh['owner_identity'] = {**identity, 'runner_sha256': 'd'*64}
+        with self.assertRaisesRegex(ValueError, 'same native ledger scope'):
+            l.parallel_rollout_plan(c, old, 'new', 'new-run', planner=planner)
+
+    def test_parallel_rollout_cli_is_read_only_until_the_fixture_is_run(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            catalog_path = root / 'catalog.json'
+            catalog_path.write_text(json.dumps(catalog()))
+            old = root / 'runs' / 'old-run'
+            old.mkdir(parents=True)
+            (old / 'run.json').write_text(json.dumps({'schema': 'omc-program-run/1', 'run_id': 'old-run'}))
+            prepared = {'schema': 'omc-parallel-rollout-plan/1', 'status': 'PREPARED_NOT_EXECUTED',
+                        'execution_started': False, 'reservation_created': False}
+            with patch.object(l, 'parallel_rollout_plan', return_value=prepared) as rollout, \
+                    patch('sys.stdout', new_callable=io.StringIO) as output:
+                self.assertEqual(l.main(['--catalog', str(catalog_path), 'parallel-rollout-plan', 'hash',
+                                         '--old-id', 'old-run', '--new-id', 'new-run']), 0)
+            rollout.assert_called_once()
+            self.assertEqual(json.loads(output.getvalue())['status'], 'PREPARED_NOT_EXECUTED')
+            self.assertFalse((root / 'runs' / 'new-run').exists())
+
+    def test_waiting_rollout_preserves_old_binding_without_planning_a_new_run(self):
+        old = {'schema': 'omc-program-run/1', 'run_id': 'waiting-old', 'status': 'WAITING',
+               'request': {'binding_schema': 'omc-launch-intent/2',
+                           'execution_binding_sha256': 'a'*64}}
+        planner = Mock()
+        value = l.parallel_rollout_plan(catalog(), old, 'hash', planner=planner)
+        self.assertEqual(value['status'], 'WAITING_REQUIRES_OLD_OWNER_EVIDENCE')
+        self.assertFalse(value['reservation_created'])
+        self.assertFalse(value['execution_started'])
+        self.assertEqual(value['old_execution_binding_sha256'], 'a'*64)
+        self.assertIn('PRESERVE_ORIGINAL_WAITING_BINDING', value['review_required'])
+        planner.assert_not_called()
+
+    def test_waiting_rollout_cli_needs_no_new_id(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            catalog_path = root / 'catalog.json'
+            catalog_path.write_text(json.dumps(catalog()))
+            old = root / 'runs' / 'waiting-old'
+            old.mkdir(parents=True)
+            (old / 'run.json').write_text(json.dumps({
+                'schema': 'omc-program-run/1', 'run_id': 'waiting-old', 'status': 'WAITING',
+                'request': {'binding_schema': 'omc-launch-intent/2', 'execution_binding_sha256': 'a'*64},
+            }))
+            with patch('sys.stdout', new_callable=io.StringIO) as output:
+                self.assertEqual(l.main(['--catalog', str(catalog_path), 'parallel-rollout-plan', 'hash',
+                                         '--old-id', 'waiting-old']), 0)
+            value = json.loads(output.getvalue())
+            self.assertEqual(value['status'], 'WAITING_REQUIRES_OLD_OWNER_EVIDENCE')
+            self.assertFalse((root / 'runs' / 'new-run').exists())
+
     def test_long_public_id_fits_native_owner_label_without_truncation_collision(self):
         self.assertEqual(l.owner_label('short'), 'omc-short')
         a, b = 'a'*63+'b', 'a'*63+'c'

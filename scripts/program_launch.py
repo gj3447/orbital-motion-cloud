@@ -571,6 +571,19 @@ def run_directory(root,key,*,create=True):
     return directory
 
 
+def saved_run_record(directory, *, startup_wait_attempts=0):
+    """Read a direct run record, allowing only a bounded launch-start handoff."""
+    directory = Path(directory)
+    record = directory / 'run.json'
+    for attempt in range(startup_wait_attempts + 1):
+        if record.is_file() and not record.is_symlink():
+            return load(record)
+        require(not record.exists(), 'Run record must be a bounded regular non-symlink file: ' + str(record))
+        if attempt < startup_wait_attempts:
+            time.sleep(0.25)
+    raise ValueError('Run record is not available yet: ' + str(record))
+
+
 @contextmanager
 def run_lock(path):
     require(not path.is_symlink(),'Run lock symlink refused')
@@ -619,6 +632,97 @@ def original_node(c,value):
     found=[n for n in c['nodes'].values() if n['uid']==uid]
     require(len(found)==1 and found[0]['adapter']==value['execution_owner'],'Original execution owner is not registered')
     return found[0]
+
+
+def parallel_rollout_plan(c, old, name, new_key=None, memory=None, planner=plan):
+    """Prepare a read-only, fail-closed D02 old/new runner comparison.
+
+    This verifies the recorded owner ledger scope and a fresh admission preview.
+    It deliberately does not launch either request.  A caller must still run the
+    returned isolated fixture before treating a rollout as safe.
+    """
+    require(isinstance(old, dict) and old.get('schema') == 'omc-program-run/1',
+            'Old OMC run record required')
+    require(isinstance(old.get('run_id'), str), 'Old run ID unavailable')
+    request = old.get('request')
+    require(isinstance(request, dict) and request.get('binding_schema') == 'omc-launch-intent/2' and
+            isinstance(request.get('execution_binding_sha256'), str) and SHA.fullmatch(request['execution_binding_sha256']),
+            'Old request lacks its execution binding')
+    if old.get('status') == 'WAITING':
+        # No owner selected and no effect started.  Do not turn a catalog edit
+        # into a new binding for a request that was waiting under an old policy.
+        return {
+            'schema': 'omc-parallel-rollout-plan/1',
+            'status': 'WAITING_REQUIRES_OLD_OWNER_EVIDENCE',
+            'old_run_id': old['run_id'],
+            'old_execution_binding_sha256': request['execution_binding_sha256'],
+            'reservation_created': False, 'execution_started': False,
+            'reason': 'WAITING_REQUEST_HAS_NO_OLD_OWNER_ADMISSION_OR_EFFECT',
+            'review_required': [
+                'PRESERVE_ORIGINAL_WAITING_BINDING',
+                'OBTAIN_OLD_POLICY_AND_OWNER_EVIDENCE',
+                'OWNER_DECIDES_COMPLETE_CANCEL_OR_EXPLICIT_REPLAN',
+            ],
+        }
+    require(old.get('status') in {'START_INTENT', 'UNKNOWN'},
+            'Old request is not awaiting an isolated rollout check')
+    require(new_key is not None, 'New request ID is required for an active old request')
+    token(new_key); require(new_key != old['run_id'], 'New request needs a distinct ID')
+    old_node = original_node(c, old)
+    require(old_node['adapter'] == 'cluster-job' and old.get('execution_host_uid') == old_node['uid'],
+            'Parallel rollout requires the recorded cluster owner')
+    old_scope, old_scope_schema = old.get('owner_ledger_scope_sha256'), old.get('owner_ledger_scope_schema')
+    require(old_scope_schema == 'omc-cluster-ledger-scope/1' and
+            isinstance(old_scope, str) and SHA.fullmatch(old_scope),
+            'Old request lacks a native ledger scope proof')
+    old_identity = next((row.get('observation', {}).get('owner_identity')
+                         for row in old.get('plan', {}).get('candidates', [])
+                         if row.get('node') == old.get('node')), None)
+    require(isinstance(old_identity, dict) and set(old_identity) ==
+            {'host_uid', 'policy_sha256', 'runner_sha256', 'python_sha256'},
+            'Old execution owner identity unavailable')
+    aliases = [alias for alias, node in c['nodes'].items() if node is old_node]
+    require(len(aliases) == 1, 'Original cluster owner alias unavailable')
+    old_alias = aliases[0]
+    require(name in c['programs'] and c['programs'][name]['kind'] == 'batch',
+            'New runner program is not registered')
+    candidate_binding = execution_binding(c, name, old_alias)
+    require(candidate_binding != request['execution_binding_sha256'],
+            'New runner binding is identical to the old request')
+    decision = planner(c, name, memory, old_alias, 'auto')
+    require(decision.get('status') == 'READY' and decision.get('selected') == old_alias,
+            'New runner is not currently admitted on the old request owner')
+    selected = next((row for row in decision.get('candidates', []) if row.get('node') == old_alias), None)
+    observation = selected.get('observation') if isinstance(selected, dict) else None
+    require(isinstance(observation, dict) and observation.get('reservation') is False,
+            'Rollout preview created or lacks an owner reservation observation')
+    new_identity = observation.get('owner_identity')
+    require(isinstance(new_identity, dict) and new_identity.get('host_uid') == old_node['uid'] and
+            new_identity.get('runner_sha256') == old_node['runner_sha256'],
+            'Fresh runner owner identity is unavailable')
+    require(new_identity['runner_sha256'] != old_identity['runner_sha256'],
+            'Old and new runner revisions are not distinct')
+    require(observation.get('ledger_scope_schema') == old_scope_schema and
+            observation.get('ledger_scope_sha256') == old_scope,
+            'Old and new runners do not prove the same native ledger scope')
+    return {
+        'schema': 'omc-parallel-rollout-plan/1',
+        'status': 'PREPARED_NOT_EXECUTED',
+        'old_run_id': old['run_id'], 'new_run_id': new_key,
+        'host_uid': old_node['uid'], 'owner_adapter': 'cluster-job',
+        'old_runner_sha256': old_identity['runner_sha256'],
+        'new_runner_sha256': new_identity['runner_sha256'],
+        'ledger_scope_schema': old_scope_schema, 'ledger_scope_sha256': old_scope,
+        'old_execution_binding_sha256': request['execution_binding_sha256'],
+        'new_execution_binding_sha256': candidate_binding,
+        'fresh_owner_admission': selected,
+        'reservation_created': False, 'execution_started': False,
+        'isolated_fixture_required': [
+            'OLD_ID_RECONCILE_AFTER_LOST_REPLY',
+            'NEW_ID_ADMISSION_UNDER_SHARED_OWNER_LOCK',
+            'DUPLICATE_EFFECT_RECEIPT_RECONCILIATION',
+        ],
+    }
 
 
 def workload_input(program, input_path):
@@ -853,6 +957,17 @@ def run(c, name, root, key, input_path=None, memory=None, on=None, prefer='auto'
             selected = next(r for r in decision['candidates'] if r['node']==host)
             value.update(memory_enforcement=selected['observation']['owner_state'],
                          reservation_semantics='OWNER_LOCK_AND_AGGREGATE_BUDGET')
+            # Future version rollouts can prove that both runner revisions use
+            # the same native request-key and reservation ledger.  Legacy
+            # records without this owner-provided identity remain unsupported.
+            scope = selected['observation'].get('ledger_scope_sha256')
+            if scope is not None:
+                scope_schema = selected['observation'].get('ledger_scope_schema')
+                require(scope_schema == 'omc-cluster-ledger-scope/1' and
+                        isinstance(scope, str) and SHA.fullmatch(scope),
+                        'Cluster ledger scope identity invalid')
+                value['owner_ledger_scope_schema'] = scope_schema
+                value['owner_ledger_scope_sha256'] = scope
         if n['adapter']=='systemd-edge':
             value.update(memory_enforcement='CGROUP_V1_AGGREGATE_RAM_PLUS_SWAP_CAP',reservation_semantics='OWNER_FLOCK_AND_FRESH_ADMISSION')
         if n['adapter'] in {'cluster-job','windows-job'}:
@@ -985,6 +1100,12 @@ def main(argv=None):
     compare = sub.add_parser('compare-plan', help='Observe eligible independent physical hosts for one registered program')
     compare.add_argument('name')
     compare.add_argument('--memory', type=size)
+    rollout = sub.add_parser('parallel-rollout-plan',
+                             help='Read-only D02 old/new runner fixture preparation on one native owner ledger')
+    rollout.add_argument('name', help='Registered new-runner program')
+    rollout.add_argument('--old-id', required=True, help='Existing old-runner START_INTENT or UNKNOWN run')
+    rollout.add_argument('--new-id', help='Unused ID reserved for the later isolated fixture')
+    rollout.add_argument('--memory', type=size)
     sub.add_parser('feedback-plan', help='Plan the fixed HOH feedback workload using verified route timings')
     feedback = sub.add_parser('verify-feedback', help='Recheck a saved HOH feedback browser run and its collected files')
     feedback.add_argument('id', help='Existing OMC launch run ID')
@@ -1067,6 +1188,13 @@ def main(argv=None):
         elif a.action == 'compare-plan':
             from .comparison_routes import comparison_routes
             value = comparison_routes(c, a.name, memory=a.memory)
+        elif a.action == 'parallel-rollout-plan':
+            old_directory = run_directory(state, a.old_id, create=False)
+            old = saved_run_record(old_directory)
+            if a.new_id is not None:
+                token(a.new_id)
+                require(not (state / a.new_id).exists(), 'New rollout run ID already exists')
+            value = parallel_rollout_plan(c, old, a.name, a.new_id, a.memory)
         elif a.action == 'feedback-plan':
             from .mobility_compare import plan_from_round_two
             value = plan_from_round_two(c, run_root=state)

@@ -267,14 +267,47 @@ def status(p, requested_disk=None):
     rows = active(p)
     reserved = sum(row['memory_bytes'] for row in rows)
     storage=disk_admission(p,requested_disk,sum(row.get('disk_bytes',p['max_run_bytes']) for row in rows))
+    try:
+        scope = ledger_scope(p)
+    except (OSError, ValueError):
+        # Status remains usable by older registration and normal admission
+        # callers.  Rollout preparation treats this missing proof as a block.
+        scope = None
     return {'schema': 'omc-cluster-status/1', 'stage_accepts_expected_bytes': True, 'disk_request_version':1,
             'retained_refresh_version': RETAINED_REFRESH_VERSION,
-            'max_run_bytes':p['max_run_bytes'], **identity(p), 'observed_at_epoch': time.time(),
+            'max_run_bytes':p['max_run_bytes'],
+            **({'ledger_scope_schema':'omc-cluster-ledger-scope/1', 'ledger_scope_sha256':scope}
+               if scope is not None else {}), **identity(p), 'observed_at_epoch': time.time(),
             'available_bytes': memory_available(), 'active': len(rows), 'reserved_bytes': reserved,
             'room_bytes': max(0, p['aggregate_memory_bytes']-reserved),
             **storage, 'limits': {k:p[k] for k in
                 ('max_memory_bytes','aggregate_memory_bytes','reserve_bytes','max_parallel','cpu_cores','max_seconds')},
             'enforcement': 'SYSTEMD_CGROUP' if sys.platform == 'linux' else 'SAMPLED_PROCESS_GROUP_RSS'}
+
+
+def ledger_scope(p):
+    """Return a stable, non-path-bearing identity for this owner's run ledger.
+
+    A rollout compares this value across a retained old run and a fresh owner
+    observation.  The owner root itself stays local, while a changed root cannot
+    silently be treated as the same duplicate-prevention and reservation ledger.
+    """
+    root = Path(p['root'])
+    runs = root / 'runs'
+    require(root.is_absolute() and root.resolve() == root and root.is_dir(),
+            'Owner ledger root changed')
+    require(runs.is_dir() and not runs.is_symlink() and runs.resolve() == runs,
+            'Owner ledger runs namespace changed')
+    root_stat, runs_stat = root.stat(), runs.stat()
+    limit_names = ('max_parallel', 'aggregate_memory_bytes', 'reserve_bytes',
+                   'max_retained_bytes', 'disk_reserve_bytes', 'max_run_bytes')
+    limits = {key: p.get(key) for key in limit_names}
+    require(all(type(value) is int and value >= 0 for value in limits.values()),
+            'Owner ledger admission limits unavailable')
+    return digest({'schema': 'omc-cluster-ledger-scope/1', 'host_uid': p['host_uid'],
+                   'root': {'device': root_stat.st_dev, 'inode': root_stat.st_ino},
+                   'runs': {'device': runs_stat.st_dev, 'inode': runs_stat.st_ino},
+                   'admission_limits': limits})
 
 
 def key(value):

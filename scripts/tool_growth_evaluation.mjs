@@ -12,6 +12,7 @@ import { isAbsolute, relative, resolve, join } from 'node:path';
 import { parseArgs } from 'node:util';
 
 const PLAN_SCHEMA = 'omc-d06-four-condition-plan/1';
+const ORDERED_PLAN_SCHEMA = 'omc-d06-four-condition-plan/2';
 const TRIALS_SCHEMA = 'omc-d06-four-condition-trials/1';
 const REPORT_SCHEMA = 'omc-d06-four-condition-report/1';
 const MAX_TRIALS = 32;
@@ -58,8 +59,10 @@ const directEvidenceFile = (root, runId) => {
 export function digest(value) { return sha(Buffer.from(canonical(value))); }
 
 export function validatePlan(plan) {
-  exact(plan, ['acceptance', 'budget', 'conditions', 'model', 'schema', 'workload']);
-  assert.equal(plan.schema, PLAN_SCHEMA, 'Unknown plan schema');
+  const ordered = plan?.schema === ORDERED_PLAN_SCHEMA;
+  assert(ordered || plan?.schema === PLAN_SCHEMA, 'Unknown plan schema');
+  exact(plan, ['acceptance', 'budget', 'conditions', 'model', 'schema', 'workload',
+    ...(ordered ? ['trialOrder', 'enabledToolIds'] : [])]);
   exact(plan.workload, ['hiddenEvaluationCommitment', 'inputSha256', 'programId', 'revision', 'taskSetSha256', 'uid']);
   assert(id(plan.workload.uid) && id(plan.workload.programId) && hex(plan.workload.inputSha256) &&
     hex(plan.workload.revision) && hex(plan.workload.taskSetSha256) &&
@@ -84,13 +87,43 @@ export function validatePlan(plan) {
       'Condition does not match its fixed factor levels');
     seen.add(condition.id);
   }
+  if (ordered) {
+    assert(Array.isArray(plan.enabledToolIds) && plan.enabledToolIds.length > 0 &&
+      plan.enabledToolIds.every(id) && new Set(plan.enabledToolIds).size === plan.enabledToolIds.length,
+    'Expected a distinct, nonempty visible tool list');
+    assert(Array.isArray(plan.trialOrder) && plan.trialOrder.length === plan.budget.trialsPerCondition * seen.size,
+      'Trial order must cover the fixed budget');
+    for (const condition of seen) {
+      assert.equal(plan.trialOrder.filter(value => value === condition).length, plan.budget.trialsPerCondition,
+        'Trial order must cover each condition');
+    }
+  }
   return plan;
+}
+
+// Rotate the first condition across rounds. Owners can also supply their own fixed order in a v2 plan.
+export function preparePlan(plan, enabledToolIds) {
+  validatePlan(plan);
+  assert.equal(plan.schema, PLAN_SCHEMA, 'Prepare expects a version 1 plan');
+  const ids = plan.conditions.map(condition => condition.id);
+  const trialOrder = [];
+  for (let round = 0; round < plan.budget.trialsPerCondition; round++) {
+    for (let slot = 0; slot < ids.length; slot++) trialOrder.push(ids[(round + slot) % ids.length]);
+  }
+  return validatePlan({ ...plan, schema: ORDERED_PLAN_SCHEMA, trialOrder, enabledToolIds });
 }
 
 function validateTrial(trial, plan, conditionIds) {
   exact(trial, ['attempt', 'conditionId', 'execution', 'model', 'outcome', 'sequence', 'status', 'tokenUsage', 'workload']);
   positive(trial.attempt, 'attempt'); assert(conditionIds.has(trial.conditionId), 'Unknown condition');
   positive(trial.sequence, 'trial sequence');
+  assert(trial.attempt <= plan.budget.trialsPerCondition &&
+    trial.sequence <= plan.conditions.length * plan.budget.trialsPerCondition, 'Trial outside the fixed budget');
+  if (plan.schema === ORDERED_PLAN_SCHEMA) {
+    assert.equal(plan.trialOrder[trial.sequence - 1], trial.conditionId, 'Trial differs from its registered position');
+    const occurrence = plan.trialOrder.slice(0, trial.sequence).filter(condition => condition === trial.conditionId).length;
+    assert.equal(trial.attempt, occurrence, 'Attempt differs from its registered position');
+  }
   assert(['SUCCEEDED', 'FAILED', 'UNKNOWN'].includes(trial.status), 'Unknown trial status');
   exact(trial.model, ['id', 'revision', 'tokenBudget']);
   assert.deepEqual(trial.model, plan.model, 'Model or token budget drift');
@@ -226,11 +259,24 @@ export async function materialize(plan, evidence, { runsRoot, toolStore = null, 
         run.record?.tail?.receipt?.readSet?.some(reference => reference?.atomUid === toolAtoms.get(toolId)),
       'Tool reuse receipt unavailable');
     }
+    let modelOutputSha256;
     if (canVerifyModel) {
       const model = await boundedJson(directEvidenceFile(modelEvidenceRoot, runId));
       assert.equal(sha(model.raw), trial.execution.modelUsageReceiptSha256, 'Model usage receipt changed');
-      exact(model.value, ['executionBindingSha256', 'model', 'outputSha256', 'ownerReceiptSha256', 'runId', 'schema', 'tokenUsage', 'workload']);
-      assert.equal(model.value.schema, 'omc-d06-model-usage-receipt/1', 'Unknown model usage receipt');
+      const ordered = plan.schema === ORDERED_PLAN_SCHEMA;
+      exact(model.value, ['executionBindingSha256', 'model', 'outputSha256', 'ownerReceiptSha256', 'runId', 'schema', 'tokenUsage', 'workload',
+        ...(ordered ? ['planSha256', 'sequence', 'visibleToolIds'] : [])]);
+      assert.equal(model.value.schema, 'omc-d06-model-usage-receipt/' + (ordered ? '2' : '1'), 'Unknown model usage receipt');
+      assert(hex(model.value.outputSha256), 'Invalid model output digest');
+      modelOutputSha256 = model.value.outputSha256;
+      if (ordered) {
+        assert.equal(model.value.planSha256, evidence.planSha256, 'Model ran under a different plan');
+        assert.equal(model.value.sequence, trial.sequence, 'Model receipt trial position differs');
+        const expectedTools = expectedCondition.get(trial.conditionId).toolsEnabled ? plan.enabledToolIds : [];
+        assert.deepEqual(model.value.visibleToolIds, expectedTools, 'Visible tool menu differs from the plan');
+        if (trial.execution.toolEvidence) assert(trial.execution.toolEvidence.toolIds.every(tool => expectedTools.includes(tool)),
+          'Used tool is outside the registered menu');
+      }
       assert.equal(model.value.runId, runId, 'Model receipt run differs');
       assert.equal(model.value.executionBindingSha256, trial.execution.executionBindingSha256, 'Model receipt binding differs');
       assert.equal(model.value.ownerReceiptSha256, trial.execution.ownerReceiptSha256, 'Model receipt owner differs');
@@ -248,10 +294,8 @@ export async function materialize(plan, evidence, { runsRoot, toolStore = null, 
       assert.deepEqual(evaluator.value.workload, plan.workload, 'Hidden evaluator workload differs');
       assert.equal(evaluator.value.evaluatorSha256, plan.acceptance.evaluatorSha256, 'Hidden evaluator identity differs');
       assert.equal(evaluator.value.value, trial.outcome.value, 'Hidden evaluator result differs');
-      if (canVerifyModel) {
-        const model = await boundedJson(directEvidenceFile(modelEvidenceRoot, runId));
-        assert.equal(evaluator.value.modelOutputSha256, model.value.outputSha256, 'Evaluator did not score this model output');
-      }
+      assert(hex(evaluator.value.modelOutputSha256), 'Invalid evaluated output digest');
+      if (canVerifyModel) assert.equal(evaluator.value.modelOutputSha256, modelOutputSha256, 'Evaluator did not score this model output');
     }
     boundTrials.push(trial);
   }
@@ -263,9 +307,19 @@ async function read(path) { return (await boundedJson(path)).value; }
 export async function main(argv = process.argv.slice(2)) {
   const { values, positionals } = parseArgs({ args: argv, allowPositionals: true, options: {
     plan: { type: 'string' }, trials: { type: 'string' }, 'runs-root': { type: 'string' }, 'tool-store': { type: 'string' },
+    'tool-id': { type: 'string', multiple: true },
     'model-evidence-root': { type: 'string' }, 'evaluator-evidence-root': { type: 'string' }, help: { type: 'boolean' },
   } });
-  if (values.help) { console.log('node scripts/tool_growth_evaluation.mjs evaluate --plan PLAN.json --trials TRIALS.json [--runs-root RUNS --tool-store STORE --model-evidence-root MODEL --evaluator-evidence-root EVALUATOR]'); return 0; }
+  if (values.help) {
+    console.log('tool-evaluation prepare --plan V1_PLAN.json --tool-id TOOL [--tool-id TOOL ...]\ntool-evaluation evaluate --plan PLAN.json --trials TRIALS.json [--runs-root RUNS --tool-store STORE --model-evidence-root MODEL --evaluator-evidence-root EVALUATOR]');
+    return 0;
+  }
+  if (positionals.length === 1 && positionals[0] === 'prepare') {
+    assert(values.plan && Object.keys(values).every(key => ['plan', 'tool-id'].includes(key)), 'Prepare takes a plan and its visible tools');
+    console.log(JSON.stringify(preparePlan(await read(values.plan), values['tool-id']), null, 2));
+    return 0;
+  }
+  assert(!values['tool-id'], 'Set the visible tools when preparing the plan');
   assert.deepEqual(positionals, ['evaluate']); assert(values.plan && values.trials, 'Plan and trials are required');
   const plan = await read(values.plan), evidence = await read(values.trials);
   const report = values['runs-root'] ? await materialize(plan, evidence, { runsRoot: values['runs-root'], toolStore: values['tool-store'],

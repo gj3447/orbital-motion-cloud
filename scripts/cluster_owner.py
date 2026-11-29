@@ -282,10 +282,17 @@ def observation(n):
             raise AdmissionBlocked('Retained owner storage budget', {'retained_storage': retained})
         disk['retained_storage'] = retained
     require(not blockers,'OWNER_DISK_ADMISSION: '+', '.join(blockers))
+    ledger_scope, ledger_schema = value.get('ledger_scope_sha256'), value.get('ledger_scope_schema')
+    if ledger_scope is not None or ledger_schema is not None:
+        require(ledger_schema == 'omc-cluster-ledger-scope/1' and
+                isinstance(ledger_scope, str) and re.fullmatch(r'[a-f0-9]{64}', ledger_scope),
+                'Cluster ledger scope identity invalid')
     return {**disk,'at':value['observed_at_epoch'],'ttl':30,'available_bytes':value['available_bytes'],
             'owner_reserve_bytes':value['limits']['reserve_bytes'],'owner_room_bytes':value['room_bytes'],
             'owner_state':value['enforcement'],'reservation':False,
-            'owner_identity':{k:value[k] for k in ('host_uid','policy_sha256','runner_sha256','python_sha256')}}
+            'owner_identity':{k:value[k] for k in ('host_uid','policy_sha256','runner_sha256','python_sha256')},
+            **({'ledger_scope_schema': ledger_schema, 'ledger_scope_sha256': ledger_scope}
+               if ledger_scope is not None else {})}
 
 
 def pin(n, argv, cwd):
