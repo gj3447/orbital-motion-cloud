@@ -37,6 +37,8 @@ DEFAULT = ROOT / '.local/launch/catalog.json'
 GIB = 1024**3
 MAX_TIMING_RUNS = 32
 DISPATCH_TIMING_SCHEMA = 'omc-launch-dispatch-timing/1'
+RUN_TICKET_SCHEMA = 'omc-launch-ticket/1'
+MAX_PLAN_BYTES = 1024**2
 NAME = re.compile(r'[a-zA-Z0-9][a-zA-Z0-9_.-]{0,63}\Z')
 SHA = re.compile(r'[a-f0-9]{64}\Z')
 SSH = ['ssh', '-T', '-o', 'BatchMode=yes', '-o', 'StrictHostKeyChecking=yes',
@@ -609,6 +611,67 @@ def execution_binding(c,name,on=None):
                    'program':p,'nodes':nodes})
 
 
+def run_ticket(c, name, host, memory, input_sha256, input_present, expected_stdout_sha256):
+    program = c['programs'][name]
+    node = c['nodes'][host]
+    intent = {'schema': RUN_TICKET_SCHEMA, 'program': name, 'program_sha256': digest(program),
+              'node': host, 'host_uid': node['uid'], 'adapter': node['adapter'],
+              'execution_binding_sha256': execution_binding(c, name, host), 'memory_bytes': memory,
+              'input_sha256': input_sha256, 'input_present': input_present,
+              'expected_stdout_sha256': expected_stdout_sha256}
+    return {**intent, 'sha256': digest(intent)}
+
+
+def load_plan_ticket(path):
+    require(path.is_file() and not path.is_symlink(), 'Plan file must be a regular non-symlink file')
+    with path.open('rb') as source:
+        raw = source.read(MAX_PLAN_BYTES + 1)
+    require(len(raw) <= MAX_PLAN_BYTES, 'Plan file exceeds 1 MiB')
+    value = json.loads(raw)
+    require(isinstance(value, dict) and value.get('schema') == 'omc-program-plan/1',
+            'Saved launch plan required')
+    ticket = value.get('run_ticket')
+    require(isinstance(ticket, dict) and value.get('status') == 'READY', 'Ready plan run ticket required')
+    require(value.get('program') == ticket.get('program') and value.get('selected') == ticket.get('node')
+            and value.get('memory_bytes') == ticket.get('memory_bytes')
+            and value.get('expected_stdout_sha256') == ticket.get('expected_stdout_sha256'),
+            'Saved plan header differs from its run ticket')
+    return ticket
+
+
+def bind_plan_ticket(c, name, ticket, input_path, memory, on, prefer, timing_runs,
+                     expected_input_sha256, expected_stdout_sha256):
+    require(isinstance(ticket, dict) and ticket.get('schema') == RUN_TICKET_SCHEMA,
+            'Invalid plan run ticket')
+    host = token(ticket.get('node'))
+    program = c['programs'].get(name)
+    require(program is not None and program['kind'] == 'batch'
+            and host in program['profiles'] and host in c['nodes'],
+            'Plan ticket program or route is no longer registered')
+    require(on is None or on == host, 'Plan ticket node differs from --on')
+    # The plan is caller-supplied data. Crossing the authority boundary still
+    # requires the same explicit execution option as an ordinary run.
+    require(c['nodes'][host]['authority'] == 'Dimension Walker' or on == host,
+            'Plan ticket for another authority requires explicit --on')
+    require(prefer == 'auto' and not timing_runs, '--from-plan already fixes placement')
+    ticket_memory = ticket.get('memory_bytes')
+    require(type(ticket_memory) is int and 128*1024**2 <= ticket_memory <= 128*GIB, 'Plan ticket memory out of range')
+    require(memory is None or memory == ticket_memory, 'Plan ticket memory differs from --memory')
+    require(type(ticket.get('input_present')) is bool and ticket['input_present'] == (input_path is not None),
+            'Plan ticket input presence differs from --input')
+    input_hash = ticket.get('input_sha256')
+    stdout_hash = ticket.get('expected_stdout_sha256')
+    require(isinstance(input_hash, str) and SHA.fullmatch(input_hash), 'Invalid input hash in plan ticket')
+    require(stdout_hash is None or isinstance(stdout_hash, str) and SHA.fullmatch(stdout_hash),
+            'Invalid stdout hash in plan ticket')
+    require(expected_input_sha256 is None or expected_input_sha256 == input_hash, 'Plan ticket input hash differs')
+    require(expected_stdout_sha256 is None or expected_stdout_sha256 == stdout_hash,
+            'Plan ticket stdout hash differs from --expected-stdout-sha256')
+    require(ticket == run_ticket(c, name, host, ticket_memory, input_hash, input_path is not None, stdout_hash),
+            'Plan ticket differs from the current program or execution binding')
+    return host, ticket_memory, input_hash, stdout_hash
+
+
 def same_intent(previous,current):
     if previous.get('binding_schema')=='omc-launch-intent/2':
         return {k:v for k,v in previous.items() if k!='catalog_sha256'}=={
@@ -861,12 +924,16 @@ def plan_with_timing(c, name, root, timing_runs, input_path=None, memory=None, o
     describe_observer(c, decision, Path(root).parent)
     if expected_stdout_sha256 is not None:
         decision['expected_stdout_sha256'] = expected_stdout_sha256
-    if not ids:
-        return decision
-    from .launch_timing import choose
-    return choose(c, name, decision, records, input_sha256=sha(data),
-                  input_present=input_path is not None, now=time.time(),
-                  expected_stdout_sha256=expected_stdout_sha256)
+    input_sha256 = sha(data)
+    if ids:
+        from .launch_timing import choose
+        decision = choose(c, name, decision, records, input_sha256=input_sha256,
+                          input_present=input_path is not None, now=time.time(),
+                          expected_stdout_sha256=expected_stdout_sha256)
+    if decision['status'] == 'READY' and decision['selected']:
+        decision['run_ticket'] = run_ticket(c, name, decision['selected'], decision['memory_bytes'],
+                                            input_sha256, input_path is not None, expected_stdout_sha256)
+    return decision
 
 
 def fresh_dispatch_result(adapter, result, sent_at, observed_at, elapsed):
@@ -888,7 +955,11 @@ def fresh_dispatch_result(adapter, result, sent_at, observed_at, elapsed):
 
 
 def run(c, name, root, key, input_path=None, memory=None, on=None, prefer='auto', planner=plan, executor=execute,
-        expected_input_sha256=None, *, timing_runs=(), expected_stdout_sha256=None):
+        expected_input_sha256=None, *, timing_runs=(), expected_stdout_sha256=None, plan_ticket=None):
+    if plan_ticket is not None:
+        on, memory, expected_input_sha256, expected_stdout_sha256 = bind_plan_ticket(
+            c, name, plan_ticket, input_path, memory, on, prefer, timing_runs,
+            expected_input_sha256, expected_stdout_sha256)
     ids = timing_ids(timing_runs, on, prefer)
     require(key not in ids, 'A run cannot use itself as timing evidence')
     directory=run_directory(root,key);root=directory.parent
@@ -910,6 +981,8 @@ def run(c, name, root, key, input_path=None, memory=None, on=None, prefer='auto'
             request['timing_run_ids'] = ids
         if expected_stdout_sha256 is not None:
             request['expected_stdout_sha256'] = expected_stdout_sha256
+        if plan_ticket is not None:
+            request['plan_ticket_sha256'] = plan_ticket['sha256']
         record = directory / 'run.json'
         refusals=[]
         if record.exists():
@@ -940,6 +1013,10 @@ def run(c, name, root, key, input_path=None, memory=None, on=None, prefer='auto'
         value = {'schema': 'omc-program-run/1', 'run_id': key, 'request': request, 'plan': decision,
                  'status': decision['status'], 'updated_at': time.time(),
                  'lifecycle': lifecycle_trace(input_elapsed, bool(input_path), request['input_sha256'])}
+        if plan_ticket is not None:
+            value['consumed_plan_ticket'] = plan_ticket
+            require(not decision['selected'] or decision['status'] == 'READY' and decision['selected'] == on,
+                    'Plan ticket route was not preserved')
         if refusals:value['prestart_refusals']=refusals
         if not decision['selected']:
             atomic(record, value); return value
@@ -1097,6 +1174,8 @@ def main(argv=None):
         if name == 'run':
             cmd.add_argument('--id', default=None)
             cmd.add_argument('--wait-seconds', type=int, default=0)
+            cmd.add_argument('--from-plan', type=Path, metavar='FILE',
+                             help='Use the run ticket from a saved READY launch plan')
     compare = sub.add_parser('compare-plan', help='Observe eligible independent physical hosts for one registered program')
     compare.add_argument('name')
     compare.add_argument('--memory', type=size)
@@ -1250,6 +1329,8 @@ def main(argv=None):
         elif a.action == 'connect': value = connect(c, a.name)
         else:
             require(0 <= a.wait_seconds <= 3600, 'Wait bound is 0..3600 seconds')
+            saved_plan = getattr(a, 'from_plan', None)
+            ticket = load_plan_ticket(saved_plan) if saved_plan is not None else None
             key = a.id or uuid.uuid4().hex
             print('OMC run: ' + key, file=sys.stderr, flush=True)
             if a.action == 'exec':
@@ -1265,7 +1346,8 @@ def main(argv=None):
             while True:
                 value = run(c, a.name, state, key, a.input, a.memory, a.on, a.prefer,
                             timing_runs=getattr(a, 'timing_run', ()),
-                            expected_stdout_sha256=getattr(a, 'expected_stdout_sha256', None))
+                            expected_stdout_sha256=getattr(a, 'expected_stdout_sha256', None),
+                            **({'plan_ticket': ticket} if ticket is not None else {}))
                 if value['status'] != 'WAITING' or time.monotonic() + 30 > deadline: break
                 time.sleep(30)
                 if a.action != 'exec': c = validate(load(a.catalog))
