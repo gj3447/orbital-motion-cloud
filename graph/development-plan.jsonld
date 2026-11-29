@@ -1156,7 +1156,12 @@
     "tests/test_program_launch.py",
     "scripts/launch_timing.py",
     "scripts/mobility_compare.py",
-    "tests/test_launch_timing.py"
+    "tests/test_launch_timing.py",
+    "scripts/chu_ci.py",
+    "scripts/chu_phase_evidence.py",
+    "scripts/chu_timing.py",
+    "tests/test_chu_phase_evidence.py",
+    "tests/test_chu_timing.py"
    ],
    "completion": "일반 등록 batch마다 archive stage, 검증, 결과 회수의 단계별 시작·종료와 실패를 판본·입력·경로에 결속해 기록하고, 다음 선택·효능 측정이 해당 기록을 구분하여 읽는다.",
    "evidence": [
@@ -1164,7 +1169,8 @@
     "urn:omc:development-plan:source:selection-doc",
     "urn:omc:development-plan:source:tgf-rebalancing-evaluation",
     "urn:omc:development-plan:source:obs-d03-windows-20261126",
-    "urn:omc:development-plan:source:d03-worker-scoped-phase-medians-20261129"
+    "urn:omc:development-plan:source:d03-worker-scoped-phase-medians-20261129",
+    "urn:omc:development-plan:source:d03-chu-dgx-two-measurements-20261129"
    ],
    "attributedTo": "urn:omc:agent:codex"
   },
@@ -2208,9 +2214,10 @@
     "urn:omc:development-plan:source:mobility-doc",
     "urn:omc:development-plan:source:tgf-executor-rollout",
     "urn:omc:development-plan:source:obs-d03-lifecycle-20261126",
-    "urn:omc:development-plan:source:obs-d03-windows-20261126"
+    "urn:omc:development-plan:source:obs-d03-windows-20261126",
+    "urn:omc:development-plan:source:d03-chu-dgx-two-measurements-20261129"
    ],
-   "detail": "일반 등록 batch는 dispatch부터 adapter 반환까지의 시간만 재사용한다. archive stage, 검증, 결과 회수의 단계 결속과 실패 관측은 아직 일반화되지 않았다.",
+   "detail": "DGX의 CHU 외부 단계와 후속 비용 예측은 실측을 확보했다. 고정 HOH dev-01 경로는 승인된 새 시도의 verifier·collector 성공과 원래 lease 반납을 시간 예측에 연결해야 한다.",
    "attributedTo": "urn:omc:agent:codex"
   },
   {
@@ -2434,15 +2441,16 @@
    "diagnoses": "urn:omc:development-plan:blocker:phase-coverage",
    "basisKind": "EVIDENCE_GAP",
    "timeScope": "AS_OF_RECORD",
-   "asOf": "2026-11-26",
+   "asOf": "2026-11-29",
    "affectedOperation": "일반 등록 batch의 stage·검증·결과 회수 시간 반영",
-   "symptom": "일반 stdout 검증 작업은 실제 다음 계획이 검증된 전체 구간을 읽었다. 외부 archive를 미리 전송하거나 별도 검증·회수 프로세스를 쓰는 일반 작업은 구간별 인계 증거가 더 필요하다.",
-   "nextCheck": "일반 작업에서 단계별 시작·종료·실패를 요청·시도·결과와 결속하고, 판본이 달라진 고정 예측은 HOLD로 유지하는 검사를 실행한다.",
+   "symptom": "DGX CHU의 서로 다른 두 검증 실행과 후속 비용 계획이 일치한다. dev-01의 고정 HOH 두 시도는 실패했고 예측 가능한 성공 표본은 0건이다.",
+   "nextCheck": "HOH 마감 판본 채택 및 새 고정 예산으로 verifier·collector가 성공한 두 영수증이 생기면 해당 scratch 계획에서 같은 작업기와 archive의 시간 예측을 조회한다.",
    "clearWhen": "같은 실행 ID에서 stage·검증·회수의 누락·실패·겹침이 구분되어 다음 선택이 필요한 단계만 읽는다.",
    "evidence": [
     "urn:omc:development-plan:source:mobility-doc",
     "urn:omc:development-plan:source:obs-d03-lifecycle-20261126",
-    "urn:omc:development-plan:source:obs-d03-windows-20261126"
+    "urn:omc:development-plan:source:obs-d03-windows-20261126",
+    "urn:omc:development-plan:source:d03-chu-dgx-two-measurements-20261129"
    ],
    "attributedTo": "urn:omc:agent:codex"
   },
@@ -2577,14 +2585,15 @@
    "observes": "urn:omc:development-plan:d03",
    "progress": "PARTIAL",
    "observedOn": "2026-11-29",
-   "summary": "일반 sha256-stdin 작업의 출력 검증·회수를 포함한 두 표본의 중앙값을 실제 세 번째 Windows 작업 계획이 사용했고, 종료·동일 ID replay·reconcile을 확인했다. 고정 HOH campaign의 현재 성공 verifier·collector 표본은 0이며, EOF와 stage-cap timeout을 성공 단계 시간으로 수용하지 않는다. 일반 외부 archive와 비동기 verifier 인계는 부분 구현이다.",
+   "summary": "Windows 고정 stdout 작업에서는 후속 실행의 계획이 두 실측을 사용했다. 별도로 CHU 고정 커밋의 DGX 검증 두 회에서 전송·검증·회수 영수증과 두 파일을 대조했고 후속 계획이 같은 입력의 전체 시간 중앙값 43.1192025초를 사용했다. dev-01 고정 HOH의 성공 표본은 0건이다. D02 기준 작업의 완료 시간·신뢰도·이동 비용을 다음 선택에 반영하는 전체 판정은 열려 있다.",
    "evidence": [
     "urn:omc:development-plan:source:mobility-doc",
     "urn:omc:development-plan:source:obs-d03-lifecycle-20261126",
     "urn:omc:development-plan:source:obs-d03-windows-20261126",
     "urn:omc:development-plan:source:d01-fixed-campaign-outcomes-20261129",
     "urn:omc:development-plan:source:d03-collector-bytes-recheck-20261129",
-    "urn:omc:development-plan:source:d03-worker-scoped-phase-medians-20261129"
+    "urn:omc:development-plan:source:d03-worker-scoped-phase-medians-20261129",
+    "urn:omc:development-plan:source:d03-chu-dgx-two-measurements-20261129"
    ],
    "blockedBy": [],
    "verificationGaps": [
@@ -2982,9 +2991,10 @@
    "addresses": [
     "urn:omc:development-plan:blocker:phase-coverage"
    ],
-   "goalStep": "urn:omc:development-plan:resolution-step:d03-attested-async-run",
+   "goalStep": "urn:omc:development-plan:resolution-step:d03-hoh-scratch-next-plan",
    "evidence": [
-    "urn:omc:development-plan:source:obs-d03-lifecycle-20261126"
+    "urn:omc:development-plan:source:obs-d03-lifecycle-20261126",
+    "urn:omc:development-plan:source:d03-chu-dgx-two-measurements-20261129"
    ],
    "attributedTo": "urn:omc:agent:codex"
   },
@@ -3352,7 +3362,7 @@
     "urn:omc:development-plan:resolution-step:d03-two-eligible-attempts"
    ],
    "stepKind": "TECHNICAL",
-   "stepState": "WAITING_RESOURCE",
+   "stepState": "VERIFIED",
    "completion": "후속 launch plan이 적격 두 표본의 조정자 경과 시간 중앙값을 estimated_external_phase_seconds로 읽고 어떤 표본을 사용했는지 확인한다. 두 표본이 없으면 INSUFFICIENT_SAMPLES로 남긴다.",
    "evidence": [
     "urn:omc:development-plan:source:obs-d03-lifecycle-20261126",
@@ -3361,9 +3371,11 @@
     "urn:omc:development-plan:source:async-scratch-plan-consumer-20261129",
     "urn:omc:development-plan:source:coexist-mac-ci-20261129",
     "urn:omc:development-plan:source:dev01-offline-browser-and-admission-20261129",
-    "urn:omc:development-plan:source:d03-worker-scoped-phase-medians-20261129"
+    "urn:omc:development-plan:source:d03-worker-scoped-phase-medians-20261129",
+    "urn:omc:development-plan:source:d03-chu-dgx-two-measurements-20261129"
    ],
-   "attributedTo": "urn:omc:agent:codex"
+   "attributedTo": "urn:omc:agent:codex",
+   "proof": "urn:omc:development-plan:source:d03-chu-dgx-two-measurements-20261129"
   },
   {
    "id": "urn:omc:development-plan:resolution-step:d04-worker-pin",
@@ -4717,15 +4729,17 @@
     "urn:omc:development-plan:resolution-step:d03-async-contract"
    ],
    "stepKind": "TECHNICAL",
-   "stepState": "WAITING_RESOURCE",
+   "stepState": "VERIFIED",
    "completion": "동일 프로그램·작업기·archive·물리 경로에서 서로 다른 두 시도의 입력, archive 전달, verifier, collector와 반환 증거를 대조한다. 같은 ID 재조회, 미완료 단계, 실패 실행은 표본에서 제외한다.",
    "evidence": [
     "urn:omc:development-plan:source:async-scratch-plan-consumer-20261129",
     "urn:omc:development-plan:source:d01-fixed-campaign-outcomes-20261129",
     "urn:omc:development-plan:source:d03-collector-bytes-recheck-20261129",
-    "urn:omc:development-plan:source:d03-worker-scoped-phase-medians-20261129"
+    "urn:omc:development-plan:source:d03-worker-scoped-phase-medians-20261129",
+    "urn:omc:development-plan:source:d03-chu-dgx-two-measurements-20261129"
    ],
-   "attributedTo": "urn:omc:agent:codex"
+   "attributedTo": "urn:omc:agent:codex",
+   "proof": "urn:omc:development-plan:source:d03-chu-dgx-two-measurements-20261129"
   },
   {
    "id": "urn:omc:development-plan:resolution-step:d08-publication-decision",
@@ -5017,6 +5031,38 @@
    "locator": "OMC c6a8404 및 .local/ops/dev-loop-20261129/d03-deadline-worker-pin-plan.json",
    "command": "cli.py launch plan hoh-feedback-browser --on dev-01 --memory 3G --input PREVIEW --scratch-timing-run FIRST --scratch-timing-run SECOND",
    "result": "적격인 같은 집합의 archive stage·검증·회수 시간과 단계 밖의 조정자 경과시간을 각각 중앙값으로 노출한다. 전체 시간은 실행별 전체 경과시간의 중앙값이다. 새 dev-01 프로필은 owner가 등록할 Git 작업기 판본을 확인하며 공유 checkout 작업기로 되돌아가지 않는다. 현재 새 규칙이 없어 실제 읽기 전용 계획은 HOLD_WORKER_PIN_UNAVAILABLE였고 시간 예측과 예약은 없었다. 실제 고정 두 시도는 FAILED이며 적격 표본은 0건이다."
+  },
+  {
+   "id": "urn:omc:development-plan:source:d03-chu-dgx-two-measurements-20261129",
+   "type": "SourceArtifact",
+   "label": "CHU 고정 커밋의 DGX 외부 단계 두 회와 후속 비용 계획",
+   "authority": "SECONDARY_AI",
+   "sourceKind": "LIVE_OBSERVATION",
+   "sourceStatus": "POINT_IN_TIME",
+   "observedOn": "2026-11-29",
+   "locator": "OMC 8bbb3dc · .local/chu-ci/d03-chu-dgx-20261129-{01,02}/record.json · .local/ops/dev-loop-20261129/d03-chu-{worker-readback,two-sample-next-plan,same-id-readback}.json",
+   "command": "cli.py launch plan chu-ci-check --on dgx --memory 4G --input .local/chu-ci/d03-chu-dgx-20261129-01/input.json --chu-timing-run d03-chu-dgx-20261129-01 --chu-timing-run d03-chu-dgx-20261129-02",
+   "result": "등록된 고정 커밋 CI 범위에서 CHU b41c83d078738f976af04737c6eadb452cfb48d2, archive 5b3106b9444468a86f0fb278a2909d048f84a4744998e1c0b3b3eaed0da40133, DGX 검증기 60b4d1a6…로 두 번 성공했다. 두 원래 native 영수증에 대응하는 chu-report.json 및 chu-evidence.ttl 바이트를 회수했다. 첫 회는 새 archive를 전송해 45.176382초, 두 번째는 저장된 archive를 재사용해 41.062023초였다. 같은 4 GiB 입력의 다음 계획은 두 ID를 읽어 전체 중앙값 43.1192025초와 단계별 중앙값(전송 0.774890초, 검증 39.826732초, 회수 2.517294초)을 반환했다. 예약은 없었다. 첫 ID를 다시 조회한 후 OMC·CHU 원장 바이트가 같았다."
+  },
+  {
+   "id": "urn:omc:development-plan:resolution-step:d03-hoh-scratch-next-plan",
+   "type": "ResolutionStep",
+   "label": "고정 HOH dev-01 작업의 후속 비용 계획 확인",
+   "authority": "SECONDARY_AI",
+   "assignedTo": "urn:omc:memory-plan:owner:omc",
+   "requiresStep": [
+    "urn:omc:development-plan:resolution-step:d03-attested-async-run",
+    "urn:omc:development-plan:resolution-step:d01-d05-new-campaign-readback"
+   ],
+   "stepKind": "TECHNICAL",
+   "stepState": "WAITING_RESOURCE",
+   "completion": "새 고정 HOH 캠페인에서 verifier·collector가 성공한 서로 다른 두 회의 반납 영수증을 대조하고 같은 작업기·archive·3 GiB 경로의 다음 계획이 두 ID와 비용을 읽는다.",
+   "evidence": [
+    "urn:omc:development-plan:source:d03-chu-dgx-two-measurements-20261129",
+    "urn:omc:development-plan:source:d01-fixed-campaign-outcomes-20261129",
+    "urn:omc:development-plan:source:d03-worker-scoped-phase-medians-20261129"
+   ],
+   "attributedTo": "urn:omc:agent:codex"
   }
  ]
 }

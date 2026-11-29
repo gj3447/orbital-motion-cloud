@@ -44,8 +44,10 @@ class DevelopmentRemainingTests(unittest.TestCase):
   self.assertEqual(dependent["readiness"], "WAITING_DEPENDENCY")
   self.assertTrue(dependent["unmet"])
   self.assertIn(plan.NS + "resolution-step:d04-worker-pin", value["groups"]["WAITING_OWNER"])
-  self.assertIn(plan.NS + "resolution-step:d03-two-eligible-attempts", value["groups"]["WAITING_RESOURCE"])
-  self.assertEqual(rows[plan.NS + "resolution-step:d03-attested-async-run"]["readiness"],
+  for step in ("d03-two-eligible-attempts", "d03-attested-async-run"):
+   self.assertNotIn(plan.NS + "resolution-step:" + step, rows)
+   self.assertEqual(plan.resolutions(self.model, "d03")["steps"][plan.NS + "resolution-step:" + step]["state"], "VERIFIED")
+  self.assertEqual(rows[plan.NS + "resolution-step:d03-hoh-scratch-next-plan"]["readiness"],
                    "WAITING_DEPENDENCY")
   ready_model = copy.deepcopy(self.model)
   next(node for node in ready_model["@graph"]
