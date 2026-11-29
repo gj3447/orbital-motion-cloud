@@ -69,6 +69,96 @@ def from_record(value,adapter,directory=None):
     return binding
 
 
+def legacy_cluster_wire_binding(value, directory):
+    """Recover one pre-binding cluster intent from its saved outbound wire bytes.
+
+    This is deliberately narrower than ``from_record``.  A legacy START_INTENT
+    can be recovered only when its original catalog snapshot, input, outbound
+    request, and locally saved native receipt all agree before a live owner
+    terminal receipt is checked by the caller.
+    """
+    require(value.get('native_request_binding') is None and not value.get('owner_receipt'),
+            'Modern or completed record cannot use legacy wire recovery')
+    require(not list(Path(directory).glob('native-request-*.json')),
+            'Persisted modern request binding prevents legacy wire recovery')
+    require(value.get('status') in {'START_INTENT', 'UNKNOWN'}, 'Legacy wire recovery requires an unresolved intent')
+    directory = Path(directory).absolute()
+    require(directory.is_dir() and not directory.is_symlink() and directory.resolve() == directory,
+            'Legacy run directory is invalid')
+    run_id = value.get('run_id')
+    request = value.get('request')
+    require(isinstance(run_id, str) and isinstance(request, dict) and
+            isinstance(request.get('input_sha256'), str) and isinstance(request.get('catalog_sha256'), str) and
+            isinstance(request.get('program'), str) and isinstance(request.get('program_sha256'), str),
+            'Original native request binding unavailable; inspect legacy request')
+    require('binding_schema' not in request and 'execution_binding_sha256' not in request,
+            'Modern request cannot use legacy wire recovery')
+    wire = directory / 'wire'
+    require(wire.is_dir() and not wire.is_symlink() and wire.resolve() == wire,
+            'Legacy wire directory is invalid')
+    input_path, request_path, receipt_path = directory / 'input', wire / 'request', wire / 'stdout'
+    for path, label, limit in ((input_path, 'Legacy input', 8 * 1024**2),
+                               (request_path, 'Legacy wire request', 64 * 1024),
+                               (receipt_path, 'Legacy wire receipt', 8 * 1024**2)):
+        require(path.is_file() and not path.is_symlink() and path.stat().st_size <= limit,
+                label + ' must be a bounded regular file')
+    input_raw = input_path.read_bytes()
+    require(hashlib.sha256(input_raw).hexdigest() == request['input_sha256'],
+            'Legacy input digest differs from the original intent')
+    try:
+        input_value = json.loads(input_raw)
+        wire_request = json.loads(request_path.read_bytes())
+        wire_receipt = json.loads(receipt_path.read_bytes())
+    except (UnicodeDecodeError, json.JSONDecodeError) as error:
+        raise ValueError('Legacy wire evidence is not JSON') from error
+    required = {'archive_sha256', 'revision', 'key', 'task', 'memory_bytes', 'timeout_seconds',
+                'input_sha256', 'policy_sha256', 'runner_sha256'}
+    require(isinstance(wire_request, dict) and set(wire_request) == required and
+            wire_request['key'] == run_id and wire_request['input_sha256'] == request['input_sha256'],
+            'Legacy wire request differs from the original intent')
+    require(isinstance(input_value, dict) and set(input_value) == {'archive_sha256', 'revision'} and
+            input_value['archive_sha256'] == wire_request['archive_sha256'] and
+            input_value['revision'] == wire_request['revision'],
+            'Legacy input differs from its wire request')
+    from . import program_launch as launch
+    catalog, _ = launch.load_catalog_snapshot(launch.snapshot_state_for_runs(directory.parent), request['catalog_sha256'])
+    program = catalog['programs'].get(request['program'])
+    node_name = value.get('node')
+    require(isinstance(program, dict) and node_name in catalog['nodes'] and node_name in program.get('profiles', {}) and
+            request['program_sha256'] == launch.digest(program) and request.get('on') == node_name,
+            'Legacy catalog does not bind the original program route')
+    profile = program['profiles'][node_name]
+    node = catalog['nodes'][node_name]
+    argv = profile.get('argv') if isinstance(profile, dict) else None
+    require(isinstance(argv, list) and len(argv) == 4 and argv[:3] == [node['python'], node['runner'], '--task'] and
+            wire_request['task'] == argv[3] and wire_request['memory_bytes'] == request.get('memory') == program['memory_bytes'] and
+            wire_request['timeout_seconds'] == program['timeout_seconds'],
+            'Legacy catalog profile differs from its wire request')
+    selected = next((row for row in value.get('plan', {}).get('candidates', []) if row.get('node') == node_name), {})
+    previous = selected.get('observation', {}).get('owner_identity', {})
+    identity = {key: node.get(key) for key in ('policy_sha256', 'runner_sha256', 'python_sha256')}
+    require(previous == {'host_uid': node['uid'], **identity} and
+            wire_request['policy_sha256'] == node['policy_sha256'] and wire_request['runner_sha256'] == node['runner_sha256'],
+            'Legacy catalog owner differs from the original execution identity')
+    binding = bind(node, wire_request, request['input_sha256'], 'cluster-job')
+    binding['output_limit'] = program['max_output_bytes']
+    require(isinstance(wire_receipt, dict) and wire_receipt.get('status') in {'SUCCEEDED', 'FAILED', 'CANCELLED'} and
+            wire_receipt.get('request_sha256') == binding['expected']['request_sha256'],
+            'Legacy wire receipt does not bind the outbound request')
+    verify(wire_receipt, binding)
+    return {**binding, 'legacy_wire_recovery': True, 'legacy_wire_receipt': wire_receipt}
+
+
+def verify_legacy_cluster_terminal(raw, binding):
+    """Require the live terminal receipt to agree with the saved wire receipt."""
+    if not binding.get('legacy_wire_recovery'):
+        return
+    previous = binding.get('legacy_wire_receipt')
+    require(isinstance(previous, dict), 'Legacy wire receipt is unavailable')
+    require(all(raw.get(key) == previous.get(key) for key in ('status', 'returncode', 'stdout', 'stderr')),
+            'Live native terminal receipt differs from the saved wire receipt')
+
+
 def verify(raw,binding):
     for key,expected in binding['expected'].items():
         require(raw.get(key)==expected,'Native request/result mismatch: '+key)

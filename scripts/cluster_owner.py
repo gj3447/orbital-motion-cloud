@@ -408,7 +408,7 @@ def execute(n,p,profile,key,memory,data,directory, *, rollout_scope_sha256=None)
             'transport_error':None,'owner_receipt':raw}
 
 
-def reconcile(n,value,directory):
+def reconcile(n,value,directory, *, persist_outputs=True):
     from .program_launch import require
     from . import owner_receipt
     raw=query(n,'show',value['run_id'])
@@ -417,11 +417,19 @@ def reconcile(n,value,directory):
     require(all(raw.get(k)==v for k,v in previous.items()),'Original execution owner changed')
     if raw['status'] not in {'SUCCEEDED','FAILED','CANCELLED'}:
         return {**value,'status':'UNKNOWN','owner_status':raw['status']}
-    limit=owner_receipt.verify(raw,owner_receipt.from_record(value,'cluster-job',directory))
+    modern = (value.get('native_request_binding') is not None or value.get('owner_receipt') or
+              'binding_schema' in value.get('request', {}) or 'execution_binding_sha256' in value.get('request', {}) or
+              any(Path(directory).glob('native-request-*.json')))
+    binding = (owner_receipt.from_record(value,'cluster-job',directory) if modern
+               else owner_receipt.legacy_cluster_wire_binding(value, directory))
+    limit=owner_receipt.verify(raw,binding)
+    owner_receipt.verify_legacy_cluster_terminal(raw, binding)
     outputs={name:raw.get(name,'') for name in ('stdout','stderr')}
     require(all(isinstance(text,str) and len(text.encode())<=limit for text in outputs.values()),'Cluster output bound')
     for name in ('stdout','stderr'):
-        (directory/name).write_text(outputs[name]);raw.pop(name,None);value[name]=str(directory/name)
+        if persist_outputs:
+            (directory/name).write_text(outputs[name]);value[name]=str(directory/name)
+        raw.pop(name,None)
     value.update(status='SUCCEEDED' if raw['status']=='SUCCEEDED' else 'FAILED',
                  returncode=0 if raw['status']=='SUCCEEDED' else (raw.get('returncode') or 125),
                  owner_receipt=raw,reconciled_at=time.time(),transport_error=None)
