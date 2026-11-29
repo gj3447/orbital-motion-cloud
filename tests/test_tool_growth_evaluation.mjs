@@ -30,6 +30,58 @@ const trial = (p, conditionId, attempt, status = 'SUCCEEDED', value = status ===
     toolEvidence: conditionId.endsWith('with-tools') ? { catalogSha256: hex('e'), requestId: `trial-${conditionId}-${attempt}`, runPayloadSha256: hex('f'), toolIds: ['fixed-tool'] } : null },
   outcome: { evaluatorSha256: hex('f'), evaluatorReceiptSha256: hex('e'), value } });
 
+const pythonPhysicalCatalog = (catalogRoot, firstParent, secondParent) => {
+  const source = [
+    'import json, sys',
+    'from pathlib import Path',
+    'from scripts import program_launch as launch',
+    'from tests.test_program_launch import catalog',
+    'root = Path(sys.argv[1]); value = catalog()',
+    "value['source_refs'] = ['유니코드 카탈로그']",
+    "value['nodes']['dev-01']['physical_host_uid'] = sys.argv[2]",
+    "value['nodes']['delltower']['physical_host_uid'] = sys.argv[3]",
+    'launch.validate(value)',
+    'digest = launch.digest(value)',
+    "(root / (digest + '.json')).write_bytes(launch.canonical(value) + b'\\n')",
+    "print(json.dumps({'digest': digest, 'program': launch.digest(value['programs']['hash']), 'automatic': launch.execution_binding(value, 'hash', None), 'fixed': launch.execution_binding(value, 'hash', 'delltower'), 'hosts': {'automatic': value['nodes']['dev-01']['uid'], 'fixed': value['nodes']['delltower']['uid']}}, separators=(',', ':')))"].join('\n');
+  const result = spawnSync('python3', ['-B', '-c', source, catalogRoot, firstParent, secondParent],
+    { cwd: new URL('../', import.meta.url), encoding: 'utf8' });
+  assert.equal(result.status, 0, result.stderr);
+  return JSON.parse(result.stdout);
+};
+
+const physicalFixture = async (directory, { firstParent = 'host:proxmox', secondParent = 'host:proxmox', stale = false, tamper = false } = {}) => {
+  const p = plan(), runs = join(directory, 'runs'), catalogs = join(directory, 'catalogs');
+  p.workload.programId = 'hash';
+  await Promise.all([mkdir(runs), mkdir(catalogs)]);
+  const catalog = pythonPhysicalCatalog(catalogs, firstParent, secondParent);
+  if (tamper) await writeFile(join(catalogs, catalog.digest + '.json'), Buffer.from('{"changed":true}\n'), { mode: 0o600 });
+  const rows = [trial(p, 'baseline-without-tools', 1), trial(p, 'rebalanced-without-tools', 1)];
+  for (const row of rows) {
+    const automatic = row.execution.placementMode === 'baseline';
+    const hostUid = automatic ? catalog.hosts.automatic : catalog.hosts.fixed;
+    row.execution.hostUid = hostUid;
+    row.execution.executionBindingSha256 = automatic ? catalog.automatic : catalog.fixed;
+    const ownerReceipt = { host_uid: hostUid, key: row.execution.runId, status: 'SUCCEEDED', started_at_epoch: stale ? 1031 : 1010 };
+    row.execution.ownerReceiptSha256 = digest(ownerReceipt);
+    const node = automatic ? 'dev-01' : 'delltower';
+    const record = { run_id: row.execution.runId, node, status: 'SUCCEEDED', execution_host_uid: hostUid,
+      request: { catalog_sha256: catalog.digest, program_sha256: null, execution_binding_sha256: row.execution.executionBindingSha256,
+        program: p.workload.programId, input_sha256: p.workload.inputSha256, on: automatic ? null : node },
+      plan: { candidates: [{ node, observation: { at: 1000, ttl: 30, reservation: false } }] }, owner_receipt: ownerReceipt };
+    const raw = Buffer.from(JSON.stringify(record));
+    row.execution.runRecordSha256 = sha256(raw);
+    const run = join(runs, row.execution.runId); await mkdir(run); await writeFile(join(run, 'run.json'), raw, { mode: 0o600 });
+  }
+  for (const row of rows) {
+    const path = join(runs, row.execution.runId, 'run.json');
+    const record = JSON.parse(await readFile(path)); record.request.program_sha256 = catalog.program;
+    const raw = Buffer.from(JSON.stringify(record)); row.execution.runRecordSha256 = sha256(raw);
+    await writeFile(path, raw, { mode: 0o600 });
+  }
+  return { plan: p, evidence: { schema: 'omc-d06-four-condition-trials/1', planSha256: digest(p), trials: rows }, runs, catalogs };
+};
+
 test('four-condition contract reaches analysis only with equal sealed evidence', () => {
   const p = plan(), trials = [];
   for (const condition of p.conditions) for (let attempt = 1; attempt <= 2; attempt += 1) trials.push(trial(p, condition.id, attempt));
@@ -62,6 +114,55 @@ test('materialization re-reads the OMC receipt and rejects a changed record', as
     assert(result.reasons.includes('MODEL_OWNER_USAGE_RECEIPT_REQUIRED'));
     record.status = 'FAILED'; await writeFile(join(run, 'run.json'), JSON.stringify(record));
     await assert.rejects(materialize(p, evidence, { runsRoot: runs }), /Run record bytes changed/);
+  } finally { await rm(directory, { recursive: true, force: true }); }
+});
+
+test('physical route helper distinguishes shared and distinct physical parents through native catalog bindings', async () => {
+  const directory = await mkdtemp(join(tmpdir(), 'omc-d06-physical-route-'));
+  try {
+    const same = await physicalFixture(directory);
+    const report = await materialize(same.plan, same.evidence, { runsRoot: same.runs, catalogRoot: same.catalogs });
+    assert.equal(report.physicalRouteEvidence.status, 'VERIFIED');
+    assert.equal(report.physicalRouteEvidence.comparison, 'SAME_PHYSICAL_PARENT');
+    assert(report.reasons.includes('DISTINCT_PHYSICAL_REBALANCED_ROUTE_REQUIRED'));
+    assert.deepEqual(report.physicalRouteEvidence.baselinePhysicalHosts, ['host:proxmox']);
+    assert.deepEqual(report.physicalRouteEvidence.rebalancedPhysicalHosts, ['host:proxmox']);
+
+    const other = await mkdtemp(join(tmpdir(), 'omc-d06-physical-distinct-'));
+    try {
+      const distinct = await physicalFixture(other, { secondParent: 'host:windows-metahumo' });
+      const route = await materialize(distinct.plan, distinct.evidence, { runsRoot: distinct.runs, catalogRoot: distinct.catalogs });
+      assert.equal(route.physicalRouteEvidence.comparison, 'DISTINCT_PHYSICAL_PARENTS');
+      assert(!route.reasons.includes('DISTINCT_PHYSICAL_REBALANCED_ROUTE_REQUIRED'));
+    } finally { await rm(other, { recursive: true, force: true }); }
+  } finally { await rm(directory, { recursive: true, force: true }); }
+});
+
+test('physical route helper marks stale or changed native evidence incomplete and CLI consumes catalog root', async () => {
+  const directory = await mkdtemp(join(tmpdir(), 'omc-d06-physical-unproven-'));
+  try {
+    const stale = await physicalFixture(directory, { stale: true });
+    const report = await materialize(stale.plan, stale.evidence, { runsRoot: stale.runs, catalogRoot: stale.catalogs });
+    assert.equal(report.physicalRouteEvidence.comparison, 'INCOMPLETE');
+    assert(report.physicalRouteEvidence.routes.every(route => route.status === 'PHYSICAL_OBSERVATION_STALE'));
+    assert(report.reasons.includes('DISTINCT_PHYSICAL_REBALANCED_ROUTE_REQUIRED'));
+
+    const planPath = join(directory, 'plan.json'), trialsPath = join(directory, 'trials.json');
+    await writeFile(planPath, JSON.stringify(stale.plan), { mode: 0o600 });
+    await writeFile(trialsPath, JSON.stringify(stale.evidence), { mode: 0o600 });
+    const cli = spawnSync(process.execPath, ['scripts/tool_growth_evaluation.mjs', 'evaluate', '--plan', planPath,
+      '--trials', trialsPath, '--runs-root', stale.runs, '--catalog-root', stale.catalogs],
+    { cwd: new URL('../', import.meta.url), encoding: 'utf8' });
+    assert.equal(cli.status, 0, cli.stderr);
+    assert.equal(JSON.parse(cli.stdout).physicalRouteEvidence.comparison, 'INCOMPLETE');
+
+    const changed = await mkdtemp(join(tmpdir(), 'omc-d06-physical-changed-'));
+    try {
+      const tampered = await physicalFixture(changed, { tamper: true });
+      const value = await materialize(tampered.plan, tampered.evidence, { runsRoot: tampered.runs, catalogRoot: tampered.catalogs });
+      assert.equal(value.physicalRouteEvidence.comparison, 'INCOMPLETE');
+      assert(value.physicalRouteEvidence.routes.every(route => route.status === 'CATALOG_SNAPSHOT_UNAVAILABLE'));
+    } finally { await rm(changed, { recursive: true, force: true }); }
   } finally { await rm(directory, { recursive: true, force: true }); }
 });
 

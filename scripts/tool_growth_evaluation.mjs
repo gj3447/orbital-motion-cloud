@@ -7,8 +7,10 @@
  */
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
+import { spawn } from 'node:child_process';
 import { lstat, readdir, readFile, realpath } from 'node:fs/promises';
 import { isAbsolute, relative, resolve, join } from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
 
 const PLAN_SCHEMA = 'omc-d06-four-condition-plan/1';
@@ -20,6 +22,7 @@ const WORKER_INPUT_SCHEMA = 'omc-d06-worker-input/1';
 const HOLDOUT_COMMITMENT_SCHEMA = 'omc-d06-holdout-commitment/1';
 const HOLDOUT_REVEAL_SCHEMA = 'omc-d06-holdout-reveal/1';
 const MAX_TRIALS = 32;
+const PHYSICAL_ROUTE_HELPER = fileURLToPath(new URL('./d06_physical_route_evidence.py', import.meta.url));
 const sha = value => createHash('sha256').update(value).digest('hex');
 const normalize = value => {
   if (Array.isArray(value)) return value.map(normalize);
@@ -60,6 +63,71 @@ const directEvidenceFile = (root, runId) => {
   const base = resolve(root), target = resolve(base, runId + '.json'), path = relative(base, target);
   assert(!isAbsolute(path) && path !== '..' && !path.startsWith('../'), 'Evidence path escapes its root');
   return target;
+};
+
+const physicalRouteEvidence = async (trials, runsRoot, catalogRoot) => {
+  if (catalogRoot === null) return Object.freeze({ schema: 'omc-d06-physical-route-evidence/1',
+    status: 'NOT_REQUESTED', comparison: 'NOT_EVALUATED', routes: [],
+    baselinePhysicalHosts: [], rebalancedPhysicalHosts: [] });
+  assert(typeof catalogRoot === 'string' && catalogRoot, 'Catalog snapshot root is required');
+  const request = { schema: 'omc-d06-physical-route-helper-request/1', trials: trials.map(trial => ({
+    runId: trial.execution.runId, runRecordSha256: trial.execution.runRecordSha256,
+    executionHostUid: trial.execution.hostUid, executionBindingSha256: trial.execution.executionBindingSha256,
+    programId: trial.workload.programId, inputSha256: trial.workload.inputSha256,
+    placementMode: trial.execution.placementMode, trialStatus: trial.status,
+  })) };
+  const raw = Buffer.from(JSON.stringify(request));
+  assert(raw.length <= 128 * 1024, 'Physical route request exceeds the bound');
+  const result = await new Promise((resolveResult, rejectResult) => {
+    const child = spawn('/usr/bin/python3', ['-B', PHYSICAL_ROUTE_HELPER, '--runs-root', runsRoot,
+      '--catalog-root', catalogRoot], { stdio: ['pipe', 'pipe', 'pipe'] });
+    const stdout = [], stderr = [];
+    let bytes = 0, finished = false;
+    const timeout = setTimeout(() => { child.kill('SIGTERM'); }, 10_000);
+    const collect = (target, chunk) => {
+      bytes += chunk.length;
+      if (bytes > 1024 * 1024) { child.kill('SIGTERM'); return; }
+      target.push(chunk);
+    };
+    child.stdout.on('data', chunk => collect(stdout, chunk));
+    child.stderr.on('data', chunk => collect(stderr, chunk));
+    child.on('error', rejectResult);
+    child.on('close', code => {
+      if (finished) return;
+      finished = true; clearTimeout(timeout);
+      if (code !== 0) return rejectResult(new Error('Physical route helper failed: ' + Buffer.concat(stderr).toString('utf8').slice(-240)));
+      try { resolveResult(JSON.parse(Buffer.concat(stdout).toString('utf8'))); }
+      catch (error) { rejectResult(error); }
+    });
+    child.stdin.end(raw);
+  });
+  exact(result, ['routes', 'schema']);
+  assert.equal(result.schema, 'omc-d06-physical-route-helper-result/1', 'Physical route helper schema');
+  assert(Array.isArray(result.routes) && result.routes.length === trials.length, 'Physical route helper coverage');
+  const routes = result.routes;
+  for (let index = 0; index < trials.length; index += 1) {
+    const route = routes[index], trial = trials[index];
+    exact(route, ['catalogSha256', 'executionHostUid', 'observedAtEpoch', 'physicalHostUid', 'placementMode', 'reason', 'runId', 'status', 'ttlSeconds']);
+    assert.equal(route.runId, trial.execution.runId, 'Physical route run differs');
+    assert.equal(route.executionHostUid, trial.execution.hostUid, 'Physical route host differs');
+    assert.equal(route.placementMode, trial.execution.placementMode, 'Physical route placement differs');
+  }
+  const successful = trials.filter(trial => trial.status === 'SUCCEEDED');
+  const byRun = new Map(routes.map(route => [route.runId, route]));
+  const baseline = new Set(), rebalanced = new Set();
+  let incomplete = false;
+  for (const trial of successful) {
+    const route = byRun.get(trial.execution.runId);
+    if (!route || route.status !== 'VERIFIED') { incomplete = true; continue; }
+    (trial.execution.placementMode === 'baseline' ? baseline : rebalanced).add(route.physicalHostUid);
+  }
+  const hasBaseline = successful.some(trial => trial.execution.placementMode === 'baseline');
+  const hasRebalanced = successful.some(trial => trial.execution.placementMode === 'rebalanced');
+  const comparison = hasBaseline && hasRebalanced ? (incomplete ? 'INCOMPLETE' :
+    [...rebalanced].some(host => baseline.has(host)) ? 'SAME_PHYSICAL_PARENT' : 'DISTINCT_PHYSICAL_PARENTS') : 'NOT_APPLICABLE';
+  return Object.freeze({ schema: 'omc-d06-physical-route-evidence/1',
+    status: routes.every(route => route.status === 'VERIFIED') ? 'VERIFIED' : 'INCOMPLETE', comparison, routes,
+    baselinePhysicalHosts: [...baseline].sort(), rebalancedPhysicalHosts: [...rebalanced].sort() });
 };
 
 const privateBytes = async (path, maximum, label) => {
@@ -426,7 +494,8 @@ function pairedDescriptiveContrasts(plan, rows, receiptsVerified) {
 }
 
 function evaluateReport(plan, evidence, { materialized = false, toolReuseVerified = false,
-  modelUsageVerified = false, hiddenEvaluationVerified = false, holdoutCommitmentVerified = false } = {}) {
+  modelUsageVerified = false, hiddenEvaluationVerified = false, holdoutCommitmentVerified = false,
+  physicalRouteEvidence: routeEvidence = null } = {}) {
   validatePlan(plan);
   exact(evidence, ['planSha256', 'schema', 'trials']);
   assert.equal(evidence.schema, TRIALS_SCHEMA, 'Unknown trial evidence schema');
@@ -463,6 +532,9 @@ function evaluateReport(plan, evidence, { materialized = false, toolReuseVerifie
   const baselineHosts = new Set(rows.filter(row => row.status === 'SUCCEEDED' && row.execution.placementMode === 'baseline').map(row => row.execution.hostUid));
   const rebalancedHosts = new Set(rows.filter(row => row.status === 'SUCCEEDED' && row.execution.placementMode === 'rebalanced').map(row => row.execution.hostUid));
   if (baselineHosts.size && rebalancedHosts.size && [...rebalancedHosts].some(host => baselineHosts.has(host))) reasons.push('DISTINCT_REBALANCED_ROUTE_REQUIRED');
+  if (routeEvidence && ['SAME_PHYSICAL_PARENT', 'INCOMPLETE'].includes(routeEvidence.comparison)) {
+    reasons.push('DISTINCT_PHYSICAL_REBALANCED_ROUTE_REQUIRED');
+  }
   if (!modelUsageVerified) reasons.push('MODEL_OWNER_USAGE_RECEIPT_REQUIRED');
   if (!hiddenEvaluationVerified) reasons.push('HIDDEN_EVALUATOR_RECEIPT_REQUIRED');
   const fullSchedule = plan.budget.trialsPerCondition * plan.conditions.length;
@@ -474,6 +546,7 @@ function evaluateReport(plan, evidence, { materialized = false, toolReuseVerifie
     conditions, totalTokenUsage: totalTokens, totalTokenBudget: plan.budget.maxTotalTokens,
     materialized, toolReuseVerified, modelUsageVerified, hiddenEvaluationVerified, holdoutCommitmentVerified,
     ...(pairedContrasts ? { pairedContrasts } : {}),
+    ...(routeEvidence ? { physicalRouteEvidence: routeEvidence } : {}),
     reasons: [...new Set(reasons)],
     nextAction: reasons.length ? 'Register matching model-usage and hidden-evaluator receipts for each fixed-workload trial, then materialize again.' :
       'Apply the preregistered independent decision rule to the comparable condition evidence.',
@@ -488,7 +561,8 @@ export function evaluate(plan, evidence) { return evaluateReport(plan, evidence)
 
 /** Re-read private local run and tool-store evidence before trusting a trial declaration. */
 export async function materialize(plan, evidence, { runsRoot, toolStore = null, modelEvidenceRoot = null,
-  evaluatorEvidenceRoot = null, holdoutCommitment = null, holdoutFixture = null, holdoutSalt = null }) {
+  evaluatorEvidenceRoot = null, holdoutCommitment = null, holdoutFixture = null, holdoutSalt = null,
+  catalogRoot = null }) {
   validatePlan(plan);
   assert(typeof runsRoot === 'string' && runsRoot, 'Run evidence root is required');
   const holdoutFiles = [holdoutCommitment, holdoutFixture, holdoutSalt];
@@ -604,7 +678,8 @@ export async function materialize(plan, evidence, { runsRoot, toolStore = null, 
   }
   const report = evaluateReport(plan, { ...evidence, trials: boundTrials }, { materialized: true, toolReuseVerified: true,
     modelUsageVerified: canVerifyModel, hiddenEvaluationVerified: canVerifyEvaluator,
-    holdoutCommitmentVerified: verifiedHoldout !== null });
+    holdoutCommitmentVerified: verifiedHoldout !== null,
+    physicalRouteEvidence: await physicalRouteEvidence(boundTrials, runsRoot, catalogRoot) });
   return { ...report, toolReuseEvidence };
 }
 
@@ -614,12 +689,12 @@ export async function main(argv = process.argv.slice(2)) {
     plan: { type: 'string' }, trials: { type: 'string' }, 'runs-root': { type: 'string' }, 'tool-store': { type: 'string' },
     'tool-id': { type: 'string', multiple: true }, seed: { type: 'string', multiple: true },
     'run-id': { type: 'string' }, sequence: { type: 'string' },
-    'model-evidence-root': { type: 'string' }, 'evaluator-evidence-root': { type: 'string' },
+    'model-evidence-root': { type: 'string' }, 'evaluator-evidence-root': { type: 'string' }, 'catalog-root': { type: 'string' },
     'holdout-commitment': { type: 'string' }, 'holdout-fixture': { type: 'string' }, 'holdout-salt': { type: 'string' },
     fixture: { type: 'string' }, salt: { type: 'string' }, help: { type: 'boolean' },
   } });
   if (values.help) {
-    console.log('tool-evaluation holdout-commit --fixture PRIVATE_TASK --salt PRIVATE_SALT\ntool-evaluation holdout-reveal --plan PLAN --holdout-commitment COMMITMENT --fixture PRIVATE_TASK --salt PRIVATE_SALT\ntool-evaluation prepare --plan V1_PLAN.json --tool-id TOOL [--tool-id TOOL ...] [--seed SEED ...]\ntool-evaluation worker-input --plan V2_OR_V3_PLAN --run-id RUN --sequence N\ntool-evaluation evaluate --plan PLAN --trials TRIALS [--runs-root RUNS --tool-store STORE --model-evidence-root MODEL --evaluator-evidence-root EVALUATOR --holdout-commitment COMMITMENT --holdout-fixture PRIVATE_TASK --holdout-salt PRIVATE_SALT]');
+    console.log('tool-evaluation holdout-commit --fixture PRIVATE_TASK --salt PRIVATE_SALT\ntool-evaluation holdout-reveal --plan PLAN --holdout-commitment COMMITMENT --fixture PRIVATE_TASK --salt PRIVATE_SALT\ntool-evaluation prepare --plan V1_PLAN.json --tool-id TOOL [--tool-id TOOL ...] [--seed SEED ...]\ntool-evaluation worker-input --plan V2_OR_V3_PLAN --run-id RUN --sequence N\ntool-evaluation evaluate --plan PLAN --trials TRIALS [--runs-root RUNS --catalog-root CATALOG_SNAPSHOTS --tool-store STORE --model-evidence-root MODEL --evaluator-evidence-root EVALUATOR --holdout-commitment COMMITMENT --holdout-fixture PRIVATE_TASK --holdout-salt PRIVATE_SALT]');
     return 0;
   }
   if (positionals.length === 1 && positionals[0] === 'holdout-commit') {
@@ -661,7 +736,7 @@ export async function main(argv = process.argv.slice(2)) {
   const report = values['runs-root'] ? await materialize(plan, evidence, { runsRoot: values['runs-root'], toolStore: values['tool-store'],
     modelEvidenceRoot: values['model-evidence-root'], evaluatorEvidenceRoot: values['evaluator-evidence-root'],
     holdoutCommitment: values['holdout-commitment'], holdoutFixture: values['holdout-fixture'],
-    holdoutSalt: values['holdout-salt'] }) : evaluate(plan, evidence);
+    holdoutSalt: values['holdout-salt'], catalogRoot: values['catalog-root'] ?? null }) : evaluate(plan, evidence);
   console.log(JSON.stringify(report, null, 2)); return 0;
 }
 if (import.meta.url === new URL(process.argv[1], 'file:').href) main().catch(error => { console.error(JSON.stringify({ status: 'REJECTED', reason: error.message })); process.exitCode = 2; });
