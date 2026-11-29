@@ -159,7 +159,7 @@ class ScratchFeedbackAdapterTests(unittest.TestCase):
         old = {"file": "old.json", "attempts": 2, "seconds": 2400, "perNode": 2, "node": "dev-01",
                "archive": archive, "runIds": old_ids}
         new = {"file": "new.json", "attempts": 2, "seconds": 2400, "perNode": 2, "node": "dev-01",
-               "archive": archive, "runIds": new_ids,
+               "archive": archive, "runIds": new_ids, "memoryBytes": 3 * 1024**3,
                "workerRevision": adapter.DEV01_OFFLINE_DEADLINE_WORKER_REVISION,
                "workerSha256": adapter.DEV01_OFFLINE_DEADLINE_WORKER_SHA256}
         class Controller:
@@ -167,9 +167,14 @@ class ScratchFeedbackAdapterTests(unittest.TestCase):
             BUDGETS = {"d01-scratch-memory-20261126": old, adapter.DEV01_OFFLINE_DEADLINE_BUDGET: new}
         remote = self.root / "remote"; remote.mkdir()
         def ledger(rule, ids, rows):
-            return {"schema": "hoh-feedback-execution/1", "maxVerifyAttempts": 2, "maxVerifySeconds": 2400,
+            value = {"schema": "hoh-feedback-execution/1", "maxVerifyAttempts": 2, "maxVerifySeconds": 2400,
                     "maxAttemptsPerNode": 2, "archiveSha256": rule["archive"], "fixedNode": "dev-01",
                     "fixedRunIds": ids, "verifyAttempts": rows}
+            if rule is new:
+                value.update(parent="hoh-feedback-mobility-" + adapter.DEV01_OFFLINE_DEADLINE_BUDGET,
+                             fixedMemoryBytes=rule["memoryBytes"], fixedWorkerRevision=rule["workerRevision"],
+                             fixedWorkerSha256=rule["workerSha256"])
+            return value
         rows = [{"runId": value, "archiveSha256": archive, "node": "dev-01", "timeoutSeconds": 1200} for value in new_ids]
         (remote / new["file"]).write_text(json.dumps(ledger(new, new_ids, rows)))
         (remote / old["file"]).write_text(json.dumps(ledger(old, old_ids, [])))
@@ -180,6 +185,18 @@ class ScratchFeedbackAdapterTests(unittest.TestCase):
         with patch.object(adapter, "load_controller", return_value=(Controller(), "fixture")):
             for run_id in new_ids:
                 self.assertEqual(adapter.deadline_campaign_binding(self.root, campaign(run_id), fixture=True)[1], new)
+            for field in ("parent", "fixedMemoryBytes", "fixedWorkerRevision", "fixedWorkerSha256"):
+                with self.subTest(ledger_field=field):
+                    changed = ledger(new, new_ids, rows)
+                    changed.pop(field)
+                    (remote / new["file"]).write_text(json.dumps(changed))
+                    with self.assertRaisesRegex(ValueError, "Issued deadline ledger"):
+                        adapter.deadline_campaign_binding(self.root, campaign(new_ids[0]), fixture=True)
+                    changed[field] = "other"
+                    (remote / new["file"]).write_text(json.dumps(changed))
+                    with self.assertRaisesRegex(ValueError, "Issued deadline ledger"):
+                        adapter.deadline_campaign_binding(self.root, campaign(new_ids[0]), fixture=True)
+            (remote / new["file"]).write_text(json.dumps(ledger(new, new_ids, rows)))
             with self.assertRaises(ValueError):
                 adapter.deadline_campaign_binding(self.root, campaign(old_ids[0]), fixture=True)
             (remote / new["file"]).write_text(json.dumps(ledger(new, new_ids, rows[:1])))

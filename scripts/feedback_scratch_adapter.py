@@ -275,12 +275,21 @@ def _issued_campaign_binding(hoh_root: Path, campaign: dict, budget: str, *, fix
         old_ids = old_rule.get("runIds") if isinstance(old_rule, dict) else None
         require(isinstance(old_ids, list) and len(old_ids) == 2 and len(set(old_ids)) == 2 and
                 set(run_ids).isdisjoint(old_ids), "Deadline campaign IDs overlap the exhausted 20261126 campaign")
+        require(Path(rule["file"]).name == rule["file"] and rule["file"] != old_rule.get("file") and
+                rule["archive"] == old_rule.get("archive") and rule.get("memoryBytes") == campaign["memory_bytes"],
+                "Deadline campaign must retain the archive and memory in a separate ledger")
     state = Path(controller.AREA) / "remote" / rule["file"]
     value = json.loads(regular_bytes(state, MAX_RESULT_BYTES, "HOH scratch campaign ledger"))
     require(value.get("schema") == "hoh-feedback-execution/1" and value.get("maxVerifyAttempts") == 2 and
             value.get("maxVerifySeconds") == 2400 and value.get("maxAttemptsPerNode") == 2 and
             value.get("archiveSha256") == rule["archive"] and value.get("fixedNode") == rule["node"] and
             value.get("fixedRunIds") == run_ids, "HOH scratch campaign ledger differs")
+    if budget == DEV01_OFFLINE_DEADLINE_BUDGET:
+        require(value.get("parent") == "hoh-feedback-mobility-" + budget and
+                value.get("fixedMemoryBytes") == rule["memoryBytes"] and
+                value.get("fixedWorkerRevision") == rule.get("workerRevision") and
+                value.get("fixedWorkerSha256") == rule.get("workerSha256"),
+                "Issued deadline ledger does not match the adopted memory and worker")
     attempts = value.get("verifyAttempts")
     require(isinstance(attempts, list) and len(attempts) <= rule["attempts"], "Scratch campaign attempt count differs")
     issued = set()
