@@ -2049,7 +2049,8 @@
     "urn:omc:development-plan:source:obs-eval-vm",
     "urn:omc:development-plan:source:obs-feedback-run",
     "urn:omc:development-plan:source:obs-eval-vm-admission-20261126",
-    "urn:omc:development-plan:source:resolution-readback-20261128"
+    "urn:omc:development-plan:source:resolution-readback-20261128",
+    "urn:omc:development-plan:source:d05-ct307-vm309-physical-parents-20261129"
    ],
    "detail": "현재 가용 7,203,885,056 bytes가 3 GiB 작업과 4 GiB owner 예비량의 합보다 작아 MEMORY_RESERVE가 반환됐다. SSH 도달성은 이 거절의 원인이 아니다.",
    "attributedTo": "urn:omc:agent:claude"
@@ -2282,20 +2283,21 @@
   {
    "id": "urn:omc:development-plan:diagnosis:eval-vm-capacity",
    "type": "BlockerDiagnosis",
-   "label": "평가 VM 3 GiB 입장 한도의 과거 관측",
+   "label": "평가 VM 3 GiB 요청과 예비량의 입장 제한",
    "authority": "SECONDARY_AI",
    "diagnoses": "urn:omc:development-plan:blocker:eval-vm-capacity",
    "basisKind": "OBSERVED_GATE",
    "timeScope": "AS_OF_RECORD",
-   "asOf": "2026-11-28",
+   "asOf": "2026-11-29",
    "affectedOperation": "평가 VM에서 hoh-feedback-browser 3 GiB admission",
-   "symptom": "07:46 UTC 평가 VM의 가용 메모리 7183790080 bytes가 고정 요청 3 GiB와 예비 4 GiB의 합보다 작아 같은 3 GiB 입장 조회에서 MEMORY_RESERVE가 반환됐다.",
+   "symptom": "11월 29일 16:31 UTC 가용 7,177,228,288바이트가 요청 3 GiB와 예비 4 GiB의 합보다 작아 MEMORY_RESERVE로 대기했다. 16:42의 후보 계획도 평가 VM을 제외했다.",
    "nextCheck": "owner 예비량·작업 memory·현재 가용량을 함께 읽고, owner 정책을 바꾸지 않는 범위에서 동일 요청을 재조회한다.",
    "clearWhen": "현재 owner admission이 같은 3 GiB 요청을 READY로 반환하고 WSL과 평가 VM이 별도 물리 host로 동시에 적격이다.",
    "evidence": [
     "urn:omc:development-plan:source:obs-eval-vm",
     "urn:omc:development-plan:source:obs-eval-vm-admission-20261126",
-    "urn:omc:development-plan:source:resolution-readback-20261128"
+    "urn:omc:development-plan:source:resolution-readback-20261128",
+    "urn:omc:development-plan:source:d05-ct307-vm309-physical-parents-20261129"
    ],
    "attributedTo": "urn:omc:agent:claude"
   },
@@ -2510,7 +2512,8 @@
     "urn:omc:development-plan:source:obs-dev01-scratch-gate-20261126",
     "urn:omc:development-plan:source:resolution-readback-20261128",
     "urn:omc:development-plan:source:dev01-offline-browser-and-admission-20261129",
-    "urn:omc:development-plan:source:d01-fixed-campaign-outcomes-20261129"
+    "urn:omc:development-plan:source:d01-fixed-campaign-outcomes-20261129",
+    "urn:omc:development-plan:source:dev01-preflight-deadline-and-worker-object-20261129"
    ],
    "blockedBy": [
     "urn:omc:development-plan:blocker:d01-d05-next-campaign"
@@ -2529,7 +2532,7 @@
    "observes": "urn:omc:development-plan:d02",
    "progress": "PARTIAL",
    "observedOn": "2026-11-29",
-   "summary": "11월 29일 07시대 로컬 교체 영향은 대기 12건이고 직접 WSL 후보 결속은 9/9→0/9→9/9였다. 신구 실행기 공존과 응답 유실 복구는 격리 시험을 통과했다. 07:51–07:53 UTC에 같은 정책의 owner 표본 35,020,446,837 bytes가 32 GiB 한도보다 커 다음 2 GiB plan은 BLOCKED였다. 확대 계측은 17.388초 뒤 ENTRY_LIMIT로 종료되어 같은 승인 ID의 readback만 남겼다.",
+   "summary": "11월 29일 07시대 로컬 교체 영향은 대기 12건이고 직접 WSL 후보 결속은 9/9→0/9→9/9였다. 신구 실행기 공존과 응답 유실 복구는 격리 시험을 통과했다. 07:51–07:53 UTC에 같은 정책의 owner 표본 35,020,446,837 bytes가 32 GiB 한도보다 커 다음 2 GiB plan은 BLOCKED였다. 확대 계측은 17.388초 뒤 ENTRY_LIMIT로 종료되어 같은 승인 ID의 readback만 남겼다. 16:41에는 같은 고정 HOH 입력으로 경로 READY, 디스크 RECHECK_REQUIRED, 예약 미생성을 확인했다.",
    "evidence": [
     "urn:omc:development-plan:source:mobility-doc",
     "urn:omc:development-plan:source:obs-feedback-run",
@@ -2540,7 +2543,8 @@
     "urn:omc:development-plan:source:resolution-readback-20261128",
     "urn:omc:development-plan:source:wsl-rollout-readback-20261129",
     "urn:omc:development-plan:source:versioned-dispatch-20261129",
-    "urn:omc:development-plan:source:wsl-retained-census-20261129"
+    "urn:omc:development-plan:source:wsl-retained-census-20261129",
+    "urn:omc:development-plan:source:wsl-fixed-input-storage-recheck-20261129"
    ],
    "blockedBy": [
     "urn:omc:development-plan:blocker:wsl-refresh-rollout",
@@ -2565,7 +2569,8 @@
     "urn:omc:development-plan:source:mobility-doc",
     "urn:omc:development-plan:source:obs-d03-lifecycle-20261126",
     "urn:omc:development-plan:source:obs-d03-windows-20261126",
-    "urn:omc:development-plan:source:d01-fixed-campaign-outcomes-20261129"
+    "urn:omc:development-plan:source:d01-fixed-campaign-outcomes-20261129",
+    "urn:omc:development-plan:source:d03-collector-bytes-recheck-20261129"
    ],
    "blockedBy": [],
    "verificationGaps": [
@@ -2602,7 +2607,7 @@
    "observes": "urn:omc:development-plan:d05",
    "progress": "PARTIAL",
    "observedOn": "2026-11-29",
-   "summary": "별도 후보 카탈로그의 dev-01 scratch가 검증된 오프라인 runtime으로 입장했다. 고정 HOH -01은 verifier 전 입력 EOF, -02는 npm ci --offline 600초 stage cap에서 exit 2였으며 두 lease는 반납됐다. 기존 두-ID 반복·수용 경로는 소진됐고 성공 output·collector 표본은 0이다. WSL의 07:53 소유 표본은 2 GiB 요청에 BLOCKED였고 평가 VM의 마지막 입장 조회는 MEMORY_RESERVE였다.",
+   "summary": "별도 후보 카탈로그의 dev-01 scratch가 검증된 오프라인 runtime으로 입장했다. 고정 HOH -01은 verifier 전 입력 EOF, -02는 npm ci --offline 600초 stage cap에서 exit 2였으며 두 lease는 반납됐다. 기존 두-ID 반복·수용 경로는 소진됐고 성공 output·collector 표본은 0이다. WSL의 07:53 소유 표본은 2 GiB 요청에 BLOCKED였고 평가 VM의 마지막 입장 조회는 MEMORY_RESERVE였다. 16:42에는 실측한 CT307 부모로 고친 독립 후보에서 dev-01과 WSL 두 물리 경로가 조회됐다. 두 경로의 실제 성능 비교는 미수행이다.",
    "evidence": [
     "urn:omc:development-plan:source:mobility-doc",
     "urn:omc:development-plan:source:obs-d05-runs",
@@ -2621,7 +2626,9 @@
     "urn:omc:development-plan:source:obs-d05-vm100-rebalanced-20261128",
     "urn:omc:development-plan:source:obs-d05-hswm-canary-20261128",
     "urn:omc:development-plan:source:dev01-offline-browser-and-admission-20261129",
-    "urn:omc:development-plan:source:d01-fixed-campaign-outcomes-20261129"
+    "urn:omc:development-plan:source:d01-fixed-campaign-outcomes-20261129",
+    "urn:omc:development-plan:source:d05-ct307-vm309-physical-parents-20261129",
+    "urn:omc:development-plan:source:dev01-preflight-deadline-and-worker-object-20261129"
    ],
    "blockedBy": [
     "urn:omc:development-plan:blocker:d01-d05-next-campaign",
@@ -2687,11 +2694,12 @@
    "authority": "SECONDARY_AI",
    "observes": "urn:omc:development-plan:d08",
    "progress": "PREPARED",
-   "observedOn": "2026-11-23",
-   "summary": "개발 계획에 사도와 프로젝트 UID, 모듈에 추가할 참조, 원문과 약칭 판정 이력을 명시한 공존안을 작성했다. 공존·대체 선택과 공유 KG 발행 결정이 남았다.",
+   "observedOn": "2026-11-29",
+   "summary": "definition proposal 명령으로 프로젝트 정의와 사도 선언 변경안, 원문 두 건, 두 사용자 결정의 미결 상태를 함께 출력해 검증했다. 정의 관계와 공유 KG 발행 여부는 별도 판단을 기다린다.",
    "evidence": [
     "urn:omc:development-plan:source:definition-graph",
-    "urn:omc:development-plan:source:plan-doc"
+    "urn:omc:development-plan:source:plan-doc",
+    "urn:omc:development-plan:source:d08-source-bound-proposal-20261129"
    ],
    "blockedBy": [
     "urn:omc:development-plan:blocker:d08-decision"
@@ -2834,15 +2842,16 @@
   {
    "id": "urn:omc:development-plan:blocker:wsl-retained-capacity",
    "type": "Blocker",
-   "label": "WSL retained 보관 한도 초과",
+   "label": "WSL의 2 GiB 보관 공간 입장 미확인",
    "authority": "SECONDARY_AI",
    "blockerKind": "HARDWARE_CAPACITY",
    "needsUserDecision": false,
    "actor": "urn:omc:memory-plan:owner:omc",
    "evidence": [
-    "urn:omc:development-plan:source:wsl-retained-census-20261129"
+    "urn:omc:development-plan:source:wsl-retained-census-20261129",
+    "urn:omc:development-plan:source:wsl-fixed-input-storage-recheck-20261129"
    ],
-   "detail": "07:53 UTC owner 표본의 retained_bytes 35,020,446,837가 retained_limit_bytes 34,359,738,368보다 660,708,469 bytes 컸고, 2 GiB HOH plan은 Retained owner storage budget으로 BLOCKED였다. 이 표본은 5분 TTL 안의 같은 정책·owner·예약량에만 admission 근거다.",
+   "detail": "07:53 UTC owner 표본의 retained_bytes 35,020,446,837가 retained_limit_bytes 34,359,738,368보다 660,708,469 bytes 컸고, 2 GiB HOH plan은 Retained owner storage budget으로 BLOCKED였다. 이 표본은 5분 TTL 안의 같은 정책·owner·예약량에만 admission 근거다. 16:41 고정 입력 재조회에서는 보관량을 확정할 표본이 없어 RECHECK_REQUIRED였다.",
    "attributedTo": "urn:omc:agent:codex"
   },
   {
@@ -2855,11 +2864,12 @@
    "timeScope": "AS_OF_RECORD",
    "asOf": "2026-11-29",
    "affectedOperation": "WSL에서 2 GiB HOH 입력의 owner admission",
-   "symptom": "같은 owner의 두 readback이 retained_bytes 35,020,446,837와 한도 34,359,738,368를 보였고 plan은 BLOCKED였다.",
+   "symptom": "같은 owner의 두 readback이 retained_bytes 35,020,446,837와 한도 34,359,738,368를 보였고 plan은 BLOCKED였다. 16:41 재조회에서 사용량이 미측정이므로 07시의 초과량은 현재 부족량에 대한 근거로 쓰지 않는다.",
    "nextCheck": "같은 policy와 owner의 5분 TTL 안 표본으로 재조회한다. TTL 만료 또는 정책·예약량 변화 뒤에는 새 owner 표본 없이 admission을 허용하지 않는다.",
    "clearWhen": "유효한 새 owner 표본에서 retained_bytes와 예약량, 요청 2 GiB를 반영한 다음 plan이 FITS를 반환한다.",
    "evidence": [
-    "urn:omc:development-plan:source:wsl-retained-census-20261129"
+    "urn:omc:development-plan:source:wsl-retained-census-20261129",
+    "urn:omc:development-plan:source:wsl-fixed-input-storage-recheck-20261129"
    ],
    "attributedTo": "urn:omc:agent:codex"
   },
@@ -3108,7 +3118,8 @@
    ],
    "goalStep": "urn:omc:development-plan:resolution-step:d05-compare-physical-routes",
    "evidence": [
-    "urn:omc:development-plan:source:d01-fixed-campaign-outcomes-20261129"
+    "urn:omc:development-plan:source:d01-fixed-campaign-outcomes-20261129",
+    "urn:omc:development-plan:source:d05-ct307-vm309-physical-parents-20261129"
    ],
    "attributedTo": "urn:omc:agent:codex"
   },
@@ -3158,13 +3169,16 @@
    "label": "D01/D05 실패 stage cap 수정안의 owner 검토",
    "authority": "SECONDARY_AI",
    "assignedTo": "urn:omc:memory-plan:owner:hoh",
-   "requiresStep": [],
+   "requiresStep": [
+    "urn:omc:development-plan:resolution-step:d01-d05-verify-deadline-candidate"
+   ],
    "stepKind": "TECHNICAL",
    "stepState": "WAITING_OWNER",
-   "completion": "HOH가 후보 5218e8b를 검토하고 채택할 작업기의 해시, 오프라인 설치와 후속 검사가 공유할 1,200초 마감, 종료 상태 기록 방식을 확정한다.",
+   "completion": "HOH 소유자가 검증기 후보 83818a9 또는 후속 판본을 채택하고 Git revision·작업기 SHA-256, 전체 1,200초 마감에서 적용할 단계 상한과 결과 기록을 소유자 계약에 확정한다.",
    "evidence": [
     "urn:omc:development-plan:source:d01-fixed-campaign-outcomes-20261129",
-    "urn:omc:development-plan:source:dev01-deadline-candidates-20261129"
+    "urn:omc:development-plan:source:dev01-deadline-candidates-20261129",
+    "urn:omc:development-plan:source:dev01-preflight-deadline-and-worker-object-20261129"
    ],
    "attributedTo": "urn:omc:agent:codex"
   },
@@ -3296,7 +3310,8 @@
     "urn:omc:development-plan:source:async-phase-contract-20261129",
     "urn:omc:development-plan:source:mac-core-20261129",
     "urn:omc:development-plan:source:async-scratch-plan-consumer-20261129",
-    "urn:omc:development-plan:source:coexist-mac-ci-20261129"
+    "urn:omc:development-plan:source:coexist-mac-ci-20261129",
+    "urn:omc:development-plan:source:d03-collector-bytes-recheck-20261129"
    ],
    "attributedTo": "urn:omc:agent:codex",
    "proof": "urn:omc:development-plan:source:async-phase-contract-20261129"
@@ -3560,10 +3575,11 @@
    "evidence": [
     "urn:omc:development-plan:source:definition-graph",
     "urn:omc:development-plan:source:tgf-resolution-literature-20261128",
-    "urn:omc:development-plan:source:decision-review-20261129"
+    "urn:omc:development-plan:source:decision-review-20261129",
+    "urn:omc:development-plan:source:d08-source-bound-proposal-20261129"
    ],
    "attributedTo": "urn:omc:agent:codex",
-   "proof": "urn:omc:development-plan:source:decision-review-20261129"
+   "proof": "urn:omc:development-plan:source:d08-source-bound-proposal-20261129"
   },
   {
    "id": "urn:omc:development-plan:resolution-step:d02-observer-deployed",
@@ -4225,7 +4241,8 @@
    "stepState": "AVAILABLE",
    "completion": "기존 주장·프로젝트 UID에 공존·대체·보류 선택 및 발행·보류 원문을 연결한다. 발행 보류를 포함한 선택을 그대로 기록한다.",
    "evidence": [
-    "urn:omc:development-plan:source:definition-graph"
+    "urn:omc:development-plan:source:definition-graph",
+    "urn:omc:development-plan:source:d08-source-bound-proposal-20261129"
    ],
    "attributedTo": "urn:omc:agent:codex"
   },
@@ -4440,7 +4457,8 @@
    "stepState": "WAITING_OWNER",
    "completion": "소유자가 승인된 보존·회수 절차로 공간을 마련한 뒤, 같은 정책의 5분 이내 완전 표본에서 예약량과 2 GiB 요청을 반영한 plan이 FITS여야 한다. BLOCKED·측정 필요는 미해결이다.",
    "evidence": [
-    "urn:omc:development-plan:source:wsl-retained-census-20261129"
+    "urn:omc:development-plan:source:wsl-retained-census-20261129",
+    "urn:omc:development-plan:source:wsl-fixed-input-storage-recheck-20261129"
    ],
    "attributedTo": "urn:omc:agent:codex"
   },
@@ -4546,10 +4564,11 @@
    ],
    "stepKind": "TECHNICAL",
    "stepState": "WAITING_OWNER",
-   "completion": "OMC가 후보 000302c 또는 채택한 후속 판본에서 HOH가 승인받아 발급한 ID와 입력·작업기 해시를 대조한다. 원래 두 ID를 재사용하지 않고 3 GiB·1,200초 한도와 같은 호스트의 마감 전달을 확인한다.",
+   "completion": "OMC가 a758b90 또는 채택한 후속 판본으로 승인된 새 campaign ID·입력·작업기 해시와 HOH 소유자 rule의 workerRevision을 대조한다. 과거 ID와 공유 작업기 바이트를 보존하고 3 GiB·1,200초 한도와 같은 호스트의 마감 전달을 확인한다.",
    "evidence": [
     "urn:omc:development-plan:source:dev01-deadline-candidates-20261129",
-    "urn:omc:development-plan:source:d01-fixed-campaign-outcomes-20261129"
+    "urn:omc:development-plan:source:d01-fixed-campaign-outcomes-20261129",
+    "urn:omc:development-plan:source:dev01-preflight-deadline-and-worker-object-20261129"
    ],
    "attributedTo": "urn:omc:agent:codex"
   },
@@ -4578,14 +4597,16 @@
    "authority": "SECONDARY_AI",
    "assignedTo": "urn:omc:memory-plan:owner:omc",
    "requiresStep": [
-    "urn:omc:development-plan:resolution-step:d01-d05-new-campaign-readback"
+    "urn:omc:development-plan:resolution-step:d01-d05-new-campaign-readback",
+    "urn:omc:development-plan:resolution-step:d05-bind-physical-parent"
    ],
    "stepKind": "TECHNICAL",
    "stepState": "WAITING_RESOURCE",
    "completion": "서로 다른 물리 호스트가 같은 입력·검사·예산으로 낸 성공 결과를 사전에 고정한 비교 규칙으로 평가한다. 음수 또는 문턱 미달도 기록하고 기준선 유지 여부를 판정한다. 부족한 표본은 미확인으로 남긴다.",
    "evidence": [
     "urn:omc:development-plan:source:mobility-doc",
-    "urn:omc:development-plan:source:d01-fixed-campaign-outcomes-20261129"
+    "urn:omc:development-plan:source:d01-fixed-campaign-outcomes-20261129",
+    "urn:omc:development-plan:source:d05-ct307-vm309-physical-parents-20261129"
    ],
    "attributedTo": "urn:omc:agent:codex"
   },
@@ -4602,7 +4623,8 @@
    "stepState": "WAITING_RESOURCE",
    "completion": "소유자 정상 운영 중 나온 같은 정책의 5분 이내 완전한 표본으로 2 GiB 요청과 현재 예약량을 넣어 plan을 읽는다. FITS가 완료 조건이다. 별도의 정리 작업을 시작하지 않는다.",
    "evidence": [
-    "urn:omc:development-plan:source:wsl-retained-census-20261129"
+    "urn:omc:development-plan:source:wsl-retained-census-20261129",
+    "urn:omc:development-plan:source:wsl-fixed-input-storage-recheck-20261129"
    ],
    "attributedTo": "urn:omc:agent:codex"
   },
@@ -4653,7 +4675,8 @@
    "completion": "동일 프로그램·작업기·archive·물리 경로에서 서로 다른 두 시도의 입력, archive 전달, verifier, collector와 반환 증거를 대조한다. 같은 ID 재조회, 미완료 단계, 실패 실행은 표본에서 제외한다.",
    "evidence": [
     "urn:omc:development-plan:source:async-scratch-plan-consumer-20261129",
-    "urn:omc:development-plan:source:d01-fixed-campaign-outcomes-20261129"
+    "urn:omc:development-plan:source:d01-fixed-campaign-outcomes-20261129",
+    "urn:omc:development-plan:source:d03-collector-bytes-recheck-20261129"
    ],
    "attributedTo": "urn:omc:agent:codex"
   },
@@ -4688,6 +4711,99 @@
     "urn:omc:development-plan:resolution-step:d01-d05-bind-new-profile",
     "urn:omc:development-plan:resolution-step:d01-d05-new-campaign-readback"
    ]
+  },
+  {
+   "id": "urn:omc:development-plan:source:wsl-fixed-input-storage-recheck-20261129",
+   "type": "SourceArtifact",
+   "label": "원래 성공한 WSL 입력으로 조회한 경로와 보관량",
+   "authority": "SECONDARY_AI",
+   "sourceKind": "LIVE_OBSERVATION",
+   "sourceStatus": "POINT_IN_TIME",
+   "observedOn": "2026-11-29",
+   "locator": "16:41:52 UTC · D05 d05-r2-wsl-01/input · SHA-256 c665103028671d1cbc7f2f8ce86d62e2bd5388f2d929e840c16a9d79698328c3",
+   "command": "cli.py launch --catalog .local/launch/catalog.json plan hoh-feedback-browser --memory 3G --on windows-metahumo-wsl --input .local/launch/runs/d05-r2-wsl-01/input",
+   "result": "동일 HOH archive 4f6aea7a…와 입력 해시가 run_ticket에서 일치했다. 선택 경로는 READY이고 예약은 없었다. 2 GiB 디스크 요청의 보관 사용량은 미측정, 예약 디스크는 0, 한도는 32 GiB였다. 사전 판정 RECHECK_REQUIRED의 사유는 NEEDS_OWNER_MEASUREMENT다."
+  },
+  {
+   "id": "urn:omc:development-plan:source:d05-ct307-vm309-physical-parents-20261129",
+   "type": "SourceArtifact",
+   "label": "dev-01·평가 VM의 물리 부모와 두 경로 계획",
+   "authority": "SECONDARY_AI",
+   "sourceKind": "LIVE_OBSERVATION",
+   "sourceStatus": "POINT_IN_TIME",
+   "observedOn": "2026-11-29",
+   "locator": "16:36–16:42 UTC · .local/ops/dev-loop-20261129 · 후보 catalog 58a9943b359eae1011c18980ec80e32c3128dcd1e3f291490a933fce414a24dd",
+   "command": "ssh proxmox pvesh get /cluster/resources --type vm --output-format json 및 cli.py launch --catalog CANDIDATE compare-plan hoh-feedback-browser --memory 3G",
+   "result": "구판 후보에서 dev-01은 PHYSICAL_HOST_UNKNOWN이었다. Proxmox가 같은 노드 metahumo에 있는 lxc/307 dev-01과 qemu/309 inspect-eval-01을 반환했다. 기존 평가 VM의 host:proxmox를 dev-01에 연결한 독립 후보에서 TWO_PHYSICAL_ROUTES를 읽었다. 선택 가능한 부모는 host:proxmox(dev-01)와 host:windows-metahumo(WSL)다. 평가 VM은 MEMORY_RESERVE였고 예약·실행은 없었다. 입장 계획은 30초 표본이다.",
+   "freshnessSeconds": 30
+  },
+  {
+   "id": "urn:omc:development-plan:resolution-step:d05-bind-physical-parent",
+   "type": "ResolutionStep",
+   "label": "dev-01 비교 후보의 물리 부모 결속 확인",
+   "authority": "SECONDARY_AI",
+   "assignedTo": "urn:omc:memory-plan:owner:omc",
+   "requiresStep": [],
+   "stepKind": "TECHNICAL",
+   "stepState": "VERIFIED",
+   "completion": "같은 Proxmox 노드의 CT307과 VM309가 후보 카탈로그에서 동일한 물리 UID를 사용하고 WSL은 별도 물리 호스트로 조회된다. 실행 전에는 현재 자원과 예산을 다시 확인한다.",
+   "evidence": [
+    "urn:omc:development-plan:source:d05-ct307-vm309-physical-parents-20261129"
+   ],
+   "proof": "urn:omc:development-plan:source:d05-ct307-vm309-physical-parents-20261129",
+   "attributedTo": "urn:omc:agent:codex"
+  },
+  {
+   "id": "urn:omc:development-plan:source:d03-collector-bytes-recheck-20261129",
+   "type": "SourceArtifact",
+   "label": "D03 수집 파일의 바이트 재대조와 실패 표본 조회",
+   "authority": "SECONDARY_AI",
+   "sourceKind": "LIVE_OBSERVATION",
+   "sourceStatus": "POINT_IN_TIME",
+   "observedOn": "2026-11-29",
+   "locator": "OMC 37c315b · scripts/async_phase_evidence.py · 고정 dev-01 회차 -01/-02",
+   "command": "python3 -B -m unittest tests.test_async_phase_evidence 및 기존 두 고정 run.json 상태 조회",
+   "result": "수집 파일의 크기·SHA-256과 verifier 선언을 실제 파일에서 다시 읽는다. 선언과 파일 내용이 다른 회귀 사례는 제외됐다. 기존 두 고정 시도는 FAILED이며 새 적격 표본은 0건이다."
+  },
+  {
+   "id": "urn:omc:development-plan:source:d08-source-bound-proposal-20261129",
+   "type": "SourceArtifact",
+   "label": "D08 검토용 변경안의 실제 CLI 출력",
+   "authority": "SECONDARY_AI",
+   "sourceKind": "LIVE_OBSERVATION",
+   "sourceStatus": "POINT_IN_TIME",
+   "observedOn": "2026-11-29",
+   "locator": "OMC 68c9583 · definition proposal stdout SHA-256 6889b56496c63d8b66ee7e126d6631ceb653ac5e10d919d4236debaa74dac76c",
+   "command": "python3 -B cli.py definition proposal 및 python3 -B -m unittest tests.test_omc_definitions",
+   "result": "검토안이 두 제안 대상, 검증한 원문 두 건과 미결 사용자 판단 두 건을 반환했다. 프로젝트와 사도 UID, 선언 원본의 SHA-256, 주장·발췌·원문 권위를 대조했다. 실물 권한·제출·KG 발행은 발생하지 않았다."
+  },
+  {
+   "id": "urn:omc:development-plan:source:dev01-preflight-deadline-and-worker-object-20261129",
+   "type": "SourceArtifact",
+   "label": "dev-01 사전 검사 마감과 작업기 두 판본의 격리 검증",
+   "authority": "SECONDARY_AI",
+   "sourceKind": "LIVE_OBSERVATION",
+   "sourceStatus": "POINT_IN_TIME",
+   "observedOn": "2026-11-29",
+   "locator": "HOH 83818a9ae67040bb8e3406a5062b540fdbc627c4 · OMC a758b9087f9bcbd3d03efdeb088594f43f626be4",
+   "command": "격리 HOH 체크아웃의 python3 -m unittest tests.test_feedback_cluster 및 OMC 체크아웃의 python3 -m unittest tests.test_feedback_scratch_adapter",
+   "result": "Node, 오프라인 npm, 폰트, 브라우저 위치와 Chromium canary에 같은 마감을 적용했다. HOH 테스트 24건 중 21건 통과·3건 건너뜀. OMC 테스트 28건 중 26건 통과·2건 건너뜀. 두 판본의 Git fixture에서 채택된 worker만 private stage로 읽고 실제 공유 파일을 보존했다. 후보 worker SHA-256은 3b5e184bbdabac0c64188d11d86f5cd4a4edf7a58b88f4fa4f9c79ca383e2911이다. 실제 설치·새 캠페인 발급은 보류 상태다."
+  },
+  {
+   "id": "urn:omc:development-plan:resolution-step:d01-d05-verify-deadline-candidate",
+   "type": "ResolutionStep",
+   "label": "사전 검사부터 적용되는 마감과 예약별 작업기 판본 검증",
+   "authority": "SECONDARY_AI",
+   "assignedTo": "urn:omc:memory-plan:owner:omc",
+   "requiresStep": [],
+   "stepKind": "TECHNICAL",
+   "stepState": "VERIFIED",
+   "completion": "수정판이 사전 검사에도 같은 마감과 단계 상한을 적용하고, 서로 다른 작업기 판본을 가진 환경에서 이전 파일을 보존한 채 채택한 Git 객체만 해당 예약에 결속하는지 검사한다.",
+   "evidence": [
+    "urn:omc:development-plan:source:dev01-preflight-deadline-and-worker-object-20261129"
+   ],
+   "proof": "urn:omc:development-plan:source:dev01-preflight-deadline-and-worker-object-20261129",
+   "attributedTo": "urn:omc:agent:codex"
   }
  ]
 }
