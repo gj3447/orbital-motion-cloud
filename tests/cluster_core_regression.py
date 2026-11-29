@@ -27,7 +27,8 @@ SUITES=('tests.test_runtime_contract_audit','tests.test_owner_receipt','tests.te
         'tests.test_mobility_replay','tests.test_feedback_scratch_adapter','tests.test_async_phase_evidence',
         'tests.test_versioned_rollout','tests.test_feedback_memory','tests.test_feedback_debian_libraries',
         'tests.test_feedback_task','tests.test_catalog_snapshot','tests.test_comparison_routes',
-        'tests.test_create_proxmox_parent_catalog','tests.test_legacy_native_reconcile')
+        'tests.test_create_proxmox_parent_catalog','tests.test_legacy_native_reconcile',
+        'tests.test_retained_native_admission','tests.test_versioned_rollout_review')
 WORKER='''import hashlib,json,os,pathlib,sys,unittest
 root=pathlib.Path(os.environ['OMC_CLUSTER_SOURCE'])
 meta=json.loads((root/'cluster-input.json').read_text())

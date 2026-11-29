@@ -56,10 +56,10 @@ def select(previous, current, root, name, key, node):
     return matches[0], record
 
 
-def previous_for_record(current, root, key):
+def previous_for_record(current, root, key, record=None):
     """Use the recorded immutable catalog when an explicit previous file is omitted."""
-    directory = launch.run_directory(root, key, create=False)
-    record = launch.saved_run_record(directory)
+    if record is None:
+        record = launch.saved_run_record(launch.run_directory(root, key, create=False))
     request = record.get('request')
     launch.require(isinstance(request, dict) and isinstance(request.get('catalog_sha256'), str) and
                    launch.SHA.fullmatch(request['catalog_sha256']),
@@ -110,12 +110,17 @@ def _review_difference(previous, current):
         for group, values in (('node', REVIEW_NODE_FIELDS), ('profile', REVIEW_PROFILE_FIELDS))
     }
     changed = {group: fields for group, fields in changed.items() if fields}
-    return {'status': 'SAME' if not changed else 'CHANGED', 'fields': changed}
+    if previous['programSha256'] != current['programSha256']:
+        changed['program'] = ['programSha256']
+    same = previous['executionBindingSha256'] == current['executionBindingSha256']
+    return {'status': 'SAME' if same else 'CHANGED', 'fields': changed}
 
 
 def _review_input(previous, name, directory, request, input_path):
+    if request.get('input_present') is False and input_path is None:
+        return {'status': 'NOT_REQUIRED' if request.get('input_sha256') == launch.sha(b'') else 'MISMATCH'}
     if request.get('input_present') is not True:
-        return {'status': 'NOT_REQUIRED'}
+        return {'status': 'UNVERIFIED_INPUT_CONTRACT'}
     source = Path(input_path).absolute() if input_path is not None else directory / 'input'
     if not source.is_file() or source.is_symlink():
         return {'status': 'MISSING_INPUT_SNAPSHOT', 'path': str(source)}
@@ -130,7 +135,8 @@ def _review_input(previous, name, directory, request, input_path):
 
 def _review_preflight(catalog, name, node, request, expected_uid):
     owner = catalog['nodes'].get(node)
-    if not isinstance(owner, dict) or owner.get('uid') != expected_uid or owner.get('adapter') != 'cluster-job':
+    if (not isinstance(owner, dict) or owner.get('uid') != expected_uid or
+            owner.get('adapter') != 'cluster-job' or owner.get('authority') != 'Dimension Walker'):
         return {'status': 'OWNER_IDENTITY_MISMATCH'}
     try:
         value = launch.plan(catalog, name, request.get('memory'), on=node, prefer=request.get('prefer', 'auto'))
@@ -163,10 +169,28 @@ def review(current, root, name, key, node, *, previous_path=None, input_path=Non
         'inputPresent': request.get('input_present'),
         'inputSha256': request.get('input_sha256'),
     }
+    status = record.get('status')
+    if status in {'UNKNOWN', 'START_INTENT'}:
+        result['nextAction'] = 'RECONCILE_SAME_ID_REQUIRED'
+    elif status in {'SUCCEEDED', 'FAILED', 'CANCELLED'}:
+        result['nextAction'] = 'TERMINAL_READ_ONLY'
+    elif status == 'WAITING':
+        result['nextAction'] = 'WAITING_READ_ONLY'
+        plan = record.get('plan', {})
+        wait_kind = 'UNCONFIRMED_START_STATE'
+        if not record.get('owner_receipt') and not record.get('transport_error') and record.get('execution_started') is not True:
+            if record.get('execution_started') is False and record.get('admission_refused'):
+                wait_kind = 'RECORDED_NATIVE_PRESTART_REFUSAL'
+            elif plan.get('status') == 'WAITING' and plan.get('selected') is None:
+                wait_kind = 'PLANNER_HELD_BEFORE_DISPATCH'
+        result['record']['waitingEvidence'] = wait_kind
+    else:
+        result['nextAction'] = 'UNRECOGNIZED_STATE'
+
     try:
         if previous_path is None:
-            previous, snapshot = previous_for_record(current, root, key)
-            result['originalCatalog'] = {'source': 'RECORDED_SNAPSHOT',
+            previous, snapshot = previous_for_record(current, root, key, record)
+            result['originalCatalog'] = {'source': 'RECORDED_SNAPSHOT' if snapshot else 'EXACT_CURRENT_CATALOG',
                                          **({'path': str(snapshot)} if snapshot else {})}
         else:
             previous = launch.validate(launch.load(previous_path))
@@ -179,7 +203,7 @@ def review(current, root, name, key, node, *, previous_path=None, input_path=Non
     original = _review_binding(previous, name, node, request)
     candidate = _review_binding(current, name, node, request)
     result['originalCatalog'].update(binding=original)
-    result['currentCatalog'] = {'path': str(current.get('_path', 'CURRENT_CATALOG')), 'binding': candidate}
+    result['currentCatalog'] = {'binding': candidate}
     result['bindingDifference'] = _review_difference(original, candidate)
     result['input'] = _review_input(previous, name, directory, request, input_path)
     try:
@@ -188,24 +212,32 @@ def review(current, root, name, key, node, *, previous_path=None, input_path=Non
     except (KeyError, TypeError, ValueError) as error:
         result['originalOwner'] = {'status': 'UNVERIFIED', 'reason': str(error)[:200]}
 
-    status = record.get('status')
-    if status in {'UNKNOWN', 'START_INTENT'}:
-        result['nextAction'] = 'RECONCILE_SAME_ID_REQUIRED'
-    elif status in {'SUCCEEDED', 'FAILED', 'CANCELLED'}:
-        result['nextAction'] = 'TERMINAL_READ_ONLY'
-    elif status == 'WAITING':
-        result['nextAction'] = 'WAITING_READ_ONLY'
-    else:
-        result['nextAction'] = 'UNRECOGNIZED_STATE'
+    if status == 'WAITING':
+        if result['record']['waitingEvidence'] == 'UNCONFIRMED_START_STATE':
+            result['nextAction'] = 'RECONCILE_SAME_ID_REQUIRED'
+        elif original.get('requestMatches') is not True:
+            result['nextAction'] = 'VERIFY_ORIGINAL_BINDING'
+        elif result['input']['status'] not in {'MATCH', 'NOT_REQUIRED'}:
+            result['nextAction'] = 'RECOVER_ORIGINAL_INPUT'
+        elif candidate.get('requestMatches') is not True:
+            result['nextAction'] = 'PRESERVE_ORIGINAL_ROUTE_OR_OBTAIN_OWNER_REPLAN'
+        else:
+            result['nextAction'] = 'RECHECK_ORIGINAL_ADMISSION'
 
     if probe_owner:
         owner = result['originalOwner']
-        if owner.get('status') == 'UNVERIFIED':
+        if status != 'WAITING' or result['nextAction'] == 'RECONCILE_SAME_ID_REQUIRED':
+            result['preflight'] = {'status': 'NOT_A_WAITING_REQUEST'}
+        elif original.get('requestMatches') is not True or result['input']['status'] not in {'MATCH','NOT_REQUIRED'}:
+            result['preflight'] = {'status': 'ORIGINAL_INTENT_UNVERIFIED'}
+        elif owner.get('status') == 'UNVERIFIED':
             result['preflight'] = {'status': 'OWNER_IDENTITY_UNVERIFIED'}
         else:
+            old_plan = _review_preflight(previous, name, node, request, owner['uid'])
             result['preflight'] = {
-                'original': _review_preflight(previous, name, node, request, owner['uid']),
-                'current': _review_preflight(current, name, node, request, owner['uid']),
+                'original': old_plan,
+                'current': old_plan if launch.digest(previous) == launch.digest(current)
+                           else _review_preflight(current, name, node, request, owner['uid']),
             }
     result['status'] = 'REVIEWED'
     return result
@@ -295,6 +327,7 @@ def main(argv=None):
                         help='Read original and current owner preflight plans without reserving or dispatching')
     args = parser.parse_args(argv)
     try:
+        launch.require(not args.probe_owner or args.action == 'review', '--probe-owner requires review')
         current = launch.validate(launch.load(args.catalog))
         root = args.catalog.absolute().parent / 'runs'
         if args.action == 'review':

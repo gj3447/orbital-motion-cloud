@@ -557,6 +557,10 @@ def descriptor_tree_bytes(root, *, deadline=None, entry_limit=None, max_depth=No
 
     descriptor = os.open(root, flags)
     try:
+        if verify_root:
+            opened = os.fstat(descriptor)
+            require((opened.st_dev, opened.st_ino) == (before.st_dev, before.st_ino),
+                    'Retained root changed before traversal')
         visit(descriptor, 0)
     finally:
         os.close(descriptor)

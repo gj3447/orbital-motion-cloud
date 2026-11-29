@@ -84,6 +84,12 @@ class RetainedNativeAdmissionTests(unittest.TestCase):
             with self.assertRaisesRegex(job.RetainedAdmissionUnavailable, "fixture recursion"):
                 job.complete_tree_bytes(self.root)
 
+    def test_admission_does_not_count_a_different_opened_root(self):
+        other = self.root.parent.stat()
+        with patch.object(job.os, "fstat", return_value=other):
+            with self.assertRaisesRegex(job.RetainedAdmissionUnavailable, "changed before traversal"):
+                job.complete_tree_bytes(self.root)
+
     def test_stage_preserves_its_independent_package_contract_when_external_retained_root_is_missing(self):
         self.make_external_cache_missing()
         cache = self.root / "storage-accounting.json"

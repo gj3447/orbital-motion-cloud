@@ -1,4 +1,6 @@
+import contextlib
 import copy
+import io
 import json
 from pathlib import Path
 import subprocess
@@ -59,7 +61,9 @@ class RolloutReviewTests(unittest.TestCase):
             'node': 'fixture', 'execution_owner': 'cluster-job', 'execution_host_uid': 'host:fixture',
             'execution_started': state != 'WAITING', 'request': request,
             'reason': 'PRESTART_GATE' if state == 'WAITING' else None,
-            'plan': {'candidates': [{'node': 'fixture', 'host_uid': 'host:fixture',
+            'plan': {'status': 'WAITING' if state == 'WAITING' else 'READY',
+                     'selected': None if state == 'WAITING' else 'fixture',
+                     'candidates': [{'node': 'fixture', 'host_uid': 'host:fixture',
                      'observation': {'owner_identity': {'host_uid': 'host:fixture',
                      'policy_sha256': old['nodes']['fixture']['policy_sha256'],
                      'runner_sha256': old['nodes']['fixture']['runner_sha256'],
@@ -144,6 +148,38 @@ class RolloutReviewTests(unittest.TestCase):
             result = rollout.review(old, root / 'runs', 'check', 'original', 'fixture')
             self.assertEqual(result['bindingDifference'], {'status': 'SAME', 'fields': {}})
             self.assertTrue(result['currentCatalog']['binding']['requestMatches'])
+
+    def test_review_exposes_program_only_changes_and_never_probes_a_damaged_request(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary).resolve()
+            self.make_record(root)
+            current = catalog()
+            current['programs']['check']['timeout_seconds'] += 1
+            result = rollout.review(current, root / 'runs', 'check', 'original', 'fixture')
+            self.assertEqual(result['bindingDifference']['status'], 'CHANGED')
+            self.assertIn('program', result['bindingDifference']['fields'])
+            self.assertEqual(result['nextAction'], 'PRESERVE_ORIGINAL_ROUTE_OR_OBTAIN_OWNER_REPLAN')
+            (root / 'runs/original/input').write_bytes(b'changed')
+            with patch.object(launch, 'plan', side_effect=AssertionError('unexpected owner probe')):
+                result = rollout.review(current, root / 'runs', 'check', 'original', 'fixture', probe_owner=True)
+            self.assertEqual(result['preflight']['status'], 'ORIGINAL_INTENT_UNVERIFIED')
+            self.assertEqual(result['nextAction'], 'RECOVER_ORIGINAL_INPUT')
+
+    def test_probe_option_cannot_dispatch_a_run(self):
+        with patch.object(rollout, 'dispatch', side_effect=AssertionError('unexpected dispatch')), \
+                contextlib.redirect_stderr(io.StringIO()):
+            self.assertEqual(rollout.main(['run', 'check', '--id', 'original', '--on', 'fixture', '--probe-owner']), 2)
+
+    def test_waiting_label_with_an_owner_receipt_requires_reconciliation(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary).resolve()
+            old, record = self.make_record(root)
+            record['owner_receipt'] = {'status': 'RUNNING'}
+            launch.atomic(root / 'runs/original/run.json', record)
+            with patch.object(launch, 'plan', side_effect=AssertionError('unexpected owner probe')):
+                result = rollout.review(old, root / 'runs', 'check', 'original', 'fixture', probe_owner=True)
+            self.assertEqual(result['record']['waitingEvidence'], 'UNCONFIRMED_START_STATE')
+            self.assertEqual(result['nextAction'], 'RECONCILE_SAME_ID_REQUIRED')
 
     def test_review_cli_is_read_only_and_accepts_an_exact_explicit_original_catalog(self):
         with tempfile.TemporaryDirectory() as temporary:
