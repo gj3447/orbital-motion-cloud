@@ -41,7 +41,8 @@ class PoolThresholdTests(unittest.TestCase):
         delayed=self.model(.02,rounds=[dict(self.rounds[0],duration=3600)])
         self.assertLess(delayed['stop_percent'],busy['stop_percent'])
         self.assertEqual(self.model(2)['stop_percent'],70)
-        self.assertEqual(self.model(.02,dict(primary=0,backup=100*water.GIB))['mode'],'BASELINE')
+        full=self.model(.02,dict(primary=0,backup=100*water.GIB))
+        self.assertEqual((full['mode'],full['reason'],full['stop_percent']),('ADAPTIVE','ARCHIVE_ROUTE_FULL',70))
 
     def test_changed_policy_stale_decision_and_tampering(self):
         d=self.published(self.model(.02))
@@ -60,8 +61,8 @@ class PoolThresholdTests(unittest.TestCase):
             out=water.advise(self.path,'pool',d['decision_id'],72,'operator-agent','Higher reserve')
             self.assertEqual(out['stop_percent'],72)
             self.assertNotEqual(out['decision_id'],d['decision_id'])
-            revised=water.advise(self.path,'pool',out['decision_id'],73,'operator-agent','Updated preference')
-            self.assertEqual(revised['stop_percent'],73)
+            revised=water.advise(self.path,'pool',out['decision_id'],71,'operator-agent','Updated preference')
+            self.assertEqual(revised['stop_percent'],71)
             with self.assertRaises(ValueError):water.advise(self.path,'pool',d['decision_id'],95,'agent','test')
             with self.assertRaises(ValueError):water.advise(self.path,'pool','stale',72,'agent','test')
         self.assertEqual(water.resolve(self.path,'pool',1121)['mode'],'BASELINE')
@@ -85,13 +86,13 @@ class PoolThresholdTests(unittest.TestCase):
         guard=base/'guard'
         self.p.update(pool_observation=str(pool),watch_state=str(watcher),guard_config=str(guard),
                       destination_uuids={'primary':'disk-a','backup':'disk-b'})
-        water.save(guard,{'pool_emergency_percent':98})
+        water.save(guard,{'pool_uuid':'pool','pool_emergency_percent':98})
         water.save(self.path,self.p)
         water.save(watcher,dict(status='COMPLETE',started_at_epoch=500,finished_at_epoch=900,
                    input_fingerprint=dict(candidate_allocated_bytes=90*water.GIB),
                    last_result=dict(id='r1',phase='COMPLETE',service_preserved=True,
                                     source_allocated_bytes_retired=2*water.GIB)))
-        with patch.object(water,'capacity',return_value=self.caps):
+        with patch.object(water,'capacity',side_effect=lambda _: (self.caps,water.time.time())):
             for now,percent in [(1000,90),(1120,90),(1240,90)]:
                 water.save(pool,dict(schema='storage-pool-observation/v1',pool_uuid='pool',epoch=now,
                                      data_percent=percent,size_bytes=100*water.GIB))
@@ -117,11 +118,11 @@ class PoolThresholdTests(unittest.TestCase):
         self.p.update(capacity_cli=str(adapter),capacity_cli_sha256=hashlib.sha256(adapter.read_bytes()).hexdigest(),
                       archive_config='fixture',destination_uuids={'primary':'a','backup':'b'})
         report=dict(schema='hoh/archive-capacity@1',observed_at_epoch=1000,destinations=[
-            dict(role='primary',volume_uuid='a',eligible_bytes=1000),
-            dict(role='backup',volume_uuid='b',eligible_bytes=100)])
+            dict(role='primary',volume_uuid='a',free_bytes=1200,eligible_bytes=1000),
+            dict(role='backup',volume_uuid='b',free_bytes=120,eligible_bytes=100)])
         with patch.object(water.time,'time',return_value=1001), patch.object(water.subprocess,'run') as run:
             run.return_value=subprocess.CompletedProcess([],0,json.dumps(report))
-            self.assertEqual(water.capacity(self.p),{'primary':1000,'backup':100})
+            self.assertEqual(water.capacity(self.p),({'primary':1000,'backup':100},1000))
             report['destinations'][1]['volume_uuid']='a'
             run.return_value=subprocess.CompletedProcess([],0,json.dumps(report))
             with self.assertRaises(ValueError):water.capacity(self.p)
