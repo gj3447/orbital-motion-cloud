@@ -570,11 +570,19 @@ def owner_label(key):
     return 'omc-' + (key if len(key) <= 56 else sha(key.encode())[:40])
 
 
-def command(n, p, profile, key, memory):
+def command(n, p, profile, key, memory, input_snapshot=None, input_sha256=None):
     if n['adapter'] == 'scratch':
         storage = ['--storage-profile', profile['storage_profile']] if profile.get('storage_profile') else []
+        target = list(profile['argv'])
+        if input_snapshot is not None:
+            source = Path(input_snapshot).absolute()
+            require(p['stdin'] == 'workload-data' and source.is_file() and not source.is_symlink() and
+                    source.stat().st_size <= 1024**2 and isinstance(input_sha256, str) and SHA.fullmatch(input_sha256),
+                    'Scratch input snapshot is unavailable')
+            target = [sys.executable, '-B', str(ROOT / 'scripts' / 'scratch_input_exec.py'),
+                      '--input', str(source), '--sha256', input_sha256, '--', *target]
         return [n['runner'], *storage, 'run', owner_label(key), '--timeout', str(p['timeout_seconds']),
-                '--max-bytes', str(p['max_disk_bytes']), '--ram-bytes', str(memory), '--', *profile['argv']]
+                '--max-bytes', str(p['max_disk_bytes']), '--ram-bytes', str(memory), '--', *target]
     bounded = ['/usr/bin/timeout', '--signal=TERM', '--kill-after=5', str(p['timeout_seconds']), *profile['argv']]
     argv = [n['runner'], '--name', owner_label(key), '--mem', str(memory), '--', *bounded]
     # SSH invokes a shell. Quote every owner-registered token, including cwd.
@@ -1186,9 +1194,15 @@ def run(c, name, root, key, input_path=None, memory=None, on=None, prefer='auto'
                 from . import edge_owner
                 result=edge_owner.execute(n,p,profile,key,decision['memory_bytes'],data,directory)
             else:
-                argv = command(n, p, profile, key, decision['memory_bytes'])
+                argv = command(n, p, profile, key, decision['memory_bytes'],
+                               stdin if input_path else None, request['input_sha256'] if input_path else None)
+                # The native scratch runner starts a child with empty stdin. The
+                # shim in argv opens and verifies this snapshot itself. Test
+                # executors retain the source argument as their assertion seam.
+                source_for_executor = None if n['adapter'] == 'scratch' and executor is execute else (stdin if input_path else None)
                 result = executor(argv, profile['cwd'] if n['adapter'] == 'scratch' else ROOT,
-                                  stdin if input_path else None, directory, p['timeout_seconds'], p['max_output_bytes'])
+                                  source_for_executor,
+                                  directory, p['timeout_seconds'], p['max_output_bytes'])
             elapsed = time.monotonic() - started
             observed_at = time.time()
             unknown = result['transport_error'] or (n.get('ssh') and result['returncode'] == 255)

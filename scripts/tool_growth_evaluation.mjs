@@ -16,6 +16,8 @@ const ORDERED_PLAN_SCHEMA = 'omc-d06-four-condition-plan/2';
 const TRIALS_SCHEMA = 'omc-d06-four-condition-trials/1';
 const REPORT_SCHEMA = 'omc-d06-four-condition-report/1';
 const WORKER_INPUT_SCHEMA = 'omc-d06-worker-input/1';
+const HOLDOUT_COMMITMENT_SCHEMA = 'omc-d06-holdout-commitment/1';
+const HOLDOUT_REVEAL_SCHEMA = 'omc-d06-holdout-reveal/1';
 const MAX_TRIALS = 32;
 const sha = value => createHash('sha256').update(value).digest('hex');
 const normalize = value => {
@@ -56,6 +58,44 @@ const directEvidenceFile = (root, runId) => {
   assert(!isAbsolute(path) && path !== '..' && !path.startsWith('../'), 'Evidence path escapes its root');
   return target;
 };
+
+const privateBytes = async (path, maximum, label) => {
+  const resolved = await realpath(path);
+  assert.equal(resolved, resolve(path), 'Indirect ' + label + ' path');
+  const info = await lstat(path);
+  assert(info.isFile() && info.size > 0 && info.size <= maximum, 'Expected bounded private ' + label + ' file');
+  const raw = await readFile(path);
+  assert.equal(raw.length, info.size, label + ' changed while read');
+  return raw;
+};
+
+const holdoutDigest = (fixture, salt) => {
+  const result = createHash('sha256');
+  for (const part of [Buffer.from(HOLDOUT_COMMITMENT_SCHEMA + '\0'), Buffer.from(String(salt.length) + '\0'), salt,
+    Buffer.from(String(fixture.length) + '\0'), fixture]) result.update(part);
+  return result.digest('hex');
+};
+
+export function createHoldoutCommitment(fixture, salt) {
+  assert(Buffer.isBuffer(fixture) && fixture.length > 0 && fixture.length <= 1024 * 1024,
+    'Heldout fixture bytes are required');
+  assert(Buffer.isBuffer(salt) && salt.length >= 16 && salt.length <= 64 * 1024,
+    'Private holdout salt must be 16 bytes or more');
+  return Object.freeze({ schema: HOLDOUT_COMMITMENT_SCHEMA, commitment: holdoutDigest(fixture, salt) });
+}
+
+export function verifyHoldoutReveal(plan, descriptor, fixture, salt) {
+  validatePlan(plan);
+  exact(descriptor, ['commitment', 'schema']);
+  assert.equal(descriptor.schema, HOLDOUT_COMMITMENT_SCHEMA, 'Unknown holdout commitment schema');
+  assert(hex(descriptor.commitment),
+    'Invalid holdout commitment fields');
+  const expected = createHoldoutCommitment(fixture, salt);
+  assert.deepEqual(descriptor, expected, 'Heldout fixture or salt differs from commitment');
+  assert.equal(plan.workload.hiddenEvaluationCommitment, descriptor.commitment,
+    'Plan hidden evaluation commitment differs');
+  return Object.freeze({ schema: HOLDOUT_REVEAL_SCHEMA, verified: true, commitment: descriptor.commitment });
+}
 
 export function digest(value) { return sha(Buffer.from(canonical(value))); }
 
@@ -280,7 +320,7 @@ function validateTrial(trial, plan, conditionIds) {
 }
 
 function evaluateReport(plan, evidence, { materialized = false, toolReuseVerified = false,
-  modelUsageVerified = false, hiddenEvaluationVerified = false } = {}) {
+  modelUsageVerified = false, hiddenEvaluationVerified = false, holdoutCommitmentVerified = false } = {}) {
   validatePlan(plan);
   exact(evidence, ['planSha256', 'schema', 'trials']);
   assert.equal(evidence.schema, TRIALS_SCHEMA, 'Unknown trial evidence schema');
@@ -318,21 +358,34 @@ function evaluateReport(plan, evidence, { materialized = false, toolReuseVerifie
   if (rows.length === fullSchedule && [...sequences].sort((left, right) => left - right).some((sequence, index) => sequence !== index + 1)) reasons.push('TRIAL_ORDER_SEQUENCE_INVALID');
   return { schema: REPORT_SCHEMA, planSha256: digest(plan), status: reasons.length ? 'INCOMPLETE' : 'READY_FOR_EFFECT_ANALYSIS',
     conditions, totalTokenUsage: totalTokens, totalTokenBudget: plan.budget.maxTotalTokens,
-    materialized, toolReuseVerified, modelUsageVerified, hiddenEvaluationVerified, reasons: [...new Set(reasons)],
+    materialized, toolReuseVerified, modelUsageVerified, hiddenEvaluationVerified, holdoutCommitmentVerified,
+    reasons: [...new Set(reasons)],
     nextAction: reasons.length ? 'Register matching model-usage and hidden-evaluator receipts for each fixed-workload trial, then materialize again.' :
       'Apply the preregistered independent decision rule to the comparable condition evidence.',
     limitations: ['Missing, failed, or unknown trials cannot be treated as zero-quality outcomes.',
       'Placement labels alone do not establish a rebalancing effect. Distinct owner receipts only establish separate observed routes.',
-      'Comparable trial declarations alone never establish a D06 effect.'] };
+      'Comparable trial declarations alone never establish a D06 effect.',
+      'A digest becomes a checked private holdout commitment only when a local reveal is verified.'] };
 }
 
 /** Public parsing view. Declarations cannot assert that their receipts were materialized. */
 export function evaluate(plan, evidence) { return evaluateReport(plan, evidence); }
 
 /** Re-read private local run and tool-store evidence before trusting a trial declaration. */
-export async function materialize(plan, evidence, { runsRoot, toolStore = null, modelEvidenceRoot = null, evaluatorEvidenceRoot = null }) {
+export async function materialize(plan, evidence, { runsRoot, toolStore = null, modelEvidenceRoot = null,
+  evaluatorEvidenceRoot = null, holdoutCommitment = null, holdoutFixture = null, holdoutSalt = null }) {
   validatePlan(plan);
   assert(typeof runsRoot === 'string' && runsRoot, 'Run evidence root is required');
+  const holdoutFiles = [holdoutCommitment, holdoutFixture, holdoutSalt];
+  assert(holdoutFiles.every(Boolean) || holdoutFiles.every(value => value === null),
+    'Holdout commitment, fixture and salt must be supplied together');
+  let verifiedHoldout = null;
+  if (holdoutCommitment !== null) {
+    const descriptor = (await boundedJson(holdoutCommitment, 131072)).value;
+    verifiedHoldout = verifyHoldoutReveal(plan, descriptor,
+      await privateBytes(holdoutFixture, 1024 * 1024, 'heldout fixture'),
+      await privateBytes(holdoutSalt, 64 * 1024, 'holdout salt'));
+  }
   const root = resolve(runsRoot), conditionIds = new Set(plan.conditions.map(row => row.id));
   const catalog = new Map(), toolAtoms = new Map();
   if (toolStore) {
@@ -426,7 +479,8 @@ export async function materialize(plan, evidence, { runsRoot, toolStore = null, 
     boundTrials.push(trial);
   }
   return evaluateReport(plan, { ...evidence, trials: boundTrials }, { materialized: true, toolReuseVerified: true,
-    modelUsageVerified: canVerifyModel, hiddenEvaluationVerified: canVerifyEvaluator });
+    modelUsageVerified: canVerifyModel, hiddenEvaluationVerified: canVerifyEvaluator,
+    holdoutCommitmentVerified: verifiedHoldout !== null });
 }
 
 async function read(path) { return (await boundedJson(path)).value; }
@@ -435,11 +489,28 @@ export async function main(argv = process.argv.slice(2)) {
     plan: { type: 'string' }, trials: { type: 'string' }, 'runs-root': { type: 'string' }, 'tool-store': { type: 'string' },
     'tool-id': { type: 'string', multiple: true },
     'run-id': { type: 'string' }, sequence: { type: 'string' },
-    'model-evidence-root': { type: 'string' }, 'evaluator-evidence-root': { type: 'string' }, help: { type: 'boolean' },
+    'model-evidence-root': { type: 'string' }, 'evaluator-evidence-root': { type: 'string' },
+    'holdout-commitment': { type: 'string' }, 'holdout-fixture': { type: 'string' }, 'holdout-salt': { type: 'string' },
+    fixture: { type: 'string' }, salt: { type: 'string' }, help: { type: 'boolean' },
   } });
   if (values.help) {
-    console.log('tool-evaluation prepare --plan V1_PLAN.json --tool-id TOOL [--tool-id TOOL ...]\ntool-evaluation worker-input --plan V2_PLAN.json --run-id RUN --sequence N\ntool-evaluation evaluate --plan PLAN.json --trials TRIALS.json [--runs-root RUNS --tool-store STORE --model-evidence-root MODEL --evaluator-evidence-root EVALUATOR]');
+    console.log('tool-evaluation holdout-commit --fixture PRIVATE_TASK --salt PRIVATE_SALT\ntool-evaluation holdout-reveal --plan PLAN --holdout-commitment COMMITMENT --fixture PRIVATE_TASK --salt PRIVATE_SALT\ntool-evaluation prepare --plan V1_PLAN.json --tool-id TOOL [--tool-id TOOL ...]\ntool-evaluation worker-input --plan V2_PLAN.json --run-id RUN --sequence N\ntool-evaluation evaluate --plan PLAN --trials TRIALS [--runs-root RUNS --tool-store STORE --model-evidence-root MODEL --evaluator-evidence-root EVALUATOR --holdout-commitment COMMITMENT --holdout-fixture PRIVATE_TASK --holdout-salt PRIVATE_SALT]');
     return 0;
+  }
+  if (positionals.length === 1 && positionals[0] === 'holdout-commit') {
+    assert(values.fixture && values.salt, 'Heldout fixture and salt are required');
+    const result = createHoldoutCommitment(await privateBytes(values.fixture, 1024 * 1024, 'heldout fixture'),
+      await privateBytes(values.salt, 64 * 1024, 'holdout salt'));
+    console.log(JSON.stringify(result, null, 2)); return 0;
+  }
+  if (positionals.length === 1 && positionals[0] === 'holdout-reveal') {
+    assert(values.plan && values['holdout-commitment'] && values.fixture && values.salt,
+      'Plan, holdout commitment, fixture and salt are required');
+    const plan = await read(values.plan), descriptor = (await boundedJson(values['holdout-commitment'], 131072)).value;
+    const result = verifyHoldoutReveal(plan, descriptor,
+      await privateBytes(values.fixture, 1024 * 1024, 'heldout fixture'),
+      await privateBytes(values.salt, 64 * 1024, 'holdout salt'));
+    console.log(JSON.stringify(result, null, 2)); return 0;
   }
   if (positionals.length === 1 && positionals[0] === 'prepare') {
     assert(values.plan && Object.keys(values).every(key => ['plan', 'tool-id'].includes(key)), 'Prepare takes a plan and its visible tools');
@@ -453,11 +524,16 @@ export async function main(argv = process.argv.slice(2)) {
     console.log(JSON.stringify(workerInput(await read(values.plan), values['run-id'], Number(values.sequence)), null, 2));
     return 0;
   }
-  assert(!values['tool-id'] && !values['run-id'] && !values.sequence, 'Use worker-input to prepare an execution contract');
+  assert(!values['tool-id'] && !values['run-id'] && !values.sequence && !values.fixture && !values.salt,
+    'Use the holdout commands or worker-input for these options');
   assert.deepEqual(positionals, ['evaluate']); assert(values.plan && values.trials, 'Plan and trials are required');
+  assert(!(values['holdout-commitment'] || values['holdout-fixture'] || values['holdout-salt']) || values['runs-root'],
+    'Holdout reveal requires materialized owner receipts');
   const plan = await read(values.plan), evidence = await read(values.trials);
   const report = values['runs-root'] ? await materialize(plan, evidence, { runsRoot: values['runs-root'], toolStore: values['tool-store'],
-    modelEvidenceRoot: values['model-evidence-root'], evaluatorEvidenceRoot: values['evaluator-evidence-root'] }) : evaluate(plan, evidence);
+    modelEvidenceRoot: values['model-evidence-root'], evaluatorEvidenceRoot: values['evaluator-evidence-root'],
+    holdoutCommitment: values['holdout-commitment'], holdoutFixture: values['holdout-fixture'],
+    holdoutSalt: values['holdout-salt'] }) : evaluate(plan, evidence);
   console.log(JSON.stringify(report, null, 2)); return 0;
 }
 if (import.meta.url === new URL(process.argv[1], 'file:').href) main().catch(error => { console.error(JSON.stringify({ status: 'REJECTED', reason: error.message })); process.exitCode = 2; });

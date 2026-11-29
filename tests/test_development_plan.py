@@ -166,7 +166,7 @@ class DevelopmentPlanTests(unittest.TestCase):
   recovery=self.node("diagnosis:d05-storage-admission")
   self.assertIn(p.NS+"source:obs-d05-hoh-archive-complete-20261128",recovery["evidence"])
   self.assertIn(p.NS+"source:obs-d05-hswm-canary-20261128",recovery["evidence"])
-  self.assertEqual(self.node("observation:d01")["observedOn"],"2026-11-28")
+  self.assertEqual(self.node("observation:d01")["observedOn"],"2026-11-29")
   self.assertIn(p.NS+"source:obs-d01-dev01-admission-20261126",self.node("observation:d01")["evidence"])
   self.assertIn(p.NS+"source:obs-d03-lifecycle-20261126",self.node("observation:d03")["evidence"])
   self.assertIn(p.NS+"source:obs-d04-test-credit-20261126",self.node("observation:d04")["evidence"])

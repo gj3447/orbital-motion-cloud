@@ -1,3 +1,4 @@
+#!/usr/bin/python3 -B
 """Prepare and run the fixed HOH feedback worker under a managed scratch owner.
 
 This adapter deliberately does not register a launch profile.  It makes the
@@ -14,6 +15,7 @@ import fcntl
 import hashlib
 import importlib.util
 import json
+import math
 import os
 from pathlib import Path
 import re
@@ -31,6 +33,11 @@ MAX_RESULT_BYTES = 256 * 1024
 MAX_ARTIFACT_BYTES = 8 * 1024**2
 MAX_RUNTIME_BYTES = 2 * 1024**3
 SHARED_NODE_SHA256 = "7fde7b8afa198da66257f42ee2001d874c7355631e6d1579a5fb5ef1f246df4c"
+PREPARE_SCHEMA = "omc-feedback-runtime-prepare/1"
+PREPARE_RESULT_SCHEMA = "omc-feedback-runtime-prepare-result/1"
+DEPENDENCY_SCHEMA = "omc-feedback-verify-dependencies/1"
+DEPENDENCY_RESULT_SCHEMA = "omc-feedback-verify-dependencies-result/1"
+NPM_REGISTRY = "https://registry.npmjs.org/"
 ROOT = Path(__file__).resolve().parents[1]
 DEFAULT_HOH_ROOT = ROOT.parent / "HOH"
 RUN_ID = re.compile(r"[A-Za-z0-9][A-Za-z0-9_.-]{0,63}\Z")
@@ -167,6 +174,28 @@ def runtime_preflight(cache: Path, stage: Path | None = None) -> dict:
     return {"schema": "omc-feedback-scratch-runtime/1", "status": "READY",
             "node_sha256": file_sha256(node), "inventory": inventory,
             "playwright_version": "1.63.0", "npm_cache": "OFFLINE_ONLY"}
+
+
+def node_npm_runtime(cache: Path) -> dict:
+    """Check only the pinned Node/NPM pair needed to prepare backend dependencies."""
+    cache = direct_directory(cache, "Managed scratch cache")
+    inventory = runtime_inventory(cache)
+    if not inventory["components"]["node"]:
+        return {"schema": "omc-feedback-node-npm/1", "status": "WAITING_RUNTIME",
+                "reason": "PINNED_NODE_UNAVAILABLE", "inventory": inventory}
+    node_root = cache.parent / "tools" if inventory["node_source"] == "shared" else cache / "feedback-runtime"
+    node = node_root / "node-v24.21.0-linux-x64" / "bin" / "node"
+    npm = node_root / "node-v24.21.0-linux-x64" / "lib" / "node_modules" / "npm" / "bin" / "npm-cli.js"
+    require(node.is_file() and not node.is_symlink() and npm.is_file() and not npm.is_symlink() and
+            node.stat().st_size <= MAX_RUNTIME_BYTES and npm.stat().st_size <= MAX_RESULT_BYTES,
+            "Pinned Node/NPM files are invalid")
+    node_sha256 = file_sha256(node)
+    require(node_sha256 == SHARED_NODE_SHA256, "Pinned Node binary differs")
+    version = subprocess.run([str(node), "--version"], capture_output=True, text=True, timeout=10)
+    require(version.returncode == 0 and version.stdout.strip() == "v24.21.0", "Pinned Node version changed")
+    return {"schema": "omc-feedback-node-npm/1", "status": "READY", "node": str(node),
+            "npm_cli": str(npm), "node_source": inventory["node_source"], "node_sha256": node_sha256,
+            "npm_cli_sha256": file_sha256(npm), "node_version": "v24.21.0"}
 
 
 def regular_bytes(path: Path, limit: int, label: str) -> bytes:
@@ -306,6 +335,57 @@ def begin_effect(cache: Path, binding: dict):
         raise
 
 
+def begin_prepare(cache: Path, run_id: str, manifest: dict):
+    binding = {"schema": PREPARE_SCHEMA, "run_id": run_id, "archive_sha256": manifest["archive_sha256"],
+               "metadata_sha256": manifest["metadata_sha256"], "worker_sha256": manifest["worker_sha256"]}
+    cache = direct_directory(cache, "Managed scratch cache")
+    root = cache / "feedback-runtime-preparations"
+    require(not root.is_symlink(), "Runtime preparation directory binding changed")
+    root.mkdir(mode=0o700, exist_ok=True)
+    record, lock_path = root / (run_id + ".json"), root / (run_id + ".lock")
+    descriptor = os.open(lock_path, os.O_WRONLY | os.O_CREAT | os.O_NOFOLLOW, 0o600)
+    lock = os.fdopen(descriptor, "w")
+    try:
+        fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        if record.exists():
+            prior = json.loads(regular_bytes(record, MAX_RESULT_BYTES, "Runtime preparation record"))
+            require({key: prior.get(key) for key in binding} == binding, "Runtime preparation ID is bound to other bytes")
+            if prior.get("status") == "SUCCEEDED":
+                return lock, record, {**prior, "replayed": True}
+            require(prior.get("status") == "WAITING_RUNTIME", "Runtime preparation is uncertain; inspect its existing receipt")
+        atomic_json(record, {**binding, "status": "START_INTENT", "updated_at_epoch": time.time()})
+        return lock, record, None
+    except BaseException:
+        lock.close()
+        raise
+
+
+def begin_dependency_prepare(cache: Path, run_id: str, manifest: dict, lock_sha256: str):
+    binding = {"schema": DEPENDENCY_SCHEMA, "run_id": run_id, "archive_sha256": manifest["archive_sha256"],
+               "metadata_sha256": manifest["metadata_sha256"], "worker_sha256": manifest["worker_sha256"],
+               "backend_lock_sha256": lock_sha256}
+    cache = direct_directory(cache, "Managed scratch cache")
+    root = cache / "feedback-verify-dependency-preparations"
+    require(not root.is_symlink(), "Verify dependency preparation directory binding changed")
+    root.mkdir(mode=0o700, exist_ok=True)
+    record, lock_path = root / (run_id + ".json"), root / (run_id + ".lock")
+    descriptor = os.open(lock_path, os.O_WRONLY | os.O_CREAT | os.O_NOFOLLOW, 0o600)
+    lock = os.fdopen(descriptor, "w")
+    try:
+        fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        if record.exists():
+            prior = json.loads(regular_bytes(record, MAX_RESULT_BYTES, "Verify dependency preparation record"))
+            require({key: prior.get(key) for key in binding} == binding, "Verify dependency preparation ID is bound to other bytes")
+            if prior.get("status") == "SUCCEEDED":
+                return lock, record, {**prior, "replayed": True}
+            require(prior.get("status") == "WAITING_RUNTIME", "Verify dependency preparation is uncertain; inspect its record")
+        atomic_json(record, {**binding, "status": "START_INTENT", "updated_at_epoch": time.time()})
+        return lock, record, None
+    except BaseException:
+        lock.close()
+        raise
+
+
 def package_stage(state: Path, run_id: str, metadata: dict, emit, worker: Path) -> dict:
     require(RUN_ID.fullmatch(run_id), "Invalid run ID")
     state = direct_directory(state, "Adapter state")
@@ -338,6 +418,44 @@ def package_stage(state: Path, run_id: str, metadata: dict, emit, worker: Path) 
     require(type(manifest["transport_members"]) is int and 0 < manifest["transport_members"] <= MAX_STAGE_MEMBERS,
             "Invalid transport member count")
     write_once(folder / "stage.json", encoded(manifest), "Stage manifest")
+    return manifest
+
+
+def package_prepare_stage(state: Path, run_id: str, metadata: dict, emit, worker: Path) -> dict:
+    """Stage HOH's declared prepare package without admitting a verify workload."""
+    require(RUN_ID.fullmatch(run_id), "Invalid runtime preparation ID")
+    state = direct_directory(state, "Adapter state")
+    require(isinstance(metadata, dict) and metadata.get("schema") == "hoh-feedback-cluster-input/1" and
+            metadata.get("mode") == "prepare" and isinstance(metadata.get("files"), dict) and
+            "transport" not in metadata, "Expected declared HOH prepare package")
+    worker = Path(worker).absolute()
+    worker_raw = regular_bytes(worker, 512 * 1024, "Feedback worker")
+    folder = state / run_id
+    require(not folder.is_symlink(), "Preparation stage directory binding changed")
+    folder.mkdir(mode=0o700, exist_ok=True)
+    require(folder.is_dir() and folder.resolve() == folder, "Preparation stage directory binding changed")
+    with tempfile.SpooledTemporaryFile(max_size=MAX_STAGE_BYTES) as stream:
+        emit(stream); stream.seek(0); archive = stream.read(MAX_STAGE_BYTES + 1)
+    require(len(archive) <= MAX_STAGE_BYTES, "Prepare source archive exceeds bound")
+    files = safe_tar_members(archive)
+    expected = metadata["files"]
+    require(set(files) == set(expected) | {"feedback-input.json"}, "Prepare package members differ")
+    require(all(isinstance(name, str) and isinstance(value, str) and SHA256.fullmatch(value) and
+                digest(files[name]) == value for name, value in expected.items()), "Prepare package bytes differ")
+    require(files["feedback-input.json"] == encoded(metadata), "Prepare package metadata differs")
+    staged = folder / "prepare-stage.tar"
+    write_once(staged, archive, "Prepare source archive")
+    manifest = {
+        "schema": PREPARE_SCHEMA, "run_id": run_id, "archive_sha256": digest(archive),
+        "archive_bytes": len(archive), "revision": metadata.get("baseCommit"),
+        "metadata_sha256": digest(encoded(metadata)), "worker": str(worker),
+        "worker_sha256": digest(worker_raw), "source_scope": metadata.get("sourceScope"),
+    }
+    require(isinstance(manifest["revision"], str) and re.fullmatch(r"[a-f0-9]{40}", manifest["revision"]),
+            "Invalid fixed HOH prepare revision")
+    require(isinstance(manifest["source_scope"], str) and manifest["source_scope"] == "PINNED_PUBLIC_TOOLCHAIN",
+            "Invalid HOH prepare source scope")
+    write_once(folder / "prepare-stage.json", encoded(manifest), "Prepare stage manifest")
     return manifest
 
 
@@ -374,6 +492,24 @@ def seal_request(state: Path, run_id: str, request_path: Path, *, input_raw: byt
     write_once(folder / "request.json", encoded(request), "Scratch request")
     return {"schema": "omc-feedback-scratch-sealed-request/1", "run_id": run_id,
             "input_sha256": digest(input_raw), "settlement_bound": binding is not None}
+
+
+def seal_prepare_request(state: Path, run_id: str, manifest: dict) -> dict:
+    """Bind a cache-only preparation to immutable HOH bytes and its managed ID."""
+    state = direct_directory(state, "Adapter state")
+    folder = state / run_id
+    require(manifest.get("schema") == PREPARE_SCHEMA and manifest.get("run_id") == run_id,
+            "Prepare manifest differs from its stage")
+    raw = encoded({"schema": PREPARE_SCHEMA, "run_id": run_id,
+                   "archive_sha256": manifest["archive_sha256"], "revision": manifest["revision"],
+                   "worker_sha256": manifest["worker_sha256"]})
+    request = {"archive_sha256": manifest["archive_sha256"], "revision": manifest["revision"], "key": run_id,
+               "task": "feedback-browser", "memory_bytes": 3 * 1024**3, "timeout_seconds": 1200,
+               "input_sha256": digest(raw), "policy_sha256": digest(encoded({"prepare": manifest["metadata_sha256"]})),
+               "runner_sha256": digest(regular_bytes(Path(__file__), MAX_RESULT_BYTES, "Scratch adapter"))}
+    write_once(folder / "prepare-input.json", raw, "Sealed runtime preparation input")
+    write_once(folder / "prepare-request.json", encoded(request), "Runtime preparation request")
+    return request
 
 
 def collect(folder: Path, result: dict) -> list[dict]:
@@ -427,6 +563,17 @@ def stage_attempt_id(state: Path, run_id: str, *, managed: bool, supplied: str |
     return "attempt-" + digest((run_id + "\0" + seed).encode())[:32]
 
 
+def private_worker_environment(workspace: Path, bindings: dict) -> dict:
+    home = workspace / "home"
+    home.mkdir(mode=0o700)
+    # Fontconfig and browser profiles must not use the interactive user's fonts or credentials.
+    base = {name: os.environ[name] for name in ("LANG", "LC_ALL", "TZ", "TMPDIR", "TMP", "TEMP")
+            if name in os.environ}
+    return {**base, "PATH": "/usr/bin:/bin", "HOME": str(home),
+            "XDG_CONFIG_HOME": str(home / ".config"), "XDG_DATA_HOME": str(home / ".local/share"),
+            "XDG_CACHE_HOME": str(home / ".cache"), **bindings}
+
+
 def run_stage(state: Path, run_id: str, *, node: str, timeout: int = 1200, managed: bool = True,
               attempt_id: str | None = None) -> dict:
     if managed:
@@ -465,7 +612,7 @@ def run_stage(state: Path, run_id: str, *, node: str, timeout: int = 1200, manag
     if managed:
         environment["OMC_FEEDBACK_OFFLINE"] = "1"
     verifier_started = time.time()
-    result = subprocess.run([sys.executable, str(worker)], cwd=workspace, env={**os.environ, **environment},
+    result = subprocess.run([sys.executable, str(worker)], cwd=workspace, env=private_worker_environment(workspace, environment),
                             capture_output=True, timeout=timeout + 30)
     require(result_path.is_file() and not result_path.is_symlink(), "Worker did not produce a result")
     task = json.loads(regular_bytes(result_path, MAX_RESULT_BYTES, "Worker result"))
@@ -500,7 +647,345 @@ def run_stage(state: Path, run_id: str, *, node: str, timeout: int = 1200, manag
             "async_phase_evidence": evidence, "async_phase_audit": audit}
 
 
-def run_live(hoh_root: Path, run_id: str, node: str, raw_input: bytes, timeout: int, *, fixture: bool = False) -> dict:
+def run_prepare_stage(state: Path, run_id: str, *, node: str, timeout: int = 1200, offline: bool = False) -> dict:
+    """Run only HOH's pinned runtime preparation inside an existing scratch lease."""
+    require(direct_directory(state, "Adapter state") == managed_scratch_state(),
+            "Runtime preparation is not in this reservation")
+    folder = state / run_id
+    manifest = json.loads(regular_bytes(folder / "prepare-stage.json", MAX_RESULT_BYTES, "Prepare stage manifest"))
+    request = json.loads(regular_bytes(folder / "prepare-request.json", MAX_RESULT_BYTES, "Prepare request"))
+    input_raw = regular_bytes(folder / "prepare-input.json", MAX_RESULT_BYTES, "Prepare input")
+    require(manifest.get("schema") == PREPARE_SCHEMA and request.get("key") == run_id and
+            request.get("input_sha256") == digest(input_raw), "Runtime preparation binding differs")
+    worker = Path(manifest["worker"])
+    require(digest(regular_bytes(worker, 512 * 1024, "Feedback worker")) == manifest["worker_sha256"],
+            "Feedback worker changed")
+    cache = Path(os.environ["STORAGE_PROJECT_CACHE"])
+    stage, workspace, result_path = folder / "prepare-source", folder / "prepare-workspace", folder / "prepare-result.json"
+    require(not any(path.exists() for path in (stage, workspace, result_path)), "Runtime preparation already ran")
+    stage.mkdir(mode=0o700); workspace.mkdir(mode=0o700)
+    archive = regular_bytes(folder / "prepare-stage.tar", MAX_STAGE_BYTES, "Prepare source archive")
+    require(digest(archive) == manifest["archive_sha256"], "Prepare source archive changed")
+    for name, raw in safe_tar_members(archive).items():
+        target = stage / name
+        target.parent.mkdir(parents=True, exist_ok=True)
+        target.write_bytes(raw); target.chmod(0o600)
+    environment = {"OMC_CLUSTER_SOURCE": str(stage), "OMC_CLUSTER_CACHE": str(cache),
+                   "OMC_CLUSTER_RESULT": str(result_path), "OMC_CLUSTER_REQUEST": str(folder / "prepare-request.json"),
+                   "OMC_CLUSTER_NODE": node, "OMC_FEEDBACK_OFFLINE": "1" if offline else "0"}
+    result = subprocess.run([sys.executable, str(worker)], cwd=workspace, env=private_worker_environment(workspace, environment),
+                            capture_output=True, timeout=timeout + 30)
+    require(result_path.is_file() and not result_path.is_symlink(), "Preparation worker did not produce a result")
+    task = json.loads(regular_bytes(result_path, MAX_RESULT_BYTES, "Preparation worker result"))
+    require(result.returncode == 0 and task.get("schema") == "hoh-feedback-cluster-result/1" and
+            task.get("mode") == "prepare" and task.get("state") == "PASS" and task.get("archiveSha256") == request["archive_sha256"] and
+            task.get("baseCommit") == request["revision"] and task.get("node") == node and
+            task.get("settlementBinding") is None and task.get("artifacts") == [], "Runtime preparation failed")
+    inventory = runtime_inventory(cache)
+    runtime_pins = {key: task[key] for key in ("nodeSha256", "browserSha256", "runtimeLockSha256", "koreanFontSha256")
+                    if key in task}
+    if offline:
+        require(not inventory["missing"] and len(runtime_pins) == 4 and
+                all(isinstance(value, str) and SHA256.fullmatch(value) for value in runtime_pins.values()),
+                "Offline browser canary did not attest all required runtime components")
+    return {"schema": PREPARE_RESULT_SCHEMA, "run_id": run_id, "status": "SUCCEEDED",
+            "archive_sha256": request["archive_sha256"], "revision": request["revision"],
+            "worker_sha256": manifest["worker_sha256"], "runtime": inventory,
+            "offline": offline, "runtime_pins": runtime_pins,
+            "verify_dependencies": {"status": "NOT_CHECKED" if offline else "NOT_PREPARED",
+                                    "reason": "PREPARE_PACKAGE_OMITS_REPO_BACKEND"},
+            "worker_stdout_sha256": digest(result.stdout), "worker_stderr_sha256": digest(result.stderr),
+            "task_result_sha256": digest(encoded(task))}
+
+
+def sealed_verify_backend(stage_folder: Path, manifest: dict) -> tuple[dict, dict, dict]:
+    """Read only backend package bytes from the sealed verify archive."""
+    archive = regular_bytes(stage_folder / "stage.tar", MAX_STAGE_BYTES, "Verify source archive")
+    require(digest(archive) == manifest["archive_sha256"], "Verify source archive changed")
+    outer = safe_tar_members(archive)
+    require(set(outer) == {"candidate.tar.gz", "feedback-input.json"}, "Verify source archive members differ")
+    with tempfile.TemporaryDirectory(prefix="omc-feedback-verify-") as temporary:
+        candidate_root = Path(temporary)
+        candidate = candidate_root / "candidate.tar.gz"
+        candidate.write_bytes(outer["candidate.tar.gz"])
+        files = candidate_members(candidate_root)
+    metadata = json.loads(outer["feedback-input.json"])
+    require(metadata.get("schema") == "hoh-feedback-cluster-input/1" and metadata.get("mode") == "verify" and
+            digest(encoded(metadata)) == manifest["metadata_sha256"], "Verify package metadata differs")
+    package = files.get("repo/backend/ts/package.json")
+    lock_raw = files.get("repo/backend/ts/package-lock.json")
+    require(isinstance(package, bytes) and isinstance(lock_raw, bytes), "Verify package omits backend inputs")
+    require(len(package) <= MAX_RESULT_BYTES and len(lock_raw) <= MAX_STAGE_BYTES, "Verify backend input exceeds bound")
+    lock = json.loads(lock_raw)
+    declared = metadata.get("files")
+    require(isinstance(declared, dict) and
+            declared.get("repo/backend/ts/package.json") == digest(package) and
+            declared.get("repo/backend/ts/package-lock.json") == digest(lock_raw) and
+            isinstance(lock.get("packages"), dict), "Verify package omits backend inputs")
+    for name, row in lock["packages"].items():
+        resolved = row.get("resolved", "") if isinstance(row, dict) else ""
+        if not name:
+            continue
+        expected = row.get("integrity", "")
+        algorithm, separator, encoded_digest = expected.partition("-")
+        require(algorithm == "sha512" and separator, "Verify dependency lacks SHA-512 integrity")
+        if resolved.startswith("file:vendor/"):
+            relative = resolved.removeprefix("file:vendor/")
+            require(relative and "/" not in relative and "\\" not in relative, "Verify vendor path escapes package")
+            raw = files.get("repo/backend/ts/vendor/" + relative)
+            require(isinstance(raw, bytes) and len(raw) <= MAX_STAGE_BYTES, "Verify archive omits vendor package")
+            require(base64.b64encode(hashlib.sha512(raw).digest()).decode() == encoded_digest and
+                    declared.get("repo/backend/ts/vendor/" + relative) == digest(raw),
+                    "Verify vendor integrity differs")
+        else:
+            require(re.fullmatch(r"https://registry\.npmjs\.org/(?:@[^/]+/)?[^/]+/-/[^/]+\.tgz", resolved),
+                    "Verify dependency registry is not the pinned public npm registry")
+    backend_files = {"package.json": package, "package-lock.json": lock_raw}
+    for name, raw in files.items():
+        if name.startswith("repo/backend/ts/vendor/"):
+            backend_files["vendor/" + name.rsplit("/", 1)[-1]] = raw
+    return backend_files, metadata, {"lock_sha256": digest(lock_raw), "package_sha256": digest(package)}
+
+
+def dependency_workspace(root: Path, backend_files: dict[str, bytes], lock_sha256: str) -> Path:
+    root.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
+    root.mkdir(mode=0o700, exist_ok=True)
+    require(root.is_dir() and not root.is_symlink() and root.resolve() == root, "Verify dependency workspace changed")
+    for name in ("package.json", "package-lock.json"):
+        source = backend_files.get(name)
+        require(isinstance(source, bytes), "Verify dependency package input missing")
+        write_once(root / name, source, "Verify dependency workspace " + name)
+    for name, raw in sorted(backend_files.items()):
+        if name.startswith("vendor/"):
+            target = root / name
+            target.parent.mkdir(mode=0o700, exist_ok=True)
+            write_once(target, raw, "Verify dependency workspace vendor")
+    require(digest(regular_bytes(root / "package-lock.json", MAX_STAGE_BYTES, "Prepared backend lock")) == lock_sha256,
+            "Prepared backend lock changed")
+    return root
+
+
+def npm_environment(cache: Path, work: Path, node_binary: Path) -> dict:
+    home = work / "npm-home"
+    home.mkdir(mode=0o700)
+    userconfig, globalconfig = home / "user.npmrc", home / "global.npmrc"
+    write_once(userconfig, b"", "Private npm user config")
+    write_once(globalconfig, b"", "Private npm global config")
+    return {"PATH": str(node_binary.parent) + ":/usr/bin:/bin", "HOME": str(home),
+            "npm_config_cache": str(cache / "npm"), "npm_config_userconfig": str(userconfig),
+            "npm_config_globalconfig": str(globalconfig), "npm_config_registry": NPM_REGISTRY,
+            "npm_config_ignore_scripts": "true", "npm_config_audit": "false",
+            "npm_config_fund": "false", "npm_config_update_notifier": "false"}
+
+
+def prepare_verify_dependencies_live(hoh_root: Path, run_id: str, node: str, timeout: int = 1200,
+                                     *, fixture: bool = False) -> dict:
+    """Populate project-only npm cache from the sealed verify archive, then prove offline reuse."""
+    require(RUN_ID.fullmatch(run_id) and node == "host:dev-01" and 1 <= timeout <= 1200,
+            "Invalid verify dependency preparation identity or timeout")
+    state = managed_scratch_state()
+    controller, _ = load_controller(hoh_root, fixture=fixture)
+    cache = Path(os.environ["STORAGE_PROJECT_CACHE"])
+    worker = direct_directory(hoh_root, "HOH root") / "scripts" / "feedback-cluster-worker.py"
+    metadata, _, emit = controller.package("verify")
+    manifest = package_stage(state, run_id, metadata, emit, worker)
+    rule = controller.BUDGETS.get("d01-scratch-memory-20261126")
+    require(isinstance(rule, dict) and manifest["archive_sha256"] == rule.get("archive"),
+            "Verify package differs from the fixed D01 archive")
+    prior_path = cache / "feedback-verify-dependency-preparations" / (run_id + ".json")
+    if prior_path.exists():
+        prior = json.loads(regular_bytes(prior_path, MAX_RESULT_BYTES, "Verify dependency preparation record"))
+        terminal_schema = (prior.get("schema") == DEPENDENCY_RESULT_SCHEMA or
+                           (prior.get("schema") == DEPENDENCY_SCHEMA and prior.get("resume_receipt_id") and
+                            prior.get("offline_recheck") == "PASSED"))
+        require(terminal_schema and prior.get("run_id") == run_id and
+                prior.get("archive_sha256") == manifest["archive_sha256"] and
+                prior.get("metadata_sha256") == manifest["metadata_sha256"] and
+                prior.get("worker_sha256") == manifest["worker_sha256"] and
+                prior.get("status") == "SUCCEEDED", "Verify dependency preparation is uncertain or bound to other bytes")
+        return {**prior, "replayed": True, "preparation_record": str(prior_path)}
+    backend_files, package_metadata, digests = sealed_verify_backend(state / run_id, manifest)
+    runtime = node_npm_runtime(cache)
+    if runtime["status"] != "READY":
+        return {"schema": DEPENDENCY_RESULT_SCHEMA, "run_id": run_id, "status": "WAITING_RUNTIME",
+                "reason": runtime["reason"], "runtime": runtime}
+    lock, record, replay = begin_dependency_prepare(cache, run_id, manifest, digests["lock_sha256"])
+    if replay is not None:
+        lock.close()
+        return replay
+    try:
+        node_binary, npm_cli = Path(runtime["node"]), Path(runtime["npm_cli"])
+        npm = [str(node_binary), str(npm_cli)]
+        prepared = dependency_workspace(state / run_id / "dependency-prepared", backend_files, digests["lock_sha256"])
+        offline = dependency_workspace(state / run_id / "dependency-offline-check", backend_files, digests["lock_sha256"])
+        env = npm_environment(cache, state / run_id, node_binary)
+        deadline = time.monotonic() + timeout
+        def remaining_timeout():
+            remaining = deadline - time.monotonic()
+            require(remaining > 0, "Verify dependency preparation timeout exhausted")
+            return max(1, math.ceil(remaining))
+        online = subprocess.run([*npm, "ci", "--ignore-scripts", "--no-audit", "--no-fund"], cwd=prepared,
+                                env=env, capture_output=True, timeout=remaining_timeout())
+        if online.returncode != 0:
+            failed = {"schema": DEPENDENCY_RESULT_SCHEMA, "run_id": run_id, "status": "FAILED",
+                      "failure_stage": "ONLINE_NPM_CI", "returncode": online.returncode,
+                      "reason": online.stderr.decode(errors="replace")[-240:],
+                      "archive_sha256": manifest["archive_sha256"], "backend_lock_sha256": digests["lock_sha256"]}
+            atomic_json(record, failed)
+            return {**failed, "preparation_record": str(record)}
+        checked = subprocess.run([*npm, "ci", "--offline", "--ignore-scripts", "--no-audit", "--no-fund"], cwd=offline,
+                                 env=env, capture_output=True, timeout=remaining_timeout())
+        if checked.returncode != 0:
+            failed = {"schema": DEPENDENCY_RESULT_SCHEMA, "run_id": run_id, "status": "FAILED",
+                      "failure_stage": "OFFLINE_NPM_CI", "returncode": checked.returncode,
+                      "reason": checked.stderr.decode(errors="replace")[-240:],
+                      "archive_sha256": manifest["archive_sha256"], "backend_lock_sha256": digests["lock_sha256"]}
+            atomic_json(record, failed)
+            return {**failed, "preparation_record": str(record)}
+        result = {"schema": DEPENDENCY_RESULT_SCHEMA, "run_id": run_id, "status": "SUCCEEDED",
+                  "archive_sha256": manifest["archive_sha256"], "revision": manifest["revision"],
+                  "worker_sha256": manifest["worker_sha256"], "metadata_sha256": manifest["metadata_sha256"],
+                  "backend_lock_sha256": digests["lock_sha256"], "backend_package_sha256": digests["package_sha256"],
+                  "runtime": runtime, "online_npm_stdout_sha256": digest(online.stdout),
+                  "offline_npm_stdout_sha256": digest(checked.stdout), "offline_recheck": "PASSED",
+                  "backend_package_scope": package_metadata["sourceScope"]}
+        atomic_json(record, result)
+        return {**result, "preparation_record": str(record)}
+    except subprocess.TimeoutExpired as error:
+        failed = {**json.loads(regular_bytes(record, MAX_RESULT_BYTES, "Verify dependency preparation record")),
+                  "status": "FAILED", "failure_stage": "NPM_TIMEOUT",
+                  "reason": str(error)[:240], "updated_at_epoch": time.time()}
+        atomic_json(record, failed)
+        return {**failed, "preparation_record": str(record)}
+    except (OSError, ValueError, TypeError) as error:
+        failed = {**json.loads(regular_bytes(record, MAX_RESULT_BYTES, "Verify dependency preparation record")),
+                  "status": "FAILED", "failure_stage": "DEPENDENCY_PREPARATION",
+                  "reason": str(error)[:240], "updated_at_epoch": time.time()}
+        atomic_json(record, failed)
+        return {**failed, "preparation_record": str(record)}
+    except BaseException:
+        atomic_json(record, {**json.loads(regular_bytes(record, MAX_RESULT_BYTES, "Verify dependency preparation record")),
+                             "status": "UNKNOWN", "updated_at_epoch": time.time()})
+        raise
+    finally:
+        lock.close()
+
+
+def _resume_receipt(receipt_id: str, run_id: str, *, receipt_root: Path | None = None):
+    require(re.fullmatch(r"[a-f0-9]{32}", receipt_id), "Invalid managed receipt ID")
+    root = Path.home() / ".local/state/storage-guard/receipts" if receipt_root is None else Path(receipt_root)
+    receipt = json.loads(regular_bytes(root / (receipt_id + ".json"), MAX_RESULT_BYTES, "Interrupted dependency receipt"))
+    require(receipt.get("schema") == "storage-job-receipt/v1" and receipt.get("id") == receipt_id and
+            receipt.get("label") == "omc-feedback-verify-dependencies" and receipt.get("exit_code") == -15 and
+            receipt.get("reason") == "command completed" and isinstance(receipt.get("work_dir"), str),
+            "Interrupted dependency receipt is not resumable")
+    lease = root.parent / "leases" / (receipt_id + ".json")
+    require(not lease.exists(), "Interrupted dependency lease is still active")
+    work = direct_directory(receipt["work_dir"], "Interrupted dependency work directory")
+    require(work.parent.name == "runs" and work.name == "omc-feedback-verify-dependencies-" + receipt_id,
+            "Interrupted dependency receipt work identity differs")
+    state = direct_directory(work / "artifacts/feedback-scratch" / run_id, "Interrupted dependency stage")
+    return receipt, state
+
+
+def _verify_online_dependency_workspace(root: Path, backend_files: dict[str, bytes], lock_sha256: str):
+    prepared = direct_directory(root / "dependency-prepared", "Interrupted online dependency workspace")
+    for name in ("package.json", "package-lock.json"):
+        require(regular_bytes(prepared / name, MAX_STAGE_BYTES, "Interrupted online " + name) == backend_files[name],
+                "Interrupted online dependency input differs")
+    for name, raw in backend_files.items():
+        if name.startswith("vendor/"):
+            require(regular_bytes(prepared / name, MAX_STAGE_BYTES, "Interrupted online vendor") == raw,
+                    "Interrupted online dependency vendor differs")
+    require(digest(regular_bytes(prepared / "package-lock.json", MAX_STAGE_BYTES, "Interrupted online package lock")) == lock_sha256,
+            "Interrupted online dependency lock differs")
+    installed = json.loads(regular_bytes(prepared / "node_modules/.package-lock.json", MAX_STAGE_BYTES,
+                                         "Interrupted online npm lock"))
+    declared = json.loads(backend_files["package-lock.json"]).get("packages")
+    packages = installed.get("packages")
+    require(installed.get("lockfileVersion") == 3 and isinstance(packages, dict) and packages and
+            isinstance(declared, dict) and set(packages) <= set(declared) - {""},
+            "Interrupted online npm installation is incomplete")
+    for name, value in packages.items():
+        require(isinstance(value, dict) and value == declared[name], "Interrupted online npm package differs: " + name)
+    return {"installed_package_count": len(packages),
+            "installed_package_lock_sha256": digest(encoded(installed))}
+
+
+def _resume_dependency_lock(cache: Path, run_id: str, binding: dict):
+    root = direct_directory(cache, "Managed scratch cache") / "feedback-verify-dependency-preparations"
+    record, lock_path = root / (run_id + ".json"), root / (run_id + ".lock")
+    require(record.is_file() and not record.is_symlink(), "Verify dependency preparation record is unavailable")
+    descriptor = os.open(lock_path, os.O_WRONLY | os.O_CREAT | os.O_NOFOLLOW, 0o600)
+    lock = os.fdopen(descriptor, "w")
+    try:
+        fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        prior = json.loads(regular_bytes(record, MAX_RESULT_BYTES, "Verify dependency preparation record"))
+        require({key: prior.get(key) for key in binding} == binding and prior.get("status") == "START_INTENT",
+                "Verify dependency preparation is not resumable")
+        return lock, record, prior
+    except BaseException:
+        lock.close()
+        raise
+
+
+def resume_verify_dependencies_offline(hoh_root: Path, run_id: str, node: str, timeout: int, receipt_id: str,
+                                       *, fixture: bool = False, receipt_root: Path | None = None) -> dict:
+    """Perform one offline-only check after an owner-recorded interrupted online install."""
+    require(RUN_ID.fullmatch(run_id) and node == "host:dev-01" and 1 <= timeout <= 1200,
+            "Invalid offline dependency resume identity or timeout")
+    state = managed_scratch_state()
+    cache = direct_directory(Path(os.environ["STORAGE_PROJECT_CACHE"]), "Managed scratch cache")
+    require(receipt_root is None or fixture, "Production resumes use the registered receipt directory")
+    receipt, old_state = _resume_receipt(receipt_id, run_id, receipt_root=receipt_root)
+    project = Path(receipt["work_dir"]).parent.parent
+    require(receipt.get("project") == project.name and cache == project / "cache",
+            "Interrupted dependency preparation belongs to another managed project")
+    manifest = json.loads(regular_bytes(old_state / "stage.json", MAX_RESULT_BYTES, "Interrupted dependency manifest"))
+    require(manifest.get("schema") == "omc-feedback-scratch-stage/1" and manifest.get("run_id") == run_id,
+            "Interrupted dependency manifest differs")
+    worker = direct_directory(hoh_root, "HOH root") / "scripts/feedback-cluster-worker.py"
+    require(manifest.get("worker") == str(worker) and manifest.get("worker_sha256") ==
+            digest(regular_bytes(worker, 512 * 1024, "HOH feedback worker")), "Interrupted dependency worker differs")
+    backend_files, metadata, digests = sealed_verify_backend(old_state, manifest)
+    binding = {"schema": DEPENDENCY_SCHEMA, "run_id": run_id, "archive_sha256": manifest["archive_sha256"],
+               "metadata_sha256": manifest["metadata_sha256"], "worker_sha256": manifest["worker_sha256"],
+               "backend_lock_sha256": digests["lock_sha256"]}
+    online = _verify_online_dependency_workspace(old_state, backend_files, digests["lock_sha256"])
+    runtime = node_npm_runtime(cache)
+    if runtime["status"] != "READY":
+        return {"schema": DEPENDENCY_RESULT_SCHEMA, "run_id": run_id, "status": "WAITING_RUNTIME",
+                "reason": runtime["reason"], "runtime": runtime}
+    lock, record, prior = _resume_dependency_lock(cache, run_id, binding)
+    try:
+        atomic_json(record, {**prior, "status": "RESUME_START_INTENT", "resume_receipt_id": receipt_id,
+                             "online_install": online, "updated_at_epoch": time.time()})
+        workspace = dependency_workspace(state / run_id / "dependency-offline-resume", backend_files, digests["lock_sha256"])
+        env = npm_environment(cache, state / run_id, Path(runtime["node"]))
+        result = subprocess.run([runtime["node"], runtime["npm_cli"], "ci", "--offline", "--ignore-scripts", "--no-audit", "--no-fund"],
+                                cwd=workspace, env=env, capture_output=True, timeout=timeout)
+        if result.returncode:
+            value = {**binding, "status": "FAILED", "failure_stage": "OFFLINE_NPM_CI_RESUME",
+                     "returncode": result.returncode, "reason": result.stderr.decode(errors="replace")[-240:],
+                     "resume_receipt_id": receipt_id, "online_install": online, "runtime": runtime}
+        else:
+            value = {**binding, "schema": DEPENDENCY_RESULT_SCHEMA, "status": "SUCCEEDED", "revision": manifest["revision"],
+                     "backend_package_sha256": digests["package_sha256"], "runtime": runtime,
+                     "resume_receipt_id": receipt_id, "online_install": online,
+                     "offline_npm_stdout_sha256": digest(result.stdout), "offline_recheck": "PASSED",
+                     "backend_package_scope": metadata["sourceScope"]}
+        atomic_json(record, value)
+        return {**value, "preparation_record": str(record)}
+    except BaseException:
+        atomic_json(record, {**binding, "status": "UNKNOWN", "resume_receipt_id": receipt_id,
+                             "updated_at_epoch": time.time()})
+        raise
+    finally:
+        lock.close()
+
+
+def run_live(hoh_root: Path, run_id: str, node: str, raw_input: bytes, timeout: int, *,
+             fixture: bool = False, expected_worker_sha256: str | None = None) -> dict:
     """One reservation owns package, seal, runtime preflight, worker and collection."""
     require(RUN_ID.fullmatch(run_id) and len(raw_input) <= MAX_RESULT_BYTES, "Invalid live scratch request")
     state = managed_scratch_state()
@@ -515,13 +1000,30 @@ def run_live(hoh_root: Path, run_id: str, node: str, raw_input: bytes, timeout: 
     controller, rule = campaign_binding(hoh_root, campaign, fixture=fixture)
     cache = Path(os.environ["STORAGE_PROJECT_CACHE"])
     worker = direct_directory(hoh_root, "HOH root") / "scripts" / "feedback-cluster-worker.py"
+    if expected_worker_sha256 is not None:
+        require(SHA256.fullmatch(expected_worker_sha256) and
+                digest(regular_bytes(worker, 512 * 1024, "HOH worker")) == expected_worker_sha256,
+                "Registered scratch worker revision changed")
     lock, effect, replay = begin_effect(cache, effect_binding(run_id, raw_input, campaign, worker))
     if replay is not None:
         lock.close()
         return {**replay, "schema": "omc-feedback-scratch-result/1", "status": "SUCCEEDED"}
-    metadata, _, emit = controller.package("verify")
+    if __package__:
+        from . import feedback_memory
+    else:
+        import feedback_memory
+    start_memory = feedback_memory.capture(run_id)
+
+    def memory_observation():
+        finish_memory = feedback_memory.capture(run_id)
+        return {"start": start_memory, "finish": finish_memory,
+                "delta": feedback_memory.delta(start_memory, finish_memory)}
+
     try:
+        metadata, _, emit = controller.package("verify")
         manifest = package_stage(state, run_id, metadata, emit, worker)
+        require(expected_worker_sha256 is None or manifest["worker_sha256"] == expected_worker_sha256,
+                "Registered scratch worker changed before sealing")
         require(manifest["archive_sha256"] == rule["archive"], "HOH package differs from the issued campaign")
         request = {"archive_sha256": manifest["archive_sha256"], "revision": manifest["revision"], "key": run_id,
                    "task": "feedback-browser", "memory_bytes": 3 * 1024**3, "timeout_seconds": rule["seconds"] // rule["attempts"],
@@ -534,14 +1036,59 @@ def run_live(hoh_root: Path, run_id: str, node: str, raw_input: bytes, timeout: 
         write_once(source, encoded(request), "Live scratch request")
         seal_request(state, run_id, source, input_raw=raw_input)
         value = run_stage(state, run_id, node=node, timeout=timeout)
+        value["memory_observation"] = memory_observation()
         atomic_json(effect, {**value, **effect_binding(run_id, raw_input, campaign, worker), "updated_at_epoch": time.time()})
         return value
     except BaseException:
         atomic_json(effect, {**effect_binding(run_id, raw_input, campaign, worker), "status": "UNKNOWN",
-                             "updated_at_epoch": time.time()})
+                             "updated_at_epoch": time.time(), "memory_observation": memory_observation()})
         raise
     finally:
         lock.close()
+
+
+def prepare_runtime_live(hoh_root: Path, run_id: str, node: str, timeout: int = 1200, *, fixture: bool = False) -> dict:
+    """Populate only the project cache with HOH's pinned prepare package.
+
+    The caller must already be inside a managed scratch lease. This does not
+    issue a HOH verify campaign or consume its verify ID.
+    """
+    require(RUN_ID.fullmatch(run_id) and node == "host:dev-01" and 1 <= timeout <= 1200,
+            "Invalid runtime preparation identity or timeout")
+    state = managed_scratch_state()
+    controller, _ = load_controller(hoh_root, fixture=fixture)
+    cache = Path(os.environ["STORAGE_PROJECT_CACHE"])
+    worker = direct_directory(hoh_root, "HOH root") / "scripts" / "feedback-cluster-worker.py"
+    metadata, _, emit = controller.package("prepare")
+    manifest = package_prepare_stage(state, run_id, metadata, emit, worker)
+    lock, record, replay = begin_prepare(cache, run_id, manifest)
+    if replay is not None:
+        lock.close()
+        return replay
+    try:
+        seal_prepare_request(state, run_id, manifest)
+        value = run_prepare_stage(state, run_id, node=node, timeout=timeout)
+        atomic_json(record, {**value, "schema": PREPARE_SCHEMA, "metadata_sha256": manifest["metadata_sha256"],
+                             "updated_at_epoch": time.time()})
+        return {**value, "preparation_record": str(record)}
+    except BaseException:
+        atomic_json(record, {**json.loads(regular_bytes(record, MAX_RESULT_BYTES, "Runtime preparation record")),
+                             "status": "UNKNOWN", "updated_at_epoch": time.time()})
+        raise
+    finally:
+        lock.close()
+
+
+def check_runtime_live(run_id: str) -> dict:
+    """Exercise the HOH browser and Korean font in the current lease, without fetching dependencies."""
+    require(RUN_ID.fullmatch(run_id), "Invalid runtime check ID")
+    state = managed_scratch_state()
+    controller, _ = load_controller(DEFAULT_HOH_ROOT)
+    metadata, _, emit = controller.package("prepare")
+    worker = DEFAULT_HOH_ROOT / "scripts" / "feedback-cluster-worker.py"
+    manifest = package_prepare_stage(state, run_id, metadata, emit, worker)
+    seal_prepare_request(state, run_id, manifest)
+    return run_prepare_stage(state, run_id, node="host:dev-01", timeout=180, offline=True)
 
 
 def main(argv=None):
@@ -550,9 +1097,19 @@ def main(argv=None):
     sub = parser.add_subparsers(dest="command", required=True)
     package = sub.add_parser("package"); package.add_argument("--hoh-root", type=Path, required=True); package.add_argument("--id", required=True)
     seal = sub.add_parser("seal-request"); seal.add_argument("--id", required=True); seal.add_argument("--request", type=Path, required=True)
-    live = sub.add_parser("run-live"); live.add_argument("--id", required=True); live.add_argument("--node", required=True); live.add_argument("--timeout", type=int, default=1200)
+    live = sub.add_parser("run-live"); live.add_argument("--id"); live.add_argument("--id-from-input", action="store_true")
+    live.add_argument("--node", required=True); live.add_argument("--timeout", type=int, default=1200)
+    live.add_argument("--worker-sha256", help="Require the registered HOH worker bytes before starting")
+    prepare = sub.add_parser("prepare-runtime", help="Prepare HOH's pinned runtime in the current managed scratch lease")
+    prepare.add_argument("--id", required=True); prepare.add_argument("--node", default="host:dev-01"); prepare.add_argument("--timeout", type=int, default=1200)
+    dependencies = sub.add_parser("prepare-dependencies", help="Populate and offline-check backend npm cache from sealed HOH verify bytes")
+    dependencies.add_argument("--id", required=True); dependencies.add_argument("--node", default="host:dev-01"); dependencies.add_argument("--timeout", type=int, default=1200)
+    dependencies.add_argument("--offline-only", action="store_true")
+    dependencies.add_argument("--resume-receipt")
     sub.add_parser("runtime-preflight")
     inventory = sub.add_parser("runtime-inventory", help="Inspect the HOH offline worker cache without executing it")
+    check = sub.add_parser("check-runtime", help="Run the HOH browser canary offline inside a dev-01 scratch lease")
+    check.add_argument("--id", required=True)
     inventory.add_argument("--cache", required=True, type=Path)
     args = parser.parse_args(argv)
     if args.command == "package":
@@ -566,10 +1123,33 @@ def main(argv=None):
         state = direct_directory(args.state, "Adapter state")
         value = seal_request(state, args.id, args.request)
     elif args.command == "run-live":
-        require(RUN_ID.fullmatch(args.id) and isinstance(args.node, str) and args.node.startswith("host:") and 1 <= args.timeout <= 1200,
+        raw_input = sys.stdin.buffer.read(MAX_RESULT_BYTES + 1)
+        require(len(raw_input) <= MAX_RESULT_BYTES, "Live scratch input exceeds bound")
+        if args.id_from_input:
+            require(args.id is None, "Choose --id or --id-from-input")
+            envelope = json.loads(raw_input)
+            require(isinstance(envelope, dict) and isinstance(envelope.get("run_id"), str), "Input has no run ID")
+            args.id = envelope["run_id"]
+        require(not args.id_from_input or RUN_ID.fullmatch(args.id), "Input run ID is invalid")
+        require(args.id is not None and RUN_ID.fullmatch(args.id) and isinstance(args.node, str) and args.node.startswith("host:") and 1 <= args.timeout <= 1200,
                 "Invalid scratch run identity or timeout")
         require(args.state is None, "Live scratch state is assigned by the managed reservation")
-        value = run_live(DEFAULT_HOH_ROOT, args.id, args.node, sys.stdin.buffer.read(MAX_RESULT_BYTES + 1), args.timeout)
+        options = {"expected_worker_sha256": args.worker_sha256} if args.worker_sha256 else {}
+        value = run_live(DEFAULT_HOH_ROOT, args.id, args.node, raw_input, args.timeout, **options)
+    elif args.command == "prepare-runtime":
+        require(args.state is None, "Runtime preparation state is assigned by the managed reservation")
+        value = prepare_runtime_live(DEFAULT_HOH_ROOT, args.id, args.node, args.timeout)
+    elif args.command == "prepare-dependencies":
+        require(args.state is None, "Verify dependency preparation state is assigned by the managed reservation")
+        if args.offline_only:
+            require(args.resume_receipt is not None, "Offline dependency resume requires the original managed receipt")
+            value = resume_verify_dependencies_offline(DEFAULT_HOH_ROOT, args.id, args.node, args.timeout, args.resume_receipt)
+        else:
+            require(args.resume_receipt is None, "Resume receipt requires --offline-only")
+            value = prepare_verify_dependencies_live(DEFAULT_HOH_ROOT, args.id, args.node, args.timeout)
+    elif args.command == "check-runtime":
+        require(args.state is None, "Runtime check requires the owner's scratch state")
+        value = check_runtime_live(args.id)
     elif args.command == "runtime-inventory":
         value = runtime_inventory(args.cache)
     else:

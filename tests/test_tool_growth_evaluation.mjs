@@ -5,7 +5,8 @@ import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { spawnSync } from 'node:child_process';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { digest, evaluate, executeTrial, materialize, preparePlan, validatePlan, workerInput } from '../scripts/tool_growth_evaluation.mjs';
+import { createHoldoutCommitment, digest, evaluate, executeTrial, materialize, preparePlan, validatePlan,
+  verifyHoldoutReveal, workerInput } from '../scripts/tool_growth_evaluation.mjs';
 
 const hex = value => value.repeat(64);
 const sha256 = value => createHash('sha256').update(value).digest('hex');
@@ -98,9 +99,15 @@ test('owned model and evaluator receipts make a fully materialized cohort ready 
   const directory = await mkdtemp(join(tmpdir(), 'omc-d06-owned-cohort-'));
   try {
     const p = plan(), rows = [];
+    const heldoutFixture = Buffer.from('private fixture bytes'), heldoutSalt = Buffer.from('owner-private-salt-material');
+    const commitment = createHoldoutCommitment(heldoutFixture, heldoutSalt);
+    p.workload.hiddenEvaluationCommitment = commitment.commitment;
     for (const condition of p.conditions) for (let attempt = 1; attempt <= 2; attempt += 1) rows.push(trial(p, condition.id, attempt));
     const runs = join(directory, 'runs'), store = join(directory, 'store'), models = join(directory, 'models'), evaluators = join(directory, 'evaluators');
+    const commitmentPath = join(directory, 'commitment.json'), fixturePath = join(directory, 'heldout.bin'), saltPath = join(directory, 'salt.bin');
     await Promise.all([mkdir(runs), mkdir(store), mkdir(models), mkdir(evaluators)]);
+    await Promise.all([writeFile(commitmentPath, JSON.stringify(commitment), { mode: 0o600 }),
+      writeFile(fixturePath, heldoutFixture, { mode: 0o600 }), writeFile(saltPath, heldoutSalt, { mode: 0o600 })]);
     const manifest = Buffer.from('{"schema":"fixture"}'); await writeFile(join(store, 'manifest.json'), manifest, { mode: 0o600 });
     await writeFile(join(store, '000001.json'), JSON.stringify({
       tail: { receipt: { writeSet: [{ atomUid: 'omc:tool:fixture' }] } },
@@ -133,9 +140,15 @@ test('owned model and evaluator receipts make a fully materialized cohort ready 
       }
     }
     const evidence = { schema: 'omc-d06-four-condition-trials/1', planSha256: digest(p), trials: rows };
-    const report = await materialize(p, evidence, { runsRoot: runs, toolStore: store, modelEvidenceRoot: models, evaluatorEvidenceRoot: evaluators });
+    const holdout = { holdoutCommitment: commitmentPath, holdoutFixture: fixturePath, holdoutSalt: saltPath };
+    const report = await materialize(p, evidence, { runsRoot: runs, toolStore: store, modelEvidenceRoot: models, evaluatorEvidenceRoot: evaluators, ...holdout });
     assert.equal(report.status, 'READY_FOR_EFFECT_ANALYSIS', JSON.stringify(report));
     assert.deepEqual(report.reasons, []);
+    assert.equal(report.holdoutCommitmentVerified, true);
+    await writeFile(fixturePath, Buffer.from('changed fixture'), { mode: 0o600 });
+    await assert.rejects(materialize(p, evidence, { runsRoot: runs, toolStore: store, modelEvidenceRoot: models, evaluatorEvidenceRoot: evaluators, ...holdout }),
+      /Heldout fixture or salt differs/);
+    await writeFile(fixturePath, heldoutFixture, { mode: 0o600 });
     const reused = structuredClone(evidence); reused.trials[1].execution.runId = reused.trials[0].execution.runId;
     reused.trials[1].execution.runRecordSha256 = reused.trials[0].execution.runRecordSha256;
     reused.trials[1].execution.ownerReceiptSha256 = reused.trials[0].execution.ownerReceiptSha256;
@@ -234,6 +247,34 @@ test('prepared worker input fixes the trial condition, visible tools, and receip
   assert.equal(withTools.requiredReceipts.evaluatorSha256, fixed.acceptance.evaluatorSha256);
   assert.throws(() => workerInput(plan(), 'worker-run-3', 1), /prepared version 2/);
   assert.throws(() => workerInput(fixed, 'worker-run-4', 9), /Invalid worker sequence/);
+});
+
+test('heldout commitment is created and revealed only from matching private bytes', async () => {
+  const fixture = Buffer.from('fixture\nwith rubric\n'), salt = Buffer.from('sixteen-bytes-or-more-secret');
+  const descriptor = createHoldoutCommitment(fixture, salt);
+  const p = plan(); p.workload.hiddenEvaluationCommitment = descriptor.commitment;
+  assert.equal(verifyHoldoutReveal(p, descriptor, fixture, salt).verified, true);
+  assert.throws(() => verifyHoldoutReveal(p, descriptor, Buffer.from('changed'), salt), /Heldout fixture or salt differs/);
+  const directory = await mkdtemp(join(tmpdir(), 'omc-d06-holdout-'));
+  try {
+    const fixturePath = join(directory, 'fixture.bin'), saltPath = join(directory, 'salt.bin');
+    const commitmentPath = join(directory, 'commitment.json'), planPath = join(directory, 'plan.json');
+    await Promise.all([writeFile(fixturePath, fixture, { mode: 0o600 }), writeFile(saltPath, salt, { mode: 0o600 })]);
+    const commit = spawnSync(process.execPath, ['scripts/tool_growth_evaluation.mjs', 'holdout-commit', '--fixture', fixturePath, '--salt', saltPath],
+      { cwd: new URL('../', import.meta.url), encoding: 'utf8' });
+    assert.equal(commit.status, 0, commit.stderr);
+    const committed = JSON.parse(commit.stdout);
+    assert.deepEqual(committed, descriptor);
+    assert.deepEqual(Object.keys(committed).sort(), ['commitment', 'schema']);
+    assert(!commit.stdout.includes(fixture.toString()) && !commit.stdout.includes(salt.toString()));
+    await Promise.all([writeFile(commitmentPath, JSON.stringify(committed), { mode: 0o600 }), writeFile(planPath, JSON.stringify(p), { mode: 0o600 })]);
+    const reveal = spawnSync(process.execPath, ['scripts/tool_growth_evaluation.mjs', 'holdout-reveal', '--plan', planPath,
+      '--holdout-commitment', commitmentPath, '--fixture', fixturePath, '--salt', saltPath],
+    { cwd: new URL('../', import.meta.url), encoding: 'utf8' });
+    assert.equal(reveal.status, 0, reveal.stderr);
+    assert.equal(JSON.parse(reveal.stdout).verified, true);
+    assert(!reveal.stdout.includes(fixture.toString()) && !reveal.stdout.includes(salt.toString()));
+  } finally { await rm(directory, { recursive: true, force: true }); }
 });
 
 test('provider callbacks receive the fixed condition and return owner-issued raw receipts', async () => {

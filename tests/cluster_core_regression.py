@@ -25,7 +25,8 @@ SUITES=('tests.test_runtime_contract_audit','tests.test_owner_receipt','tests.te
         'tests.test_install_retained_observer','tests.test_cluster_maintenance','tests.test_stage_capacity',
         'tests.test_cluster_archive_compaction','tests.test_feedback_evidence','tests.test_mobility_compare',
         'tests.test_mobility_replay','tests.test_feedback_scratch_adapter','tests.test_async_phase_evidence',
-        'tests.test_versioned_rollout')
+        'tests.test_versioned_rollout','tests.test_feedback_memory','tests.test_feedback_debian_libraries',
+        'tests.test_feedback_task')
 WORKER='''import hashlib,json,os,pathlib,sys,unittest
 root=pathlib.Path(os.environ['OMC_CLUSTER_SOURCE'])
 meta=json.loads((root/'cluster-input.json').read_text())

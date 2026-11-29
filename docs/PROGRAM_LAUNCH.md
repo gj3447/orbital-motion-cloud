@@ -45,6 +45,15 @@ python3 cli.py launch plan hoh-feedback-browser --on windows-metahumo-wsl
 
 WSL에 별도로 승인된 단발 보관량 계측에는 `launch retained-census --node windows-metahumo-wsl --approval-id wsl-retained-bootstrap-20261129`를 사용한다. `deploy/install_retained_observer.py --census`로 검증된 별도 릴리스를 등록해야 한다. 승인 범위는 유휴 시 한 번, 최대 60초·100만 항목이다. **이 ID는 11월 29일에 소진됐다.** 재조회에는 같은 명령에 `--show`를 붙인다. `INCOMPLETE`와 `START_INTENT`는 저장량을 제공하지 않는다. 실행기 결속과 기본 15초·20만 항목 정책은 기존 경로를 따른다.
 
+### dev-01의 고정 HOH 작업 준비
+
+변경할 캐시는 dev-01 scratch 소유자가 해당 예약에 지정한 `STORAGE_PROJECT_CACHE`다. 아래 동작은 각각 그 소유자의 3 GiB 관리 슬롯에서 실행한다. 준비 전에는 `runtime-inventory --cache CACHE`로 빠진 구성요소를 확인할 수 있다.
+
+- Debian 13에서 `python3 -B -m scripts.feedback_debian_libraries prepare --refresh-index`는 예약 안에 서명된 Debian 목록을 따로 받아 정확한 패키지·버전·SHA-256을 확인한다. 시스템 패키지를 설치할 필요가 없다.
+- `scripts/feedback_scratch_adapter.py prepare-runtime --id PREP_ID --node host:dev-01`은 HOH의 공개 준비 번들로 Node·Playwright·Chromium을 준비한다. `check-runtime --id CHECK_ID`는 이후 네트워크를 끈 HOH 작업기로 브라우저를 실행하고 선택된 한글 폰트·실행 파일·lock 해시를 반환한다.
+- `prepare-dependencies --id DEPS_ID --node host:dev-01`은 고정 verify archive에서 꺼낸 backend lock과 vendor 파일만 사용해 npm 캐시를 채우고 오프라인 설치를 확인한다. 온라인 설치 후 중단됐다면 기존 native 종료 영수증과 반납 상태를 확인해 `--offline-only --resume-receipt RECEIPT_ID`로 같은 준비 ID의 오프라인 검사만 재개할 수 있다.
+- 실제 verify 프로필은 `run-live --id-from-input --node host:dev-01 --worker-sha256 WORKER_SHA`를 사용한다. 실행 ID는 HOH가 발급한 입력의 ID와 같아야 한다. OMC는 그 시도의 cgroup 최고 사용량, 메모리 이벤트와 PSI를 기록하고 종료·반납은 소유자 영수증에서 확인한다.
+
 ### 검증한 결과 회수 시간으로 배정하기
 
 출력 바이트를 미리 알고 있는 batch에는 `plan`과 `run` 양쪽에 `--expected-stdout-sha256`을 줄 수 있다. 값은 stdout 전체의 SHA-256이다. 검증 실패는 실패로 반환한다. 입력 snapshot, owner 호출, 로컬 결과 회수, 출력 검사 시간은 `run.json`의 `lifecycle`에 남는다. 동일 출력 계약과 경로에 결속된 성공 표본을 `--timing-run`으로 주면 `median_verified_total_seconds`를 비교한다. 원격 호출 안의 준비·실행 시간을 다시 합산하지 않는다.

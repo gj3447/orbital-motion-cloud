@@ -642,5 +642,57 @@ class LaunchTests(unittest.TestCase):
             with self.assertRaises(ValueError): l.state_capacity(Path(directory), 256*1024**2)
             self.assertEqual(out.read_bytes(), b'keep')
 
+    def test_scratch_input_shim_delivers_the_pinned_snapshot_through_a_empty_supervisor_stdin(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory).resolve()
+            snapshot = root / 'input'; payload = b'{"run_id":"fixed","campaign":{}}'
+            snapshot.write_bytes(payload)
+            expected = hashlib.sha256(payload).hexdigest()
+            target = root / 'read.py'
+            target.write_text('import hashlib,sys\nprint(hashlib.sha256(sys.stdin.buffer.read()).hexdigest())\n')
+            runner = root / 'scratch-runner.py'
+            runner.write_text('#!/usr/bin/env python3\nimport subprocess,sys\nargs=sys.argv[sys.argv.index("--")+1:]\nraise SystemExit(subprocess.run(args, stdin=subprocess.DEVNULL).returncode)\n')
+            runner.chmod(0o700)
+            c = catalog()
+            c['nodes']['dev-01']['runner'] = str(runner)
+            c['programs']['hash']['profiles']['dev-01']['argv'] = [sys.executable, str(target)]
+            profile = c['programs']['hash']['profiles']['dev-01']
+            argv = l.command(c['nodes']['dev-01'], c['programs']['hash'], profile, 'scratch-input', l.GIB, snapshot, expected)
+            self.assertIn(str(Path(l.ROOT / 'scripts' / 'scratch_input_exec.py')), argv)
+            self.assertEqual(argv[argv.index('--sha256') + 1], expected)
+            def ready(_catalog, _name, memory, on, _prefer):
+                return {'status': 'READY', 'selected': 'dev-01', 'memory_bytes': memory,
+                        'candidates': [{'node': 'dev-01', 'eligible': True, 'observation': probe(c['nodes']['dev-01'])}]}
+            result = l.run(c, 'hash', root / 'runs', 'scratch-input', snapshot, on='dev-01', planner=ready)
+            self.assertEqual(result['status'], 'SUCCEEDED')
+            self.assertEqual((root / 'runs' / 'scratch-input' / 'stdout').read_text().strip(), expected)
+
+    def test_scratch_input_shim_refuses_changed_snapshot_before_exec(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory).resolve()
+            snapshot, marker = root / 'input', root / 'executed'
+            snapshot.write_bytes(b'changed')
+            target = root / 'target.py'
+            target.write_text('from pathlib import Path\nPath(' + repr(str(marker)) + ').write_text("ran")\n')
+            shim = l.ROOT / 'scripts' / 'scratch_input_exec.py'
+            value = subprocess.run([sys.executable, '-B', str(shim), '--input', str(snapshot), '--sha256', '0' * 64,
+                                    '--', sys.executable, str(target)], stdin=subprocess.DEVNULL, capture_output=True, text=True)
+            self.assertEqual(value.returncode, 2)
+            self.assertIn('snapshot digest differs', value.stderr)
+            self.assertFalse(marker.exists())
+
+    def test_scratch_input_shim_exec_keeps_its_child_pid(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory).resolve()
+            snapshot = root / 'input'; snapshot.write_bytes(b'pinned')
+            target = root / 'pid.py'; target.write_text('import os,sys\nsys.stdin.buffer.read()\nprint(os.getpid())\n')
+            shim = l.ROOT / 'scripts' / 'scratch_input_exec.py'
+            process = subprocess.Popen([sys.executable, '-B', str(shim), '--input', str(snapshot), '--sha256',
+                                        hashlib.sha256(snapshot.read_bytes()).hexdigest(), '--', sys.executable, str(target)],
+                                       stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
+            stdout, stderr = process.communicate(timeout=10)
+            self.assertEqual((process.returncode, stderr), (0, ''))
+            self.assertEqual(int(stdout.strip()), process.pid)
+
 
 if __name__ == '__main__': unittest.main()

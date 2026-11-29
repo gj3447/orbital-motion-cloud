@@ -1,4 +1,5 @@
 import hashlib
+import io
 import json
 from pathlib import Path
 import tempfile
@@ -136,6 +137,21 @@ class ScratchFeedbackAdapterTests(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, "Scratch input"):
                 adapter.run_live(self.root, self.run_id, "host:fixture", raw, 1200)
 
+    def test_live_cli_can_bind_both_fixed_campaign_ids_from_the_input(self):
+        for run_id in ("d01-feedback-scratch-20261126-01", "d01-feedback-scratch-20261126-02"):
+            with self.subTest(run_id=run_id):
+                raw = adapter.encoded({"schema": "omc-feedback-scratch-input/1", "run_id": run_id, "campaign": {}})
+                stdin = SimpleNamespace(buffer=io.BytesIO(raw))
+                with patch.object(adapter.sys, "stdin", stdin), \
+                        patch.object(adapter, "run_live", return_value={"status": "SUCCEEDED"}) as live:
+                    self.assertEqual(adapter.main(["run-live", "--id-from-input", "--node", "host:dev-01"]), 0)
+                self.assertEqual(live.call_args.args[1:3], (run_id, "host:dev-01"))
+                self.assertEqual(live.call_args.args[3], raw)
+        raw = adapter.encoded({"schema": "omc-feedback-scratch-input/1", "run_id": self.run_id, "campaign": {}})
+        with patch.object(adapter.sys, "stdin", SimpleNamespace(buffer=io.BytesIO(raw))):
+            with self.assertRaisesRegex(ValueError, "Choose --id"):
+                adapter.main(["run-live", "--id", self.run_id, "--id-from-input", "--node", "host:dev-01"])
+
     @unittest.skipUnless((adapter.DEFAULT_HOH_ROOT / "scripts/feedback-cluster.py").is_file(),
                          "HOH campaign owner checkout is unavailable")
     def test_review_two_owner_issued_campaign_ids_and_reject_malformed_sibling(self):
@@ -196,6 +212,277 @@ class ScratchFeedbackAdapterTests(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, "another input"):
                 adapter.run_live(hoh_root, self.run_id, "host:fixture", altered, 1200, fixture=True)
 
+    def test_prepare_runtime_uses_prepare_package_and_never_issues_a_verify_campaign(self):
+        prepare_id = "feedback-runtime-prepare-fixture-01"
+        cache = self.root / "managed-cache"; cache.mkdir()
+        artifacts = self.root / ("reservation-" + "2" * 32) / "artifacts"; artifacts.mkdir(parents=True)
+        hoh_root = self.root / "hoh"; (hoh_root / "scripts").mkdir(parents=True)
+        worker = hoh_root / "scripts" / "feedback-cluster-worker.py"
+        worker.write_text('''import json,os,pathlib
+source=pathlib.Path(os.environ["OMC_CLUSTER_SOURCE"])
+request=json.loads(pathlib.Path(os.environ["OMC_CLUSTER_REQUEST"]).read_text())
+metadata=json.loads((source/"feedback-input.json").read_text())
+result={"schema":"hoh-feedback-cluster-result/1","mode":metadata["mode"],"state":"PASS",
+"archiveSha256":request["archive_sha256"],"baseCommit":request["revision"],
+"node":os.environ["OMC_CLUSTER_NODE"],"settlementBinding":None,"artifacts":[]}
+pathlib.Path(os.environ["OMC_CLUSTER_RESULT"]).write_text(json.dumps(result))
+''')
+        worker.chmod(0o700)
+        metadata = {"schema": "hoh-feedback-cluster-input/1", "mode": "prepare", "baseCommit": "a" * 40,
+                    "sourceScope": "PINNED_PUBLIC_TOOLCHAIN", "candidateDigest": "b" * 64,
+                    "ownedPatchSha256": "c" * 64, "files": {"browser-runtime/package.json": sha(b"package"),
+                    "browser-runtime/package-lock.json": sha(b"lock")}}
+        def emit(output):
+            import io, tarfile
+            with tarfile.open(fileobj=output, mode="w|") as archive:
+                for name, raw in {**{"browser-runtime/package.json": b"package",
+                                    "browser-runtime/package-lock.json": b"lock"},
+                                  "feedback-input.json": adapter.encoded(metadata)}.items():
+                    item = tarfile.TarInfo(name); item.size = len(raw); archive.addfile(item, io.BytesIO(raw))
+        class Controller:
+            def package(controller_self, mode):
+                self.assertEqual(mode, "prepare")
+                return metadata, {}, emit
+        with patch.object(adapter, "managed_scratch_state", return_value=self.state), \
+                patch.object(adapter, "load_controller", return_value=(Controller(), "fixture")), \
+                patch.dict(os.environ, {"STORAGE_PROJECT_CACHE": str(cache), "STORAGE_ARTIFACT_DIR": str(artifacts)}, clear=False):
+            result = adapter.prepare_runtime_live(hoh_root, prepare_id, "host:dev-01", fixture=True)
+            self.assertEqual((result["schema"], result["status"], result["archive_sha256"]),
+                             (adapter.PREPARE_RESULT_SCHEMA, "SUCCEEDED", sha((self.state / prepare_id / "prepare-stage.tar").read_bytes())))
+            self.assertIn("node", result["runtime"]["missing"])
+            self.assertEqual(result["verify_dependencies"]["status"], "NOT_PREPARED")
+            replay = adapter.prepare_runtime_live(hoh_root, prepare_id, "host:dev-01", fixture=True)
+            self.assertTrue(replay["replayed"])
+        self.assertFalse((self.state / prepare_id / "input.json").exists())
+
+    def verify_package(self, *, corrupt_vendor=False, registry="https://registry.npmjs.org/fixture/-/fixture-1.0.0.tgz",
+                       include_private=False):
+        import base64
+        import io
+        import tarfile
+        vendor = b"vendor-package" if not corrupt_vendor else b"corrupted-vendor"
+        expected_vendor = b"vendor-package"
+        integrity = "sha512-" + base64.b64encode(hashlib.sha512(expected_vendor).digest()).decode()
+        package = b'{"name":"fixture-backend","private":true}'
+        lock = adapter.encoded({"name": "fixture-backend", "lockfileVersion": 3, "requires": True,
+                                "packages": {"": {"name": "fixture-backend"},
+                                "node_modules/fixture": {"resolved": "file:vendor/fixture.tgz", "integrity": integrity},
+                                "node_modules/remote": {"resolved": registry, "integrity": integrity}}})
+        candidate_files = {"repo/backend/ts/package.json": package, "repo/backend/ts/package-lock.json": lock,
+                           "repo/backend/ts/vendor/fixture.tgz": vendor}
+        if include_private:
+            candidate_files["repo/private-source.txt"] = b"private source must not enter npm workspace"
+        candidate = io.BytesIO()
+        with tarfile.open(fileobj=candidate, mode="w:gz") as archive:
+            for name, raw in candidate_files.items():
+                item = tarfile.TarInfo(name); item.size = len(raw); archive.addfile(item, io.BytesIO(raw))
+        packed = candidate.getvalue()
+        metadata = {"schema": "hoh-feedback-cluster-input/1", "mode": "verify", "baseCommit": "a" * 40,
+                    "sourceScope": "BASE_COMMIT_PLUS_ISOLATED_OWNED_PATCH_NOT_CLEAN_COMMIT",
+                    "candidateDigest": "b" * 64, "ownedPatchSha256": "c" * 64,
+                    "files": {name: sha(raw) for name, raw in candidate_files.items()},
+                    "transport": {"format": "gzip-tar", "sha256": sha(packed), "members": len(candidate_files),
+                                  "expandedBytes": sum(len(raw) for raw in candidate_files.values())}}
+        def emit(output):
+            with tarfile.open(fileobj=output, mode="w|") as archive:
+                for name, raw in {"candidate.tar.gz": packed, "feedback-input.json": adapter.encoded(metadata)}.items():
+                    item = tarfile.TarInfo(name); item.size = len(raw); archive.addfile(item, io.BytesIO(raw))
+        outer = io.BytesIO(); emit(outer)
+        return metadata, emit, sha(outer.getvalue())
+
+    def test_prepare_dependencies_uses_exact_verify_lock_then_offline_rechecks(self):
+        prepare_id = "feedback-verify-deps-fixture-01"
+        cache = self.root / "managed-cache"; cache.mkdir()
+        hoh_root = self.root / "hoh-verify"; (hoh_root / "scripts").mkdir(parents=True)
+        worker = hoh_root / "scripts" / "feedback-cluster-worker.py"; worker.write_text("pass\n")
+        metadata, emit, fixed_archive = self.verify_package(include_private=True)
+        class Controller:
+            BUDGETS = {"d01-scratch-memory-20261126": {"archive": fixed_archive}}
+            def package(controller_self, mode):
+                self.assertEqual(mode, "verify")
+                return metadata, {}, emit
+        calls = []
+        def npm(command, **kwargs):
+            calls.append((command, kwargs))
+            return SimpleNamespace(returncode=0, stdout=b"npm-ok", stderr=b"")
+        runtime = {"status": "READY", "node": "/fixture/node", "npm_cli": "/fixture/npm-cli.js",
+                   "node_sha256": "a" * 64, "npm_cli_sha256": "b" * 64, "node_version": "v24.21.0",
+                   "node_source": "project"}
+        with patch.object(adapter, "managed_scratch_state", return_value=self.state), \
+                patch.object(adapter, "load_controller", return_value=(Controller(), "fixture")), \
+                patch.object(adapter, "node_npm_runtime", return_value=runtime), \
+                patch.object(adapter.subprocess, "run", side_effect=npm), \
+                patch.object(adapter.time, "monotonic", side_effect=[0, 0, 10]), \
+                patch.dict(os.environ, {"STORAGE_PROJECT_CACHE": str(cache), "SENSITIVE_NPM_TOKEN": "must-not-leak"}, clear=False):
+            result = adapter.prepare_verify_dependencies_live(hoh_root, prepare_id, "host:dev-01", timeout=20, fixture=True)
+            self.assertEqual((result["schema"], result["status"], result["offline_recheck"]),
+                             (adapter.DEPENDENCY_RESULT_SCHEMA, "SUCCEEDED", "PASSED"))
+            self.assertEqual(len(calls), 2)
+            self.assertNotIn("--offline", calls[0][0])
+            self.assertIn("--offline", calls[1][0])
+            self.assertNotIn("SENSITIVE_NPM_TOKEN", calls[0][1]["env"])
+            self.assertEqual(calls[0][1]["env"]["npm_config_registry"], adapter.NPM_REGISTRY)
+            self.assertNotEqual(calls[0][1]["env"]["npm_config_userconfig"], calls[0][1]["env"]["npm_config_globalconfig"])
+            self.assertTrue(Path(calls[0][1]["env"]["npm_config_userconfig"]).is_file())
+            self.assertTrue(Path(calls[0][1]["env"]["npm_config_globalconfig"]).is_file())
+            self.assertEqual((calls[0][1]["timeout"], calls[1][1]["timeout"]), (20, 10))
+            self.assertFalse((self.state / prepare_id / "dependency-prepared" / "private-source.txt").exists())
+            replay = adapter.prepare_verify_dependencies_live(hoh_root, prepare_id, "host:dev-01", fixture=True)
+            self.assertTrue(replay["replayed"])
+            self.assertEqual(len(calls), 2)
+
+    def test_prepare_dependencies_rejects_vendor_lock_mismatch_before_npm(self):
+        prepare_id = "feedback-verify-deps-bad-lock"
+        cache = self.root / "managed-cache"; cache.mkdir()
+        hoh_root = self.root / "hoh-verify"; (hoh_root / "scripts").mkdir(parents=True)
+        worker = hoh_root / "scripts" / "feedback-cluster-worker.py"; worker.write_text("pass\n")
+        metadata, emit, fixed_archive = self.verify_package(corrupt_vendor=True)
+        class Controller:
+            BUDGETS = {"d01-scratch-memory-20261126": {"archive": fixed_archive}}
+            def package(controller_self, mode): return metadata, {}, emit
+        with patch.object(adapter, "managed_scratch_state", return_value=self.state), \
+                patch.object(adapter, "load_controller", return_value=(Controller(), "fixture")), \
+                patch.object(adapter.subprocess, "run") as npm, \
+                patch.dict(os.environ, {"STORAGE_PROJECT_CACHE": str(cache)}, clear=False):
+            with self.assertRaisesRegex(ValueError, "vendor integrity"):
+                adapter.prepare_verify_dependencies_live(hoh_root, prepare_id, "host:dev-01", fixture=True)
+            npm.assert_not_called()
+
+    def test_prepare_dependencies_rejects_non_npm_registry_before_npm(self):
+        prepare_id = "feedback-verify-deps-bad-registry"
+        cache = self.root / "managed-cache"; cache.mkdir()
+        hoh_root = self.root / "hoh-verify"; (hoh_root / "scripts").mkdir(parents=True)
+        worker = hoh_root / "scripts" / "feedback-cluster-worker.py"; worker.write_text("pass\n")
+        metadata, emit, fixed_archive = self.verify_package(registry="https://example.invalid/fixture.tgz")
+        class Controller:
+            BUDGETS = {"d01-scratch-memory-20261126": {"archive": fixed_archive}}
+            def package(controller_self, mode): return metadata, {}, emit
+        with patch.object(adapter, "managed_scratch_state", return_value=self.state), \
+                patch.object(adapter, "load_controller", return_value=(Controller(), "fixture")), \
+                patch.object(adapter.subprocess, "run") as npm, \
+                patch.dict(os.environ, {"STORAGE_PROJECT_CACHE": str(cache)}, clear=False):
+            with self.assertRaisesRegex(ValueError, "public npm registry"):
+                adapter.prepare_verify_dependencies_live(hoh_root, prepare_id, "host:dev-01", fixture=True)
+            npm.assert_not_called()
+
+    def test_prepare_dependencies_reports_online_npm_failure_without_offline_retry(self):
+        prepare_id = "feedback-verify-deps-npm-failure"
+        cache = self.root / "managed-cache"; cache.mkdir()
+        hoh_root = self.root / "hoh-verify"; (hoh_root / "scripts").mkdir(parents=True)
+        worker = hoh_root / "scripts" / "feedback-cluster-worker.py"; worker.write_text("pass\n")
+        metadata, emit, fixed_archive = self.verify_package()
+        class Controller:
+            BUDGETS = {"d01-scratch-memory-20261126": {"archive": fixed_archive}}
+            def package(controller_self, mode): return metadata, {}, emit
+        runtime = {"status": "READY", "node": "/fixture/node", "npm_cli": "/fixture/npm-cli.js",
+                   "node_sha256": "a" * 64, "npm_cli_sha256": "b" * 64, "node_version": "v24.21.0",
+                   "node_source": "project"}
+        failure = SimpleNamespace(returncode=17, stdout=b"", stderr=b"registry failure")
+        with patch.object(adapter, "managed_scratch_state", return_value=self.state), \
+                patch.object(adapter, "load_controller", return_value=(Controller(), "fixture")), \
+                patch.object(adapter, "node_npm_runtime", return_value=runtime), \
+                patch.object(adapter.subprocess, "run", return_value=failure) as npm, \
+                patch.dict(os.environ, {"STORAGE_PROJECT_CACHE": str(cache)}, clear=False):
+            result = adapter.prepare_verify_dependencies_live(hoh_root, prepare_id, "host:dev-01", fixture=True)
+        self.assertEqual((result["status"], result["failure_stage"], result["returncode"]), ("FAILED", "ONLINE_NPM_CI", 17))
+        npm.assert_called_once()
+
+    def resume_dependency_fixture(self, suffix="one"):
+        run_id, receipt_id = "feedback-verify-deps-resume-" + suffix, ({"one": "a", "two": "b", "three": "c"}[suffix] * 32)
+        project = self.root / ("project-resume-" + suffix)
+        cache = project / "cache"; cache.mkdir(parents=True)
+        hoh_root = self.root / ("hoh-resume-" + suffix); (hoh_root / "scripts").mkdir(parents=True)
+        worker = hoh_root / "scripts" / "feedback-cluster-worker.py"; worker.write_text("pass\n")
+        metadata, emit, _ = self.verify_package()
+        old_work = project / "runs" / ("omc-feedback-verify-dependencies-" + receipt_id)
+        old_state = old_work / "artifacts/feedback-scratch"; old_state.mkdir(parents=True)
+        manifest = adapter.package_stage(old_state, run_id, metadata, emit, worker)
+        backend, _, digests = adapter.sealed_verify_backend(old_state / run_id, manifest)
+        prepared = adapter.dependency_workspace(old_state / run_id / "dependency-prepared", backend, digests["lock_sha256"])
+        lock = json.loads(backend["package-lock.json"])
+        installed = {"lockfileVersion": 3, "packages": {name: value for name, value in lock["packages"].items() if name}}
+        target = prepared / "node_modules"; target.mkdir()
+        (target / ".package-lock.json").write_text(json.dumps(installed))
+        hold, record, replay = adapter.begin_dependency_prepare(cache, run_id, manifest, digests["lock_sha256"])
+        self.assertIsNone(replay); hold.close()
+        receipts = self.root / ("receipts-" + suffix); receipts.mkdir()
+        receipt = {"schema": "storage-job-receipt/v1", "id": receipt_id,
+                   "label": "omc-feedback-verify-dependencies", "project": project.name, "exit_code": -15,
+                   "reason": "command completed", "work_dir": str(old_work)}
+        (receipts / (receipt_id + ".json")).write_text(json.dumps(receipt))
+        marker = self.root / ("resume-" + suffix + ".argv")
+        node = self.root / ("resume-" + suffix + "-node")
+        node.write_text("#!/bin/sh\nprintf '%s\n' \"$@\" > '" + str(marker) + "'\nprintf offline-ok\n")
+        node.chmod(0o700)
+        npm = self.root / ("resume-" + suffix + "-npm.js"); npm.write_text("fixture npm\n")
+        runtime = {"status": "READY", "node": str(node), "npm_cli": str(npm),
+                   "node_sha256": "a" * 64, "npm_cli_sha256": "b" * 64,
+                   "node_version": "v24.21.0", "node_source": "project"}
+        return {"run_id": run_id, "receipt_id": receipt_id, "cache": cache, "hoh_root": hoh_root,
+                "old_state": old_state, "receipts": receipts, "record": record, "runtime": runtime, "marker": marker}
+
+    def test_resume_dependencies_runs_only_one_offline_check_after_released_receipt(self):
+        setup = self.resume_dependency_fixture("one")
+        with (
+            patch.object(adapter, "managed_scratch_state", return_value=self.state),
+            patch.object(adapter, "node_npm_runtime", return_value=setup["runtime"]),
+            patch.dict(os.environ, {"STORAGE_PROJECT_CACHE": str(setup["cache"])}, clear=False),
+        ):
+            result = adapter.resume_verify_dependencies_offline(setup["hoh_root"], setup["run_id"], "host:dev-01", 90,
+                                                                setup["receipt_id"], fixture=True, receipt_root=setup["receipts"])
+            self.assertEqual((result["status"], result["offline_recheck"], result["resume_receipt_id"]),
+                             ("SUCCEEDED", "PASSED", setup["receipt_id"]))
+            self.assertIn("--offline", setup["marker"].read_text())
+            with self.assertRaisesRegex(ValueError, "not resumable"):
+                adapter.resume_verify_dependencies_offline(setup["hoh_root"], setup["run_id"], "host:dev-01", 90,
+                                                           setup["receipt_id"], fixture=True, receipt_root=setup["receipts"])
+        self.assertEqual(setup["marker"].read_text().count("--offline"), 1)
+
+    def test_resume_dependencies_rejects_changed_stage_live_lease_and_wrong_receipt(self):
+        setup = self.resume_dependency_fixture("two")
+        (setup["old_state"] / setup["run_id"] / "stage.json").write_text(json.dumps({
+            **json.loads((setup["old_state"] / setup["run_id"] / "stage.json").read_text()), "worker_sha256": "0" * 64}))
+        with (
+            patch.object(adapter, "managed_scratch_state", return_value=self.state),
+            patch.dict(os.environ, {"STORAGE_PROJECT_CACHE": str(setup["cache"])}, clear=False),
+        ):
+            with self.assertRaisesRegex(ValueError, "worker differs"):
+                adapter.resume_verify_dependencies_offline(setup["hoh_root"], setup["run_id"], "host:dev-01", 90,
+                                                           setup["receipt_id"], fixture=True, receipt_root=setup["receipts"])
+        setup = self.resume_dependency_fixture()
+        leases = setup["receipts"].parent / "leases"; leases.mkdir()
+        (leases / (setup["receipt_id"] + ".json")).write_text("{}")
+        with (
+            patch.object(adapter, "managed_scratch_state", return_value=self.state),
+            patch.dict(os.environ, {"STORAGE_PROJECT_CACHE": str(setup["cache"])}, clear=False),
+        ):
+            with self.assertRaisesRegex(ValueError, "lease is still active"):
+                adapter.resume_verify_dependencies_offline(setup["hoh_root"], setup["run_id"], "host:dev-01", 90,
+                                                           setup["receipt_id"], fixture=True, receipt_root=setup["receipts"])
+            with self.assertRaisesRegex(ValueError, "receipt"):
+                adapter.resume_verify_dependencies_offline(setup["hoh_root"], setup["run_id"], "host:dev-01", 90,
+                                                           "b" * 32, fixture=True, receipt_root=setup["receipts"])
+        setup = self.resume_dependency_fixture("three")
+        stage = setup["old_state"] / setup["run_id"] / "stage.tar"
+        stage.write_bytes(stage.read_bytes() + b"changed")
+        with (
+            patch.object(adapter, "managed_scratch_state", return_value=self.state),
+            patch.dict(os.environ, {"STORAGE_PROJECT_CACHE": str(setup["cache"])}, clear=False),
+        ):
+            with self.assertRaisesRegex(ValueError, "source archive changed"):
+                adapter.resume_verify_dependencies_offline(setup["hoh_root"], setup["run_id"], "host:dev-01", 90,
+                                                           setup["receipt_id"], fixture=True, receipt_root=setup["receipts"])
+
+    def test_offline_resume_cli_requires_receipt_and_dispatches_only_the_resume_path(self):
+        receipt = "a" * 32
+        with patch.object(adapter, "resume_verify_dependencies_offline",
+                          return_value={"status": "SUCCEEDED"}) as resume:
+            self.assertEqual(adapter.main(["prepare-dependencies", "--id", "feedback-verify-deps-cli",
+                                           "--offline-only", "--resume-receipt", receipt]), 0)
+        resume.assert_called_once_with(adapter.DEFAULT_HOH_ROOT, "feedback-verify-deps-cli", "host:dev-01", 1200, receipt)
+        with self.assertRaisesRegex(ValueError, "requires the original"):
+            adapter.main(["prepare-dependencies", "--id", "feedback-verify-deps-cli", "--offline-only"])
+
     def test_real_hoh_worker_offline_mode_stops_before_runtime_download(self):
         worker = Path(__file__).resolve().parents[2] / "HOH" / "scripts" / "feedback-cluster-worker.py"
         if not worker.is_file():
@@ -254,6 +541,20 @@ class ScratchFeedbackAdapterTests(unittest.TestCase):
                 (pw / "package-lock.json").write_bytes(b"changed")
                 with self.assertRaisesRegex(ValueError, "lock differs"):
                     adapter.runtime_preflight(cache, self.state)
+
+    def test_dependency_node_probe_does_not_require_browser_or_font_runtime(self):
+        cache = self.root / "cache"; cache.mkdir()
+        node = cache / "feedback-runtime/node-v24.21.0-linux-x64/bin/node"
+        node.parent.mkdir(parents=True)
+        node.write_text("#!/bin/sh\nprintf 'v24.21.0\\n'\n")
+        node.chmod(0o700)
+        npm = cache / "feedback-runtime/node-v24.21.0-linux-x64/lib/node_modules/npm/bin/npm-cli.js"
+        npm.parent.mkdir(parents=True); npm.write_text("fixture npm\n")
+        with patch.object(adapter, "SHARED_NODE_SHA256", sha(node.read_bytes())):
+            value = adapter.node_npm_runtime(cache)
+        self.assertEqual((value["status"], value["node_version"], value["node_source"]),
+                         ("READY", "v24.21.0", "project"))
+        self.assertIn("chromium_cache", adapter.runtime_inventory(cache)["missing"])
 
 
 if __name__ == "__main__": unittest.main()

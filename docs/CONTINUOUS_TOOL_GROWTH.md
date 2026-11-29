@@ -237,6 +237,8 @@ node --test tests/test_continuous_tool_reuse_experiment.mjs
 
 ### D06 제공자·평가자 callback 계약
 
+과제 소유자는 결과를 보기 전에 `tool-evaluation holdout-commit --fixture PRIVATE_TASK --salt PRIVATE_SALT`로 공개용 commitment를 만들고 그 값을 계획의 `workload.hiddenEvaluationCommitment`에 넣는다. salt에는 소유자가 보관하는 예측 불가능한 16바이트 이상의 값을 쓴다. 공개 파일에는 salt 없이 계산한 과제 해시나 답안을 포함하지 않는다. 평가는 소유자 환경에서 `holdout-reveal`로 같은 계획·원문·salt를 재검증하거나, 실제 모델·평가자 영수증을 `evaluate`로 읽을 때 세 입력을 함께 주어 `holdoutCommitmentVerified`를 확인한다. 원문 검증과 실제 모델 효과 판정은 따로 조회한다.
+
 executeTrial(plan, { execution, sequence }, { invokeModel, evaluateHidden })는 준비한 D06 v2 계획의 한 회차를 제공자와 평가자에게 전달한다. 제공자는 고정된 모델·과제·배치·도구 목록·토큰 상한을 받고, 실제 출력 바이트와 자기 원시 모델 사용 영수증을 돌려준다. 평가자는 그 출력 바이트와 모델 영수증을 읽어 자기 원시 평가 영수증을 돌려준다. 어댑터는 두 영수증의 원시 JSON 바이트, run ID, 계획 해시, 회차, 모델·과제·도구 목록, 실행 owner 영수증, 토큰 수와 출력 해시를 대조해 materialize()가 소비할 trial을 만든다.
 
 두 callback이 다르다는 사실은 별도 호출 경계만 뜻한다. 독립 기관의 평가나 모델 실행 실측은 owner가 발행한 native run·모델 사용·hidden evaluator 영수증을 materialize()가 다시 확인할 때만 성립한다. 현재 OMC에는 그 D06 원시 영수증을 발행하는 등록 제공자가 없어 실제 네 조건 효과는 INCOMPLETE다.
