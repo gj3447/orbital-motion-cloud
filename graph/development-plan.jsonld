@@ -1163,7 +1163,8 @@
     "urn:omc:development-plan:source:launch-code",
     "urn:omc:development-plan:source:selection-doc",
     "urn:omc:development-plan:source:tgf-rebalancing-evaluation",
-    "urn:omc:development-plan:source:obs-d03-windows-20261126"
+    "urn:omc:development-plan:source:obs-d03-windows-20261126",
+    "urn:omc:development-plan:source:d03-worker-scoped-phase-medians-20261129"
    ],
    "attributedTo": "urn:omc:agent:codex"
   },
@@ -1825,7 +1826,7 @@
    "sourceStatus": "POINT_IN_TIME",
    "command": "MHC tools/test_hoh_feedback_test_credit.py; HOH tests/test_feedback_cluster.py; HOH feedback-cluster.py plan --budget d04-test-credit-20261126",
    "observedOn": "2026-11-26",
-   "result": "MHC d040697에서 시험 원장·캠페인 결속·중복 지급/환불 검사를 통과했다. HOH는 고정 입력·WSL·1회·1,200초·10 TEST_CREDIT 계약을 제출 전에 검사한다. WSL에 설치된 feedback 작업기 66dfeaee…의 바이트에는 settlement_binding, settlementBinding, workerSha256 보고가 없다. 현재 인용한 HOH 작업기와 일치하지 않아 계획은 WAITING_WORKER_REVISION이다. 새 원장에 자금을 넣거나 작업을 제출하지 않았다."
+   "result": "MHC d040697에서 시험 원장·캠페인 결속·중복 지급/환불 검사를 통과했다. HOH는 고정 입력·WSL·1회·1,200초·10 TEST_CREDIT 계약을 제출 전에 검사한다. 당시 검증기로 분류한 디스패처 66dfeaee…의 바이트에는 settlement_binding, settlementBinding, workerSha256 보고가 없다. 현재 인용한 HOH 작업기와 일치하지 않아 계획은 WAITING_WORKER_REVISION이다. 새 원장에 자금을 넣거나 작업을 제출하지 않았다."
   },
   {
    "id": "urn:omc:development-plan:source:obs-d06-four-condition-contract-20261126",
@@ -1899,7 +1900,7 @@
    "sourceStatus": "POINT_IN_TIME",
    "observedOn": "2026-11-28",
    "command": "launch compare-plan hoh-feedback-browser; launch plan hoh-feedback-browser --on windows-metahumo-wsl; 등록 WSL·평가 VM의 cluster_owner.query; install_cluster_runner.py --node windows-metahumo-wsl --impact-only; 연구홈 compare_bindings.py; storage-guard status; proxmox-scratch jobs --for-label omc-feedback-runtime-preflight --ram-bytes 3221225472; HOH feedback-cluster.py plan --budget d04-test-credit-20261126; launch plan omc-core-contract-tests --on <등록된 Mac>",
-   "result": "07:42–07:47 UTC. dev-01 thin pool 97.69%, VG 미할당 176160768 bytes. 3 GiB 자원 사전 조회에서 입장 시도 가능. 11월 27일의 관리 작업 exit 0 및 반납은 OMC 92e3042의 별도 관측이다. 같은 HOH 장시간 작업은 새로 실행하지 않았다. WSL active=0, retained_bytes=null, 보관 한도 34359738368 bytes, 계측기 등록 있음. 주 실행기 직접 교체 영향 WAITING 7건, unsettled 0건. 직접 WSL 후보 중 현재 결속 6건에서 현재 6/6, 실행기 해시만 변경 0/6, 메타데이터만 변경 6/6이었다. 같은 HOH 비교는 WSL만 적격. 평가 VM owner는 응답했고 07:46:42 가용 7183790080 bytes가 작업 3221225472 + 예비 4294967296 bytes보다 작았다. WSL 설치 작업기 66dfeaee…와 HOH 정산 작업기 ea097246…는 다르다. Mac operator core 사전 조회는 READY였고 MacBook SSH는 시간 초과였다.",
+   "result": "07:42–07:47 UTC. dev-01 thin pool 97.69%, VG 미할당 176160768 bytes. 3 GiB 자원 사전 조회에서 입장 시도 가능. 11월 27일의 관리 작업 exit 0 및 반납은 OMC 92e3042의 별도 관측이다. 같은 HOH 장시간 작업은 새로 실행하지 않았다. WSL active=0, retained_bytes=null, 보관 한도 34359738368 bytes, 계측기 등록 있음. 주 실행기 직접 교체 영향 WAITING 7건, unsettled 0건. 직접 WSL 후보 중 현재 결속 6건에서 현재 6/6, 실행기 해시만 변경 0/6, 메타데이터만 변경 6/6이었다. 같은 HOH 비교는 WSL만 적격. 평가 VM owner는 응답했고 07:46:42 가용 7183790080 bytes가 작업 3221225472 + 예비 4294967296 bytes보다 작았다. 당시 WSL 판본 조회값 66dfeaee…(디스패처)와 HOH 정산 작업기 ea097246…는 다르다. Mac operator core 사전 조회는 READY였고 MacBook SSH는 시간 초과였다.",
    "locator": "orbital_motion_cloud@92e30428164b6320b0b8572e2adfc60e4e148447; docs/AI_OPERATIONS.md#공유-ssd-여유와-입운구-관리-작업-복구--2026-11-27",
    "comparedRequests": 6,
    "originalMatches": 6,
@@ -2124,7 +2125,8 @@
     "urn:omc:development-plan:source:obs-wsl-observer-loop-20261126",
     "urn:omc:development-plan:source:resolution-readback-20261128",
     "urn:omc:development-plan:source:wsl-rollout-readback-20261129",
-    "urn:omc:development-plan:source:versioned-dispatch-20261129"
+    "urn:omc:development-plan:source:versioned-dispatch-20261129",
+    "urn:omc:development-plan:source:w08-original-owner-policy-readback-20261129"
    ],
    "detail": "11월 29일 07시대 로컬 교체 사전 조회에서 대기 12건이 영향권이다. 격리 환경의 판본 공존과 장애 복구를 확인했고, 운영 교체에는 WSL 미결 요청별 재개·종료 증거가 필요하다.",
    "attributedTo": "urn:omc:agent:codex"
@@ -2143,9 +2145,10 @@
     "urn:omc:development-plan:source:obs-hoh-test-credit",
     "urn:omc:development-plan:source:commit-scope-decision",
     "urn:omc:development-plan:source:obs-d04-test-credit-20261126",
-    "urn:omc:development-plan:source:resolution-readback-20261128"
+    "urn:omc:development-plan:source:resolution-readback-20261128",
+    "urn:omc:development-plan:source:d04-effective-feedback-dispatch-20261129"
    ],
-   "detail": "MHC 수용 코드는 d040697에 고정했다. WSL worker는 정산 입력과 결과 증명을 지원하지 않는 구판이다. 사용 승인과 함께 호환 작업기의 등록·작업 결속·자원 입장이 갖춰져야 한다.",
+   "detail": "설치된 WSL 검증기 51f0f0b4…와 HOH/MHC가 요구하는 ea097246…가 다르다. 디스패처 66dfeaee…는 검증기로 전달하는 진입점이다. 해당 작업 ID의 정산 결속과 단일 시험 지급은 미확인이다.",
    "attributedTo": "urn:omc:agent:claude"
   },
   {
@@ -2334,7 +2337,7 @@
    "symptom": "07시대 재대조에서 현재 결속 9건은 실행기 해시만 바꾸면 0건이 일치했고 전체 카탈로그 교체 영향은 대기 12건이었다.",
    "mechanism": "OMC가 실행기 해시를 포함한 경로 구성에서 execution_binding_sha256을 계산한다. 경로 구성이 달라지면 same_intent가 같은 실행 ID의 원 요청과 새 요청을 불일치로 판정한다.",
    "comparisonEvidence": "urn:omc:development-plan:source:versioned-dispatch-20261129",
-   "nextCheck": "같은 용도의 계측 재시도는 항목 수 또는 가용한 소유자 근거가 달라졌을 때 수행한다. 주 실행기 전환은 기존 요청 소유자의 처리 결정 또는 판본 병행의 종료·재호출 증거로 판정한다.",
+   "nextCheck": "같은 용도의 계측 재시도는 항목 수 또는 가용한 소유자 근거가 달라졌을 때 수행한다. 주 실행기 전환은 기존 요청 소유자의 처리 결정 또는 판본 병행의 종료·재호출 증거로 판정한다. W08 -02의 원래 정책 백업·실행기와 현재 정책의 결속을 대조한 뒤 구판 재개 또는 명시적 대체 대상인지 확인한다.",
    "clearWhen": "전환 시 모든 미결 요청이 원판본에서 계속 재개 가능하거나 완료·확정 취소·소유자가 승인한 새 요청으로 연결된다. 응답 단절·재호출 시험에서 미분류 요청과 중복 효과가 모두 0건이다.",
    "evidence": [
     "urn:omc:development-plan:source:obs-rolling-bindings-1325",
@@ -2342,7 +2345,8 @@
     "urn:omc:development-plan:source:obs-wsl-observer-loop-20261126",
     "urn:omc:development-plan:source:resolution-readback-20261128",
     "urn:omc:development-plan:source:wsl-rollout-readback-20261129",
-    "urn:omc:development-plan:source:versioned-dispatch-20261129"
+    "urn:omc:development-plan:source:versioned-dispatch-20261129",
+    "urn:omc:development-plan:source:w08-original-owner-policy-readback-20261129"
    ],
    "attributedTo": "urn:omc:agent:codex"
   },
@@ -2354,16 +2358,17 @@
    "diagnoses": "urn:omc:development-plan:blocker:mhc-uncommitted",
    "basisKind": "EVIDENCE_GAP",
    "timeScope": "AS_OF_RECORD",
-   "asOf": "2026-11-28",
+   "asOf": "2026-11-29",
    "affectedOperation": "HOH 성공 결과의 검증·TEST_CREDIT 지급·반납 수용",
-   "symptom": "고정된 MHC 시험 판본과 한도는 있지만, WSL에서 현재 운영 중인 작업기가 계약의 settlement binding과 workerSha256를 반환하지 않는다.",
-   "nextCheck": "새 캠페인 예산과 WSL 정책 전환 범위를 승인받고 설치된 작업기 해시가 계약에 고정된 해시와 같은지 plan에서 확인한 뒤 제출한다.",
+   "symptom": "등록 파일을 다시 읽으면 실제 HOH 검증기 51f0f0b4…와 정산에서 기대하는 ea097246…가 다르다. 과거 같은 검증기 결과의 settlementBinding은 null이었다.",
+   "nextCheck": "설치 판본의 채택 또는 호환 작업기 등록을 소유자가 확인한 뒤, 동일 SHA와 승인된 D04 한 회의 계약·입력·성공 영수증을 대조한다.",
    "clearWhen": "고정한 HOH 입력과 MHC 시험 판본에서 성공 영수증 하나가 한 번만 지급되고, 중복 제출·재조회 뒤에도 잔액이 보존되고 자원 반납이 확인된다.",
    "evidence": [
     "urn:omc:development-plan:source:obs-mhc-current",
     "urn:omc:development-plan:source:obs-hoh-test-credit",
     "urn:omc:development-plan:source:obs-d04-test-credit-20261126",
-    "urn:omc:development-plan:source:resolution-readback-20261128"
+    "urn:omc:development-plan:source:resolution-readback-20261128",
+    "urn:omc:development-plan:source:d04-effective-feedback-dispatch-20261129"
    ],
    "attributedTo": "urn:omc:agent:codex"
   },
@@ -2536,7 +2541,7 @@
    "observes": "urn:omc:development-plan:d02",
    "progress": "PARTIAL",
    "observedOn": "2026-11-29",
-   "summary": "11월 29일 07시대 로컬 교체 영향은 대기 12건이고 직접 WSL 후보 결속은 9/9→0/9→9/9였다. 신구 실행기 공존과 응답 유실 복구는 격리 시험을 통과했다. 07:51–07:53 UTC에 같은 정책의 owner 표본 35,020,446,837 bytes가 32 GiB 한도보다 커 다음 2 GiB plan은 BLOCKED였다. 확대 계측은 17.388초 뒤 ENTRY_LIMIT로 종료되어 같은 승인 ID의 readback만 남겼다. 16:41에는 같은 고정 HOH 입력으로 경로 READY, 디스크 RECHECK_REQUIRED, 예약 미생성을 확인했다. 원래 카탈로그가 보존된 기존 대기 6건은 정확한 구판 결속으로 재조회했다. Mac operator의 과거 START_INTENT 한 건은 원래 전송 자료와 실시간 소유자 영수증을 대조해 추가 실행 없이 SUCCEEDED로 복구했다.",
+   "summary": "11월 29일 07시대 로컬 교체 영향은 대기 12건이고 직접 WSL 후보 결속은 9/9→0/9→9/9였다. 신구 실행기 공존과 응답 유실 복구는 격리 시험을 통과했다. 07:51–07:53 UTC에 같은 정책의 owner 표본 35,020,446,837 bytes가 32 GiB 한도보다 커 다음 2 GiB plan은 BLOCKED였다. 확대 계측은 17.388초 뒤 ENTRY_LIMIT로 종료되어 같은 승인 ID의 readback만 남겼다. 16:41에는 같은 고정 HOH 입력으로 경로 READY, 디스크 RECHECK_REQUIRED, 예약 미생성을 확인했다. 원래 카탈로그가 보존된 기존 대기 6건은 정확한 구판 결속으로 재조회했다. Mac operator의 과거 START_INTENT 한 건은 원래 전송 자료와 실시간 소유자 영수증을 대조해 추가 실행 없이 SUCCEEDED로 복구했다. W08 기준 작업 -02는 원본 정책 파일과 입력이 보존되어 있으나 구판 계획이 현재 owner 정책 불일치로 대기한다. 같은 HOH 작업의 실물 취소 후 반납 검증은 열려 있다.",
    "evidence": [
     "urn:omc:development-plan:source:mobility-doc",
     "urn:omc:development-plan:source:obs-feedback-run",
@@ -2550,7 +2555,9 @@
     "urn:omc:development-plan:source:wsl-retained-census-20261129",
     "urn:omc:development-plan:source:wsl-fixed-input-storage-recheck-20261129",
     "urn:omc:development-plan:source:request-catalog-preservation-20261129",
-    "urn:omc:development-plan:source:legacy-start-intent-recovery-20261129"
+    "urn:omc:development-plan:source:legacy-start-intent-recovery-20261129",
+    "urn:omc:development-plan:source:w08-original-owner-policy-readback-20261129",
+    "urn:omc:development-plan:source:d02-native-incomplete-measurement-20261129"
    ],
    "blockedBy": [
     "urn:omc:development-plan:blocker:wsl-refresh-rollout",
@@ -2576,7 +2583,8 @@
     "urn:omc:development-plan:source:obs-d03-lifecycle-20261126",
     "urn:omc:development-plan:source:obs-d03-windows-20261126",
     "urn:omc:development-plan:source:d01-fixed-campaign-outcomes-20261129",
-    "urn:omc:development-plan:source:d03-collector-bytes-recheck-20261129"
+    "urn:omc:development-plan:source:d03-collector-bytes-recheck-20261129",
+    "urn:omc:development-plan:source:d03-worker-scoped-phase-medians-20261129"
    ],
    "blockedBy": [],
    "verificationGaps": [
@@ -2592,13 +2600,14 @@
    "observes": "urn:omc:development-plan:d04",
    "progress": "PARTIAL",
    "observedOn": "2026-11-29",
-   "summary": "격리 시험 예산과 MHC 검증 판본이 준비됐다. 설치된 WSL 작업기가 인용한 정산용 판본과 달라 새 작업을 제출하기 전에 보류한다. 과거 거절·환불 기록을 보존하고 성공 지급과 실제 반납을 기다린다.",
+   "summary": "WSL 등록 정책에서 디스패처와 그 대상 파일을 모두 확인했다. 실제 검증기는 51f0f0b4…, HOH/MHC 기대 판본은 ea097246…다. D04 한 회의 사용자 승인과 일치한 견적·결과·지급·반납은 미확인이다.",
    "evidence": [
     "urn:omc:development-plan:source:obs-mhc",
     "urn:omc:development-plan:source:obs-hoh-test-credit",
     "urn:omc:development-plan:source:obs-d04-test-credit-20261126",
     "urn:omc:development-plan:source:resolution-readback-20261128",
-    "urn:omc:development-plan:source:d04-worker-pin-readback-20261129"
+    "urn:omc:development-plan:source:d04-worker-pin-readback-20261129",
+    "urn:omc:development-plan:source:d04-effective-feedback-dispatch-20261129"
    ],
    "blockedBy": [],
    "attributedTo": "urn:omc:agent:codex",
@@ -3268,7 +3277,8 @@
     "urn:omc:development-plan:source:obs-wsl-observer-loop-20261126",
     "urn:omc:development-plan:source:tgf-executor-rollout",
     "urn:omc:development-plan:source:request-catalog-preservation-20261129",
-    "urn:omc:development-plan:source:legacy-start-intent-recovery-20261129"
+    "urn:omc:development-plan:source:legacy-start-intent-recovery-20261129",
+    "urn:omc:development-plan:source:w08-original-owner-policy-readback-20261129"
    ],
    "attributedTo": "urn:omc:agent:codex"
   },
@@ -3350,7 +3360,8 @@
     "urn:omc:development-plan:source:async-phase-contract-20261129",
     "urn:omc:development-plan:source:async-scratch-plan-consumer-20261129",
     "urn:omc:development-plan:source:coexist-mac-ci-20261129",
-    "urn:omc:development-plan:source:dev01-offline-browser-and-admission-20261129"
+    "urn:omc:development-plan:source:dev01-offline-browser-and-admission-20261129",
+    "urn:omc:development-plan:source:d03-worker-scoped-phase-medians-20261129"
    ],
    "attributedTo": "urn:omc:agent:codex"
   },
@@ -3369,7 +3380,8 @@
    "evidence": [
     "urn:omc:development-plan:source:obs-d04-test-credit-20261126",
     "urn:omc:development-plan:source:route-worker-readback-20261129",
-    "urn:omc:development-plan:source:d04-worker-pin-readback-20261129"
+    "urn:omc:development-plan:source:d04-worker-pin-readback-20261129",
+    "urn:omc:development-plan:source:d04-effective-feedback-dispatch-20261129"
    ],
    "attributedTo": "urn:omc:agent:codex"
   },
@@ -3407,7 +3419,8 @@
     "urn:omc:development-plan:source:obs-d04-test-credit-20261126",
     "urn:omc:development-plan:source:tgf-resolution-literature-20261128",
     "urn:omc:development-plan:source:d04-local-response-loss-20261129",
-    "urn:omc:development-plan:source:d04-worker-pin-readback-20261129"
+    "urn:omc:development-plan:source:d04-worker-pin-readback-20261129",
+    "urn:omc:development-plan:source:d04-effective-feedback-dispatch-20261129"
    ],
    "attributedTo": "urn:omc:agent:codex"
   },
@@ -3672,7 +3685,8 @@
    "stepState": "WAITING_OWNER",
    "completion": "각 요청의 시작 여부를 확인하고 요청 소유자가 취소 또는 명시적 대체를 선택한 경우 원 ID와 대체 ID·입력·예산을 원장에 결속한다.",
    "evidence": [
-    "urn:omc:development-plan:source:tgf-executor-rollout"
+    "urn:omc:development-plan:source:tgf-executor-rollout",
+    "urn:omc:development-plan:source:w08-original-owner-policy-readback-20261129"
    ],
    "attributedTo": "urn:omc:agent:codex"
   },
@@ -3691,7 +3705,8 @@
    "evidence": [
     "urn:omc:development-plan:source:tgf-executor-rollout",
     "urn:omc:development-plan:source:request-catalog-preservation-20261129",
-    "urn:omc:development-plan:source:legacy-start-intent-recovery-20261129"
+    "urn:omc:development-plan:source:legacy-start-intent-recovery-20261129",
+    "urn:omc:development-plan:source:w08-original-owner-policy-readback-20261129"
    ],
    "attributedTo": "urn:omc:agent:codex"
   },
@@ -4361,7 +4376,7 @@
    "sourceStatus": "POINT_IN_TIME",
    "command": "python3 -B cli.py launch compare-plan hoh-feedback-browser; python3 -B ../HOH/scripts/feedback-cluster.py plan --budget d04-test-credit-20261126",
    "observedOn": "2026-11-29",
-   "result": "같은 3 GiB HOH 작업의 적격 물리 호스트는 Windows WSL 1곳, 평가 VM은 MEMORY_RESERVE였다. 예약은 만들지 않았다. 고정 D04 시험 작업기는 설치 66dfeaeee0d1…와 견적 ea097246e3e7…의 불일치로 WAITING_WORKER_REVISION이었다."
+   "result": "같은 3 GiB HOH 작업의 적격 물리 호스트는 Windows WSL 1곳, 평가 VM은 MEMORY_RESERVE였다. 예약은 만들지 않았다. 고정 D04 시험 작업기는 당시 조회값 66dfeaeee0d1…(디스패처)와 견적 ea097246e3e7…의 불일치로 WAITING_WORKER_REVISION이었다."
   },
   {
    "id": "urn:omc:development-plan:source:mac-core-20261129",
@@ -4483,7 +4498,8 @@
    "completion": "소유자가 승인된 보존·회수 절차로 공간을 마련한 뒤, 같은 정책의 5분 이내 완전 표본에서 예약량과 2 GiB 요청을 반영한 plan이 FITS여야 한다. BLOCKED·측정 필요는 미해결이다.",
    "evidence": [
     "urn:omc:development-plan:source:wsl-retained-census-20261129",
-    "urn:omc:development-plan:source:wsl-fixed-input-storage-recheck-20261129"
+    "urn:omc:development-plan:source:wsl-fixed-input-storage-recheck-20261129",
+    "urn:omc:development-plan:source:d02-native-incomplete-measurement-20261129"
    ],
    "attributedTo": "urn:omc:agent:codex"
   },
@@ -4653,7 +4669,8 @@
    "completion": "소유자 정상 운영 중 나온 같은 정책의 5분 이내 완전한 표본으로 2 GiB 요청과 현재 예약량을 넣어 plan을 읽는다. FITS가 완료 조건이다. 별도의 정리 작업을 시작하지 않는다.",
    "evidence": [
     "urn:omc:development-plan:source:wsl-retained-census-20261129",
-    "urn:omc:development-plan:source:wsl-fixed-input-storage-recheck-20261129"
+    "urn:omc:development-plan:source:wsl-fixed-input-storage-recheck-20261129",
+    "urn:omc:development-plan:source:d02-native-incomplete-measurement-20261129"
    ],
    "attributedTo": "urn:omc:agent:codex"
   },
@@ -4705,7 +4722,8 @@
    "evidence": [
     "urn:omc:development-plan:source:async-scratch-plan-consumer-20261129",
     "urn:omc:development-plan:source:d01-fixed-campaign-outcomes-20261129",
-    "urn:omc:development-plan:source:d03-collector-bytes-recheck-20261129"
+    "urn:omc:development-plan:source:d03-collector-bytes-recheck-20261129",
+    "urn:omc:development-plan:source:d03-worker-scoped-phase-medians-20261129"
    ],
    "attributedTo": "urn:omc:agent:codex"
   },
@@ -4869,7 +4887,7 @@
    "observedOn": "2026-11-29",
    "locator": "D04 d04-test-credit-20261126-01 · host:windows-metahumo-wsl",
    "command": "HOH feedback-cluster.py plan --budget d04-test-credit-20261126 --node windows-metahumo-wsl 및 OMC owner 조회",
-   "result": "WAITING_WORKER_REVISION. WSL 피드백 작업기 66dfeaeee0d12de67903dc40154ed3ade00171b27ac9055fe7d9056fdae3248b와 HOH/MHC 어댑터 기대 판본 ea097246e3e74158cc2fb4e3b4263eef8db71f4e056c7a49b56867cc6a9c3b61이 달랐다. bb42fd38…는 별도의 클러스터 실행기다. 조회한 MHC 상태에 해당 ID의 견적은 없었고 시험 크레딧을 사용하지 않았다."
+   "result": "WAITING_WORKER_REVISION. 당시 installedWorkerSha256로 보고한 WSL 디스패처 66dfeaeee0d12de67903dc40154ed3ade00171b27ac9055fe7d9056fdae3248b와 HOH/MHC 어댑터 기대 판본 ea097246e3e74158cc2fb4e3b4263eef8db71f4e056c7a49b56867cc6a9c3b61이 달랐다. bb42fd38…는 별도의 클러스터 실행기다. 조회한 MHC 상태에 해당 ID의 견적은 없었고 시험 크레딧을 사용하지 않았다."
   },
   {
    "id": "urn:omc:development-plan:source:legacy-start-intent-recovery-20261129",
@@ -4951,6 +4969,54 @@
    "locator": "OMC b910975, 2dc19ec, 636574d · .local/ops/dev-loop-20261129/physical-evidence-native-readback.json · OMC 1ff5c60",
    "command": "node --test tests/test_tool_growth_evaluation.mjs 및 기존 실물 run에 대한 d06_physical_route_evidence.py 읽기 검증",
    "result": "원래 카탈로그 digest·프로그램·실행 결속·선택된 호스트·소유자 영수증과 관측 유효시간을 대조했다. 기존 평가 VM run에서 host:proxmox 결속을 확인했다. WSL run은 등록 부모가 있으나 실행 시작이 관측 유효시간 밖이어서 미확인이다. 이 두 run은 경로 판독기 검증용이다. 도구 실행이 등록보다 먼저 기록된 반례는 거절했다. 실제 D06 네 조건 표본은 0건이다. 원장과 소유자 영수증의 종료 상태가 모순되는 회귀를 포함해 D06 Node 테스트 15건이 통과했다."
+  },
+  {
+   "id": "urn:omc:development-plan:source:d04-effective-feedback-dispatch-20261129",
+   "type": "SourceArtifact",
+   "label": "D04 디스패처와 실제 HOH 검증기 판본의 분리 대조",
+   "authority": "SECONDARY_AI",
+   "sourceKind": "LIVE_OBSERVATION",
+   "sourceStatus": "POINT_IN_TIME",
+   "observedOn": "2026-11-29",
+   "locator": "OMC 707bbdc · .local/ops/dev-loop-20261129/wsl-effective-feedback-identity.json · d04-effective-worker-plan.json",
+   "command": "cluster_owner.feedback_worker_identity(등록 WSL) 및 HOH feedback-cluster.py plan --budget d04-test-credit-20261126 --node windows-metahumo-wsl",
+   "result": "18:21 UTC. 활성 정책 2bda6142a7856ae65daca88e205f90ae62be7106c088e073d7fb8d26ef4749e5에서 디스패처 66dfeaeee0d12de67903dc40154ed3ade00171b27ac9055fe7d9056fdae3248b의 실제 바이트와 배포 템플릿이 일치했다. feedback-browser로 선택되는 파일은 51f0f0b4f1a701f6552aecf8b7cf281e2e14b25afe003e1e67a16b0907d55c19였다. 재조회한 HOH plan은 기대 ea097246…와 이 실제 판본의 차이로 WAITING_WORKER_REVISION을 반환했다. 11월 23일 동일 검증기 영수증에는 workerSha256와 settlementBinding 필드가 있고 해당 binding 값은 null이다. 이 기록은 D04 계약·지급 근거가 아니다."
+  },
+  {
+   "id": "urn:omc:development-plan:source:w08-original-owner-policy-readback-20261129",
+   "type": "SourceArtifact",
+   "label": "W08 기준 작업의 구판 보존 상태와 남은 장애 검증",
+   "authority": "SECONDARY_AI",
+   "sourceKind": "LIVE_OBSERVATION",
+   "sourceStatus": "POINT_IN_TIME",
+   "observedOn": "2026-11-29",
+   "locator": ".local/ops/dev-loop-20261129/w08-original-plan-latest.json · w08-original-policy-delta.json · .local/ops/core-rebalance-20261111/live-recovery-01/",
+   "command": "원래 catalog와 input으로 launch plan 및 등록 owner의 정확한 정책 백업·기존 runner 바이트 readback",
+   "result": "w08-feedback-cancel-20261123-01은 고정 HOH 작업 종료·반납·동일 ID 재조회를 확인했으나 실행 중 취소 marker는 전달되지 않았다. 후속 -02는 입장 전 WAITING이다. 복구된 원본 a150d03a…와 입력 c6651030…로 구판 계획을 읽으면 정책 불일치로 거절된다. WSL에 원래 runner 772eb005…와 정확한 정책 백업 7fa21207…가 보존되어 있다. 현재 정책 2bda6142…와 비교하면 feedback_extension·runner·worker·worker_sha256만 다르다. Linux/Windows 합성 canary 네 건의 취소·응답 유실 검증은 별도 작업이다. 고정 HOH의 실제 취소·미중복·반납 영수증은 미확보다."
+  },
+  {
+   "id": "urn:omc:development-plan:source:d02-native-incomplete-measurement-20261129",
+   "type": "SourceArtifact",
+   "label": "불완전한 native 보관량과 요청에 결속된 입장 거절",
+   "authority": "SECONDARY_AI",
+   "sourceKind": "LIVE_OBSERVATION",
+   "sourceStatus": "POINT_IN_TIME",
+   "observedOn": "2026-11-29",
+   "locator": "OMC b608bc3 · tests/test_retained_native_admission.py",
+   "command": "python3 -m unittest tests.test_retained_native_admission tests.test_cluster_archive_compaction",
+   "result": "입장 및 archive 압축의 전체 사용량 계측에서 루트 누락·접근 오류·entry 소실을 여유 용량으로 집계하지 않도록 했다. native run의 거절은 실행 미시작, key·입력·요청 digest와 원래 owner를 검증해야 WAITING으로 분류된다. 회귀에서 기존 저장 표본과 archive가 보존됐다. 배포된 WSL 결과는 종전 ENTRY_LIMIT 관측이며 새 사용량 측정은 수행하지 않았다."
+  },
+  {
+   "id": "urn:omc:development-plan:source:d03-worker-scoped-phase-medians-20261129",
+   "type": "SourceArtifact",
+   "label": "선택한 검증기와 일치하는 단계별 시간 표본",
+   "authority": "SECONDARY_AI",
+   "sourceKind": "LIVE_OBSERVATION",
+   "sourceStatus": "POINT_IN_TIME",
+   "observedOn": "2026-11-29",
+   "locator": "OMC c6a8404 및 .local/ops/dev-loop-20261129/d03-deadline-worker-pin-plan.json",
+   "command": "cli.py launch plan hoh-feedback-browser --on dev-01 --memory 3G --input PREVIEW --scratch-timing-run FIRST --scratch-timing-run SECOND",
+   "result": "적격인 같은 집합의 archive stage·검증·회수 시간과 단계 밖의 조정자 경과시간을 각각 중앙값으로 노출한다. 전체 시간은 실행별 전체 경과시간의 중앙값이다. 새 dev-01 프로필은 owner가 등록할 Git 작업기 판본을 확인하며 공유 checkout 작업기로 되돌아가지 않는다. 현재 새 규칙이 없어 실제 읽기 전용 계획은 HOLD_WORKER_PIN_UNAVAILABLE였고 시간 예측과 예약은 없었다. 실제 고정 두 시도는 FAILED이며 적격 표본은 0건이다."
   }
  ]
 }
