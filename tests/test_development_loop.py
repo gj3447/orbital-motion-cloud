@@ -21,9 +21,9 @@ class DevelopmentLoopTests(unittest.TestCase):
         self.assertEqual(result["state"], "AWAITING_EVIDENCE")
         self.assertEqual(result["groups"]["READY"], [])
         steps = {row["id"]: row for row in result["steps"]}
-        campaign = self.step + "d01-d05-new-campaign-readback"
-        self.assertEqual(set(steps[campaign]["workItems"]), {plan.NS + d for d in ("d01", "d03", "d05")})
-        self.assertIn(campaign, result["frontier"])
+        root = self.step + "d01-d05-vitest-root-cause"
+        self.assertEqual(set(steps[root]["workItems"]), {plan.NS + d for d in ("d01", "d03", "d05")})
+        self.assertIn(root, result["frontier"])
         self.assertNotIn(self.step + "d01-d05-new-fixed-budget", result["frontier"])
         self.assertNotIn(self.step + "d01-repeat-observation", steps)
         d02 = next(w for w in result["workItems"] if w["id"] == plan.NS + "d02")

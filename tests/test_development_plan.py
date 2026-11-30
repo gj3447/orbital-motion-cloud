@@ -115,8 +115,8 @@ class DevelopmentPlanTests(unittest.TestCase):
   d05=p.resolutions(self.model,"d05")["items"][0]
   budget=p.NS+"resolution-step:d01-d05-new-fixed-budget"
   authorization=p.NS+"resolution-step:d01-d05-user-budget-authorized"
-  stage=p.NS+"resolution-step:d01-d05-stage-cap-correction"
-  self.assertEqual(d01["paths"][0]["waitingOn"],[stage])
+  root=p.NS+"resolution-step:d01-d05-vitest-root-cause"
+  self.assertEqual(d01["paths"][0]["waitingOn"],[root])
   self.assertIn(budget,d01["paths"][0]["steps"])
   self.assertEqual(p.resolutions(self.model,"d01")["steps"][authorization]["state"],"VERIFIED")
   self.assertIn(authorization,p.resolutions(self.model,"d01")["steps"][budget]["requires"])
@@ -128,18 +128,21 @@ class DevelopmentPlanTests(unittest.TestCase):
   source=self.node("source:d01-fixed-campaign-outcomes-20261129")
   self.assertIn("689.313593초 / 2,400초",source["result"])
   self.assertIn("잔여 시간만으로는 새 실행 권한",source["result"])
+  deadline=self.node("source:d01-deadline-campaign-outcomes-20261130")
+  self.assertIn("INSUFFICIENT_SAMPLES",deadline["result"])
   model=p.load()
   next(n for n in model["@graph"] if n["id"]==p.NS+"resolution:memory-repeat")["pathState"]="ACTIVE"
   with self.assertRaisesRegex(ValueError,"historical blocker"):p.model_check(model)
 
  def test_shared_campaign_has_distinct_measurement_goals_and_scoped_decisions(self):
   uid=lambda name:p.NS+"resolution-step:"+name
-  shared=uid("d01-d05-new-campaign-readback")
-  for work,goal in (("d01","d01-compare-memory-outcomes"),("d05","d05-compare-physical-routes")):
-   path=next(r for r in p.resolutions(self.model,work)["items"][0]["paths"] if r["id"]==p.NS+"resolution:"+work+"-next-campaign")
-   self.assertEqual(path["goal"],uid(goal))
-   self.assertIn(shared,self.node("resolution-step:"+goal)["requiresStep"])
-   self.assertFalse(path["goalVerified"])
+  successor=uid("d01-d05-successor-enrollment")
+  d01path=next(r for r in p.resolutions(self.model,"d01")["items"][0]["paths"] if r["id"]==p.NS+"resolution:d01-next-campaign")
+  d05path=next(r for r in p.resolutions(self.model,"d05")["items"][0]["paths"] if r["id"]==p.NS+"resolution:d05-next-campaign")
+  self.assertEqual(d01path["goal"],successor)
+  self.assertEqual(d05path["goal"],uid("d05-compare-physical-routes"))
+  self.assertIn(successor,self.node("resolution-step:d05-compare-physical-routes")["requiresStep"])
+  self.assertFalse(d01path["goalVerified"])
   d08=p.resolutions(self.model,"d08")
   relation,publication=uid("d08-user-decision"),uid("d08-publication-decision")
   self.assertCountEqual(d08["frontier"]["WAITING_USER"],[relation,publication])
@@ -148,7 +151,7 @@ class DevelopmentPlanTests(unittest.TestCase):
  def test_real_plan_has_exact_answers_and_is_not_execution(self):
   result=p.check(self.model)
   self.assertEqual(result["status"],"PASS")
-  self.assertEqual(result["shacl"]["targets"],{"work":8,"implementation":5,"definition":13,"existing":3,"role":5,"observation":9,"blocker":17,"diagnosis":17,"resolutionPath":19,"resolutionStep":53,"option":5,"handoff":1})
+  self.assertEqual(result["shacl"]["targets"],{"work":8,"implementation":5,"definition":13,"existing":3,"role":5,"observation":9,"blocker":17,"diagnosis":17,"resolutionPath":20,"resolutionStep":56,"option":5,"handoff":1})
   self.assertEqual({k:result["roles"][k] for k in ("roles","externalWorks","externalPaths")},{"roles":5,"externalWorks":29,"externalPaths":20})
   self.assertEqual(result["questions"],27)
   self.assertEqual(result["verifiedOutputs"],[p.NS+"d08"])
@@ -228,7 +231,7 @@ class DevelopmentPlanTests(unittest.TestCase):
   recovery=self.node("diagnosis:d05-storage-admission")
   self.assertIn(p.NS+"source:obs-d05-hoh-archive-complete-20261128",recovery["evidence"])
   self.assertIn(p.NS+"source:obs-d05-hswm-canary-20261128",recovery["evidence"])
-  self.assertEqual(self.node("observation:d01")["observedOn"],"2026-11-29")
+  self.assertEqual(self.node("observation:d01")["observedOn"],"2026-11-30")
   self.assertIn(p.NS+"source:obs-d01-dev01-admission-20261126",self.node("observation:d01")["evidence"])
   self.assertIn(p.NS+"source:obs-d03-lifecycle-20261126",self.node("observation:d03")["evidence"])
   self.assertIn(p.NS+"source:obs-d04-test-credit-20261126",self.node("observation:d04")["evidence"])

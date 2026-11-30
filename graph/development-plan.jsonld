@@ -2037,9 +2037,10 @@
    "needsUserDecision": true,
    "actor": "urn:omc:memory-plan:owner:hoh",
    "evidence": [
-    "urn:omc:development-plan:source:d01-fixed-campaign-outcomes-20261129"
+    "urn:omc:development-plan:source:d01-fixed-campaign-outcomes-20261129",
+    "urn:omc:development-plan:source:d01-deadline-campaign-outcomes-20261130"
    ],
-   "detail": "고정 ID -01/-02는 모두 소비됐다. 실측 누계는 689.313593초 / 2,400초이며, 남은 시간만으로는 새 ID·추가 실행 권한이 생기지 않는다. -01은 verifier 전 EOF, -02는 npm ci --offline 600초 stage cap 만료로 종료 2였고, 두 회 모두 lease를 반납했지만 검증 산출물·collector event는 0이다.",
+   "detail": "기존 고정 ID -01/-02와 별도 deadline ID -01/-02는 각각 소진됐다. deadline 두 회는 1,423.872260초를 사용했고 OOM·memory.high·memory.max 증가는 0이었으나 같은 focused Vitest verifier 실패로 collector는 시작하지 않았다. deadline budget은 성공 표본이나 재시도 권한을 남기지 않는다. 후속 회차는 owner가 5초 기준 아래의 실패 원인을 수정·검증하고 사용자에게 distinct IDs·입력·worker·누적 예산을 새로 승인받아야 한다.",
    "attributedTo": "urn:omc:agent:codex"
   },
   {
@@ -2257,7 +2258,7 @@
    "diagnoses": "urn:omc:development-plan:blocker:d05-fixed-campaign-consumed",
    "basisKind": "OBSERVED_GATE",
    "timeScope": "HISTORICAL_ONLY",
-   "asOf": "2026-11-29",
+   "asOf": "2026-11-30",
    "affectedOperation": "기존 d01-feedback-scratch-20261126-01/-02의 dev-01 수용 실험",
    "symptom": "-01 EOF와 -02 npm ci --offline 600초 timeout으로 두 실행은 exit 2였고, lease 반납 뒤 기존 두 ID가 소진됐다. 실측 누계 689.313593초 / 2,400초의 잔여 시간만으로는 새 실행을 할 수 없다.",
    "nextCheck": "기존 ID는 조회만 하고 재발급하지 않는다. 새 물리 판정은 stage-cap 수정 및 별도 새 고정 budget 경로로만 수행한다.",
@@ -2275,13 +2276,14 @@
    "diagnoses": "urn:omc:development-plan:blocker:d01-d05-next-campaign",
    "basisKind": "DECISION_REQUIRED",
    "timeScope": "AS_OF_RECORD",
-   "asOf": "2026-11-29",
+   "asOf": "2026-11-30",
    "affectedOperation": "dev-01에서 고정 HOH feedback campaign의 반복·수용 실측",
-   "symptom": "-01은 7.972055초 뒤 JSON stdin EOF로, -02는 681.341538초 뒤 npm ci --offline 600초 TimeoutExpired로 exit 2를 반환했다. 실측 누계는 689.313593초 / 2,400초이며, ID가 모두 소진돼 잔여 시간은 새 실행 권한이 아니다. -02 cgroup peak는 1,291,517,952 bytes, PSI some/full은 186µs이고 all-events·collector 결과는 0이었다.",
-   "nextCheck": "HOH owner가 실패한 npm ci stage cap의 수정안을 기존 계약과 분리해 검토하고, 사용자가 입력 hash·profile·두 새 ID·회차별 한도·누적 한도를 고정한 별도 budget을 명시적으로 승인한 뒤에만 새 plan을 만든다.",
-   "clearWhen": "수정된 stage cap과 별도 USER_PRIMARY 새 고정 budget이 모두 같은 새 campaign contract에 결속되고, 새 ID의 owner admission·결과·lease 반납이 그 새 계약으로만 판정된다.",
+   "symptom": "deadline -01/-02는 각각 696.360468초와 727.511792초 뒤 exit 2로 종료했고 lease가 반납됐다. npm ci는 두 회 모두 통과했지만 focused Vitest chat-turns가 실패해 verifier·collector 성공 표본은 0이다. 두 새 ID도 모두 소진돼 1,423.872260초 계약의 잔여 시간은 새 실행 권한이 아니다.",
+   "nextCheck": "HOH owner가 `program-feed-chat-turns.test.ts:159`의 5,000ms timeout을 포함한 focused Vitest 실패 원인을 기존 5초 기준으로 분리·검증한다. 성공을 가장하거나 temp-I/O 변경을 채택하지 않는다. 검증된 수정 뒤에만 사용자가 distinct IDs·입력·worker revision·누적 예산을 별도로 승인한 successor campaign을 계획한다.",
+   "clearWhen": "successor campaign의 owner contract가 실패 원인 수정의 검증 근거와 USER_PRIMARY 새 승인 범위를 함께 결속하고, 그 새 ID에서 verifier·collector 성공과 lease 반납이 확인된다.",
    "evidence": [
-    "urn:omc:development-plan:source:d01-fixed-campaign-outcomes-20261129"
+    "urn:omc:development-plan:source:d01-fixed-campaign-outcomes-20261129",
+    "urn:omc:development-plan:source:d01-deadline-campaign-outcomes-20261130"
    ],
    "attributedTo": "urn:omc:agent:codex"
   },
@@ -2530,8 +2532,8 @@
    "authority": "SECONDARY_AI",
    "observes": "urn:omc:development-plan:d01",
    "progress": "PARTIAL",
-   "observedOn": "2026-11-29",
-   "summary": "dev-01의 고정 브라우저·폰트와 backend 오프라인 설치를 실제로 확인했다. 고정 HOH -01은 7.972055초의 JSON stdin EOF, -02는 681.341538초의 npm ci --offline 600초 cap 만료로 각각 exit 2를 반환했고 lease가 반납됐다. 두 ID·2,400초 계약은 소진됐으며 성공 verifier·collector 표본은 0이다. 새 실측에는 stage cap 수정과 별도 사용자 승인 새 고정 예산이 필요하다.",
+   "observedOn": "2026-11-30",
+   "summary": "기존 고정 HOH -01/-02는 EOF와 npm ci stage cap으로 실패했다. 이후 별도 deadline campaign -01/-02는 dev-01에서 각각 696.360468초와 727.511792초 뒤 종료·반납됐고 OOM·memory.high·memory.max 증가는 0이었다. 두 회 모두 focused Vitest에서 chat-turns 파일이 실패해 verifier·collector 성공 표본은 0이다. 새 campaign의 두 ID도 소진됐으므로 메모리 효과 판정은 보류한다.",
    "evidence": [
     "urn:omc:development-plan:source:memory-plan-doc",
     "urn:omc:development-plan:source:obs-memory",
@@ -2543,7 +2545,8 @@
     "urn:omc:development-plan:source:d01-fixed-campaign-outcomes-20261129",
     "urn:omc:development-plan:source:dev01-preflight-deadline-and-worker-object-20261129",
     "urn:omc:development-plan:source:dev01-staged-deadline-profile-20261129",
-    "urn:omc:development-plan:source:d01-owner-issued-deadline-interop-20261129"
+    "urn:omc:development-plan:source:d01-owner-issued-deadline-interop-20261129",
+    "urn:omc:development-plan:source:d01-deadline-campaign-outcomes-20261130"
    ],
    "blockedBy": [
     "urn:omc:development-plan:blocker:d01-d05-next-campaign"
@@ -2598,8 +2601,8 @@
    "authority": "SECONDARY_AI",
    "observes": "urn:omc:development-plan:d03",
    "progress": "PARTIAL",
-   "observedOn": "2026-11-29",
-   "summary": "Windows 고정 stdout 작업에서는 후속 실행의 계획이 두 실측을 사용했다. 별도로 CHU 고정 커밋의 DGX 검증 두 회에서 전송·검증·회수 영수증과 두 파일을 대조했고 후속 계획이 같은 입력의 전체 시간 중앙값 43.1192025초를 사용했다. dev-01 고정 HOH의 성공 표본은 0건이다. D02 기준 작업의 완료 시간·신뢰도·이동 비용을 다음 선택에 반영하는 전체 판정은 열려 있다.",
+   "observedOn": "2026-11-30",
+   "summary": "Windows 고정 stdout과 DGX CHU 경로는 각각 성공 표본을 다음 계획에서 소비했다. dev-01 deadline campaign은 두 회가 terminal·반납됐지만 focused Vitest verifier 실패로 성공 verifier·collector 표본은 0건이며 비용 예측에 사용하지 않는다. D02 기준 작업의 완료 시간·신뢰도·이동 비용을 다음 선택에 반영하는 전체 판정은 열려 있다.",
    "evidence": [
     "urn:omc:development-plan:source:mobility-doc",
     "urn:omc:development-plan:source:obs-d03-lifecycle-20261126",
@@ -2608,7 +2611,8 @@
     "urn:omc:development-plan:source:d03-collector-bytes-recheck-20261129",
     "urn:omc:development-plan:source:d03-worker-scoped-phase-medians-20261129",
     "urn:omc:development-plan:source:d03-chu-dgx-two-measurements-20261129",
-    "urn:omc:development-plan:source:mac-dedicated-ci-chu-phases-20261129"
+    "urn:omc:development-plan:source:mac-dedicated-ci-chu-phases-20261129",
+    "urn:omc:development-plan:source:d01-deadline-campaign-outcomes-20261130"
    ],
    "blockedBy": [],
    "verificationGaps": [
@@ -2647,8 +2651,8 @@
    "authority": "SECONDARY_AI",
    "observes": "urn:omc:development-plan:d05",
    "progress": "PARTIAL",
-   "observedOn": "2026-11-29",
-   "summary": "별도 후보 카탈로그의 dev-01 scratch가 검증된 오프라인 runtime으로 입장했다. 고정 HOH -01은 verifier 전 입력 EOF, -02는 npm ci --offline 600초 stage cap에서 exit 2였으며 두 lease는 반납됐다. 기존 두-ID 반복·수용 경로는 소진됐고 성공 output·collector 표본은 0이다. WSL의 07:53 소유 표본은 2 GiB 요청에 BLOCKED였고 평가 VM의 마지막 입장 조회는 MEMORY_RESERVE였다. 16:42에는 실측한 CT307 부모로 고친 독립 후보에서 dev-01과 WSL 두 물리 경로가 조회됐다. 두 경로의 실제 성능 비교는 미수행이다.",
+   "observedOn": "2026-11-30",
+   "summary": "별도 후보 카탈로그의 dev-01 scratch는 검증된 오프라인 runtime으로 입장했다. 새 deadline campaign -01/-02도 각 3 GiB로 terminal·반납됐으나 같은 focused Vitest 실패로 output·collector 성공 표본은 0이다. 두 물리 경로의 실제 성능 비교는 미수행이며, 다음 비교에는 실패 원인의 owner 검증과 별도 새 campaign 승인·성공 영수증이 필요하다.",
    "evidence": [
     "urn:omc:development-plan:source:mobility-doc",
     "urn:omc:development-plan:source:obs-d05-runs",
@@ -2672,7 +2676,8 @@
     "urn:omc:development-plan:source:dev01-preflight-deadline-and-worker-object-20261129",
     "urn:omc:development-plan:source:dev01-staged-deadline-profile-20261129",
     "urn:omc:development-plan:source:d05-round2-applicability-20261129",
-    "urn:omc:development-plan:source:d01-owner-issued-deadline-interop-20261129"
+    "urn:omc:development-plan:source:d01-owner-issued-deadline-interop-20261129",
+    "urn:omc:development-plan:source:d01-deadline-campaign-outcomes-20261130"
    ],
    "blockedBy": [
     "urn:omc:development-plan:blocker:d01-d05-next-campaign",
@@ -2945,9 +2950,25 @@
    "addresses": [
     "urn:omc:development-plan:blocker:d01-d05-next-campaign"
    ],
-   "goalStep": "urn:omc:development-plan:resolution-step:d01-compare-memory-outcomes",
+   "goalStep": "urn:omc:development-plan:resolution-step:d01-d05-successor-enrollment",
    "evidence": [
     "urn:omc:development-plan:source:d01-fixed-campaign-outcomes-20261129"
+   ],
+   "attributedTo": "urn:omc:agent:codex"
+  },
+  {
+   "id": "urn:omc:development-plan:resolution:d01-successor-campaign",
+   "type": "ResolutionPath",
+   "label": "D01 deadline 실패 뒤 successor campaign 재개 경로",
+   "authority": "SECONDARY_AI",
+   "forWork": "urn:omc:development-plan:d01",
+   "addresses": [
+    "urn:omc:development-plan:blocker:d01-d05-next-campaign"
+   ],
+   "goalStep": "urn:omc:development-plan:resolution-step:d01-d05-successor-enrollment",
+   "evidence": [
+    "urn:omc:development-plan:source:d01-deadline-campaign-outcomes-20261130",
+    "urn:omc:development-plan:source:d01-tmpfs-placement-candidate-20261130"
    ],
    "attributedTo": "urn:omc:agent:codex"
   },
@@ -3284,10 +3305,69 @@
     "urn:omc:development-plan:resolution-step:d01-d05-bind-new-profile"
    ],
    "stepKind": "TECHNICAL",
-   "stepState": "WAITING_RESOURCE",
-   "completion": "별도 승인된 새 ID마다 owner admission, stage별 종료 원인, verifier·collector 결과, cgroup·PSI와 lease 반납을 같은 새 contract로 readback한다. 어떤 누락·실패도 기존 성공 표본으로 환산하지 않는다.",
+   "stepState": "VERIFIED",
+   "completion": "d01-feedback-deadline-20261129-01/-02의 두 ID는 모두 terminal receipt와 lease 반납을 남겼으나 focused Vitest verifier 실패로 verifier·collector 성공 표본이 0건이다. 이 계약의 예산에서 재시도·재발급하지 않는다. 후속 회차는 HOH가 기존 5초 기준에서 실패 원인을 수정·검증하고, 사용자가 distinct IDs·입력·worker revision·누적 예산을 별도로 승인한 새 campaign으로만 시작한다.",
    "evidence": [
-    "urn:omc:development-plan:source:d01-fixed-campaign-outcomes-20261129"
+    "urn:omc:development-plan:source:d01-fixed-campaign-outcomes-20261129",
+    "urn:omc:development-plan:source:d01-deadline-campaign-outcomes-20261130"
+   ],
+   "attributedTo": "urn:omc:agent:codex",
+   "proof": "urn:omc:development-plan:source:d01-deadline-campaign-outcomes-20261130"
+  },
+  {
+   "id": "urn:omc:development-plan:resolution-step:d01-d05-vitest-root-cause",
+   "type": "ResolutionStep",
+   "label": "D01·D03·D05 focused Vitest 실패 원인의 owner 검증",
+   "authority": "SECONDARY_AI",
+   "assignedTo": "urn:omc:memory-plan:owner:hoh",
+   "requiresStep": [
+    "urn:omc:development-plan:resolution-step:d01-d05-new-campaign-readback",
+    "urn:omc:development-plan:resolution-step:d01-compare-memory-outcomes"
+   ],
+   "stepKind": "TECHNICAL",
+   "stepState": "WAITING_OWNER",
+   "completion": "HOH가 `program-feed-chat-turns.test.ts:159`의 5,000ms timeout을 기존 5초 기준에서 재현·원인 분리·수정 검증한다. temp-I/O 분리 검토는 원래 test 기준·workload·worker를 바꾸지 않는 별도 근거를 남긴다.",
+   "evidence": [
+    "urn:omc:development-plan:source:d01-deadline-campaign-outcomes-20261130",
+    "urn:omc:development-plan:source:d01-tmpfs-placement-candidate-20261130"
+   ],
+   "attributedTo": "urn:omc:agent:codex"
+  },
+  {
+   "id": "urn:omc:development-plan:resolution-step:d01-d05-successor-user-budget",
+   "type": "ResolutionStep",
+   "label": "D01·D03·D05 successor campaign의 사용자 실행 범위 승인",
+   "authority": "SECONDARY_AI",
+   "assignedTo": "urn:omc:memory-plan:owner:hoh",
+   "requiresStep": [
+    "urn:omc:development-plan:resolution-step:d01-d05-vitest-root-cause"
+   ],
+   "stepKind": "USER_DECISION",
+   "stepState": "WAITING_USER",
+   "completion": "실패 원인 수정의 owner 검증 뒤에만 사용자가 새 campaign의 distinct ID·입력·worker revision·회차당 시간·누적 예산을 별도로 승인한다. deadline -01/-02의 잔여 시간과 ID를 재사용하지 않는다.",
+   "evidence": [
+    "urn:omc:development-plan:source:d01-deadline-campaign-outcomes-20261130"
+   ],
+   "attributedTo": "urn:omc:agent:codex",
+   "decisionFor": [
+    "urn:omc:development-plan:blocker:d01-d05-next-campaign"
+   ]
+  },
+  {
+   "id": "urn:omc:development-plan:resolution-step:d01-d05-successor-enrollment",
+   "type": "ResolutionStep",
+   "label": "D01·D03·D05 successor campaign의 owner contract 등록",
+   "authority": "SECONDARY_AI",
+   "assignedTo": "urn:omc:memory-plan:owner:hoh",
+   "requiresStep": [
+    "urn:omc:development-plan:resolution-step:d01-d05-vitest-root-cause",
+    "urn:omc:development-plan:resolution-step:d01-d05-successor-user-budget"
+   ],
+   "stepKind": "TECHNICAL",
+   "stepState": "WAITING_OWNER",
+   "completion": "HOH와 OMC가 수정 검증의 Git revision·worker SHA-256·고정 input·distinct IDs·3 GiB admission·회차 및 누적 한도를 하나의 successor owner contract와 OMC profile에 결속한다.",
+   "evidence": [
+    "urn:omc:development-plan:source:d01-deadline-campaign-outcomes-20261130"
    ],
    "attributedTo": "urn:omc:agent:codex"
   },
@@ -3847,6 +3927,7 @@
    "authority": "SECONDARY_AI",
    "sparql": "PREFIX dp: <https://gj3447.github.io/orbital_motion_cloud/development-plan/v1/> SELECT DISTINCT ?id WHERE { ?id a dp:ResolutionStep ; dp:stepKind \"USER_DECISION\" ; dp:stepState \"WAITING_USER\" }",
    "expectedIds": [
+    "urn:omc:development-plan:resolution-step:d01-d05-successor-user-budget",
     "urn:omc:development-plan:resolution-step:d04-user-budget",
     "urn:omc:development-plan:resolution-step:d05-root-approval",
     "urn:omc:development-plan:resolution-step:d07-user-scope",
@@ -3862,6 +3943,7 @@
    "authority": "SECONDARY_AI",
    "sparql": "PREFIX dp: <https://gj3447.github.io/orbital_motion_cloud/development-plan/v1/> SELECT DISTINCT ?id WHERE { ?a a dp:ResolutionPath ; dp:forWork ?work ; dp:addresses ?id . ?b a dp:ResolutionPath ; dp:forWork ?work ; dp:addresses ?id . FILTER(?a != ?b) FILTER NOT EXISTS { ?a dp:pathState \"HISTORICAL\" } FILTER NOT EXISTS { ?b dp:pathState \"HISTORICAL\" } }",
    "expectedIds": [
+    "urn:omc:development-plan:blocker:d01-d05-next-campaign",
     "urn:omc:development-plan:blocker:wsl-refresh-rollout",
     "urn:omc:development-plan:blocker:wsl-retained-capacity"
    ]
@@ -4676,17 +4758,17 @@
    "label": "같은 HOH 작업의 메모리 전후 측정과 입장 판정",
    "authority": "SECONDARY_AI",
    "assignedTo": "urn:omc:memory-plan:owner:omc",
-   "requiresStep": [
-    "urn:omc:development-plan:resolution-step:d01-d05-new-campaign-readback"
-   ],
+   "requiresStep": [],
    "stepKind": "TECHNICAL",
-   "stepState": "WAITING_RESOURCE",
-   "completion": "메모리 계획 w11에서 같은 HOH 입력·자원 조건의 전후 결과를 확인한다. 입장 판정, cgroup 최고치·OOM·PSI, 작업 결과와 반납을 실행 ID에 연결한다. 실패나 표본 부족은 판정 보류 사유로 남긴다.",
+   "stepState": "VERIFIED",
+   "completion": "W11 대조가 기존 -01/-02와 deadline -01/-02의 admission 시각·native seconds·peak·PSI·OOM·반납·실패를 구분해 읽었다. 실패와 미측정 값은 보존했으며 메모리 효과·성능 수용은 판정하지 않는다.",
    "evidence": [
     "urn:omc:development-plan:source:memory-plan-doc",
-    "urn:omc:development-plan:source:d01-fixed-campaign-outcomes-20261129"
+    "urn:omc:development-plan:source:d01-fixed-campaign-outcomes-20261129",
+    "urn:omc:development-plan:source:d01-deadline-campaign-outcomes-20261130"
    ],
-   "attributedTo": "urn:omc:agent:codex"
+   "attributedTo": "urn:omc:agent:codex",
+   "proof": "urn:omc:development-plan:source:d01-deadline-campaign-outcomes-20261130"
   },
   {
    "id": "urn:omc:development-plan:resolution-step:d05-compare-physical-routes",
@@ -4695,7 +4777,7 @@
    "authority": "SECONDARY_AI",
    "assignedTo": "urn:omc:memory-plan:owner:omc",
    "requiresStep": [
-    "urn:omc:development-plan:resolution-step:d01-d05-new-campaign-readback",
+    "urn:omc:development-plan:resolution-step:d01-d05-successor-enrollment",
     "urn:omc:development-plan:resolution-step:d05-bind-physical-parent"
    ],
    "stepKind": "TECHNICAL",
@@ -4706,7 +4788,8 @@
     "urn:omc:development-plan:source:d01-fixed-campaign-outcomes-20261129",
     "urn:omc:development-plan:source:d05-ct307-vm309-physical-parents-20261129",
     "urn:omc:development-plan:source:dev01-staged-deadline-profile-20261129",
-    "urn:omc:development-plan:source:d05-round2-applicability-20261129"
+    "urn:omc:development-plan:source:d05-round2-applicability-20261129",
+    "urn:omc:development-plan:source:d01-deadline-campaign-outcomes-20261130"
    ],
    "attributedTo": "urn:omc:agent:codex"
   },
@@ -4812,7 +4895,9 @@
    "authority": "SECONDARY_AI",
    "sparql": "PREFIX dp: <https://gj3447.github.io/orbital_motion_cloud/development-plan/v1/> SELECT DISTINCT ?id WHERE { ?p a dp:ResolutionPath ; dp:forWork ?w ; dp:goalStep/dp:requiresStep* ?id . ?q a dp:ResolutionPath ; dp:forWork ?v ; dp:goalStep/dp:requiresStep* ?id . FILTER(?w != ?v) FILTER NOT EXISTS { ?p dp:pathState \"HISTORICAL\" } FILTER NOT EXISTS { ?q dp:pathState \"HISTORICAL\" } ?id dp:stepState ?s . FILTER(?s NOT IN (\"VERIFIED\", \"EXHAUSTED\")) }",
    "expectedIds": [
-    "urn:omc:development-plan:resolution-step:d01-d05-new-campaign-readback"
+    "urn:omc:development-plan:resolution-step:d01-d05-successor-enrollment",
+    "urn:omc:development-plan:resolution-step:d01-d05-successor-user-budget",
+    "urn:omc:development-plan:resolution-step:d01-d05-vitest-root-cause"
    ]
   },
   {
@@ -5094,15 +5179,16 @@
    "assignedTo": "urn:omc:memory-plan:owner:omc",
    "requiresStep": [
     "urn:omc:development-plan:resolution-step:d03-attested-async-run",
-    "urn:omc:development-plan:resolution-step:d01-d05-new-campaign-readback"
+    "urn:omc:development-plan:resolution-step:d01-d05-successor-enrollment"
    ],
    "stepKind": "TECHNICAL",
    "stepState": "WAITING_RESOURCE",
-   "completion": "새 고정 HOH 캠페인에서 verifier·collector가 성공한 서로 다른 두 회의 반납 영수증을 대조하고 같은 작업기·archive·3 GiB 경로의 다음 계획이 두 ID와 비용을 읽는다.",
+   "completion": "successor campaign에서 verifier·collector가 성공한 서로 다른 두 회의 반납 영수증을 대조하고 같은 작업기·archive·3 GiB 경로의 다음 계획이 두 ID와 비용을 읽는다. deadline -01/-02의 실패 표본은 예측에 사용하지 않는다.",
    "evidence": [
     "urn:omc:development-plan:source:d03-chu-dgx-two-measurements-20261129",
     "urn:omc:development-plan:source:d01-fixed-campaign-outcomes-20261129",
-    "urn:omc:development-plan:source:d03-worker-scoped-phase-medians-20261129"
+    "urn:omc:development-plan:source:d03-worker-scoped-phase-medians-20261129",
+    "urn:omc:development-plan:source:d01-deadline-campaign-outcomes-20261130"
    ],
    "attributedTo": "urn:omc:agent:codex"
   },
@@ -5165,6 +5251,30 @@
    "locator": "HOH 53e449ce0a55253572e57f5310b96f1219396c6f · ../HOH/.usl/local/feedback-20261110/remote/d01-offline-stage-deadline-execution-20261129.json · records/2026-11-30/d01-deadline-campaign/owner-enrollment.json",
    "command": "git -C ../HOH show 53e449ce0a55253572e57f5310b96f1219396c6f; HOH feedback-cluster.py plan/run contract readback; OMC d01-feedback-deadline-20261129-01 plan and run-ticket readback",
    "result": "HOH owner branch 53e449ce…가 deadline budget d01-offline-stage-deadline-20261129를 등록했다. 원장은 archive 4f6aea7a…, dev-01, 새 ID d01-feedback-deadline-20261129-01/-02, 각 3 GiB·1,200초, 최대 두 회·누적 2,400초와 worker revision 83818a9…·SHA-256 3b5e184b…를 결속한다. 실제 runtime controller SHA-256 0d22ba…와 등록 계약을 readback했다. OMC catalog 020d6773…의 scratch profile은 같은 worker를 검증하고 첫 ID input SHA-256 9a247b…와 run ticket 1cc61f…를 발급했다. dev-01 admission은 READY였고 lease 13f9a5ee…가 생성됐다. 이 관측은 첫 ID의 종료·검증·회수·반납이나 두 번째 ID 실행을 증명하지 않는다."
+  },
+  {
+   "id": "urn:omc:development-plan:source:d01-deadline-campaign-outcomes-20261130",
+   "type": "SourceArtifact",
+   "label": "D01 deadline campaign 두 회의 terminal·반납·실패 대조",
+   "authority": "SECONDARY_AI",
+   "sourceKind": "LIVE_OBSERVATION",
+   "sourceStatus": "POINT_IN_TIME",
+   "observedOn": "2026-11-30",
+   "locator": ".local/ops/d01-deadline-20261130/{d01-feedback-deadline-20261129-01,d01-feedback-deadline-20261129-02}.terminal-readback.json · after-campaign-timing.json · records/2026-11-30/d01-deadline-campaign/w11-comparison.json",
+   "command": "OMC terminal receipt and same-ID readback; async_phase_evidence.next_native_scratch_timing over the two deadline run records",
+   "result": "-01은 696.360468초, peak 1,685,848,064 bytes, PSI some/full 79,832µs, OOM·memory.high·memory.max 0으로 terminal·lease release를 확인했다. -02는 727.511792초, peak 1,182,879,744 bytes, PSI some/full 60,726µs, OOM·memory.high·memory.max 0으로 terminal·lease release를 확인했다. 두 회 모두 npm ci를 통과했지만 focused Vitest의 chat-turns가 실패했고 -02의 private failure stderr SHA-256은 136d5e…다. verifier·collector 성공 표본은 0/2이며 timing plan은 INSUFFICIENT_SAMPLES를 반환했다. 두 ID·누적 1,423.872260초는 소진됐고 재시도·재발급은 수행하지 않았다."
+  },
+  {
+   "id": "urn:omc:development-plan:source:d01-tmpfs-placement-candidate-20261130",
+   "type": "SourceArtifact",
+   "label": "D01 successor의 tmpfs 분리 배치 후보 readback",
+   "authority": "SECONDARY_AI",
+   "sourceKind": "LIVE_OBSERVATION",
+   "sourceStatus": "POINT_IN_TIME",
+   "observedOn": "2026-11-30",
+   "locator": ".local/ops/d01-deadline-20261130/tmpfs-placement-candidate/readback.json",
+   "command": "owner tmpfs placement candidate readback, no execution",
+   "result": "adapter c5cddd5…는 dev-01 3 GiB·1,200초 workload의 2 GiB 저장 요구를 disk 2,080,374,784 bytes와 tmpfs 67,108,864 bytes로 나눈 후보를 계획했다. native plan은 READY, reservationCreated=false였다. owner budget d01-offline-stage-owner-tmpfs-20261130은 미등록·미발급이고 5초 timeout 또는 temporary I/O 원인도 미확인이므로 실행·성능·성공 근거가 아니다."
   }
  ]
 }
