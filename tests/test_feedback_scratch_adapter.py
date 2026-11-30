@@ -84,6 +84,78 @@ class ScratchFeedbackAdapterTests(unittest.TestCase):
         self.assertIn(b"chat suite failed", (stored / ".worker-failure-stdout.log").read_bytes())
         self.assertIn(b"fixture chat error", (stored / ".worker-failure-stderr.log").read_bytes())
 
+    def test_owner_tmpfs_placement_requires_the_current_managed_lease_and_sets_only_worker_temp_variables(self):
+        reservation = "a" * 32
+        project = "b" * 20
+        work = self.root / "bulk" / project / "runs" / ("omc-fixture-" + reservation)
+        artifacts = work / "artifacts"; state = artifacts / "feedback-scratch"
+        state.mkdir(parents=True, mode=0o700)
+        runtime = self.root / "runtime" / str(os.getuid())
+        tmpdir = runtime / "proxmox-scratch-memory" / project / reservation
+        for directory in (runtime, runtime / "proxmox-scratch-memory", runtime / "proxmox-scratch-memory" / project, tmpdir):
+            directory.mkdir(mode=0o700, parents=True, exist_ok=True)
+            os.chmod(directory, 0o700)
+        home = self.root / "home"; lease = home / ".local/state/storage-guard/leases" / (reservation + ".json")
+        lease.parent.mkdir(parents=True)
+        lease.write_text(json.dumps({"id": reservation, "project": project}))
+        findmnt = lambda _: subprocess.CompletedProcess([], 0, stdout=b'{"filesystems":[{"fstype":"tmpfs","options":"rw,nosuid"}]}')
+        with patch.dict(os.environ, {"STORAGE_ARTIFACT_DIR": str(artifacts), "STORAGE_MEMORY_TMPDIR": str(tmpdir)}, clear=False), \
+                patch.object(adapter, "managed_scratch_state", return_value=state), \
+                patch.object(adapter.Path, "home", return_value=home):
+            placement = adapter.owner_tmpfs_placement(state, runtime_root=self.root / "runtime", findmnt=findmnt)
+            workspace = self.root / "workspace"; workspace.mkdir()
+            env = adapter.private_worker_environment(workspace, {}, owner_tmpfs=placement)
+        self.assertEqual({env[key] for key in ("TMPDIR", "TMP", "TEMP")}, {str(tmpdir)})
+        self.assertEqual(placement["scope"], "OWNER_MANAGED_PRIVATE_TMPFS/1")
+        self.assertFalse(placement["selected_for_timing"])
+        self.assertNotIn(str(tmpdir), str(placement))
+
+    def test_owner_tmpfs_placement_rejects_a_path_outside_the_reservation(self):
+        with patch.dict(os.environ, {"STORAGE_MEMORY_TMPDIR": str(self.root / "wrong")}, clear=False), \
+                patch.object(adapter, "managed_scratch_state", return_value=self.state):
+            with self.assertRaisesRegex(ValueError, "Managed artifacts binding changed"):
+                adapter.owner_tmpfs_placement(self.state, runtime_root=self.root)
+
+    def test_owner_tmpfs_result_is_private_and_the_existing_campaign_is_rejected(self):
+        stage = adapter.package_stage(self.state, self.run_id, self.metadata, self.emit, self.worker)
+        adapter.seal_request(self.state, self.run_id, self.request(stage))
+        placement = {"schema": "omc-feedback-owner-tmpfs-placement/1", "scope": "OWNER_MANAGED_PRIVATE_TMPFS/1",
+                     "selected_for_timing": False, "environment": ["TMPDIR", "TMP", "TEMP"]}
+        with patch.dict(os.environ, {"STORAGE_MEMORY_TMPDIR": str(self.root)}, clear=False):
+            result = adapter.run_stage(self.state, self.run_id, node="host:fixture", managed=False, owner_tmpfs=placement)
+        self.assertEqual(result["temporary_placement"], placement)
+        self.assertNotIn("temporary_placement", result["async_phase_evidence"])
+        self.assertTrue(result["async_phase_audit"]["eligible_for_next_selection"])
+
+        archive = "a" * 64
+        old = {"file": "old.json", "attempts": 2, "seconds": 2400, "perNode": 2, "node": "dev-01",
+               "archive": archive, "runIds": ["old-a", "old-b"]}
+        deadline = {"file": "deadline.json", "attempts": 2, "seconds": 2400, "perNode": 2, "node": "dev-01",
+                    "archive": archive, "runIds": ["deadline-a", "deadline-b"]}
+        tmpfs = {"file": "tmpfs.json", "attempts": 2, "seconds": 2400, "perNode": 2, "node": "dev-01",
+                 "archive": archive, "runIds": ["tmpfs-a", "tmpfs-b"], "memoryBytes": 3 * 1024**3,
+                 "workerRevision": adapter.DEV01_OFFLINE_DEADLINE_WORKER_REVISION,
+                 "workerSha256": adapter.DEV01_OFFLINE_DEADLINE_WORKER_SHA256}
+        class Controller:
+            AREA = self.root
+            BUDGETS = {"d01-scratch-memory-20261126": old, adapter.DEV01_OFFLINE_DEADLINE_BUDGET: deadline,
+                       "d01-offline-stage-owner-tmpfs-20261130": tmpfs}
+        remote = self.root / "remote"; remote.mkdir()
+        ledger = {"schema": "hoh-feedback-execution/1", "maxVerifyAttempts": 2, "maxVerifySeconds": 2400,
+                  "maxAttemptsPerNode": 2, "archiveSha256": archive, "fixedNode": "dev-01", "fixedRunIds": tmpfs["runIds"],
+                  "parent": "hoh-feedback-mobility-d01-offline-stage-owner-tmpfs-20261130", "fixedMemoryBytes": 3 * 1024**3,
+                  "fixedWorkerRevision": tmpfs["workerRevision"], "fixedWorkerSha256": tmpfs["workerSha256"],
+                  "verifyAttempts": [{"runId": "tmpfs-a", "archiveSha256": archive, "node": "dev-01", "timeoutSeconds": 1200}]}
+        (remote / "tmpfs.json").write_text(json.dumps(ledger))
+        campaign = {"schema": "hoh-feedback-scratch-campaign/1", "budget": "d01-offline-stage-owner-tmpfs-20261130",
+                    "run_id": "tmpfs-a", "archive_sha256": archive, "node": "host:dev-01",
+                    "memory_bytes": 3 * 1024**3, "timeout_seconds": 1200}
+        with patch.object(adapter, "load_controller", return_value=(Controller(), "fixture")):
+            self.assertEqual(adapter.owner_tmpfs_campaign_binding(self.root, campaign, fixture=True)[1], tmpfs)
+            campaign["run_id"] = "deadline-a"
+            with self.assertRaisesRegex(ValueError, "fixed HOH budget"):
+                adapter.owner_tmpfs_campaign_binding(self.root, campaign, fixture=True)
+
     def test_large_failure_excerpts_keep_full_digests_but_never_expand_the_public_artifact_set(self):
         self.worker.write_text(self.worker.read_text().replace('"PASS"', '"FAIL"') +
                                'print("x" * (70 * 1024), end="")\n'

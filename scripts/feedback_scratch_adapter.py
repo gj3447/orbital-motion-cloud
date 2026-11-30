@@ -20,6 +20,7 @@ import os
 from pathlib import Path
 import re
 import shutil
+import stat
 import subprocess
 import sys
 import tarfile
@@ -32,6 +33,7 @@ MAX_STAGE_MEMBERS = 2_000
 MAX_RESULT_BYTES = 256 * 1024
 MAX_ARTIFACT_BYTES = 8 * 1024**2
 MAX_FAILURE_EXCERPT_BYTES = 64 * 1024
+MAX_OWNER_TMPFS_BYTES = 64 * 1024**2
 MAX_RUNTIME_BYTES = 2 * 1024**3
 SHARED_NODE_SHA256 = "7fde7b8afa198da66257f42ee2001d874c7355631e6d1579a5fb5ef1f246df4c"
 PREPARE_SCHEMA = "omc-feedback-runtime-prepare/1"
@@ -312,6 +314,29 @@ def deadline_campaign_binding(hoh_root: Path, campaign: dict, *, fixture: bool =
     require(rule.get("workerRevision") == DEV01_OFFLINE_DEADLINE_WORKER_REVISION and
             rule.get("workerSha256") == DEV01_OFFLINE_DEADLINE_WORKER_SHA256,
             "Deadline campaign does not adopt the fixed worker revision")
+    return controller, rule
+
+
+def owner_tmpfs_campaign_binding(hoh_root: Path, campaign: dict, *, fixture: bool = False) -> tuple[object, dict]:
+    """Require a future, separately-issued campaign before changing worker temp placement."""
+    budget = "d01-offline-stage-owner-tmpfs-20261130"
+    controller, rule = _issued_campaign_binding(hoh_root, campaign, budget, fixture=fixture)
+    prior = [controller.BUDGETS.get(name, {}).get("runIds") for name in
+             ("d01-scratch-memory-20261126", DEV01_OFFLINE_DEADLINE_BUDGET)]
+    require(all(isinstance(ids, list) and len(ids) == 2 for ids in prior) and
+            all(set(rule["runIds"]).isdisjoint(ids) for ids in prior),
+            "Owner tmpfs campaign IDs overlap an earlier campaign")
+    require(rule.get("memoryBytes") == 3 * 1024**3 and
+            rule.get("workerRevision") == DEV01_OFFLINE_DEADLINE_WORKER_REVISION and
+            rule.get("workerSha256") == DEV01_OFFLINE_DEADLINE_WORKER_SHA256,
+            "Owner tmpfs campaign must retain the adopted worker and memory")
+    ledger = json.loads(regular_bytes(Path(controller.AREA) / "remote" / rule["file"], MAX_RESULT_BYTES,
+                                      "Owner tmpfs campaign ledger"))
+    require(ledger.get("parent") == "hoh-feedback-mobility-" + budget and
+            ledger.get("fixedMemoryBytes") == rule["memoryBytes"] and
+            ledger.get("fixedWorkerRevision") == rule["workerRevision"] and
+            ledger.get("fixedWorkerSha256") == rule["workerSha256"],
+            "Owner tmpfs ledger does not bind the adopted worker and memory")
     return controller, rule
 
 
@@ -645,19 +670,64 @@ def stage_attempt_id(state: Path, run_id: str, *, managed: bool, supplied: str |
     return "attempt-" + digest((run_id + "\0" + seed).encode())[:32]
 
 
-def private_worker_environment(workspace: Path, bindings: dict) -> dict:
+def owner_tmpfs_placement(state: Path, *, runtime_root=Path("/run/user"), findmnt=None) -> dict:
+    """Verify an owner-issued private tmpfs child without exposing its host path."""
+    state = direct_directory(state, "Adapter state")
+    require(state == managed_scratch_state(), "Owner tmpfs requires this managed scratch reservation")
+    artifacts = Path(os.environ.get("STORAGE_ARTIFACT_DIR", "")).absolute()
+    work = artifacts.parent
+    match = re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9_.-]{0,63}-([a-f0-9]{32})", work.name)
+    require(artifacts.is_dir() and not artifacts.is_symlink() and artifacts.name == "artifacts" and
+            match is not None and work.parent.name == "runs", "Managed artifacts binding changed")
+    reservation_id = match.group(1)
+    lease_path = Path.home() / ".local/state/storage-guard/leases" / (reservation_id + ".json")
+    lease = json.loads(regular_bytes(lease_path, MAX_RESULT_BYTES, "Managed tmpfs lease"))
+    project = lease.get("project")
+    require(lease.get("id") == reservation_id and isinstance(project, str) and project == work.parent.parent.name,
+            "Managed tmpfs lease project differs")
+    raw = os.environ.get("STORAGE_MEMORY_TMPDIR")
+    require(isinstance(raw, str) and raw.startswith("/"), "Owner tmpfs was not issued")
+    tmpdir = Path(raw)
+    root = Path(runtime_root) / str(os.getuid())
+    expected = root / "proxmox-scratch-memory" / project / reservation_id
+    require(tmpdir == expected and tmpdir.resolve() == tmpdir, "Owner tmpfs directory differs from this reservation")
+    for path in (root, root / "proxmox-scratch-memory", root / "proxmox-scratch-memory" / project, tmpdir):
+        info = os.lstat(path)
+        require(stat.S_ISDIR(info.st_mode) and not stat.S_ISLNK(info.st_mode) and
+                info.st_uid == os.getuid() and stat.S_IMODE(info.st_mode) == 0o700,
+                "Owner tmpfs directory is unsafe")
+    query = findmnt or (lambda target: subprocess.run(
+        ["findmnt", "--json", "-T", str(target), "-o", "FSTYPE,OPTIONS"], capture_output=True, timeout=5, check=False))
+    mount = query(tmpdir)
+    require(mount.returncode == 0 and len(mount.stdout) <= MAX_RESULT_BYTES, "Owner tmpfs mount is unavailable")
+    rows = json.loads(mount.stdout).get("filesystems")
+    require(isinstance(rows, list) and len(rows) == 1 and rows[0].get("fstype") == "tmpfs" and
+            "rw" in str(rows[0].get("options", "")).split(","), "Owner tmpfs is not writable tmpfs")
+    return {"schema": "omc-feedback-owner-tmpfs-placement/1", "scope": "OWNER_MANAGED_PRIVATE_TMPFS/1",
+            "selected_for_timing": False, "directory_sha256": digest(str(tmpdir).encode()),
+            "project_sha256": digest(project.encode()), "directory_bytes": os.lstat(tmpdir).st_blocks * 512,
+            "limit_bytes": MAX_OWNER_TMPFS_BYTES, "environment": ["TMPDIR", "TMP", "TEMP"]}
+
+
+def private_worker_environment(workspace: Path, bindings: dict, *, owner_tmpfs=None) -> dict:
     home = workspace / "home"
     home.mkdir(mode=0o700)
     # Fontconfig and browser profiles must not use the interactive user's fonts or credentials.
     base = {name: os.environ[name] for name in ("LANG", "LC_ALL", "TZ", "TMPDIR", "TMP", "TEMP")
             if name in os.environ}
-    return {**base, "PATH": "/usr/bin:/bin", "HOME": str(home),
+    environment = {**base, "PATH": "/usr/bin:/bin", "HOME": str(home),
             "XDG_CONFIG_HOME": str(home / ".config"), "XDG_DATA_HOME": str(home / ".local/share"),
             "XDG_CACHE_HOME": str(home / ".cache"), **bindings}
+    if owner_tmpfs is not None:
+        require(owner_tmpfs.get("schema") == "omc-feedback-owner-tmpfs-placement/1" and
+                owner_tmpfs.get("environment") == ["TMPDIR", "TMP", "TEMP"], "Owner tmpfs placement differs")
+        directory = os.environ["STORAGE_MEMORY_TMPDIR"]
+        environment.update(TMPDIR=directory, TMP=directory, TEMP=directory)
+    return environment
 
 
 def run_stage(state: Path, run_id: str, *, node: str, timeout: int = 1200, managed: bool = True,
-              attempt_id: str | None = None, parent_deadline_monotonic: float | None = None) -> dict:
+              attempt_id: str | None = None, parent_deadline_monotonic: float | None = None, owner_tmpfs=None) -> dict:
     if managed:
         require(direct_directory(state, "Adapter state") == managed_scratch_state(),
                 "Feedback stage is not in this reservation")
@@ -703,7 +773,8 @@ def run_stage(state: Path, run_id: str, *, node: str, timeout: int = 1200, manag
         require(remaining > 0, "Parent deadline elapsed before the feedback worker")
         process_timeout = min(process_timeout, remaining)
     verifier_started = time.time()
-    result = subprocess.run([sys.executable, str(worker)], cwd=workspace, env=private_worker_environment(workspace, environment),
+    result = subprocess.run([sys.executable, str(worker)], cwd=workspace,
+                            env=private_worker_environment(workspace, environment, owner_tmpfs=owner_tmpfs),
                             capture_output=True, timeout=process_timeout)
     require(result_path.is_file() and not result_path.is_symlink(), "Worker did not produce a result")
     task = json.loads(regular_bytes(result_path, MAX_RESULT_BYTES, "Worker result"))
@@ -737,6 +808,7 @@ def run_stage(state: Path, run_id: str, *, node: str, timeout: int = 1200, manag
             "task_result_sha256": digest(encoded(task)), "artifacts": artifacts,
             "stdout_sha256": digest(result.stdout), "stderr_sha256": digest(result.stderr),
             "async_phase_evidence": evidence, "async_phase_audit": audit,
+            **({"temporary_placement": owner_tmpfs} if owner_tmpfs is not None else {}),
             **({"failure_evidence": failure} if failure is not None else {})}
 
 
@@ -1079,10 +1151,12 @@ def resume_verify_dependencies_offline(hoh_root: Path, run_id: str, node: str, t
 
 def _run_live_campaign(hoh_root: Path, run_id: str, node: str, raw_input: bytes, timeout: int, *,
                        campaign_validator, fixture: bool, expected_worker_sha256: str | None = None,
-                       parent_deadline_monotonic: float | None = None, worker_provider=None, clock=time.monotonic) -> dict:
+                       parent_deadline_monotonic: float | None = None, worker_provider=None, clock=time.monotonic,
+                       owner_tmpfs=False) -> dict:
     """Shared reservation/package/seal/run path; campaign admission stays owner-specific."""
     require(RUN_ID.fullmatch(run_id) and len(raw_input) <= MAX_RESULT_BYTES, "Invalid live scratch request")
     state = managed_scratch_state()
+    placement = owner_tmpfs_placement(state) if owner_tmpfs else None
     envelope = json.loads(raw_input)
     binding = envelope.get("settlement_binding")
     campaign = envelope.get("campaign")
@@ -1134,7 +1208,7 @@ def _run_live_campaign(hoh_root: Path, run_id: str, node: str, raw_input: bytes,
         write_once(source, encoded(request), "Live scratch request")
         seal_request(state, run_id, source, input_raw=raw_input)
         value = run_stage(state, run_id, node=node, timeout=timeout,
-                          parent_deadline_monotonic=parent_deadline_monotonic)
+                          parent_deadline_monotonic=parent_deadline_monotonic, owner_tmpfs=placement)
         value["memory_observation"] = memory_observation()
         atomic_json(effect, {**value, **effect_binding(run_id, raw_input, campaign, worker), "updated_at_epoch": time.time()})
         return value
@@ -1170,14 +1244,14 @@ def deadline_parent_monotonic(entry_monotonic: float, timeout: int) -> tuple[flo
 
 
 def run_live_dev01_offline_deadline(hoh_root: Path, run_id: str, raw_input: bytes, *, fixture: bool = False,
-                                    clock=time.monotonic) -> dict:
+                                    clock=time.monotonic, owner_tmpfs=False) -> dict:
     """Run only the separately-issued fixed dev-01 offline deadline candidate."""
     entry = clock()
     deadline, externally_started = deadline_parent_monotonic(entry, 1200)
     value = _run_live_campaign(hoh_root, run_id, "host:dev-01", raw_input, 1200,
-                                campaign_validator=deadline_campaign_binding, fixture=fixture,
+                                campaign_validator=owner_tmpfs_campaign_binding if owner_tmpfs else deadline_campaign_binding, fixture=fixture,
                                 expected_worker_sha256=DEV01_OFFLINE_DEADLINE_WORKER_SHA256,
-                                parent_deadline_monotonic=deadline,
+                                parent_deadline_monotonic=deadline, owner_tmpfs=owner_tmpfs,
                                 worker_provider=deadline_worker_from_revision, clock=clock)
     value["deadline_adapter"] = {"mode": "DEV01_OFFLINE_VERIFY_PARENT_DEADLINE/1",
                                  "external_parent_deadline": externally_started}
@@ -1241,6 +1315,7 @@ def main(argv=None):
                                    help="Run only HOH's separately-issued fixed dev-01 offline deadline candidate")
     deadline_live.add_argument("--id")
     deadline_live.add_argument("--id-from-input", action="store_true")
+    deadline_live.add_argument("--owner-tmpfs", action="store_true")
     prepare = sub.add_parser("prepare-runtime", help="Prepare HOH's pinned runtime in the current managed scratch lease")
     prepare.add_argument("--id", required=True); prepare.add_argument("--node", default="host:dev-01"); prepare.add_argument("--timeout", type=int, default=1200)
     dependencies = sub.add_parser("prepare-dependencies", help="Populate and offline-check backend npm cache from sealed HOH verify bytes")
@@ -1287,7 +1362,7 @@ def main(argv=None):
             args.id = envelope["run_id"]
         require(not args.id_from_input or RUN_ID.fullmatch(args.id), "Input run ID is invalid")
         require(args.id is not None and RUN_ID.fullmatch(args.id), "Invalid deadline scratch run identity")
-        value = run_live_dev01_offline_deadline(DEFAULT_HOH_ROOT, args.id, raw_input)
+        value = run_live_dev01_offline_deadline(DEFAULT_HOH_ROOT, args.id, raw_input, owner_tmpfs=args.owner_tmpfs)
     elif args.command == "prepare-runtime":
         require(args.state is None, "Runtime preparation state is assigned by the managed reservation")
         value = prepare_runtime_live(DEFAULT_HOH_ROOT, args.id, args.node, args.timeout)
