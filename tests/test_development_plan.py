@@ -114,9 +114,12 @@ class DevelopmentPlanTests(unittest.TestCase):
   d01=p.resolutions(self.model,"d01")["items"][0]
   d05=p.resolutions(self.model,"d05")["items"][0]
   budget=p.NS+"resolution-step:d01-d05-new-fixed-budget"
+  authorization=p.NS+"resolution-step:d01-d05-user-budget-authorized"
   stage=p.NS+"resolution-step:d01-d05-stage-cap-correction"
   self.assertEqual(d01["paths"][0]["waitingOn"],[stage])
   self.assertIn(budget,d01["paths"][0]["steps"])
+  self.assertEqual(p.resolutions(self.model,"d01")["steps"][authorization]["state"],"VERIFIED")
+  self.assertIn(authorization,p.resolutions(self.model,"d01")["steps"][budget]["requires"])
   self.assertIn(p.NS+"resolution:memory-repeat",{x["id"] for x in d01["historicalPaths"]})
   self.assertIn(p.NS+"resolution:d05-dev01-scratch",{x["id"] for x in d05["historicalPaths"]})
   active={uid for values in p.resolutions(self.model)["frontier"].values() for uid in values}
@@ -145,7 +148,7 @@ class DevelopmentPlanTests(unittest.TestCase):
  def test_real_plan_has_exact_answers_and_is_not_execution(self):
   result=p.check(self.model)
   self.assertEqual(result["status"],"PASS")
-  self.assertEqual(result["shacl"]["targets"],{"work":8,"implementation":5,"definition":13,"existing":3,"role":5,"observation":9,"blocker":17,"diagnosis":17,"resolutionPath":19,"resolutionStep":52,"option":5,"handoff":1})
+  self.assertEqual(result["shacl"]["targets"],{"work":8,"implementation":5,"definition":13,"existing":3,"role":5,"observation":9,"blocker":17,"diagnosis":17,"resolutionPath":19,"resolutionStep":53,"option":5,"handoff":1})
   self.assertEqual({k:result["roles"][k] for k in ("roles","externalWorks","externalPaths")},{"roles":5,"externalWorks":29,"externalPaths":20})
   self.assertEqual(result["questions"],27)
   self.assertEqual(result["verifiedOutputs"],[p.NS+"d08"])
@@ -398,7 +401,7 @@ class DevelopmentPlanTests(unittest.TestCase):
    for n in self.model["@graph"]:
     for path in ([n["path"]] if "path" in n else [])+n.get("targetPaths",[]):
      target=root/"repo"/path;target.parent.mkdir(parents=True,exist_ok=True);shutil.copyfile(p.ROOT/path,target)
-   self.assertEqual(p.verify_sources(self.model,root/"repo")["pinned"],15)
+   self.assertEqual(p.verify_sources(self.model,root/"repo")["pinned"],16)
    (root/"repo"/source["path"]).write_text("입운구는 다른 것이다\n")
    with self.assertRaisesRegex(ValueError,"Source bytes changed"):p.verify_sources(self.model,root/"repo")
    shutil.copyfile(p.ROOT/source["path"],root/"repo"/source["path"]);(root/"repo/scripts/rebalance.py").unlink()
