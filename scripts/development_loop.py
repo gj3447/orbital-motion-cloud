@@ -36,6 +36,10 @@ def signal(observation):
     evidence = observation.get("evidence", {})
     routes = [(r["node"], r.get("host_uid"), r.get("physical_host_uid"), r.get("execution_binding_sha256"),
                r.get("eligible"), r.get("reason")) for r in evidence.get("routes", [])]
+    if observation["check"] == "hoh-deadline-worker" and observation.get("scoped_campaign"):
+        issued = observation["scoped_campaign"]
+        return (observation["check"], observation["status"], observation["reason"], issued["ledger_sha256"],
+                issued["worker_revision"], issued["worker_sha256"], tuple(issued["issued_run_ids"]))
     if observation["check"] == "wsl-retained-2g":
         return (observation["check"], observation["status"], observation["reason"],
                 evidence.get("execution_binding_sha256"), evidence.get("input_sha256"))

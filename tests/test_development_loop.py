@@ -156,6 +156,15 @@ class DevelopmentLoopTests(unittest.TestCase):
             loop.watch(read, -1)
         read.assert_not_called()
 
+    def test_separately_issued_hoh_id_changes_the_resume_signal(self):
+        scoped = {"ledger_sha256": "first", "worker_revision": "candidate", "worker_sha256": "worker",
+                  "issued_run_ids": ["first"]}
+        row = {"check": "hoh-deadline-worker", "status": "MATCH", "reason": "SCOPED_CAMPAIGN_RULE_MATCHES_CANDIDATE",
+               "scoped_campaign": scoped}
+        initial = loop.signal(row)
+        scoped.update(ledger_sha256="second", issued_run_ids=["first", "second"])
+        self.assertNotEqual(loop.signal(row), initial)
+
     def test_short_local_watch_reads_a_change_at_its_deadline(self):
         before = loop.assess(self.model, "d06")
         self.nodes[self.step + "d06-holdout-protocol"]["stepState"] = "AVAILABLE"
