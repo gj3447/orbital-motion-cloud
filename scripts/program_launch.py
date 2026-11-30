@@ -36,6 +36,7 @@ from .execution_observation import observe
 ROOT = Path(__file__).resolve().parents[1]
 DEFAULT = ROOT / '.local/launch/catalog.json'
 GIB = 1024**3
+SCRATCH_TMPFS_MAX_BYTES = 64 * 1024**2
 MAX_TIMING_RUNS = 32
 CHU_TIMING_AREA = ROOT / '.local' / 'chu-ci'
 DISPATCH_TIMING_SCHEMA = 'omc-launch-dispatch-timing/1'
@@ -150,6 +151,16 @@ def token(value):
 def absolute(value):
     require(isinstance(value, str) and value.startswith('/') and '\x00' not in value
             and '\n' not in value, 'Absolute path required')
+    return value
+
+
+def scratch_tmpfs_bytes(profile):
+    """Return the bounded, optional private tmpfs allocation of a scratch profile."""
+    value = profile.get('scratch_tmpfs_bytes')
+    if value is None:
+        return 0
+    require(type(value) is int and 0 < value <= SCRATCH_TMPFS_MAX_BYTES,
+            'Scratch tmpfs must be positive and at most 64 MiB')
     return value
 
 
@@ -268,6 +279,11 @@ def validate(c):
                 if storage_profile is not None:
                     require(c['nodes'][host]['adapter'] == 'scratch', 'Storage profile requires local scratch owner')
                     token(storage_profile)
+                tmpfs = scratch_tmpfs_bytes(profile)
+                if tmpfs:
+                    require(c['nodes'][host]['adapter'] == 'scratch', 'Scratch tmpfs requires local scratch owner')
+                    require(p['max_disk_bytes'] > tmpfs, 'Scratch tmpfs leaves no native disk budget')
+                    require(tmpfs <= p['memory_bytes'], 'Scratch tmpfs exceeds registered workload RAM')
         else:
             require(p['node'] in c['nodes'], 'Endpoint node missing')
             u = urlsplit(p['url'])
@@ -312,7 +328,8 @@ def graph(c, catalog_path=DEFAULT):
                 owner = node('omc:launch-owner:' + host, 'ExecutionOwner', adapter=n['adapter'], authority=n['authority'])
                 variant = node(program + ':profile:' + host, 'ExecutionProfile', executable_sha256=profile['executable_sha256'],
                                semantic_basis='OWNER_REGISTERED; equivalence not inferred from executable hash',
-                               **({'storage_profile': profile['storage_profile']} if 'storage_profile' in profile else {}))
+                               **({'storage_profile': profile['storage_profile']} if 'storage_profile' in profile else {}),
+                               **({'scratch_tmpfs_bytes': profile['scratch_tmpfs_bytes']} if profile.get('scratch_tmpfs_bytes') else {}))
                 edge(program, 'HAS_PROFILE', variant); edge(variant, 'RUNS_ON', n['uid']); edge(variant, 'CONTROLLED_BY', owner)
                 edge(variant, 'USES_ROUTE', 'omc:launch-route:' + host)
         else:
@@ -460,6 +477,9 @@ def observation(n):
         return windows_owner.observation(n)
     if n['adapter'] == 'scratch':
         profile = n.get('launch_storage_profile')
+        tmpfs = n.get('launch_scratch_tmpfs_bytes', 0)
+        require(type(tmpfs) is int and 0 <= tmpfs <= SCRATCH_TMPFS_MAX_BYTES,
+                'Scratch tmpfs launch binding invalid')
         admission_argv = [n['runner']]
         if profile is not None:
             token(profile)
@@ -468,6 +488,9 @@ def observation(n):
                                '--ram-bytes', str(n.get('launch_ram_bytes', n['max_job_bytes']))])
         admission = json.loads(query(n, admission_argv))
         disk_budget = n.get('launch_disk_bytes')
+        if disk_budget is not None:
+            require(type(disk_budget) is int and disk_budget > tmpfs,
+                    'Scratch tmpfs leaves no launch storage budget')
         storage = None
         if disk_budget is not None and admission.get('storage_budget_preview_protocol') == 1:
             admission = json.loads(query(n, [*admission_argv, '--max-bytes', str(disk_budget)]))
@@ -476,7 +499,8 @@ def observation(n):
                     receipt.get('tier') == 'bulk' and receipt.get('storage_profile') == profile and
                     receipt.get('requested_bytes') == disk_budget and receipt.get('reservation_created') is False and
                     receipt.get('status') in {'READY', 'BLOCKED', 'UNAVAILABLE'}, 'Owner storage receipt does not match the launch')
-            storage = {'status': receipt['status'], 'requested_bytes': disk_budget, 'reservation_created': False}
+            storage = {'status': receipt['status'], 'requested_bytes': disk_budget, 'reservation_created': False,
+                       **({'disk_budget_bytes': disk_budget - tmpfs, 'scratch_tmpfs_bytes': tmpfs} if tmpfs else {})}
             reason = receipt.get('reason')
             if isinstance(reason, str) and reason.isprintable() and len(reason) <= 160:
                 storage['reason'] = reason
@@ -498,6 +522,7 @@ def observation(n):
                     receipt.get('preview_implementation_sha256') == preview['helper_sha256'],
                     'Pinned storage preview receipt does not match the launch')
             storage = {'status': receipt['status'], 'requested_bytes': disk_budget, 'reservation_created': False,
+                       **({'disk_budget_bytes': disk_budget - tmpfs, 'scratch_tmpfs_bytes': tmpfs} if tmpfs else {}),
                        'runner_implementation_sha256': receipt['runner_implementation_sha256'],
                        'preview_implementation_sha256': receipt['preview_implementation_sha256']}
             reason = receipt.get('reason')
@@ -623,8 +648,10 @@ def plan(c, name, memory=None, on=None, prefer='auto', probe=observation, pinner
         if n['authority'] != home:
             rows.append({'node': host, 'host_uid': n['uid'], 'eligible': False, 'reason': 'AUTHORITY_BOUNDARY'}); continue
         if n['adapter'] == 'scratch':
+            tmpfs = scratch_tmpfs_bytes(profile)
             n.update(launch_cwd=profile['cwd'], launch_label=admission_label,
                      launch_ram_bytes=memory, launch_disk_bytes=p['max_disk_bytes'],
+                     launch_scratch_tmpfs_bytes=tmpfs,
                      **({'launch_storage_profile': profile['storage_profile']} if 'storage_profile' in profile else {}))
         if n['adapter'] == 'cluster-job' and 'max_disk_bytes' in p:
             n['launch_disk_bytes'] = p['max_disk_bytes']
@@ -673,8 +700,14 @@ def command(n, p, profile, key, memory, input_snapshot=None, input_sha256=None):
                     'Scratch input snapshot is unavailable')
             target = [sys.executable, '-B', str(ROOT / 'scripts' / 'scratch_input_exec.py'),
                       '--input', str(source), '--sha256', input_sha256, '--', *target]
+        tmpfs = scratch_tmpfs_bytes(profile)
+        if tmpfs:
+            require(p['max_disk_bytes'] > tmpfs,
+                    'Scratch tmpfs launch budget exceeds registered contract')
+        memory_scratch = ['--memory-bytes', str(tmpfs)] if tmpfs else []
         return [n['runner'], *storage, 'run', owner_label(key), '--timeout', str(p['timeout_seconds']),
-                '--max-bytes', str(p['max_disk_bytes']), '--ram-bytes', str(memory), '--', *target]
+                '--max-bytes', str(p['max_disk_bytes'] - tmpfs), '--ram-bytes', str(memory),
+                *memory_scratch, '--', *target]
     bounded = ['/usr/bin/timeout', '--signal=TERM', '--kill-after=5', str(p['timeout_seconds']), *profile['argv']]
     argv = [n['runner'], '--name', owner_label(key), '--mem', str(memory), '--', *bounded]
     # SSH invokes a shell. Quote every owner-registered token, including cwd.
@@ -1432,6 +1465,8 @@ def main(argv=None):
     reg.add_argument('--memory', type=size, default=GIB); reg.add_argument('--timeout', type=int, default=120)
     reg.add_argument('--disk', type=size, default=32*1024**2)
     reg.add_argument('--storage-profile')
+    reg.add_argument('--scratch-tmpfs-bytes', type=size,
+                     help='Private scratch tmpfs in bytes, up to 64 MiB within the registered storage budget.')
     reg.add_argument('--stdin', choices=['none', 'workload-data'], default='none')
     reg.add_argument('--source-ref', required=True)
     direct = sub.add_parser('exec', help='Submit a command without prior registration; reuse exact installed owner profiles')
@@ -1544,8 +1579,16 @@ def main(argv=None):
                 if a.storage_profile is not None:
                     require(n['adapter'] == 'scratch', 'Storage profile requires local scratch owner')
                     token(a.storage_profile)
+                if a.scratch_tmpfs_bytes is not None:
+                    require(n['adapter'] == 'scratch', 'Scratch tmpfs requires local scratch owner')
+                    require(type(a.scratch_tmpfs_bytes) is int and 0 < a.scratch_tmpfs_bytes <= SCRATCH_TMPFS_MAX_BYTES,
+                            'Scratch tmpfs must be positive and at most 64 MiB')
+                    require(a.disk > a.scratch_tmpfs_bytes, 'Scratch tmpfs leaves no native disk budget')
+                    require(a.scratch_tmpfs_bytes <= a.memory, 'Scratch tmpfs exceeds registered workload RAM')
                 p['profiles'][a.node] = {'argv': argv, 'cwd': a.cwd, 'executable_sha256': executable,
-                                          **({'storage_profile': a.storage_profile} if a.storage_profile else {})}
+                                          **({'storage_profile': a.storage_profile} if a.storage_profile else {}),
+                                          **({'scratch_tmpfs_bytes': a.scratch_tmpfs_bytes}
+                                             if a.scratch_tmpfs_bytes is not None else {})}
                 validate(c); atomic(a.catalog, c)
             value = {'status': 'REGISTERED', 'program': a.name, 'node': a.node}
         elif a.action == 'graph':

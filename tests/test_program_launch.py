@@ -298,6 +298,73 @@ class LaunchTests(unittest.TestCase):
                           {key: value for key, value in profile.items() if key != 'storage_profile'}, 'plain', l.GIB)
         self.assertNotIn('--storage-profile', plain)
 
+    def test_scratch_tmpfs_is_registered_in_binding_and_subtracted_from_native_disk_budget(self):
+        c = catalog(); profile = c['programs']['hash']['profiles']['dev-01']
+        profile['scratch_tmpfs_bytes'] = 64 * 1024**2
+        c['programs']['hash']['max_disk_bytes'] = 2*l.GIB
+        l.validate(c)
+        argv = l.command(c['nodes']['dev-01'], c['programs']['hash'], profile, 'tmpfs-cost', l.GIB)
+        self.assertEqual(argv[argv.index('--max-bytes') + 1], str(2*l.GIB - 64 * 1024**2))
+        self.assertEqual(argv[argv.index('--ram-bytes') + 1], str(l.GIB))
+        self.assertEqual(argv[argv.index('--memory-bytes') + 1], str(64 * 1024**2))
+        baseline = copy.deepcopy(c)
+        del baseline['programs']['hash']['profiles']['dev-01']['scratch_tmpfs_bytes']
+        self.assertNotEqual(l.execution_binding(c, 'hash', 'dev-01'), l.execution_binding(baseline, 'hash', 'dev-01'))
+        variants = {row['uid']: row['properties'] for row in l.graph(c)['nodes']}
+        self.assertEqual(variants['omc:program:hash:profile:dev-01']['scratch_tmpfs_bytes'], 64 * 1024**2)
+
+    def test_scratch_tmpfs_preview_uses_total_native_budget_while_run_splits_it(self):
+        c = catalog(); p = c['programs']['hash']; p['max_disk_bytes'] = 2*l.GIB
+        p['profiles']['dev-01']['scratch_tmpfs_bytes'] = 64 * 1024**2
+        base = {'available': 1, 'observed_epoch': time.time(), 'storage_budget_preview_protocol': 1,
+                'resource_headroom': {'blockers': [], 'available_memory_bytes': 64*l.GIB,
+                                      'limits': {'min_available_memory_bytes': 8*l.GIB}},
+                'submission': {'can_attempt_admission': True, 'blockers': []},
+                'ram_admission': {'schema': 'storage-ram-admission/v1', 'method': 'FULL_DECLARED_CAPS',
+                                  'maximum_request_bytes': 8*l.GIB, 'committed_bytes': 0,
+                                  'available_memory_bytes': 64*l.GIB, 'reserve_bytes': 8*l.GIB,
+                                  'unknown_lease_ids': [], 'blockers': []}}
+        seen = []
+        def query(n, argv, timeout=25):
+            seen.append(argv)
+            if '--max-bytes' not in argv:
+                return json.dumps(base).encode()
+            return json.dumps({**base, 'storage_budget': {'schema': 'storage-budget-preview/v1', 'tier': 'bulk',
+                'storage_profile': None, 'requested_bytes': 2*l.GIB,
+                'reservation_created': False, 'status': 'READY'}}).encode()
+        with patch.object(l, 'query', side_effect=query), patch.object(l, 'observe', return_value={'memory_available_bytes': 64*l.GIB, 'boot_id': 'boot'}):
+            value = l.plan(c, 'hash', memory=l.GIB, on='dev-01', probe=l.observation, pinner=lambda *a: 'a'*64)
+        storage = value['candidates'][0]['observation']['storage_budget']
+        self.assertEqual(storage['requested_bytes'], 2*l.GIB)
+        self.assertEqual(storage['disk_budget_bytes'], 2*l.GIB - 64*1024**2)
+        self.assertEqual(storage['scratch_tmpfs_bytes'], 64*1024**2)
+        self.assertEqual(seen[0][-2:], ['--ram-bytes', str(l.GIB)])
+        self.assertEqual(seen[1][-2:], ['--max-bytes', str(2*l.GIB)])
+        argv = l.command(c['nodes']['dev-01'], p, p['profiles']['dev-01'], 'preview-split', l.GIB)
+        self.assertEqual(argv[argv.index('--max-bytes') + 1], str(2*l.GIB - 64*1024**2))
+
+    def test_scratch_tmpfs_rejects_non_scratch_invalid_disk_and_workload_ram_combinations(self):
+        for value in (0, 65*1024**2):
+            c = catalog(); c['programs']['hash']['profiles']['dev-01']['scratch_tmpfs_bytes'] = value
+            with self.subTest(value=value), self.assertRaisesRegex(ValueError, 'Scratch tmpfs'):
+                l.validate(c)
+        c = catalog(); c['programs']['hash']['max_disk_bytes'] = 64*1024**2
+        c['programs']['hash']['profiles']['dev-01']['scratch_tmpfs_bytes'] = 64*1024**2
+        with self.assertRaisesRegex(ValueError, 'native disk'):
+            l.validate(c)
+        c = catalog(); c['programs']['hash']['profiles']['dtd']['scratch_tmpfs_bytes'] = 1
+        with self.assertRaisesRegex(ValueError, 'local scratch'):
+            l.validate(c)
+        c = catalog(); c['nodes']['dev-01']['max_job_bytes'] = 3*l.GIB
+        c['programs']['hash']['memory_bytes'] = 3*l.GIB
+        c['programs']['hash']['max_disk_bytes'] = 128*1024**2
+        c['programs']['hash']['profiles']['dev-01']['scratch_tmpfs_bytes'] = 64*1024**2
+        value = l.plan(c, 'hash', on='dev-01', probe=probe, pinner=lambda *a: 'a'*64)
+        self.assertEqual(value['status'], 'READY')
+        argv = l.command(c['nodes']['dev-01'], c['programs']['hash'],
+                         c['programs']['hash']['profiles']['dev-01'], 'exact-cap', 3*l.GIB)
+        self.assertEqual(argv[argv.index('--memory-bytes') + 1], str(64*1024**2))
+
     def test_scratch_admission_observation_receives_registered_profile_and_requested_ram(self):
         c = catalog(); profile = c['programs']['hash']['profiles']['dev-01']
         profile['storage_profile'] = 'hswm-native'
@@ -588,6 +655,21 @@ class LaunchTests(unittest.TestCase):
             self.assertEqual(item['profiles']['dev-01']['storage_profile'], 'hswm-native')
             self.assertNotEqual(l.main(['--catalog', str(path), 'register', 'bad', '--node', 'dtd', '--cwd', '/',
                 '--storage-profile', 'hswm-native', '--source-ref', 'test', '--', '/usr/bin/true']), 0)
+
+    def test_registration_records_bounded_scratch_tmpfs_only_for_the_local_owner(self):
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory)/'catalog.json'; path.write_text(json.dumps(catalog()))
+            with patch.object(l, 'pin', return_value='a'*64):
+                self.assertEqual(l.main(['--catalog', str(path), 'register', 'tmpfs', '--node', 'dev-01', '--cwd', '/',
+                    '--memory', '1G', '--disk', '128M', '--scratch-tmpfs-bytes', '64M',
+                    '--source-ref', 'test', '--', '/usr/bin/true']), 0)
+            profile = json.loads(path.read_text())['programs']['tmpfs']['profiles']['dev-01']
+            self.assertEqual(profile['scratch_tmpfs_bytes'], 64*1024**2)
+            with patch.object(l, 'pin', return_value='a'*64):
+                self.assertNotEqual(l.main(['--catalog', str(path), 'register', 'bad-tmpfs', '--node', 'dtd', '--cwd', '/',
+                    '--scratch-tmpfs-bytes', '1M', '--source-ref', 'test', '--', '/usr/bin/true']), 0)
+                self.assertNotEqual(l.main(['--catalog', str(path), 'register', 'too-large-tmpfs', '--node', 'dev-01', '--cwd', '/',
+                    '--memory', '32M', '--scratch-tmpfs-bytes', '64M', '--source-ref', 'test', '--', '/usr/bin/true']), 0)
 
     def test_authenticated_endpoint_is_distinct_from_down(self):
         c = catalog()
