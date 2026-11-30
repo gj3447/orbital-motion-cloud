@@ -152,7 +152,8 @@ class ScratchFeedbackAdapterTests(unittest.TestCase):
         placement = {"schema": "omc-feedback-owner-tmpfs-placement/1", "scope": "OWNER_MANAGED_PRIVATE_TMPFS/1",
                      "selected_for_timing": False, "environment": ["TMPDIR", "TMP", "TEMP"]}
         with patch.dict(os.environ, {"STORAGE_MEMORY_TMPDIR": str(self.root)}, clear=False):
-            result = adapter.run_stage(self.state, self.run_id, node="host:fixture", managed=False, owner_tmpfs=placement)
+            result = adapter.run_stage(self.state, self.run_id, node="host:fixture", managed=False,
+                                       owner_tmpfs=placement, placement=placement)
         self.assertEqual(result["temporary_placement"], placement)
         self.assertNotIn("temporary_placement", result["async_phase_evidence"])
         self.assertTrue(result["async_phase_audit"]["eligible_for_next_selection"])
@@ -181,14 +182,32 @@ class ScratchFeedbackAdapterTests(unittest.TestCase):
                     "run_id": "tmpfs-a", "archive_sha256": archive, "node": "host:dev-01",
                     "memory_bytes": 3 * 1024**3, "timeout_seconds": 1200}
         with patch.object(adapter, "load_controller", return_value=(Controller(), "fixture")):
-            self.assertEqual(adapter.owner_tmpfs_campaign_binding(self.root, campaign, fixture=True)[1], tmpfs)
+            self.assertEqual(adapter.owner_tmpfs_campaign_binding(
+                self.root, campaign, variant="OWNER_BULK_CONTROL", fixture=True)[1], tmpfs)
             campaign["run_id"] = "deadline-a"
             with self.assertRaisesRegex(ValueError, "fixed HOH budget"):
-                adapter.owner_tmpfs_campaign_binding(self.root, campaign, fixture=True)
+                adapter.owner_tmpfs_campaign_binding(self.root, campaign, variant="OWNER_BULK_CONTROL", fixture=True)
             campaign["run_id"] = "tmpfs-a"
             tmpfs["file"] = "../tmpfs.json"
             with self.assertRaisesRegex(ValueError, "ledger path"):
-                adapter.owner_tmpfs_campaign_binding(self.root, campaign, fixture=True)
+                adapter.owner_tmpfs_campaign_binding(self.root, campaign, variant="OWNER_TMPFS", fixture=True)
+
+    def test_owner_placement_modes_are_fixed_to_the_new_campaign_order(self):
+        raw = adapter.encoded({"schema": "omc-feedback-scratch-input/1", "run_id": "bulk-run", "campaign": {}})
+        with patch.object(adapter, "deadline_parent_monotonic", return_value=(123.0, False)), \
+                patch.object(adapter, "_run_live_campaign", return_value={"status": "FAILED"}) as live:
+            adapter.run_live_dev01_offline_deadline(self.root, "bulk-run", raw, fixture=True, owner_bulk_control=True)
+        self.assertEqual(live.call_args.kwargs["campaign_validator"], adapter.owner_tmpfs_campaign_binding)
+        self.assertTrue(live.call_args.kwargs["owner_bulk_control"])
+        self.assertFalse(live.call_args.kwargs["owner_tmpfs"])
+        with patch.object(adapter, "deadline_parent_monotonic", return_value=(123.0, False)), \
+                patch.object(adapter, "_run_live_campaign") as live:
+            adapter.run_live_dev01_offline_deadline(self.root, "tmpfs-run", raw, fixture=True, owner_tmpfs=True)
+        self.assertTrue(live.call_args.kwargs["owner_tmpfs"])
+        self.assertFalse(live.call_args.kwargs["owner_bulk_control"])
+        with self.assertRaisesRegex(ValueError, "Choose owner tmpfs"):
+            adapter.run_live_dev01_offline_deadline(self.root, "bad-run", raw, fixture=True,
+                                                    owner_tmpfs=True, owner_bulk_control=True)
 
     def test_large_failure_excerpts_keep_full_digests_but_never_expand_the_public_artifact_set(self):
         self.worker.write_text(self.worker.read_text().replace('"PASS"', '"FAIL"') +

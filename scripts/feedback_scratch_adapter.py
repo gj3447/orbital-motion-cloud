@@ -319,8 +319,8 @@ def deadline_campaign_binding(hoh_root: Path, campaign: dict, *, fixture: bool =
     return controller, rule
 
 
-def owner_tmpfs_campaign_binding(hoh_root: Path, campaign: dict, *, fixture: bool = False) -> tuple[object, dict]:
-    """Require a future, separately-issued campaign before changing worker temp placement."""
+def owner_tmpfs_campaign_binding(hoh_root: Path, campaign: dict, *, variant: str, fixture: bool = False) -> tuple[object, dict]:
+    """Require a future, separately-issued A/B campaign before changing temp placement."""
     budget = "d01-offline-stage-owner-tmpfs-20261130"
     controller, rule = _issued_campaign_binding(hoh_root, campaign, budget, fixture=fixture)
     prior = [controller.BUDGETS.get(name, {}).get("runIds") for name in
@@ -346,6 +346,9 @@ def owner_tmpfs_campaign_binding(hoh_root: Path, campaign: dict, *, fixture: boo
             ledger.get("fixedWorkerRevision") == rule["workerRevision"] and
             ledger.get("fixedWorkerSha256") == rule["workerSha256"],
             "Owner tmpfs ledger does not bind the adopted worker and memory")
+    expected = {"OWNER_BULK_CONTROL": 0, "OWNER_TMPFS": 1}.get(variant)
+    require(expected is not None and campaign.get("run_id") == rule["runIds"][expected],
+            "Owner placement variant uses the wrong fixed campaign ID")
     return controller, rule
 
 
@@ -744,7 +747,8 @@ def private_worker_environment(workspace: Path, bindings: dict, *, owner_tmpfs=N
 
 
 def run_stage(state: Path, run_id: str, *, node: str, timeout: int = 1200, managed: bool = True,
-              attempt_id: str | None = None, parent_deadline_monotonic: float | None = None, owner_tmpfs=None) -> dict:
+              attempt_id: str | None = None, parent_deadline_monotonic: float | None = None, owner_tmpfs=None,
+              placement=None) -> dict:
     if managed:
         require(direct_directory(state, "Adapter state") == managed_scratch_state(),
                 "Feedback stage is not in this reservation")
@@ -825,7 +829,7 @@ def run_stage(state: Path, run_id: str, *, node: str, timeout: int = 1200, manag
             "task_result_sha256": digest(encoded(task)), "artifacts": artifacts,
             "stdout_sha256": digest(result.stdout), "stderr_sha256": digest(result.stderr),
             "async_phase_evidence": evidence, "async_phase_audit": audit,
-            **({"temporary_placement": owner_tmpfs} if owner_tmpfs is not None else {}),
+            **({"temporary_placement": placement} if placement is not None else {}),
             **({"failure_evidence": failure} if failure is not None else {})}
 
 
@@ -1169,11 +1173,14 @@ def resume_verify_dependencies_offline(hoh_root: Path, run_id: str, node: str, t
 def _run_live_campaign(hoh_root: Path, run_id: str, node: str, raw_input: bytes, timeout: int, *,
                        campaign_validator, fixture: bool, expected_worker_sha256: str | None = None,
                        parent_deadline_monotonic: float | None = None, worker_provider=None, clock=time.monotonic,
-                       owner_tmpfs=False) -> dict:
+                       owner_tmpfs=False, owner_bulk_control=False) -> dict:
     """Shared reservation/package/seal/run path; campaign admission stays owner-specific."""
     require(RUN_ID.fullmatch(run_id) and len(raw_input) <= MAX_RESULT_BYTES, "Invalid live scratch request")
+    require(not (owner_tmpfs and owner_bulk_control), "Choose owner tmpfs or bulk control placement")
     state = managed_scratch_state()
-    placement = owner_tmpfs_placement(state) if owner_tmpfs else None
+    placement = owner_tmpfs_placement(state) if owner_tmpfs else (
+        {"schema": "omc-feedback-owner-tmpfs-placement/1", "scope": "OWNER_MANAGED_BULK_CONTROL/1",
+         "selected_for_timing": False, "environment": [], "disk_bytes": 2 * 1024**3} if owner_bulk_control else None)
     envelope = json.loads(raw_input)
     binding = envelope.get("settlement_binding")
     campaign = envelope.get("campaign")
@@ -1183,7 +1190,8 @@ def _run_live_campaign(hoh_root: Path, run_id: str, node: str, raw_input: bytes,
     require(isinstance(campaign, dict), "Scratch input has no HOH campaign binding")
     require(campaign.get("run_id") == run_id, "Scratch run ID differs from the HOH campaign")
     require(node == campaign.get("node"), "Scratch node differs from the HOH campaign")
-    controller, rule = campaign_validator(hoh_root, campaign, fixture=fixture)
+    options = {"variant": "OWNER_TMPFS" if owner_tmpfs else "OWNER_BULK_CONTROL"} if (owner_tmpfs or owner_bulk_control) else {}
+    controller, rule = campaign_validator(hoh_root, campaign, fixture=fixture, **options)
     cache = Path(os.environ["STORAGE_PROJECT_CACHE"])
     worker = (worker_provider(state, run_id, hoh_root, rule, fixture=fixture) if worker_provider is not None else
               direct_directory(hoh_root, "HOH root") / "scripts" / "feedback-cluster-worker.py")
@@ -1225,7 +1233,8 @@ def _run_live_campaign(hoh_root: Path, run_id: str, node: str, raw_input: bytes,
         write_once(source, encoded(request), "Live scratch request")
         seal_request(state, run_id, source, input_raw=raw_input)
         value = run_stage(state, run_id, node=node, timeout=timeout,
-                          parent_deadline_monotonic=parent_deadline_monotonic, owner_tmpfs=placement)
+                          parent_deadline_monotonic=parent_deadline_monotonic,
+                          owner_tmpfs=placement if owner_tmpfs else None, placement=placement)
         value["memory_observation"] = memory_observation()
         atomic_json(effect, {**value, **effect_binding(run_id, raw_input, campaign, worker), "updated_at_epoch": time.time()})
         return value
@@ -1261,14 +1270,16 @@ def deadline_parent_monotonic(entry_monotonic: float, timeout: int) -> tuple[flo
 
 
 def run_live_dev01_offline_deadline(hoh_root: Path, run_id: str, raw_input: bytes, *, fixture: bool = False,
-                                    clock=time.monotonic, owner_tmpfs=False) -> dict:
+                                    clock=time.monotonic, owner_tmpfs=False, owner_bulk_control=False) -> dict:
     """Run only the separately-issued fixed dev-01 offline deadline candidate."""
     entry = clock()
     deadline, externally_started = deadline_parent_monotonic(entry, 1200)
+    require(not (owner_tmpfs and owner_bulk_control), "Choose owner tmpfs or bulk control placement")
+    placement_mode = owner_tmpfs or owner_bulk_control
     value = _run_live_campaign(hoh_root, run_id, "host:dev-01", raw_input, 1200,
-                                campaign_validator=owner_tmpfs_campaign_binding if owner_tmpfs else deadline_campaign_binding, fixture=fixture,
+                                campaign_validator=owner_tmpfs_campaign_binding if placement_mode else deadline_campaign_binding, fixture=fixture,
                                 expected_worker_sha256=DEV01_OFFLINE_DEADLINE_WORKER_SHA256,
-                                parent_deadline_monotonic=deadline, owner_tmpfs=owner_tmpfs,
+                                parent_deadline_monotonic=deadline, owner_tmpfs=owner_tmpfs, owner_bulk_control=owner_bulk_control,
                                 worker_provider=deadline_worker_from_revision, clock=clock)
     value["deadline_adapter"] = {"mode": "DEV01_OFFLINE_VERIFY_PARENT_DEADLINE/1",
                                  "external_parent_deadline": externally_started}
@@ -1333,6 +1344,7 @@ def main(argv=None):
     deadline_live.add_argument("--id")
     deadline_live.add_argument("--id-from-input", action="store_true")
     deadline_live.add_argument("--owner-tmpfs", action="store_true")
+    deadline_live.add_argument("--owner-bulk-control", action="store_true")
     prepare = sub.add_parser("prepare-runtime", help="Prepare HOH's pinned runtime in the current managed scratch lease")
     prepare.add_argument("--id", required=True); prepare.add_argument("--node", default="host:dev-01"); prepare.add_argument("--timeout", type=int, default=1200)
     dependencies = sub.add_parser("prepare-dependencies", help="Populate and offline-check backend npm cache from sealed HOH verify bytes")
@@ -1379,7 +1391,9 @@ def main(argv=None):
             args.id = envelope["run_id"]
         require(not args.id_from_input or RUN_ID.fullmatch(args.id), "Input run ID is invalid")
         require(args.id is not None and RUN_ID.fullmatch(args.id), "Invalid deadline scratch run identity")
-        value = run_live_dev01_offline_deadline(DEFAULT_HOH_ROOT, args.id, raw_input, owner_tmpfs=args.owner_tmpfs)
+        value = run_live_dev01_offline_deadline(DEFAULT_HOH_ROOT, args.id, raw_input,
+                                                 owner_tmpfs=args.owner_tmpfs,
+                                                 owner_bulk_control=args.owner_bulk_control)
     elif args.command == "prepare-runtime":
         require(args.state is None, "Runtime preparation state is assigned by the managed reservation")
         value = prepare_runtime_live(DEFAULT_HOH_ROOT, args.id, args.node, args.timeout)
