@@ -1,0 +1,30 @@
+{
+  "schema": "omc-d01-deadline-owner-enrollment/1",
+  "observedOn": "2026-11-30",
+  "hoh": {
+    "registrationCommit": "53e449ce0a55253572e57f5310b96f1219396c6f",
+    "parentCommit": "49a251bb4750f302dd7e611034e0d287dd5a10a4",
+    "runtimeControllerSha256": "0d22ba119d868f9b81b5192d4a63a5cef2b81441a967aaa90ed5d581b835d919",
+    "budget": "d01-offline-stage-deadline-20261129",
+    "archiveSha256": "4f6aea7a8c108ae19c791e7175c08dacdd785803abdacc18baf45a9106de66e5",
+    "node": "dev-01",
+    "runIds": [
+      "d01-feedback-deadline-20261129-01",
+      "d01-feedback-deadline-20261129-02"
+    ],
+    "memoryBytes": 3221225472,
+    "maximumSeconds": 2400,
+    "workerRevision": "83818a9ae67040bb8e3406a5062b540fdbc627c4",
+    "workerSha256": "3b5e184bbdabac0c64188d11d86f5cd4a4edf7a58b88f4fa4f9c79ca383e2911"
+  },
+  "omc": {
+    "catalogSha256": "020d6773e301876bbed197ddaf28d7d2d83a1102e3d912af8e02a2c111db4739",
+    "executionBindingSha256": "953e9df22fd28ca73c54b4cdf5a646c0cff822ba652bc20503eba07b6363fcb7",
+    "runTicketSha256": "1cc61f3f7d6f00a9c1f377fe2431968823741c2576f9d633424d46c41050841c",
+    "inputSha256": "9a247b27feaaefa47f6c0aec8e150f5009a6bac951a2ee772d55ca07a771c2ea",
+    "lease": "13f9a5ee25634c39a9a0a7612f4c0a56",
+    "firstRunId": "d01-feedback-deadline-20261129-01"
+  },
+  "scope": "OWNER_ADOPTION_BUDGET_ENROLLMENT_AND_PROFILE_BINDING_ONLY",
+  "terminalReceipt": null
+}

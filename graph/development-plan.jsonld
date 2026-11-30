@@ -3220,7 +3220,7 @@
     "urn:omc:development-plan:resolution-step:d01-d05-verify-deadline-candidate"
    ],
    "stepKind": "TECHNICAL",
-   "stepState": "WAITING_OWNER",
+   "stepState": "VERIFIED",
    "resumeProbe": "hoh-deadline-worker",
    "completion": "HOH 소유자가 검증기 후보 83818a9 또는 후속 판본을 채택하고 Git revision·작업기 SHA-256, 전체 1,200초 마감에서 적용할 단계 상한과 결과 기록을 소유자 계약에 확정한다.",
    "evidence": [
@@ -3228,9 +3228,11 @@
     "urn:omc:development-plan:source:dev01-deadline-candidates-20261129",
     "urn:omc:development-plan:source:dev01-preflight-deadline-and-worker-object-20261129",
     "urn:omc:development-plan:source:d01-owner-issued-deadline-interop-20261129",
-    "urn:omc:development-plan:source:development-resume-observation-20261129"
+    "urn:omc:development-plan:source:development-resume-observation-20261129",
+    "urn:omc:development-plan:source:d01-deadline-owner-enrollment-20261130"
    ],
-   "attributedTo": "urn:omc:agent:codex"
+   "attributedTo": "urn:omc:agent:codex",
+   "proof": "urn:omc:development-plan:source:d01-deadline-owner-enrollment-20261130"
   },
   {
    "id": "urn:omc:development-plan:resolution-step:d01-d05-new-fixed-budget",
@@ -3243,13 +3245,15 @@
     "urn:omc:development-plan:resolution-step:d01-d05-user-budget-authorized"
    ],
    "stepKind": "TECHNICAL",
-   "stepState": "WAITING_OWNER",
+   "stepState": "VERIFIED",
    "completion": "HOH가 과거 두 ID와 겹치지 않는 새 ID 두 개를 원장에 기록한다. 각 회차는 3 GiB·최대 1,200초, 누적은 최대 2,400초이며, 채택된 고정 입력과 작업기 판본을 함께 결속한다. 원래 캠페인의 남은 시간은 새 승인에 합산하지 않는다.",
    "evidence": [
     "urn:omc:development-plan:source:d01-fixed-campaign-outcomes-20261129",
-    "urn:omc:development-plan:source:d01-d05-user-budget-20261130"
+    "urn:omc:development-plan:source:d01-d05-user-budget-20261130",
+    "urn:omc:development-plan:source:d01-deadline-owner-enrollment-20261130"
    ],
-   "attributedTo": "urn:omc:agent:codex"
+   "attributedTo": "urn:omc:agent:codex",
+   "proof": "urn:omc:development-plan:source:d01-deadline-owner-enrollment-20261130"
   },
   {
    "id": "urn:omc:development-plan:resolution-step:d01-d05-user-budget-authorized",
@@ -4653,16 +4657,18 @@
     "urn:omc:development-plan:resolution-step:d01-d05-new-fixed-budget"
    ],
    "stepKind": "TECHNICAL",
-   "stepState": "WAITING_OWNER",
+   "stepState": "VERIFIED",
    "completion": "OMC가 7ea8c95 또는 채택한 후속 판본으로 승인된 새 캠페인 ID와 입력을 대조한다. HOH 발급 원장과 소유자 규칙의 메모리·작업기 revision·SHA가 모두 일치해야 한다. 과거 ID와 공유 작업기 바이트를 보존하고 3 GiB·1,200초 한도와 마감 전달을 확인한다.",
    "evidence": [
     "urn:omc:development-plan:source:dev01-deadline-candidates-20261129",
     "urn:omc:development-plan:source:d01-fixed-campaign-outcomes-20261129",
     "urn:omc:development-plan:source:dev01-preflight-deadline-and-worker-object-20261129",
     "urn:omc:development-plan:source:dev01-staged-deadline-profile-20261129",
-    "urn:omc:development-plan:source:d01-owner-issued-deadline-interop-20261129"
+    "urn:omc:development-plan:source:d01-owner-issued-deadline-interop-20261129",
+    "urn:omc:development-plan:source:d01-deadline-owner-enrollment-20261130"
    ],
-   "attributedTo": "urn:omc:agent:codex"
+   "attributedTo": "urn:omc:agent:codex",
+   "proof": "urn:omc:development-plan:source:d01-deadline-owner-enrollment-20261130"
   },
   {
    "id": "urn:omc:development-plan:resolution-step:d01-compare-memory-outcomes",
@@ -4806,9 +4812,6 @@
    "authority": "SECONDARY_AI",
    "sparql": "PREFIX dp: <https://gj3447.github.io/orbital_motion_cloud/development-plan/v1/> SELECT DISTINCT ?id WHERE { ?p a dp:ResolutionPath ; dp:forWork ?w ; dp:goalStep/dp:requiresStep* ?id . ?q a dp:ResolutionPath ; dp:forWork ?v ; dp:goalStep/dp:requiresStep* ?id . FILTER(?w != ?v) FILTER NOT EXISTS { ?p dp:pathState \"HISTORICAL\" } FILTER NOT EXISTS { ?q dp:pathState \"HISTORICAL\" } ?id dp:stepState ?s . FILTER(?s NOT IN (\"VERIFIED\", \"EXHAUSTED\")) }",
    "expectedIds": [
-    "urn:omc:development-plan:resolution-step:d01-d05-stage-cap-correction",
-    "urn:omc:development-plan:resolution-step:d01-d05-new-fixed-budget",
-    "urn:omc:development-plan:resolution-step:d01-d05-bind-new-profile",
     "urn:omc:development-plan:resolution-step:d01-d05-new-campaign-readback"
    ]
   },
@@ -5150,6 +5153,18 @@
    "sha256": "3fc4097215f9e751459a64e55160c7d3bbda9eafceb0c73c9691d7a3d4e09a35",
    "bytes": 54,
    "locator": "records/2026-11-30/d01-deadline-campaign/README.md"
+  },
+  {
+   "id": "urn:omc:development-plan:source:d01-deadline-owner-enrollment-20261130",
+   "type": "SourceArtifact",
+   "label": "HOH 마감 작업기 채택과 dev-01 새 고정 campaign 등록",
+   "authority": "SECONDARY_AI",
+   "sourceKind": "LIVE_OBSERVATION",
+   "sourceStatus": "POINT_IN_TIME",
+   "observedOn": "2026-11-30",
+   "locator": "HOH 53e449ce0a55253572e57f5310b96f1219396c6f · ../HOH/.usl/local/feedback-20261110/remote/d01-offline-stage-deadline-execution-20261129.json · records/2026-11-30/d01-deadline-campaign/owner-enrollment.json",
+   "command": "git -C ../HOH show 53e449ce0a55253572e57f5310b96f1219396c6f; HOH feedback-cluster.py plan/run contract readback; OMC d01-feedback-deadline-20261129-01 plan and run-ticket readback",
+   "result": "HOH owner branch 53e449ce…가 deadline budget d01-offline-stage-deadline-20261129를 등록했다. 원장은 archive 4f6aea7a…, dev-01, 새 ID d01-feedback-deadline-20261129-01/-02, 각 3 GiB·1,200초, 최대 두 회·누적 2,400초와 worker revision 83818a9…·SHA-256 3b5e184b…를 결속한다. 실제 runtime controller SHA-256 0d22ba…와 등록 계약을 readback했다. OMC catalog 020d6773…의 scratch profile은 같은 worker를 검증하고 첫 ID input SHA-256 9a247b…와 run ticket 1cc61f…를 발급했다. dev-01 admission은 READY였고 lease 13f9a5ee…가 생성됐다. 이 관측은 첫 ID의 종료·검증·회수·반납이나 두 번째 ID 실행을 증명하지 않는다."
   }
  ]
 }

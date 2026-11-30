@@ -40,9 +40,8 @@ class DevelopmentRemainingTests(unittest.TestCase):
   self.assertEqual((holdout["state"], holdout["readiness"]), ("WAITING_OWNER", "WAITING_OWNER"))
   user = rows[plan.NS + "resolution-step:d07-user-scope"]
   self.assertEqual(user["readiness"], "WAITING_USER")
-  dependent = rows[plan.NS + "resolution-step:d01-d05-new-fixed-budget"]
-  self.assertEqual(dependent["readiness"], "WAITING_DEPENDENCY")
-  self.assertTrue(dependent["unmet"])
+  self.assertNotIn(plan.NS + "resolution-step:d01-d05-new-fixed-budget", rows)
+  self.assertEqual(plan.resolutions(self.model,"d01")["steps"][plan.NS + "resolution-step:d01-d05-new-fixed-budget"]["state"], "VERIFIED")
   self.assertIn(plan.NS + "resolution-step:d04-worker-pin", value["groups"]["WAITING_OWNER"])
   for step in ("d03-two-eligible-attempts", "d03-attested-async-run"):
    self.assertNotIn(plan.NS + "resolution-step:" + step, rows)

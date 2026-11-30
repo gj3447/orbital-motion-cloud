@@ -21,8 +21,9 @@ class DevelopmentLoopTests(unittest.TestCase):
         self.assertEqual(result["state"], "AWAITING_EVIDENCE")
         self.assertEqual(result["groups"]["READY"], [])
         steps = {row["id"]: row for row in result["steps"]}
-        self.assertEqual(set(steps[self.hoh]["workItems"]), {plan.NS + d for d in ("d01", "d03", "d05")})
-        self.assertIn(self.hoh, result["frontier"])
+        campaign = self.step + "d01-d05-new-campaign-readback"
+        self.assertEqual(set(steps[campaign]["workItems"]), {plan.NS + d for d in ("d01", "d03", "d05")})
+        self.assertIn(campaign, result["frontier"])
         self.assertNotIn(self.step + "d01-d05-new-fixed-budget", result["frontier"])
         self.assertNotIn(self.step + "d01-repeat-observation", steps)
         d02 = next(w for w in result["workItems"] if w["id"] == plan.NS + "d02")
@@ -34,10 +35,9 @@ class DevelopmentLoopTests(unittest.TestCase):
     def test_match_is_only_a_review_and_checks_stay_in_scope(self):
         read = Mock(return_value={"status": "MATCH", "reason": "MEASURED"})
         one = loop.assess(self.model, "d01", probe=True, reader=read)
-        read.assert_called_once_with("hoh-deadline-worker")
-        self.assertEqual(one["reviewSteps"], [self.hoh])
-        self.assertIn(self.hoh, one["groups"]["WAITING_OWNER"])
-        self.assertEqual((one["state"], one["workloadsSubmitted"]), ("REVIEW_OBSERVATION", 0))
+        read.assert_not_called()
+        self.assertEqual(one["reviewSteps"], [])
+        self.assertEqual((one["state"], one["workloadsSubmitted"]), ("AWAITING_EVIDENCE", 0))
         read.reset_mock()
         proposal = loop.assess(self.model, "d08", probe=True, reader=read)
         read.assert_not_called()
@@ -101,11 +101,11 @@ class DevelopmentLoopTests(unittest.TestCase):
     def test_signal_changes_on_worker_bytes_or_route_evidence_but_not_readback_clock(self):
         def report(stamp, binding):
             def read(name):
-                if name == "hoh-deadline-worker":
-                    return {"status": "WAITING", "reason": "OWNER", "main": {"sha256": binding, "revision": str(stamp)}}
-                return {"status": "WAITING", "reason": "MEMORY_RESERVE", "evidence": {"checked_at_epoch": stamp,
+                if name == "eval-wsl-3g":
+                    return {"status": "WAITING", "reason": "MEMORY_RESERVE", "evidence": {"checked_at_epoch": stamp,
                         "routes": [{"node": "eval", "eligible": False, "observed_at_epoch": stamp,
-                                    "reason": "MEMORY_RESERVE", "execution_binding_sha256": "pin"}]}}
+                                    "reason": "MEMORY_RESERVE", "execution_binding_sha256": binding}]}}
+                return {"status": "WAITING", "reason": "OTHER", "evidence": {}}
             return loop.assess(self.model, "d05", probe=True, reader=read)
         first, second, changed = report(1, "a"), report(2, "a"), report(3, "b")
         self.assertEqual(first["stateFingerprint"], second["stateFingerprint"])
