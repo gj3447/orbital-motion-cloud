@@ -7,7 +7,6 @@
     {
       "campaign": "d01-scratch-memory-20261126",
       "runId": "d01-feedback-scratch-20261126-01",
-      "admissionAtEpoch": 1795942764.9098513,
       "nativeSeconds": 7.972055,
       "ownerDispatchSeconds": 8.043757,
       "peakBytes": null,
@@ -20,12 +19,17 @@
       "replayTerminalVerified": null,
       "state": "FAILED",
       "failure": "INPUT_EOF",
-      "timingEligible": false
+      "timingEligible": false,
+      "planObservedAtEpoch": 1795942764.9098513,
+      "nativeReceiptId": "93917e74085442af8e04f376d98fde7d",
+      "nativeStartedAt": "2026-11-29T08:59:25.188612+00:00",
+      "nativeFinishedAt": "2026-11-29T08:59:33.160667+00:00",
+      "admissionQueueDelaySeconds": null,
+      "runReceiptSha256": "0faf7effcb264aae60c41c2e2e079e9d20cead7f55a214ae14b8c423f47a48bd"
     },
     {
       "campaign": "d01-scratch-memory-20261126",
       "runId": "d01-feedback-scratch-20261126-02",
-      "admissionAtEpoch": 1795944445.631679,
       "nativeSeconds": 681.341538,
       "ownerDispatchSeconds": 681.419002,
       "peakBytes": 1291517952,
@@ -38,12 +42,17 @@
       "replayTerminalVerified": null,
       "state": "FAILED",
       "failure": "NPM_CI_STAGE_CAP_TIMEOUT",
-      "timingEligible": false
+      "timingEligible": false,
+      "planObservedAtEpoch": 1795944445.631679,
+      "nativeReceiptId": "8dde4194f57e4ccda78e2744100c9683",
+      "nativeStartedAt": "2026-11-29T09:27:25.907127+00:00",
+      "nativeFinishedAt": "2026-11-29T09:38:47.248665+00:00",
+      "admissionQueueDelaySeconds": null,
+      "runReceiptSha256": "6d7ae4f5eebb21b00b6508e19c0803b79fbcc0d25cb2c7ea841e1343600943c7"
     },
     {
       "campaign": "d01-offline-stage-deadline-20261129",
       "runId": "d01-feedback-deadline-20261129-01",
-      "admissionAtEpoch": 1796024823.4724047,
       "nativeSeconds": 696.360468,
       "ownerDispatchSeconds": 696.434606,
       "peakBytes": 1685848064,
@@ -56,12 +65,17 @@
       "replayTerminalVerified": true,
       "state": "FAILED",
       "failure": "FOCUSED_VITEST_CHAT_TURNS_FAILED",
-      "timingEligible": false
+      "timingEligible": false,
+      "planObservedAtEpoch": 1796024823.4724047,
+      "nativeReceiptId": "13f9a5ee25634c39a9a0a7612f4c0a56",
+      "nativeStartedAt": "2026-11-30T07:47:03.749018+00:00",
+      "nativeFinishedAt": "2026-11-30T07:58:40.109486+00:00",
+      "admissionQueueDelaySeconds": null,
+      "runReceiptSha256": "0507c1ad95e7f1e7cd8edfa41cdcf803d0180ff5dc120724177beb8aafe8dc75"
     },
     {
       "campaign": "d01-offline-stage-deadline-20261129",
       "runId": "d01-feedback-deadline-20261129-02",
-      "admissionAtEpoch": 1796026268.235794,
       "nativeSeconds": 727.511792,
       "ownerDispatchSeconds": 727.583434,
       "peakBytes": 1182879744,
@@ -75,11 +89,17 @@
       "state": "FAILED",
       "failure": "FOCUSED_VITEST_CHAT_TURNS_TIMEOUT",
       "failureStderrSha256": "136d5ea2f6bd014e4bdf74e81e619f1ae48d53aef305d83359d6fd7e01cded90",
-      "timingEligible": false
+      "timingEligible": false,
+      "planObservedAtEpoch": 1796026268.235794,
+      "nativeReceiptId": "19e672d8055a428fad3b687c338b734b",
+      "nativeStartedAt": "2026-11-30T08:11:08.515159+00:00",
+      "nativeFinishedAt": "2026-11-30T08:23:16.026951+00:00",
+      "admissionQueueDelaySeconds": null,
+      "runReceiptSha256": "62ce254468835c491c022f9b0529cdeb761f0c960e6012a271a1a59ad537295b"
     }
   ],
   "newCampaignAggregateNativeSeconds": 1423.87226,
   "newCampaignEligibleSamples": 0,
   "newCampaignMinimumSamples": 2,
-  "successorCondition": "HOH fixes and validates the focused Vitest failure under the existing 5-second test criterion, then the user separately approves a new fixed campaign with distinct IDs, archive, worker revision, and cumulative budget."
+  "successorCondition": "Keep the original 5-second criterion. Review the paired placement protocol and issue a separate owner budget before any live comparison."
 }

@@ -3306,7 +3306,7 @@
    ],
    "stepKind": "TECHNICAL",
    "stepState": "VERIFIED",
-   "completion": "d01-feedback-deadline-20261129-01/-02의 두 ID는 모두 terminal receipt와 lease 반납을 남겼으나 focused Vitest verifier 실패로 verifier·collector 성공 표본이 0건이다. 이 계약의 예산에서 재시도·재발급하지 않는다. 후속 회차는 HOH가 기존 5초 기준에서 실패 원인을 수정·검증하고, 사용자가 distinct IDs·입력·worker revision·누적 예산을 별도로 승인한 새 campaign으로만 시작한다.",
+   "completion": "별도 승인된 새 ID마다 owner admission, stage별 종료 원인, verifier·collector 결과, cgroup·PSI와 lease 반납을 같은 새 contract로 readback한다. 어떤 누락·실패도 기존 성공 표본으로 환산하지 않는다.",
    "evidence": [
     "urn:omc:development-plan:source:d01-fixed-campaign-outcomes-20261129",
     "urn:omc:development-plan:source:d01-deadline-campaign-outcomes-20261130"
@@ -3317,7 +3317,7 @@
   {
    "id": "urn:omc:development-plan:resolution-step:d01-d05-vitest-root-cause",
    "type": "ResolutionStep",
-   "label": "D01·D03·D05 focused Vitest 실패 원인의 owner 검증",
+   "label": "HOH 5초 검사의 원인 분리·수정 검증 방법 확정",
    "authority": "SECONDARY_AI",
    "assignedTo": "urn:omc:memory-plan:owner:hoh",
    "requiresStep": [
@@ -3326,10 +3326,11 @@
    ],
    "stepKind": "TECHNICAL",
    "stepState": "WAITING_OWNER",
-   "completion": "HOH가 `program-feed-chat-turns.test.ts:159`의 5,000ms timeout을 기존 5초 기준에서 재현·원인 분리·수정 검증한다. temp-I/O 분리 검토는 원래 test 기준·workload·worker를 바꾸지 않는 별도 근거를 남긴다.",
+   "completion": "HOH가 보관된 실패와 원래 5초 기준을 대조해 수정안 또는 원인을 구분할 대조 시험의 조건을 고정한다. 저장 위치를 비교할 때 같은 입력·작업기·검사와 총 예산, 서로 다른 새 ID를 사용한다. 실물 효과는 승인 뒤 두 실행의 영수증으로 판정한다.",
    "evidence": [
     "urn:omc:development-plan:source:d01-deadline-campaign-outcomes-20261130",
-    "urn:omc:development-plan:source:d01-tmpfs-placement-candidate-20261130"
+    "urn:omc:development-plan:source:d01-tmpfs-placement-candidate-20261130",
+    "urn:omc:development-plan:source:d01-paired-placement-contract-20261130"
    ],
    "attributedTo": "urn:omc:agent:codex"
   },
@@ -3344,9 +3345,10 @@
    ],
    "stepKind": "USER_DECISION",
    "stepState": "WAITING_USER",
-   "completion": "실패 원인 수정의 owner 검증 뒤에만 사용자가 새 campaign의 distinct ID·입력·worker revision·회차당 시간·누적 예산을 별도로 승인한다. deadline -01/-02의 잔여 시간과 ID를 재사용하지 않는다.",
+   "completion": "사용자가 소유자가 검토한 수정 또는 대조 시험에 대해 새 ID·입력·작업기·회차 및 총 시간을 별도로 승인한다. 소진된 두 캠페인의 ID와 잔여 시간을 재사용하지 않는다.",
    "evidence": [
-    "urn:omc:development-plan:source:d01-deadline-campaign-outcomes-20261130"
+    "urn:omc:development-plan:source:d01-deadline-campaign-outcomes-20261130",
+    "urn:omc:development-plan:source:d01-paired-placement-contract-20261130"
    ],
    "attributedTo": "urn:omc:agent:codex",
    "decisionFor": [
@@ -4761,7 +4763,7 @@
    "requiresStep": [],
    "stepKind": "TECHNICAL",
    "stepState": "VERIFIED",
-   "completion": "W11 대조가 기존 -01/-02와 deadline -01/-02의 admission 시각·native seconds·peak·PSI·OOM·반납·실패를 구분해 읽었다. 실패와 미측정 값은 보존했으며 메모리 효과·성능 수용은 판정하지 않는다.",
+   "completion": "메모리 계획 w11에서 같은 HOH 입력·자원 조건의 전후 결과를 확인한다. 입장 판정, cgroup 최고치·OOM·PSI, 작업 결과와 반납을 실행 ID에 연결한다. 실패나 표본 부족은 판정 보류 사유로 남긴다.",
    "evidence": [
     "urn:omc:development-plan:source:memory-plan-doc",
     "urn:omc:development-plan:source:d01-fixed-campaign-outcomes-20261129",
@@ -5275,6 +5277,17 @@
    "locator": ".local/ops/d01-deadline-20261130/tmpfs-placement-candidate/readback.json",
    "command": "owner tmpfs placement candidate readback, no execution",
    "result": "adapter c5cddd5…는 dev-01 3 GiB·1,200초 workload의 2 GiB 저장 요구를 disk 2,080,374,784 bytes와 tmpfs 67,108,864 bytes로 나눈 후보를 계획했다. native plan은 READY, reservationCreated=false였다. owner budget d01-offline-stage-owner-tmpfs-20261130은 미등록·미발급이고 5초 timeout 또는 temporary I/O 원인도 미확인이므로 실행·성능·성공 근거가 아니다."
+  },
+  {
+   "id": "urn:omc:development-plan:source:d01-paired-placement-contract-20261130",
+   "type": "SourceArtifact",
+   "label": "고정 HOH 검사에 대한 bulk·tmpfs 대조 프로필과 자원 사전 조회",
+   "authority": "SECONDARY_AI",
+   "sourceKind": "OWNER_DOCUMENT",
+   "sourceStatus": "PINNED_BYTES",
+   "path": "records/2026-11-30/d01-deadline-campaign/placement-candidates.json",
+   "sha256": "4a7b71b850414ccbbfbf2ec8b0e21b5daebcae80b2a089ec4d2ac59f68b5241d",
+   "bytes": 1539
   }
  ]
 }

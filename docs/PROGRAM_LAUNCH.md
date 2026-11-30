@@ -1,5 +1,9 @@
 # 프로그램 실행과 노드 연결
 
+## 로컬 scratch 프로필의 임시 저장 공간
+
+`launch register`에서 `--scratch-tmpfs-bytes 64M`을 선택하면 로컬 scratch 소유자가 회차 전용 임시 메모리 디렉터리를 제공한다. `--disk 2G --memory 3G`인 프로필의 총 저장 예산은 2 GiB이고 native 실행 인자는 `--max-bytes 2080374784 --memory-bytes 67108864 --ram-bytes 3221225472`다. 작업기가 `STORAGE_MEMORY_TMPDIR`을 명시적으로 선택해야 파일을 그곳에 쓴다. `launch graph`에서 해당 프로필의 `scratch_tmpfs_bytes`를, `launch plan`에서 저장 예산의 분할과 예약 여부를 확인한다. [소유자 저장 예산 계약](../../ORCA_SETTING/docs/STORAGE_GUARD.md)
+
 ## 실측 시간으로 실행 경로 선택
 
 같은 등록 batch를 여러 허용 경로에서 실행했다면 기존 성공 기록의 ID를 `--timing-run`으로 지정할 수 있다. 아래 예에서 `worker-a-01` 등은 각 경로에서 이미 실행한 로컬 ID로 바꾼다. `plan`은 현재 입장 조건과 예상 시간을 조회한다.

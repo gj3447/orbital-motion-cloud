@@ -572,6 +572,65 @@ pathlib.Path(os.environ["OMC_CLUSTER_RESULT"]).write_text(json.dumps(result))
                     {**legacy, "argv": ["adapter", "run-live", "--worker-sha256", "0" * 64]},
                     {"schema": "hoh-feedback-scratch-campaign/1"}, owner_root=hoh)
 
+    def test_owner_tmpfs_profile_requires_the_separate_issued_budget_and_different_execution_binding(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            directory = Path(temporary).resolve()
+            hoh = directory / "HOH"; scripts = hoh / "scripts"; scripts.mkdir(parents=True)
+            worker = scripts / "feedback-cluster-worker.py"; worker.write_bytes(b"tmpfs worker\n")
+            for argv in (("git", "init", str(hoh)), ("git", "-C", str(hoh), "config", "user.email", "fixture@example.test"),
+                         ("git", "-C", str(hoh), "config", "user.name", "fixture"),
+                         ("git", "-C", str(hoh), "add", "scripts/feedback-cluster-worker.py"),
+                         ("git", "-C", str(hoh), "commit", "-m", "tmpfs worker")):
+                subprocess.run(argv, check=True, capture_output=True)
+            revision = subprocess.check_output(["git", "-C", str(hoh), "rev-parse", "HEAD"], text=True).strip()
+            worker_sha = hashlib.sha256(worker.read_bytes()).hexdigest()
+            archive = "a" * 64; old_ids = ["old-one", "old-two"]; deadline_ids = ["deadline-one", "deadline-two"]
+            tmpfs_ids = ["tmpfs-one", "tmpfs-two"]
+            def rule(file, ids):
+                return {"file": file, "attempts": 2, "seconds": 2400, "perNode": 2, "archive": archive,
+                        "node": "dev-01", "runIds": ids, "memoryBytes": 3 * 1024**3,
+                        "workerRevision": revision, "workerSha256": worker_sha}
+            registry = {"d01-scratch-memory-20261126": rule("old.json", old_ids),
+                        evidence.DEADLINE_SCRATCH_BUDGET: rule("deadline.json", deadline_ids),
+                        evidence.OWNER_TMPFS_SCRATCH_BUDGET: rule("tmpfs.json", tmpfs_ids)}
+            area = directory / "area"; (area / "remote").mkdir(parents=True)
+            controller = scripts / "feedback-cluster.py"; controller.write_text("AREA = " + repr(str(area)) + "\nBUDGETS = " + repr(registry) + "\n")
+            ledger = {"schema": "hoh-feedback-execution/1", "parent": "hoh-feedback-mobility-" + evidence.OWNER_TMPFS_SCRATCH_BUDGET,
+                      "maxVerifyAttempts": 2, "maxVerifySeconds": 2400, "maxAttemptsPerNode": 2,
+                      "archiveSha256": archive, "fixedNode": "dev-01", "fixedRunIds": tmpfs_ids,
+                      "fixedMemoryBytes": 3 * 1024**3, "fixedWorkerRevision": revision, "fixedWorkerSha256": worker_sha,
+                      "verifyAttempts": [{"runId": run_id, "archiveSha256": archive, "node": "dev-01", "timeoutSeconds": 1200}
+                                         for run_id in tmpfs_ids]}
+            (area / "remote" / "tmpfs.json").write_text(json.dumps(ledger))
+            adapter = directory / "adapter.py"; adapter.write_text(
+                f"DEV01_OFFLINE_DEADLINE_WORKER_REVISION = {revision!r}\nDEV01_OFFLINE_DEADLINE_WORKER_SHA256 = {worker_sha!r}\n")
+            profile = {"argv": [str(adapter), "run-live-dev01-offline-deadline", "--id-from-input", "--owner-tmpfs"],
+                       "executable_sha256": hashlib.sha256(adapter.read_bytes()).hexdigest(),
+                       "scratch_tmpfs_bytes": evidence.OWNER_TMPFS_BYTES}
+            campaign = {"schema": "hoh-feedback-scratch-campaign/1", "budget": evidence.OWNER_TMPFS_SCRATCH_BUDGET,
+                        "run_id": tmpfs_ids[1], "archive_sha256": archive, "node": "host:dev-01",
+                        "memory_bytes": 3 * 1024**3, "timeout_seconds": 1200}
+            with patch.object(scratch, "DEFAULT_HOH_ROOT", hoh):
+                binding = evidence.scratch_timing_worker_binding(profile, campaign, owner_root=hoh)
+            self.assertEqual(binding["mode"], "DEADLINE_OWNER_TMPFS_GIT_OBJECT")
+            self.assertEqual(binding["owner_tmpfs_bytes"], 64 * 1024**2)
+            self.assertEqual(binding["campaign_issued_run_ids"], tmpfs_ids)
+            bulk = {"argv": [str(adapter), "run-live-dev01-offline-deadline", "--id-from-input", "--owner-bulk-control"],
+                    "executable_sha256": profile["executable_sha256"]}
+            with patch.object(scratch, "DEFAULT_HOH_ROOT", hoh):
+                bulk_binding = evidence.scratch_timing_worker_binding(
+                    bulk, {**campaign, "run_id": tmpfs_ids[0]}, owner_root=hoh)
+            self.assertEqual(bulk_binding["mode"], "DEADLINE_OWNER_BULK_CONTROL_GIT_OBJECT")
+            self.assertTrue(bulk_binding["owner_bulk_control"])
+            self.assertNotIn("owner_tmpfs_bytes", bulk_binding)
+            with patch.object(scratch, "DEFAULT_HOH_ROOT", hoh):
+                with self.assertRaisesRegex(ValueError, "placement mode"):
+                    evidence.scratch_timing_worker_binding(profile, {**campaign, "run_id": tmpfs_ids[0]}, owner_root=hoh)
+                with self.assertRaisesRegex(ValueError, "fixed 64MiB"):
+                    evidence.scratch_timing_worker_binding({**profile, "scratch_tmpfs_bytes": 1}, campaign, owner_root=hoh)
+                with self.assertRaisesRegex(ValueError, "placement mode"):
+                    evidence.scratch_timing_worker_binding(bulk, campaign, owner_root=hoh)
+
     def test_deadline_profile_holds_plan_when_owner_rule_is_not_registered(self):
         with tempfile.TemporaryDirectory() as temporary:
             directory = Path(temporary).resolve()
@@ -608,6 +667,36 @@ pathlib.Path(os.environ["OMC_CLUSTER_RESULT"]).write_text(json.dumps(result))
             self.assertEqual(value["status"], "READY")
             self.assertEqual(value["scratch_timing"]["status"], "HOLD_WORKER_PIN_UNAVAILABLE")
             self.assertIn("unavailable", value["scratch_timing"]["reason"])
+            self.assertNotIn("estimated_external_phase_seconds", value)
+
+    def test_owner_tmpfs_profile_holds_when_the_separate_owner_budget_is_not_registered(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            directory = Path(temporary).resolve()
+            catalog = {"authority": "OWNER_LOCAL_CONFIGURATION",
+                       "nodes": {"dev-01": {"uid": "host:dev-01", "adapter": "scratch",
+                                            "authority": "Dimension Walker", "max_job_bytes": 4 * 1024**3}},
+                       "programs": {"feedback-browser": {"kind": "batch", "stdin": "workload-data",
+                           "memory_bytes": 3 * 1024**3, "timeout_seconds": 1200, "max_output_bytes": 1024**2,
+                           "max_disk_bytes": 2 * 1024**3, "profiles": {"dev-01": {
+                               "argv": ["adapter", "run-live-dev01-offline-deadline", "--id-from-input", "--owner-tmpfs"],
+                               "cwd": str(directory), "executable_sha256": "a" * 64,
+                               "scratch_tmpfs_bytes": evidence.OWNER_TMPFS_BYTES}}}}}
+            hoh = directory / "HOH"; scripts = hoh / "scripts"; scripts.mkdir(parents=True)
+            (scripts / "feedback-cluster.py").write_text("BUDGETS = {}\n")
+            target = directory / "tmpfs-input.json"
+            target.write_text(json.dumps({"schema": "omc-feedback-scratch-input/1", "run_id": "tmpfs-target",
+                "campaign": {"schema": "hoh-feedback-scratch-campaign/1", "budget": evidence.OWNER_TMPFS_SCRATCH_BUDGET,
+                             "run_id": "tmpfs-target", "archive_sha256": "a" * 64, "node": "host:dev-01",
+                             "memory_bytes": 3 * 1024**3, "timeout_seconds": 1200}}))
+            ready = lambda *_args, **_kwargs: {"schema": "omc-program-plan/1", "program": "feedback-browser",
+                                                "memory_bytes": 3 * 1024**3, "status": "READY", "selected": "dev-01",
+                                                "candidates": [], "reservation_created": False}
+            with patch.object(scratch, "DEFAULT_HOH_ROOT", hoh), patch.object(evidence, "HOH_OWNER_ROOT", hoh), \
+                    patch.object(evidence.launch, "plan", side_effect=ready):
+                value = evidence.launch.plan_with_timing(catalog, "feedback-browser", directory / "runs", (), target,
+                                                         on="dev-01", scratch_timing_runs=("old-a", "old-b"))
+            self.assertEqual(value["scratch_timing"]["status"], "HOLD_WORKER_PIN_UNAVAILABLE")
+            self.assertIn("Owner tmpfs campaign rule is unavailable", value["scratch_timing"]["reason"])
             self.assertNotIn("estimated_external_phase_seconds", value)
 
     def test_native_timing_cli_reports_empty_cohort_without_dispatch(self):

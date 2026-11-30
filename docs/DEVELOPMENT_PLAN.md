@@ -75,18 +75,18 @@ HOH 원장에는 고정 verify ID 두 개 중 `d01-feedback-scratch-20261126-01`
 
 ### W11 dev-01 terminal 대조 · 2026-11-30
 
-HOH가 `d01-offline-stage-deadline-20261129` 계약으로 별도 두 ID를 발급했다. 두 회 모두 3 GiB·최대 1,200초 안에서 terminal receipt와 lease 반납을 남겼다. 두 회 모두 `focused_vitest`에서 실패해 성공 표본으로 쓰지 않는다. admission 시각은 OMC plan 관측 시각이며, 과거 -01에서 terminal cgroup 측정은 없어 `null`로 남겼다.
+HOH가 `d01-offline-stage-deadline-20261129` 계약으로 별도 두 ID를 발급했다. 두 회 모두 3 GiB·최대 1,200초 안에서 terminal receipt와 lease 반납을 남겼다. 두 회 모두 `focused_vitest`에서 실패해 성공 표본으로 쓰지 않는다. 표의 시각은 OMC 사전 계획의 관측 시각이며, 과거 -01에서 terminal cgroup 측정은 없어 `null`로 남겼다.
 
-| campaign·ID | admission 시각 | native 시간 | peak | PSI some/full | OOM/high/max | 반납 | 결과 |
+| campaign·ID | 계획 관측 시각 (Unix 초) | native 시간 | peak | PSI some/full | OOM/high/max | 반납 | 결과 |
 | --- | ---: | ---: | ---: | ---: | --- | --- | --- |
 | 기존 -01 | 1795942764.910 | 7.972055초 | null | null | null | 확인 | JSON input EOF |
 | 기존 -02 | 1795944445.632 | 681.341538초 | 1,291,517,952 B | 186/186µs | 0/0/0 | 확인 | npm ci stage cap |
 | deadline -01 | 1796024823.472 | 696.360468초 | 1,685,848,064 B | 79,832/79,832µs | 0/0/0 | 확인 | focused Vitest 실패 |
 | deadline -02 | 1796026268.236 | 727.511792초 | 1,182,879,744 B | 60,726/60,726µs | 0/0/0 | 확인 | focused Vitest 실패 |
 
-deadline 두 회의 `npm ci`는 각각 508.837초와 576.456초로 통과했다. 같은 `program-feed-chat-turns.test.ts:159` 검증이 실패했고 -02에서는 5,000ms timeout을 확인했다. 실패 로그의 SHA-256만 보존했고 원문은 private managed 영역에 남겼다. 두 새 ID의 합계는 1,423.872260초이며, `after-campaign-timing`은 성공 표본 0/2와 `INSUFFICIENT_SAMPLES`를 반환했다. 이 계약에서 재시도·재발급하지 않는다. 후속 검토는 기존 5초 기준에서 해당 실패 원인을 고치고 검증한 뒤, distinct ID·입력·worker·누적 예산을 별도로 승인한 successor campaign에서 한다.
+deadline 두 회의 `npm ci`는 각각 508.837초와 576.456초에 끝났다. 첫 회는 채팅 기록 테스트 파일의 실패까지 확인했다. 두 번째 회의 비공개 오류 출력은 41개 중 40개 통과, `program-feed-chat-turns.test.ts:159`의 보관·재조회·페이지 이동 검사 1개가 5,000 ms를 초과했음을 보여준다. 같은 ID를 재조회한 뒤 두 실행 기록과 원장 해시가 보존됐다. 두 예약은 총 1,423.872260초 뒤 모두 반납됐고 비용 예측에 적격인 성공 표본은 0건이다. [W11 측정 기록](../records/2026-11-30/d01-deadline-campaign/w11-comparison.json)
 
-후속 배치 후보는 2 GiB의 저장 요구를 disk 2,080,374,784 bytes와 tmpfs 67,108,864 bytes로 나눠 dev-01에서 `READY`를 반환했다. 이 결과는 reservation 0건의 read-only placement만 뜻한다. owner budget은 아직 등록·발급되지 않았고 timeout 원인과 성능도 미확인이므로, 이 후보는 실행 또는 성공 근거가 아니다.
+후속 대조 후보의 두 프로필은 같은 어댑터·HOH 작업기·입력·검사 기준을 사용한다. 첫 프로필은 임시 파일을 원래 bulk 저장소에 두고, 둘째는 총 2 GiB 안에서 64 MiB를 소유자 전용 tmpfs에 배정해 작업기의 임시 파일을 둔다. RAM은 양쪽 모두 3 GiB다. 두 자원 계획이 예약 없이 `READY`를 반환했다. 임시 저장 위치가 timeout에 미친 영향은 미측정이며, 두 프로필은 별도 HOH 예산과 새 ID 발급을 기다린다. [등록 및 사전 조회 기록](../records/2026-11-30/d01-deadline-campaign/placement-candidates.json)
 
 입력 수정이 포함된 OMC 전용 Mac CI `omc-core-50fe2f1721ce651f`에서 290건 중 288건이 통과했다. Mac에 HOH 체크아웃이 필요한 2건은 건너뛰었다.
 
@@ -281,10 +281,8 @@ D01·D02·D08은 선행이 없어 함께 시작할 수 있다. D05와 D06은 사
 
 ## 사용자 결정이 필요한 곳
 
-- D07: METAHUMO 참여자에게 공개할 자료와 회사 장비·참여 장비에 적용할 신뢰 조건.
+- D07: 어떤 기기·사람까지 참여시키고 무엇을 밖에 공개할지.
 - D08: 정의들이 공존인지 대체인지, 변경안을 KG에 올릴지.
-
-**D08 검토안 (2026-11-23, SECONDARY_AI).** 공존안을 선택할 경우 프로젝트 주체 `omc:continuous:omc`에 기존 정의 주장 `urn:omc:definition:claim:cloud`와 그 출처를 연결한다. 사도 주체는 `sym:Character:입체운행구름`이며, KG 판정 `sym:UserVerdict:omc-canonical-abbreviation-2026-08-30`은 약칭 OMC를 확정한다. 모듈 선언에는 프로젝트 주체와 정의 그래프의 주장 ID를 별도 참조로 추가하는 안이다. 하드웨어 배치 기능은 기존 `runtime_role`의 원문을 가리킨다. 공존·대체 선택과 KG 발행 여부는 사용자 판정 항목이다. [10월 17일 사용자 원문](../records/2026-10-17/continuous-tool-growth/user-agent-cloud.txt) · [하드웨어 배치 원문](../records/2026-10-10/hardware-adaptive-placement/user-verbatim.txt) · [기존 정의 그래프](../graph/omc-definitions.jsonld)
 
 ## 역할 경계
 
@@ -355,9 +353,10 @@ SourceArtifact, OutputContract, AcceptanceCriterion, CompetencyQuestion과 OMC·
 | conflictsWith | RouteOption → SourceArtifact, 0..N | 사용자 결정이 담긴 출처. 이 관계가 있으면 RECOMMENDED가 될 수 없다 |
 | decidedBy | RouteOption → SourceArtifact(USER_PRIMARY), 0..N | 사용자가 그 후보를 고른 원문. 작업당 결정된 후보는 최대 1 |
 
-2026-11-22 사용자가 추가 비교 장비로 dev-01을 골랐다. WSL과 평가 VM은 같은 HOH 작업으로 비교를 마쳤다. 두 번째 회차는 네 실행 모두 통과했고 평가 VM의 완료 시간이 23~37% 길어 WSL을 유지했다. 이 결과는 인역강 재배치 연구 홈에도 등록했다. [D05 측정](WORKLOAD_MOBILITY_PLAN.md#d05-두-경로-비교--2026-11-22) · [인역강 연구 기록](../../THE_GREAT_FLOW/data/research-organization/omc-d05-live-comparison-20261122/HOW_TO.md)
-
-2026-11-23 `next-plan --round 2`가 그 네 실행의 영수증과 회수 자료를 다시 검증해 다음 계획에서 WSL을 선택 대상으로 삼았다. 제출 가능 여부는 조회 때마다 WSL 소유자의 현재 조건으로 정한다. dev-01에는 같은 HOH 작업 프로필이 없다. 이날 슬롯·RAM 사전 조회는 통과했지만 02:06 UTC에 물리 thin pool 사용률이 99.16%여서 전체 검사 요청은 scratch 입장 단계에서 거절됐다.
+2026-11-22 갱신: 사용자가 D05의 dev-01 경로를 골랐고(`decidedBy`), 승인된 유휴 세션 정리로 swap 압박이 줄었다.
+남은 막힘은 dev-01에 같은 cluster-job owner를 설치할 root 권한, HOH 실행기의 WSL 고정(그 코드는 HOH main에 미커밋),
+새 목적지와 비교 예산에 대한 사용자 승인이다. `query user-decisions`가 사용자 결정이 필요한 것만 돌려준다.
+같은 날 사전 등록 비교를 평가 VM으로 실행해 HOLD_BASELINE이 나왔다([결과](WORKLOAD_MOBILITY_PLAN.md#d05-두-경로-비교--2026-11-22)). HOH 노드 고정과 예산 막힘은 풀렸다. 평가 VM 저장 지연은 job TMPDIR를 NVMe로 옮겨 해결했고, 2회차 비교는 네 실행 모두 통과한 뒤 평가 VM이 23~37% 느려 HOLD_BASELINE이 나왔다.
 
 마지막 규칙은 같은 날의 실수에서 나왔다. 평가 VM을 12 GiB로 되돌리자는 추천이 11월 10일 사용자 승인으로
 그 VM을 8 GiB로 줄인 결정을 뒤집는다는 것을 확인하지 않고 나왔다. 검사기와 SHACL `RecommendationShape`가 이 경우를 거절한다.
@@ -385,8 +384,8 @@ python3 scripts/development_plan.py show d05
 `python3 cli.py development query implementation-focus`는 우선 개발 대상을 반환한다.
 `python3 cli.py development check`는 인역강의 고정 Python 환경에서 RDF·SHACL, 질의 결과, 출처와 소유 경계를 검사한다.
 
-2026-11-23 검사는 131개 노드와 1,256개 triple에서 SHACL 대상(작업 8·정의 요소 13·기존 작업 참조 3·역할 5·관측 9·막힘 8·경로 후보 5), SPARQL 14개 질문의 정확한 UID 답,
-고정 원문 13개의 바이트, 위임한 작업 UID 12개의 존재, 위임한 계획의 작업 29개·경로 20개의 역할 경계를 확인했다.
+검사 범위: 126개 노드·1,208 triples, 실제 SHACL(작업 8·정의 요소 13·기존 작업 참조 3·역할 5·관측 9·막힘 9·경로 후보 5), SPARQL 14개 질문의 정확한 UID 답,
+고정 원문 13개의 바이트 대조, 위임한 작업 UID 12개의 존재 확인, 위임한 계획의 작업 29개·경로 20개의 역할 경계.
 관측 회귀 3개는 사용자 원문이 아닌 출처로 내린 경로 결정과 결정된 후보 2개(검사기와 SHACL), 완료 주장, 막힘 없는 BLOCKED, 관측 누락·중복, 뒤집힌 observes, 사용자 결정 없이 풀리는 결정 막힘,
 경로를 가진 시점 관측, 사용자 결정과 충돌하는 추천(검사기와 SHACL 양쪽), 사용자 결정이 아닌 충돌 출처, 추천 2개,
 작업에 없는 막힘을 가리키는 후보, 쓰이지 않는 막힘을 거절한다. 기존 회귀 12개는

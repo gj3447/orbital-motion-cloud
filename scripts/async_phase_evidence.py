@@ -33,6 +33,8 @@ RECEIPT_CLOCK_SLOP_SECONDS = 1.0
 SCRATCH_RECEIPTS_ROOT = Path.home() / ".local" / "state" / "storage-guard" / "receipts"
 HOH_OWNER_ROOT = ROOT.parent / "HOH"
 DEADLINE_SCRATCH_BUDGET = "d01-offline-stage-deadline-20261129"
+OWNER_TMPFS_SCRATCH_BUDGET = "d01-offline-stage-owner-tmpfs-20261130"
+OWNER_TMPFS_BYTES = 64 * 1024**2
 
 
 
@@ -117,10 +119,25 @@ def scratch_timing_worker_binding(profile, campaign, *, owner_root=None):
                            "Legacy scratch profile worker pin differs from the owner checkout")
         return {"mode": "CHECKOUT_WORKER", "worker_sha256": worker_sha}
 
-    launch.require(argv[1:] in ([deadline_mode, "--id-from-input"], [deadline_mode, "--id", campaign.get("run_id")]) and
-                   campaign.get("budget") == DEADLINE_SCRATCH_BUDGET and campaign.get("node") == "host:dev-01" and
+    owner_tmpfs = "--owner-tmpfs" in argv
+    owner_bulk = "--owner-bulk-control" in argv
+    launch.require(not (owner_tmpfs and owner_bulk), "Scratch profile selects both owner placement modes")
+    placement_flag = "--owner-tmpfs" if owner_tmpfs else "--owner-bulk-control" if owner_bulk else None
+    expected_argv = ([deadline_mode, "--id-from-input"] if placement_flag is None else
+                     [deadline_mode, "--id-from-input", placement_flag])
+    expected_with_id = ([deadline_mode, "--id", campaign.get("run_id")] if placement_flag is None else
+                        [deadline_mode, "--id", campaign.get("run_id"), placement_flag])
+    budget = OWNER_TMPFS_SCRATCH_BUDGET if placement_flag is not None else DEADLINE_SCRATCH_BUDGET
+    launch.require(argv[1:] in (expected_argv, expected_with_id) and
+                   campaign.get("budget") == budget and campaign.get("node") == "host:dev-01" and
                    campaign.get("memory_bytes") == 3 * 1024**3 and campaign.get("timeout_seconds") == 1200,
                    "Deadline scratch profile and campaign differ")
+    if owner_tmpfs:
+        launch.require(profile.get("scratch_tmpfs_bytes") == OWNER_TMPFS_BYTES,
+                       "Owner tmpfs profile does not reserve the fixed 64MiB")
+    if owner_bulk:
+        launch.require("scratch_tmpfs_bytes" not in profile,
+                       "Owner bulk control profile must keep the native temporary storage")
     root = Path(root).absolute()
     # Use the same registered local owner interface as the executor. Merely
     # parsing a dictionary literal would miss computed or withdrawn rules.
@@ -131,10 +148,15 @@ def scratch_timing_worker_binding(profile, campaign, *, owner_root=None):
         raise ValueError("Registered HOH budget controller is unavailable") from error
     budgets = getattr(controller, "BUDGETS", None)
     launch.require(isinstance(budgets, dict), "HOH budget registry is unavailable")
-    rule = budgets.get(DEADLINE_SCRATCH_BUDGET)
+    rule = budgets.get(budget)
     legacy = budgets.get("d01-scratch-memory-20261126")
-    launch.require(isinstance(rule, dict) and isinstance(legacy, dict), "Deadline campaign rule is unavailable")
+    previous_deadline = budgets.get(DEADLINE_SCRATCH_BUDGET)
+    launch.require(isinstance(rule, dict) and isinstance(legacy, dict) and
+                   (not owner_tmpfs or isinstance(previous_deadline, dict)),
+                   "Owner tmpfs campaign rule is unavailable" if owner_tmpfs else "Deadline campaign rule is unavailable")
     run_ids, old_ids = rule.get("runIds"), legacy.get("runIds")
+    prior_ids = [] if placement_flag is None else previous_deadline.get("runIds")
+    prior_rule = {} if placement_flag is None else previous_deadline
     launch.require(rule.get("archive") == legacy.get("archive") == campaign.get("archive_sha256") and
                    isinstance(rule.get("file"), str) and Path(rule["file"]).name == rule["file"] and
                    rule["file"] != legacy.get("file") and rule["file"].endswith(".json") and
@@ -144,6 +166,12 @@ def scratch_timing_worker_binding(profile, campaign, *, owner_root=None):
                    len(run_ids) == len(set(run_ids)) == len(old_ids) == len(set(old_ids)) == 2 and
                    set(run_ids).isdisjoint(old_ids) and campaign.get("run_id") in run_ids and
                    rule.get("memoryBytes") == 3 * 1024**3, "Deadline campaign rule differs from the profile")
+    if placement_flag is not None:
+        launch.require(isinstance(prior_ids, list) and len(prior_ids) == len(set(prior_ids)) == 2 and
+                       all(isinstance(key, str) and launch.NAME.fullmatch(key) for key in prior_ids) and
+                       set(run_ids).isdisjoint(prior_ids) and rule["file"] != prior_rule.get("file") and
+                       rule.get("archive") == prior_rule.get("archive"),
+                       "Owner tmpfs campaign does not separate the earlier deadline ledger and IDs")
     pins = _literal_pins(argv[0], {"DEV01_OFFLINE_DEADLINE_WORKER_REVISION", "DEV01_OFFLINE_DEADLINE_WORKER_SHA256"},
                          expected_digest=profile["executable_sha256"])
     revision = rule.get("workerRevision")
@@ -159,8 +187,39 @@ def scratch_timing_worker_binding(profile, campaign, *, owner_root=None):
         raise ValueError("Deadline worker Git object read timed out") from error
     launch.require(shown.returncode == 0 and not shown.stderr and 0 < len(shown.stdout) <= 512 * 1024 and
                    launch.sha(shown.stdout) == worker_sha, "Deadline worker Git object is unavailable or differs from the rule")
-    return {"mode": "DEADLINE_GIT_OBJECT", "worker_sha256": worker_sha, "worker_revision": revision,
-            "owner_controller_sha256": owner_digest, "adapter_executable_sha256": profile["executable_sha256"]}
+    binding = {"mode": "DEADLINE_GIT_OBJECT", "worker_sha256": worker_sha, "worker_revision": revision,
+               "owner_controller_sha256": owner_digest, "adapter_executable_sha256": profile["executable_sha256"]}
+    if placement_flag is None:
+        return binding
+    _, ledger_raw, ledger = _json_bytes(Path(controller.AREA) / "remote" / rule["file"],
+                                        "Issued scratch campaign ledger")
+    issued = ledger.get("verifyAttempts")
+    launch.require(ledger.get("schema") == "hoh-feedback-execution/1" and
+                   ledger.get("maxVerifyAttempts") == 2 and ledger.get("maxVerifySeconds") == 2400 and
+                   ledger.get("maxAttemptsPerNode") == 2 and ledger.get("archiveSha256") == rule["archive"] and
+                   ledger.get("fixedNode") == "dev-01" and ledger.get("fixedRunIds") == run_ids and
+                   isinstance(issued, list) and 1 <= len(issued) <= 2,
+                   "Issued scratch campaign ledger differs from the profile")
+    issued_ids = []
+    for index, row in enumerate(issued):
+        launch.require(isinstance(row, dict) and row.get("runId") == run_ids[index] and
+                       row.get("archiveSha256") == rule["archive"] and row.get("node") == "dev-01" and
+                       row.get("timeoutSeconds") == 1200, "Issued scratch attempt differs from the profile")
+        issued_ids.append(row["runId"])
+    launch.require(ledger.get("parent") == "hoh-feedback-mobility-" + budget and
+                   ledger.get("fixedMemoryBytes") == rule["memoryBytes"] and
+                   ledger.get("fixedWorkerRevision") == revision and ledger.get("fixedWorkerSha256") == worker_sha,
+                   "Issued owner tmpfs ledger does not bind the profile")
+    expected_id = run_ids[1 if owner_tmpfs else 0]
+    launch.require(campaign.get("run_id") == expected_id and expected_id in issued_ids,
+                   "Scratch timing campaign is not owner-issued for this placement mode")
+    binding.update(mode="DEADLINE_OWNER_TMPFS_GIT_OBJECT" if owner_tmpfs else "DEADLINE_OWNER_BULK_CONTROL_GIT_OBJECT",
+                   campaign_ledger_sha256=launch.sha(ledger_raw), campaign_issued_run_ids=issued_ids)
+    if owner_tmpfs:
+        binding["owner_tmpfs_bytes"] = OWNER_TMPFS_BYTES
+    else:
+        binding["owner_bulk_control"] = True
+    return binding
 
 
 def _digest_or_none(value):
