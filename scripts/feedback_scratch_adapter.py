@@ -31,6 +31,7 @@ MAX_STAGE_BYTES = 64 * 1024**2
 MAX_STAGE_MEMBERS = 2_000
 MAX_RESULT_BYTES = 256 * 1024
 MAX_ARTIFACT_BYTES = 8 * 1024**2
+MAX_FAILURE_EXCERPT_BYTES = 64 * 1024
 MAX_RUNTIME_BYTES = 2 * 1024**3
 SHARED_NODE_SHA256 = "7fde7b8afa198da66257f42ee2001d874c7355631e6d1579a5fb5ef1f246df4c"
 PREPARE_SCHEMA = "omc-feedback-runtime-prepare/1"
@@ -596,6 +597,25 @@ def phase_artifact(path: Path, limit: int, name: str) -> dict:
     return {"name": name, "sha256": digest(raw), "bytes": len(raw)}
 
 
+def private_failure_evidence(folder: Path, stdout: bytes, stderr: bytes) -> dict:
+    """Keep bounded local worker diagnostics outside the declared public artifacts."""
+    artifacts = folder / "artifacts"
+    artifacts.mkdir(mode=0o700, exist_ok=True)
+    require(artifacts.is_dir() and not artifacts.is_symlink() and artifacts.resolve() == artifacts,
+            "Managed artifacts directory changed")
+    rows = []
+    for name, raw in ((".worker-failure-stdout.log", stdout), (".worker-failure-stderr.log", stderr)):
+        excerpt = raw[-MAX_FAILURE_EXCERPT_BYTES:]
+        path = artifacts / name
+        write_once(path, excerpt, "Private worker failure excerpt")
+        rows.append({"name": name, "sha256": digest(excerpt), "bytes": len(excerpt),
+                     "original_sha256": digest(raw), "original_bytes": len(raw),
+                     "truncated": len(excerpt) != len(raw)})
+    return {"schema": "omc-feedback-worker-failure-evidence/1",
+            "scope": "PRIVATE_MANAGED_EXCERPT_NOT_DECLARED_OR_SELECTED",
+            "selected_for_timing": False, "files": rows}
+
+
 def async_phase_result(run_id: str, attempt_id: str, manifest: dict, input_artifact: dict, phases: list[dict]) -> tuple[dict, dict]:
     """Validate measured local phases without promoting them to route selection."""
     if __package__:
@@ -711,11 +731,13 @@ def run_stage(state: Path, run_id: str, *, node: str, timeout: int = 1200, manag
                        "started_at_epoch": collector_started, "finished_at_epoch": collector_finished,
                        "input_artifact": verifier_output, "output_artifact": collected})
     evidence, audit = async_phase_result(run_id, attempt_id, manifest, input_artifact, phases)
+    failure = None if verified else private_failure_evidence(folder, result.stdout, result.stderr)
     return {"schema": "omc-feedback-scratch-result/1", "run_id": run_id, "returncode": result.returncode,
             "status": "SUCCEEDED" if verified else "FAILED",
             "task_result_sha256": digest(encoded(task)), "artifacts": artifacts,
             "stdout_sha256": digest(result.stdout), "stderr_sha256": digest(result.stderr),
-            "async_phase_evidence": evidence, "async_phase_audit": audit}
+            "async_phase_evidence": evidence, "async_phase_audit": audit,
+            **({"failure_evidence": failure} if failure is not None else {})}
 
 
 def run_prepare_stage(state: Path, run_id: str, *, node: str, timeout: int = 1200, offline: bool = False) -> dict:

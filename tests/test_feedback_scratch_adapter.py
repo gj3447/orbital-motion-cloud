@@ -62,7 +62,9 @@ class ScratchFeedbackAdapterTests(unittest.TestCase):
         self.assertEqual(result["async_phase_audit"]["eligibility_scope"], "STRUCTURAL_COORDINATOR_EVIDENCE_ONLY")
 
     def test_failed_worker_keeps_the_attempt_held_with_no_invented_collector(self):
-        self.worker.write_text(self.worker.read_text().replace('"PASS"', '"FAIL"'))
+        self.worker.write_text(self.worker.read_text().replace('"PASS"', '"FAIL"') +
+                               'print("chat suite failed: expected assistant reply", flush=True)\n'
+                               'print("AssertionError: fixture chat error", file=__import__("sys").stderr, flush=True)\n')
         stage = adapter.package_stage(self.state, self.run_id, self.metadata, self.emit, self.worker)
         adapter.seal_request(self.state, self.run_id, self.request(stage))
         result = adapter.run_stage(self.state, self.run_id, node="host:fixture", managed=False)
@@ -71,6 +73,30 @@ class ScratchFeedbackAdapterTests(unittest.TestCase):
         self.assertIsNone(result["async_phase_evidence"]["phases"][1]["output_artifact"])
         self.assertIn("PHASE_VERIFIER_FAILED", result["async_phase_audit"]["hold_reasons"])
         self.assertIn("MISSING_PHASE_COLLECTOR", result["async_phase_audit"]["hold_reasons"])
+        failure = result["failure_evidence"]
+        self.assertEqual(failure["scope"], "PRIVATE_MANAGED_EXCERPT_NOT_DECLARED_OR_SELECTED")
+        self.assertFalse(failure["selected_for_timing"])
+        self.assertEqual([row["name"] for row in failure["files"]],
+                         [".worker-failure-stdout.log", ".worker-failure-stderr.log"])
+        self.assertEqual(result["artifacts"], [])
+        self.assertNotIn("failure_evidence", result["async_phase_evidence"])
+        stored = self.state / self.run_id / "artifacts"
+        self.assertIn(b"chat suite failed", (stored / ".worker-failure-stdout.log").read_bytes())
+        self.assertIn(b"fixture chat error", (stored / ".worker-failure-stderr.log").read_bytes())
+
+    def test_large_failure_excerpts_keep_full_digests_but_never_expand_the_public_artifact_set(self):
+        self.worker.write_text(self.worker.read_text().replace('"PASS"', '"FAIL"') +
+                               'print("x" * (70 * 1024), end="")\n'
+                               'print("error-tail", file=__import__("sys").stderr)\n')
+        stage = adapter.package_stage(self.state, self.run_id, self.metadata, self.emit, self.worker)
+        adapter.seal_request(self.state, self.run_id, self.request(stage))
+        result = adapter.run_stage(self.state, self.run_id, node="host:fixture", managed=False)
+        stdout, stderr = result["failure_evidence"]["files"]
+        self.assertTrue(stdout["truncated"])
+        self.assertEqual(stdout["bytes"], adapter.MAX_FAILURE_EXCERPT_BYTES)
+        self.assertEqual(stderr["original_sha256"], result["stderr_sha256"])
+        self.assertEqual(result["artifacts"], [])
+        self.assertFalse(result["async_phase_audit"]["eligible_for_next_selection"])
 
     def test_fixture_attempt_ids_can_be_supplied_and_native_script_import_falls_back_to_package(self):
         stage = adapter.package_stage(self.state, self.run_id, self.metadata, self.emit, self.worker)
