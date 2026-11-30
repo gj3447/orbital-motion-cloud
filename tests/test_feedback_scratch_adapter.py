@@ -185,6 +185,10 @@ class ScratchFeedbackAdapterTests(unittest.TestCase):
             campaign["run_id"] = "deadline-a"
             with self.assertRaisesRegex(ValueError, "fixed HOH budget"):
                 adapter.owner_tmpfs_campaign_binding(self.root, campaign, fixture=True)
+            campaign["run_id"] = "tmpfs-a"
+            tmpfs["file"] = "../tmpfs.json"
+            with self.assertRaisesRegex(ValueError, "ledger path"):
+                adapter.owner_tmpfs_campaign_binding(self.root, campaign, fixture=True)
 
     def test_large_failure_excerpts_keep_full_digests_but_never_expand_the_public_artifact_set(self):
         self.worker.write_text(self.worker.read_text().replace('"PASS"', '"FAIL"') +
