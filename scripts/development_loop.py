@@ -22,6 +22,9 @@ def read_probe(check_id):
     if check_id == "hoh-deadline-worker":
         from .development_hoh_probe import observe
         return observe()
+    if check_id == "wsl-retained-2g":
+        from .development_capacity_probe import observe
+        return observe()
     if check_id == "eval-wsl-3g":
         from .development_probe import evaluate
         return evaluate(check_id)
@@ -33,6 +36,9 @@ def signal(observation):
     evidence = observation.get("evidence", {})
     routes = [(r["node"], r.get("host_uid"), r.get("physical_host_uid"), r.get("execution_binding_sha256"),
                r.get("eligible"), r.get("reason")) for r in evidence.get("routes", [])]
+    if observation["check"] == "wsl-retained-2g":
+        return (observation["check"], observation["status"], observation["reason"],
+                evidence.get("execution_binding_sha256"), evidence.get("input_sha256"))
     return (observation["check"], observation["status"], observation["reason"],
             observation.get("main", {}).get("sha256"), observation.get("candidate", {}).get("sha256"),
             evidence.get("program_sha256"), routes)
@@ -99,10 +105,17 @@ def assess(model, name=None, *, probe=False, reader=read_probe, root=plan.ROOT):
                 observation = reader(check)
                 plan.require(observation["status"] in {"MATCH", "WAITING", "UNKNOWN"}, "Invalid probe status")
                 observations[uid] = {"check": check, **observation}
-                if observation["status"] == "MATCH":
-                    review.append(uid)
         steps.append(step)
 
+    # A later owner probe can take longer than an earlier resource observation's TTL.
+    checked_at = time.time()
+    for uid, observation in observations.items():
+        if observation["status"] == "MATCH":
+            expires = observation.get("evidence", {}).get("valid_until_epoch")
+            if expires is not None and checked_at > expires:
+                observation.update(status="UNKNOWN", reason="RESOURCE_OBSERVATION_EXPIRED")
+            else:
+                review.append(uid)
     # A shared predecessor gets one packet even when several work items depend on it.
     groups = remaining["groups"]
     frontier = sorted((row for row in steps if not row["unmet"]),

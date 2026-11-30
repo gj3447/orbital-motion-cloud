@@ -22,6 +22,7 @@ SUITES=('tests.test_runtime_contract_audit','tests.test_owner_receipt','tests.te
         'tests.test_program_launch','tests.test_launch_timing','tests.test_cluster_job','tests.test_hardcoding_fixes',
         'tests.test_cluster_node_lifecycle','tests.test_cluster_storage_transition',
         'tests.test_cluster_admission_storage','tests.test_retained_refresh','tests.test_retained_observer',
+        'tests.test_development_capacity_probe',
         'tests.test_install_retained_observer','tests.test_cluster_maintenance','tests.test_stage_capacity',
         'tests.test_cluster_archive_compaction','tests.test_feedback_evidence','tests.test_mobility_compare',
         'tests.test_mobility_replay','tests.test_feedback_scratch_adapter','tests.test_async_phase_evidence',

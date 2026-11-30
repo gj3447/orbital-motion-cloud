@@ -157,5 +157,7 @@ def evaluate(check_id):
             "reservation_created": compare.get("reservation_created"),
             "evaluation_reserve_bytes": metadata["evaluation_reserve_bytes"],
             "routes": routes,
+            **({"valid_until_epoch": min(row["observed_at_epoch"] + row["ttl_seconds"] for row in routes)}
+               if status == "MATCH" else {}),
         },
     }

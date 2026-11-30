@@ -33,7 +33,9 @@ python3 cli.py development loop --probe --wait-seconds 120 \
   --after .local/ops/development-resume-loop/first.json
 ```
 
-`--probe`는 그래프에 등록된 두 관문을 읽는다. HOH는 로컬 소유자 저장소의 `main` 작업기와 고정 후보의 Git 바이트를 대조한다. 후속 판본을 채택한 경우에는 소유자가 기록한 판본과 계약을 검토한다. D05는 등록된 동일 HOH 작업으로 평가 VM과 WSL의 3 GiB 입장 가능 여부 및 물리 호스트를 조회한다. `MATCH`가 나오면 `reviewSteps`에 수용 조건을 재확인할 단계 ID가 나타난다. 실제 장비 실행에는 해당 소유자의 입장 판정과 남은 예산을 적용한다.
+`--probe`는 그래프에 등록된 세 관문을 읽는다. HOH는 로컬 소유자 저장소의 `main` 작업기와 고정 후보의 Git 바이트를 대조한다. 후속 판본을 채택한 경우에는 소유자가 기록한 판본과 계약을 검토한다. D02는 원래 W08 입력 해시로 WSL의 일반 배치 계획을 조회한다. 같은 정책의 5분 이내 완전한 표본에서 보관량과 예약량을 빼고도 2 GiB가 들어갈 때만 `MATCH`다. 측정값이 없으면 `NEEDS_OWNER_MEASUREMENT`로 기다린다. D05는 등록된 동일 HOH 작업으로 평가 VM과 WSL의 3 GiB 입장 가능 여부 및 물리 호스트를 조회한다. `MATCH`가 나오면 `reviewSteps`에 수용 조건을 재확인할 단계 ID가 나타난다. 실제 장비 실행에는 해당 소유자의 입장 판정과 남은 예산을 적용한다.
+
+11월 30일에는 W08 원본 입력의 SHA-256이 일치했고, 현재 WSL 경로는 `READY`, 보관량은 `NEEDS_OWNER_MEASUREMENT`였다. D02 단계는 자원 대기에 머물렀다. 입운구 전용 Mac CI `omc-core-0a8aeefce638bf58`에서 이 판정의 회귀 검사를 포함해 370개 통과, 3개 건너뜀, 실패·오류 0건을 확인했다.
 
 후속 회차는 같은 작업 범위와 관측 옵션으로 이전 JSON을 읽는다. 새 근거나 실행 가능 단계가 생기면 `changes`로 바뀐 ID를 확인한다. `READY_FOR_OWNER_WORK`이면 담당자가 `groups.READY`의 작업을 수행하고 결과 영수증을 단계의 `passCondition`과 대조한다. 충족한 증거를 소유 그래프의 `proof`로 연결한 뒤 다시 조회한다. 결과가 불명확한 실행은 원래 ID로 확인한다. 사용자 결정과 인역강 본류 인계는 각 소유자가 남긴 원문·판본으로 재개한다. D08 결정이 바뀌어 전달된 변경안이 오래됐으면 `REVIEW_REQUIRED`와 현재 원문에서 재생성한 `candidateOutput`을 반환한다. 담당자가 새 로컬 변경안의 바이트와 출처를 확인해 수용 기록을 갱신한다.
 

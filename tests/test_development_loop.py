@@ -55,6 +55,31 @@ class DevelopmentLoopTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "resume probe"):
             loop.assess(self.model)
 
+    def test_wsl_fit_reopens_capacity_review_without_approving_cleanup_or_replanning(self):
+        step = self.step + "d02-fresh-capacity-readback"
+        def observe(status, reason):
+            read = Mock(return_value={"status": status, "reason": reason,
+                                      "evidence": {"execution_binding_sha256": "same"}})
+            report = loop.assess(self.model, "d02", probe=True, reader=read)
+            read.assert_called_once_with("wsl-retained-2g")
+            return report
+        before = observe("WAITING", "NEEDS_OWNER_MEASUREMENT")
+        after = observe("MATCH", "FITS")
+        result = loop.watch(lambda: after, 0, before)
+        self.assertEqual(result["changes"]["changedObservations"], [step])
+        self.assertEqual(result["reviewSteps"], [step])
+        self.assertIn(step, result["groups"]["WAITING_RESOURCE"])
+        self.assertIn(self.step + "d02-retained-cleanup-scope", result["groups"]["WAITING_USER"])
+        self.assertIn(self.step + "d02-replan-owner-decision", result["groups"]["WAITING_OWNER"])
+        self.assertEqual(result["workloadsSubmitted"], 0)
+
+    def test_capacity_match_that_expires_during_other_reads_requires_a_new_observation(self):
+        step = self.step + "d02-fresh-capacity-readback"
+        reader = Mock(return_value={"status": "MATCH", "reason": "FITS", "evidence": {"valid_until_epoch": 1}})
+        result = loop.assess(self.model, "d02", probe=True, reader=reader)
+        self.assertNotIn(step, result["reviewSteps"])
+        self.assertEqual(result["observations"][step]["reason"], "RESOURCE_OBSERVATION_EXPIRED")
+
     def test_new_decision_prepares_a_local_update_without_accepting_the_old_packet(self):
         decision = self.step + "d08-user-decision"
         proof = plan.NS + "source:loop-test-decision"

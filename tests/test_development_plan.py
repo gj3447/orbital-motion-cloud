@@ -163,15 +163,19 @@ class DevelopmentPlanTests(unittest.TestCase):
                     p.NS+"unit:retained-storage-preflight"])
   self.assertEqual([x["id"] for x in p.questions(self.model,"resume-probes")[0]["answers"]],
                    [p.NS+"resolution-step:d01-d05-stage-cap-correction",
+                    p.NS+"resolution-step:d02-fresh-capacity-readback",
                     p.NS+"resolution-step:d05-eval-ready"])
 
  def test_resume_probe_is_limited_to_the_two_read_only_step_pairs(self):
   d01=self.node("resolution-step:d01-d05-stage-cap-correction")
+  d02=self.node("resolution-step:d02-fresh-capacity-readback")
   d05=self.node("resolution-step:d05-eval-ready")
   self.assertEqual(d01["resumeProbe"],"hoh-deadline-worker")
+  self.assertEqual(d02["resumeProbe"],"wsl-retained-2g")
   self.assertEqual(d05["resumeProbe"],"eval-wsl-3g")
   from rdflib import Graph
   for node,probe in ((self.node("resolution-step:d04-worker-pin"),"eval-wsl-3g"),
+                     (d02,"eval-wsl-3g"),
                      (d05,"hoh-deadline-worker")):
    with self.subTest(node=node["id"],probe=probe):
     self.model=p.load();node=self.node(node["id"].removeprefix(p.NS));node["resumeProbe"]=probe
