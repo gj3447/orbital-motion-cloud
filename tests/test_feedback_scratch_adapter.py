@@ -97,7 +97,12 @@ class ScratchFeedbackAdapterTests(unittest.TestCase):
             os.chmod(directory, 0o700)
         home = self.root / "home"; lease = home / ".local/state/storage-guard/leases" / (reservation + ".json")
         lease.parent.mkdir(parents=True)
-        lease.write_text(json.dumps({"id": reservation, "project": project}))
+        lease.write_text(json.dumps({"id": reservation, "project": project,
+                                     "disk_budget_bytes": 2 * 1024**3,
+                                     "memory_budget_bytes": adapter.MAX_OWNER_TMPFS_BYTES,
+                                     "budget_bytes": 2 * 1024**3 + adapter.MAX_OWNER_TMPFS_BYTES,
+                                     "ram_limit_bytes": 3 * 1024**3, "swap_limit_bytes": 0,
+                                     "scope_unit": "omc-managed-" + reservation + ".scope"}))
         findmnt = lambda _: subprocess.CompletedProcess([], 0, stdout=b'{"filesystems":[{"fstype":"tmpfs","options":"rw,nosuid"}]}')
         with patch.dict(os.environ, {"STORAGE_ARTIFACT_DIR": str(artifacts), "STORAGE_MEMORY_TMPDIR": str(tmpdir)}, clear=False), \
                 patch.object(adapter, "managed_scratch_state", return_value=state), \
@@ -107,6 +112,8 @@ class ScratchFeedbackAdapterTests(unittest.TestCase):
             env = adapter.private_worker_environment(workspace, {}, owner_tmpfs=placement)
         self.assertEqual({env[key] for key in ("TMPDIR", "TMP", "TEMP")}, {str(tmpdir)})
         self.assertEqual(placement["scope"], "OWNER_MANAGED_PRIVATE_TMPFS/1")
+        self.assertEqual((placement["issued_memory_bytes"], placement["issued_disk_bytes"]),
+                         (adapter.MAX_OWNER_TMPFS_BYTES, 2 * 1024**3))
         self.assertFalse(placement["selected_for_timing"])
         self.assertNotIn(str(tmpdir), str(placement))
 
@@ -115,6 +122,29 @@ class ScratchFeedbackAdapterTests(unittest.TestCase):
                 patch.object(adapter, "managed_scratch_state", return_value=self.state):
             with self.assertRaisesRegex(ValueError, "Managed artifacts binding changed"):
                 adapter.owner_tmpfs_placement(self.state, runtime_root=self.root)
+
+    def test_owner_tmpfs_placement_rejects_a_lease_with_the_wrong_memory_or_aggregate_budget(self):
+        reservation = "c" * 32
+        project = "d" * 20
+        work = self.root / "bulk" / project / "runs" / ("omc-fixture-" + reservation)
+        artifacts = work / "artifacts"; state = artifacts / "feedback-scratch"
+        state.mkdir(parents=True, mode=0o700)
+        runtime = self.root / "runtime" / str(os.getuid())
+        tmpdir = runtime / "proxmox-scratch-memory" / project / reservation
+        for directory in (runtime, runtime / "proxmox-scratch-memory", runtime / "proxmox-scratch-memory" / project, tmpdir):
+            directory.mkdir(mode=0o700, parents=True, exist_ok=True); os.chmod(directory, 0o700)
+        home = self.root / "home-2"; lease = home / ".local/state/storage-guard/leases" / (reservation + ".json")
+        lease.parent.mkdir(parents=True)
+        lease.write_text(json.dumps({"id": reservation, "project": project, "disk_budget_bytes": 2 * 1024**3,
+                                     "memory_budget_bytes": 1, "budget_bytes": 2 * 1024**3 + 1,
+                                     "ram_limit_bytes": 3 * 1024**3, "swap_limit_bytes": 0,
+                                     "scope_unit": "omc-managed-" + reservation + ".scope"}))
+        findmnt = lambda _: subprocess.CompletedProcess([], 0, stdout=b'{"filesystems":[{"fstype":"tmpfs","options":"rw"}]}')
+        with patch.dict(os.environ, {"STORAGE_ARTIFACT_DIR": str(artifacts), "STORAGE_MEMORY_TMPDIR": str(tmpdir)}, clear=False), \
+                patch.object(adapter, "managed_scratch_state", return_value=state), \
+                patch.object(adapter.Path, "home", return_value=home):
+            with self.assertRaisesRegex(ValueError, "lease project differs"):
+                adapter.owner_tmpfs_placement(state, runtime_root=self.root / "runtime", findmnt=findmnt)
 
     def test_owner_tmpfs_result_is_private_and_the_existing_campaign_is_rejected(self):
         stage = adapter.package_stage(self.state, self.run_id, self.metadata, self.emit, self.worker)
@@ -127,7 +157,7 @@ class ScratchFeedbackAdapterTests(unittest.TestCase):
         self.assertNotIn("temporary_placement", result["async_phase_evidence"])
         self.assertTrue(result["async_phase_audit"]["eligible_for_next_selection"])
 
-        archive = "a" * 64
+        archive = "4f6aea7a8c108ae19c791e7175c08dacdd785803abdacc18baf45a9106de66e5"
         old = {"file": "old.json", "attempts": 2, "seconds": 2400, "perNode": 2, "node": "dev-01",
                "archive": archive, "runIds": ["old-a", "old-b"]}
         deadline = {"file": "deadline.json", "attempts": 2, "seconds": 2400, "perNode": 2, "node": "dev-01",

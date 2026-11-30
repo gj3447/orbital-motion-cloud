@@ -273,6 +273,8 @@ def _issued_campaign_binding(hoh_root: Path, campaign: dict, budget: str, *, fix
             campaign["run_id"] in run_ids and campaign["archive_sha256"] == rule["archive"] and
             campaign["node"] == "host:dev-01" and campaign["memory_bytes"] == 3 * 1024**3 and
             campaign["timeout_seconds"] == 1200, "Scratch campaign differs from the fixed HOH budget")
+    require(Path(rule["file"]).name == rule["file"] and rule["file"].endswith(".json"),
+            "Scratch campaign ledger path is invalid")
     if budget == DEV01_OFFLINE_DEADLINE_BUDGET:
         old_rule = controller.BUDGETS.get("d01-scratch-memory-20261126")
         old_ids = old_rule.get("runIds") if isinstance(old_rule, dict) else None
@@ -323,9 +325,16 @@ def owner_tmpfs_campaign_binding(hoh_root: Path, campaign: dict, *, fixture: boo
     controller, rule = _issued_campaign_binding(hoh_root, campaign, budget, fixture=fixture)
     prior = [controller.BUDGETS.get(name, {}).get("runIds") for name in
              ("d01-scratch-memory-20261126", DEV01_OFFLINE_DEADLINE_BUDGET)]
+    prior_rules = [controller.BUDGETS.get(name) for name in
+                   ("d01-scratch-memory-20261126", DEV01_OFFLINE_DEADLINE_BUDGET)]
     require(all(isinstance(ids, list) and len(ids) == 2 for ids in prior) and
             all(set(rule["runIds"]).isdisjoint(ids) for ids in prior),
             "Owner tmpfs campaign IDs overlap an earlier campaign")
+    require(all(isinstance(previous, dict) and isinstance(previous.get("file"), str) and
+                rule["file"] != previous["file"] for previous in prior_rules) and
+            all(previous.get("archive") == "4f6aea7a8c108ae19c791e7175c08dacdd785803abdacc18baf45a9106de66e5"
+                for previous in prior_rules) and rule.get("archive") == "4f6aea7a8c108ae19c791e7175c08dacdd785803abdacc18baf45a9106de66e5",
+            "Owner tmpfs campaign must use a separate ledger and the fixed archive")
     require(rule.get("memoryBytes") == 3 * 1024**3 and
             rule.get("workerRevision") == DEV01_OFFLINE_DEADLINE_WORKER_REVISION and
             rule.get("workerSha256") == DEV01_OFFLINE_DEADLINE_WORKER_SHA256,
@@ -683,7 +692,12 @@ def owner_tmpfs_placement(state: Path, *, runtime_root=Path("/run/user"), findmn
     lease_path = Path.home() / ".local/state/storage-guard/leases" / (reservation_id + ".json")
     lease = json.loads(regular_bytes(lease_path, MAX_RESULT_BYTES, "Managed tmpfs lease"))
     project = lease.get("project")
-    require(lease.get("id") == reservation_id and isinstance(project, str) and project == work.parent.parent.name,
+    disk_bytes, memory_bytes, budget_bytes = (lease.get(key) for key in
+                                               ("disk_budget_bytes", "memory_budget_bytes", "budget_bytes"))
+    require(lease.get("id") == reservation_id and isinstance(project, str) and project == work.parent.parent.name and
+            disk_bytes == 2 * 1024**3 and memory_bytes == MAX_OWNER_TMPFS_BYTES and
+            budget_bytes == disk_bytes + memory_bytes and lease.get("ram_limit_bytes") == 3 * 1024**3 and
+            lease.get("swap_limit_bytes") == 0 and lease.get("scope_unit") == "omc-managed-" + reservation_id + ".scope",
             "Managed tmpfs lease project differs")
     raw = os.environ.get("STORAGE_MEMORY_TMPDIR")
     require(isinstance(raw, str) and raw.startswith("/"), "Owner tmpfs was not issued")
@@ -706,7 +720,9 @@ def owner_tmpfs_placement(state: Path, *, runtime_root=Path("/run/user"), findmn
     return {"schema": "omc-feedback-owner-tmpfs-placement/1", "scope": "OWNER_MANAGED_PRIVATE_TMPFS/1",
             "selected_for_timing": False, "directory_sha256": digest(str(tmpdir).encode()),
             "project_sha256": digest(project.encode()), "directory_bytes": os.lstat(tmpdir).st_blocks * 512,
-            "limit_bytes": MAX_OWNER_TMPFS_BYTES, "environment": ["TMPDIR", "TMP", "TEMP"]}
+            "issued_memory_bytes": memory_bytes, "issued_disk_bytes": disk_bytes,
+            "issued_budget_bytes": budget_bytes, "ram_limit_bytes": lease["ram_limit_bytes"],
+            "swap_limit_bytes": lease["swap_limit_bytes"], "environment": ["TMPDIR", "TMP", "TEMP"]}
 
 
 def private_worker_environment(workspace: Path, bindings: dict, *, owner_tmpfs=None) -> dict:
