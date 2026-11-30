@@ -98,9 +98,9 @@ class ScratchFeedbackAdapterTests(unittest.TestCase):
         home = self.root / "home"; lease = home / ".local/state/storage-guard/leases" / (reservation + ".json")
         lease.parent.mkdir(parents=True)
         lease.write_text(json.dumps({"id": reservation, "project": project,
-                                     "disk_budget_bytes": 2 * 1024**3,
+                                     "disk_budget_bytes": 2 * 1024**3 - adapter.MAX_OWNER_TMPFS_BYTES,
                                      "memory_budget_bytes": adapter.MAX_OWNER_TMPFS_BYTES,
-                                     "budget_bytes": 2 * 1024**3 + adapter.MAX_OWNER_TMPFS_BYTES,
+                                     "budget_bytes": 2 * 1024**3,
                                      "ram_limit_bytes": 3 * 1024**3, "swap_limit_bytes": 0,
                                      "scope_unit": "omc-managed-" + reservation + ".scope"}))
         findmnt = lambda _: subprocess.CompletedProcess([], 0, stdout=b'{"filesystems":[{"fstype":"tmpfs","options":"rw,nosuid"}]}')
@@ -113,7 +113,7 @@ class ScratchFeedbackAdapterTests(unittest.TestCase):
         self.assertEqual({env[key] for key in ("TMPDIR", "TMP", "TEMP")}, {str(tmpdir)})
         self.assertEqual(placement["scope"], "OWNER_MANAGED_PRIVATE_TMPFS/1")
         self.assertEqual((placement["issued_memory_bytes"], placement["issued_disk_bytes"]),
-                         (adapter.MAX_OWNER_TMPFS_BYTES, 2 * 1024**3))
+                         (adapter.MAX_OWNER_TMPFS_BYTES, 2 * 1024**3 - adapter.MAX_OWNER_TMPFS_BYTES))
         self.assertFalse(placement["selected_for_timing"])
         self.assertNotIn(str(tmpdir), str(placement))
 

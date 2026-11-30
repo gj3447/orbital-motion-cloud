@@ -695,8 +695,9 @@ def owner_tmpfs_placement(state: Path, *, runtime_root=Path("/run/user"), findmn
     disk_bytes, memory_bytes, budget_bytes = (lease.get(key) for key in
                                                ("disk_budget_bytes", "memory_budget_bytes", "budget_bytes"))
     require(lease.get("id") == reservation_id and isinstance(project, str) and project == work.parent.parent.name and
-            disk_bytes == 2 * 1024**3 and memory_bytes == MAX_OWNER_TMPFS_BYTES and
-            budget_bytes == disk_bytes + memory_bytes and lease.get("ram_limit_bytes") == 3 * 1024**3 and
+            type(disk_bytes) is int and type(memory_bytes) is int and type(budget_bytes) is int and
+            budget_bytes == 2 * 1024**3 and memory_bytes == MAX_OWNER_TMPFS_BYTES and
+            disk_bytes == budget_bytes - memory_bytes and lease.get("ram_limit_bytes") == 3 * 1024**3 and
             lease.get("swap_limit_bytes") == 0 and lease.get("scope_unit") == "omc-managed-" + reservation_id + ".scope",
             "Managed tmpfs lease project differs")
     raw = os.environ.get("STORAGE_MEMORY_TMPDIR")
