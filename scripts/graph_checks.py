@@ -269,8 +269,12 @@ def check_all(root=ROOT):
     content = checked(check_content, root)
     graphs = {path: checked(check_foundations, root) if command is None else check_command(root, command)
               for path, command in CHECKS.items()}
-    failures = [name for name, result in {"inventory": inventory, "content": content, **graphs}.items() if not result["ok"]]
-    return {"ok": not failures, "errors": failures, "inventory": inventory, "content": content, "graphs": graphs,
+    from scripts.constitution_check import check_constitution
+    constitution = check_constitution(root)
+    failures = [name for name, result in {"inventory": inventory, "content": content, "constitution": constitution,
+                                          **graphs}.items() if not result["ok"]]
+    return {"ok": not failures, "errors": failures, "inventory": inventory, "content": content,
+            "constitution": constitution, "graphs": graphs,
             "scope": "CURRENT_OMC_GRAPHS_AND_LOCAL_CONTENT; no live store writes, fleet audit or upstream identity revalidation"}
 
 

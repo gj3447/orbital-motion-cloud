@@ -1,10 +1,11 @@
 # 입체운행구름 운영 헌법
 
-v1.1 · 2026-11-10 · 적용 범위: 이 OMC 저장소의 설계·구현·운영 판단.
+v1.2 · 2026-11-22 · 적용 범위: 이 OMC 저장소의 설계·구현·운영 판단.
 사용자의 [헌법 작성 요청과 권한 구분 원문](../records/2026-10-26/omc-authority-operating-model/README.md#user-source)을 바탕으로 Codex가 작성했다.
 직접 발화는 `USER_PRIMARY`, 아래 조문과 역할별 운영 해석은 `SECONDARY_AI`다.
 다른 소유자의 규칙이나 사도 정체성을 새로 제정하지 않는다.
 v1.1은 [물리 자원·기기 신뢰도·MHC에 관한 사용자 지시](../records/2026-11-10/physical-resource-mhc/README.md#user-source)를 제3조·제6조에 반영한다.
+v1.2는 [METAHUMO 공개 P2P와 DW 전용 영역에 관한 사용자 원문](../records/2026-11-22/metahumo-public-p2p-dw-private/user-verbatim.txt)을 제1조에 반영한다. 조문은 커밋 `7fde3c2`에서 바뀌었고 판본 표기는 2026-12-01에 맞췄다.
 
 ## 전문
 

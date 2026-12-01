@@ -327,8 +327,8 @@
       "artifactKind": "CODE",
       "storedBy": "omc:architecture:owner:the_great_flow",
       "path": "scripts/research_workflow.py",
-      "sha256": "5b77bebe9b8666b96e742cff4935018169efbc4ab5753071546b29d75402b109",
-      "bytes": 48357
+      "sha256": "06b0c6a7b8bfd6b306b86baa2857710b46f057000e4ef9549d1b3c1aa2d31bbe",
+      "bytes": 48629
     },
     {
       "id": "omc:architecture:source:tools",
@@ -2304,8 +2304,8 @@
       "artifactKind": "AI_DOCUMENT",
       "storedBy": "omc:architecture:owner:omc",
       "path": "docs/OMC_CONSTITUTION.md",
-      "sha256": "568ef0b43f3542bb429e86be0c60b7d5f8bb72fe06fd4e45a0b4f301cbaea87b",
-      "bytes": 8685
+      "sha256": "d2e2866e45669c7bf18a5e713d142de29f757f363ffaf7fbd2dbd81d69fc9775",
+      "bytes": 8950
     },
     {
       "id": "omc:architecture:source:os-distributed-contract",
