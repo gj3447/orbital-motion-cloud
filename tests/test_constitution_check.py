@@ -26,6 +26,12 @@ class ConstitutionCheckTests(unittest.TestCase):
                 path.parent.mkdir(parents=True, exist_ok=True)
                 shutil.copy((ROOT / "docs" / target.partition("#")[0]).resolve(), path)
 
+        model = (ROOT / check.OPERATING_MODEL).read_text(encoding="utf-8")
+        self.guard_paths = sorted({path for path, _, _ in check.GUARD.findall(model)})
+        for name in self.guard_paths:
+            (self.root / name).parent.mkdir(parents=True, exist_ok=True)
+            shutil.copy(ROOT / name, self.root / name)
+
     def edit(self, name, old, new):
         path = self.root / name
         text = path.read_text(encoding="utf-8")
@@ -72,6 +78,34 @@ class ConstitutionCheckTests(unittest.TestCase):
         self.assertIn(expected, self.errors())
         (self.root / check.ROUTES).unlink()
         self.assertIn(expected, self.errors())
+
+    def test_named_guard_must_be_an_existing_test_method(self):
+        result = check.check_constitution(ROOT)
+        self.assertEqual(sorted(result["guard_tests"]), [str(n) for n in range(1, 9)])
+        self.assertTrue(self.guard_paths)
+        self.edit(check.OPERATING_MODEL, "ClusterArchiveTests.test_same_id_replays", "ClusterArchiveTests.test_renamed")
+        self.assertTrue(any(e.startswith("Article 4 guard not found") for e in self.errors()))
+        self.edit(check.OPERATING_MODEL, "ClusterArchiveTests.test_renamed", "MissingClass.test_same_id_replays")
+        self.assertTrue(any(e.startswith("Article 4 guard not found") for e in self.errors()))
+
+    def test_article_without_tests_must_say_unenforced(self):
+        path = self.root / check.OPERATING_MODEL
+        lines = path.read_text(encoding="utf-8").splitlines(keepends=True)
+        index = next(i for i, line in enumerate(lines) if line.startswith("- 6조: "))
+        original = lines[index]
+        for body, error in (("- 6조: UNENFORCED — 정산 결정 전\n", None),
+                            ("- 6조: 검사 없음\n", "Article 6 must list tests or UNENFORCED"),
+                            (original.rstrip("\n") + " UNENFORCED\n", "Article 6 must list tests or UNENFORCED"),
+                            ("", "Article guard lines [1, 2, 3, 4, 5, 7, 8] differ")):
+            lines[index] = body
+            path.write_text("".join(lines), encoding="utf-8")
+            result = check.check_constitution(self.root)
+            with self.subTest(body=body[:24]):
+                if error is None:
+                    self.assertEqual(result["errors"], [])
+                    self.assertEqual(result["unenforced_articles"], [6])
+                else:
+                    self.assertTrue(any(e.startswith(error) for e in result["errors"]), result["errors"])
 
     def test_unreadable_constitution_fails_the_aggregate_check(self):
         (self.root / check.CONSTITUTION).unlink()

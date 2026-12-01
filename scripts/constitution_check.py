@@ -3,6 +3,7 @@
 It verifies the document's own structure and the paths that lead an agent to
 it. It does not judge whether any work complied with an article.
 """
+import ast
 import json
 from pathlib import Path
 import re
@@ -15,11 +16,45 @@ MAP_HEADING = "헌법을 다음 작업에서 읽는 연결"
 HEADER = re.compile(r"^v(\d+)\.(\d+) · (\d{4}-\d{2}-\d{2}) · ", re.M)
 ARTICLE = re.compile(r'^<a id="([a-z0-9-]+)"></a>\n## 제(\d+)조 ', re.M)
 LINK = re.compile(r"\]\(([^)\s]+)\)")
+GUARD_LINE = re.compile(r"^- (\d+)조: (.+)$", re.M)
+GUARD = re.compile(r"`(tests/[A-Za-z0-9_./-]+\.py)::([A-Za-z_]\w*)\.(test_\w+)`")
+UNENFORCED = "UNENFORCED"
 RECORD_DATE = re.compile(r"records/(\d{4}-\d{2}-\d{2})/")
 
 
 def links(text):
     return [target for target in LINK.findall(text) if "://" not in target]
+
+
+def test_exists(root, path, cls, method):
+    """True only when that unittest method is defined in that class."""
+    try:
+        tree = ast.parse((root / path).read_bytes())
+    except (OSError, SyntaxError, ValueError):
+        return False
+    return any(isinstance(node, ast.ClassDef) and node.name == cls and
+               any(isinstance(item, ast.FunctionDef) and item.name == method for item in node.body)
+               for node in tree.body)
+
+
+def check_guards(root, section, numbers):
+    """Each article names existing tests of one of its invariants, or says UNENFORCED."""
+    problems, guards = [], {}
+    for number, body in GUARD_LINE.findall(section):
+        number = int(number)
+        if number in guards:
+            problems.append(f"Article {number} guard line repeated")
+            continue
+        found = GUARD.findall(body)
+        if bool(found) == (UNENFORCED in body):
+            problems.append(f"Article {number} must list tests or {UNENFORCED}, not both or neither")
+        for path, cls, method in found:
+            if not test_exists(root, path, cls, method):
+                problems.append(f"Article {number} guard not found: {path}::{cls}.{method}")
+        guards[number] = len(found)
+    if sorted(guards) != numbers:
+        problems.append(f"Article guard lines {sorted(guards)} differ from constitution articles {numbers}")
+    return problems, guards
 
 
 def check_constitution(root):
@@ -68,6 +103,8 @@ def check_constitution(root):
     rows = sorted(int(n) for n in re.findall(r"^\| (\d+) ", section.group(1), re.M)) if section else []
     if rows != numbers:
         problems.append(f"{OPERATING_MODEL} article map rows {rows} differ from constitution articles {numbers}")
+    guard_problems, guards = check_guards(root, section.group(1) if section else "", numbers)
+    problems += guard_problems
     anchors = {anchor for _, anchor in articles}
     for target in links(model):
         name, _, anchor = target.partition("#")
@@ -88,4 +125,7 @@ def check_constitution(root):
 
     return {"ok": not problems, "version": header.group(0).split(" · ")[0] if header else None,
             "articles": len(articles), "links": len(targets), "errors": problems,
-            "scope": "DOCUMENT_STRUCTURE_AND_READ_PATHS; not compliance of any work with an article"}
+            "guard_tests": {str(n): guards[n] for n in sorted(guards)},
+            "unenforced_articles": [n for n in sorted(guards) if not guards[n]],
+            "scope": "DOCUMENT_STRUCTURE_READ_PATHS_AND_NAMED_TESTS_EXIST; the check does not run those tests "
+                     "and does not judge compliance of any work with an article"}
