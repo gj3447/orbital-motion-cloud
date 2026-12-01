@@ -1,0 +1,69 @@
+{
+  "schema_version": "symposium-kg-bundle/v1",
+  "bundle_uid": "bundle:omc-constitution-location:2026-12-01:v1",
+  "title": "입운구 헌법의 저장 위치 조회 연결",
+  "defaults": {
+    "ontology_plane": "GOVERNANCE",
+    "ontology_domain": "OPERATIONS",
+    "ontology_sensitivity": "NORMAL",
+    "record_lifecycle": "ACTIVE",
+    "epistemic_state": "PENDING",
+    "review_required": true
+  },
+  "trigger": {
+    "user_utterance_verbatim": "그 복제하지 않는다가 너무 그 복제되서 용량 많이 차지안하고 그 최적화 한다는거 같은데 ㅇㅇ",
+    "utterance_date": "2026-12-01",
+    "tool": "Claude Code"
+  },
+  "evidence": [
+    "https://github.com/gj3447/orbital-motion-cloud/blob/3522c13be0895a6a67556404994af5217db11aca/docs/OMC_CONSTITUTION.md#sha256=d2e2866e45669c7bf18a5e713d142de29f757f363ffaf7fbd2dbd81d69fc9775"
+  ],
+  "anchors": [
+    "github:repo:1403344489"
+  ],
+  "nodes": [
+    {
+      "uid": "sym:Artifact:omc-constitution-location-2026-12-01",
+      "labels": [
+        "Artifact"
+      ],
+      "properties": {
+        "name": "입운구 헌법 위치",
+        "title": "입체운행구름 운영 헌법 v1.2의 저장 위치",
+        "aliases": [
+          "입운구 헌법",
+          "OMC 헌법",
+          "OMC 운영 헌법",
+          "입체운행구름 운영 헌법",
+          "입체운행구름 헌법",
+          "OMC constitution"
+        ],
+        "ontology_kind": "ARTIFACT",
+        "authority_class": "SOURCE_DECLARED",
+        "canonical_scope": "PENDING_OR_PRELIMINARY",
+        "source_ref": "https://github.com/gj3447/orbital-motion-cloud/blob/3522c13be0895a6a67556404994af5217db11aca/docs/OMC_CONSTITUTION.md",
+        "source_artifact": "/home/lagyeongjun/CD/orbital_motion_cloud/docs/OMC_CONSTITUTION.md",
+        "source_revision": "3522c13be0895a6a67556404994af5217db11aca",
+        "source_sha256": "d2e2866e45669c7bf18a5e713d142de29f757f363ffaf7fbd2dbd81d69fc9775",
+        "source_artifact_sha256": "d2e2866e45669c7bf18a5e713d142de29f757f363ffaf7fbd2dbd81d69fc9775",
+        "actor": "Claude Code",
+        "recorded_at": "2026-12-01T09:23:55.359679+00:00",
+        "content_authority": "SECONDARY_AI",
+        "description": "조회 안내: 입운구(입체운행구름, OMC)의 운영 헌법은 저장소 github:repo:1403344489의 docs/OMC_CONSTITUTION.md에 있다. 작업 사본: /home/lagyeongjun/CD/orbital_motion_cloud. 이 기록은 위치만 가리키며 조문과 사용자 원문을 복제하지 않는다. 고정한 판은 v1.2(전문과 제1~8조)이고, 현재 조문은 저장소 main의 같은 경로에서 읽는다. 조문은 SECONDARY_AI가 작성했고 사용자 원문은 저장소 records/에 따로 있다. 헌법의 채택 범위·준수·효과는 이 기록이 주장하지 않는다. 인역강 헌법(github:repo:1403344274의 CONSTITUTION.md)과 다른 문서다."
+      }
+    }
+  ],
+  "relations": [
+    {
+      "from_uid": "sym:Artifact:omc-constitution-location-2026-12-01",
+      "type": "REFERENCES",
+      "to_uid": "github:repo:1403344489",
+      "authority_class": "SOURCE_DECLARED",
+      "status": "ACTIVE",
+      "properties": {
+        "role": "stored-in-repository",
+        "source_ref": "https://github.com/gj3447/orbital-motion-cloud/blob/3522c13be0895a6a67556404994af5217db11aca/docs/OMC_CONSTITUTION.md"
+      }
+    }
+  ]
+}
