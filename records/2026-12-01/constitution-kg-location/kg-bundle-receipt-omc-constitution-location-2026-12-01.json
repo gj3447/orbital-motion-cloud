@@ -1,0 +1,17 @@
+{
+  "bundle_uid": "bundle:omc-constitution-location:2026-12-01:v1",
+  "source_sha256": "299ddf74a1f719ec414bd81d69493527c2fac10329a45534b6a5ce19965d303f",
+  "created_nodes": 1,
+  "updated_nodes": 0,
+  "relations": 1,
+  "nodes_before": 153091,
+  "nodes_after": 153092,
+  "nodes_final": 153093,
+  "receipt_node_created": true,
+  "rels_before": 747274,
+  "rels_after": 747275,
+  "registry_frozen_at": "2026-08-03T03:29:04.706000000+00:00",
+  "applied_at": "2026-12-01T09:52:18.893849+00:00",
+  "receipt_uid": "sym:KG_INFRA:bundle-omc-constitution-location-2026-12-01-v1-run",
+  "status": "APPLIED"
+}
