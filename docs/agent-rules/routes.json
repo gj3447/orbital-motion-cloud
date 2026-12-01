@@ -1,0 +1,32 @@
+{
+  "schema": "cd-instructions/v1",
+  "owner": "orbital_motion_cloud",
+  "nodes": [
+    {
+      "id": "owner:constitution",
+      "type": "Source",
+      "path": "docs/OMC_CONSTITUTION.md",
+      "section": "@body",
+      "content_role": "owner-instruction"
+    },
+    {
+      "id": "owner:graph-verification",
+      "type": "Source",
+      "path": "docs/agent-rules/OWNER.md",
+      "section": "그래프-변경과-검증/@intro",
+      "content_role": "owner-instruction"
+    }
+  ],
+  "edges": [
+    {
+      "from": "task:base",
+      "type": "REQUIRES",
+      "to": "owner:constitution"
+    },
+    {
+      "from": "task:graph",
+      "type": "REQUIRES",
+      "to": "owner:graph-verification"
+    }
+  ]
+}

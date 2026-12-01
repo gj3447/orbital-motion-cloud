@@ -8,7 +8,7 @@ from scripts import constitution_check as check
 from scripts import graph_checks
 
 ROOT = Path(__file__).resolve().parents[1]
-FILES = (check.CONSTITUTION, check.ENTRY, check.OPERATING_MODEL)
+FILES = (check.CONSTITUTION, check.ENTRY, check.OPERATING_MODEL, check.ROUTES)
 
 
 class ConstitutionCheckTests(unittest.TestCase):
@@ -61,6 +61,17 @@ class ConstitutionCheckTests(unittest.TestCase):
         self.assertTrue(any("article map rows [1, 2, 3, 4, 5, 6, 7]" in e for e in self.errors()))
         self.edit(check.CONSTITUTION, '<a id="revision"></a>\n', "")
         self.assertIn("Constitution article without an anchor", self.errors())
+
+    def test_route_graph_must_select_the_whole_constitution_for_every_task(self):
+        expected = "docs/agent-rules/routes.json does not require docs/OMC_CONSTITUTION.md for task:base"
+        self.edit(check.ROUTES, '"from": "task:base"', '"from": "task:docs"')
+        self.assertIn(expected, self.errors())
+        self.edit(check.ROUTES, '"from": "task:docs"', '"from": "task:base"')
+        self.assertEqual(self.errors(), [])
+        self.edit(check.ROUTES, '"section": "@body"', '"section": "전문/@intro"')
+        self.assertIn(expected, self.errors())
+        (self.root / check.ROUTES).unlink()
+        self.assertIn(expected, self.errors())
 
     def test_unreadable_constitution_fails_the_aggregate_check(self):
         (self.root / check.CONSTITUTION).unlink()

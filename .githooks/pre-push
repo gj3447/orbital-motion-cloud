@@ -1,0 +1,56 @@
+#!/bin/sh
+set -eu
+
+root=$(git rev-parse --show-toplevel)
+# Let Git commands in sibling checkouts and the validation worktree discover
+# their own repositories, even if Git exports local variables to this hook.
+unset $(git rev-parse --local-env-vars)
+
+check_revision() (
+    revision=$1
+    checkout=$(mktemp -d "${root%/*}/.omc-graph-check.XXXXXX")
+    cleanup() {
+        git -C "$root" worktree remove --force "$checkout" ||
+            rmdir "$checkout"
+    }
+    trap cleanup EXIT
+    trap 'exit 1' HUP INT TERM
+
+    git -C "$root" worktree add --quiet --detach "$checkout" "$revision"
+    # Only the source caches consumed by the validators are needed. All normal
+    # sources, manifests, scripts and graph files come from the pushed commit.
+    for cache in \
+        .local/agent-cloud-research/sources \
+        .local/memory-plan/sources \
+        .local/opensource-validation \
+        .local/p2p-hswm/sources \
+        .local/p2p-research/papers \
+        .local/philosophy-sources \
+        .local/rebalance-research/papers \
+        records/2026-10-10/post-client-server-kubernetes/upstream
+    do
+        [ -d "$root/$cache" ] || continue
+        target="$checkout/$cache"
+        mkdir -p "${target%/*}"
+        cp -RP "$root/$cache" "$target"
+    done
+
+    cd "$checkout"
+    printf 'OMC graph check for %s\n' "$revision" >&2
+    if ! PYTHONDONTWRITEBYTECODE=1 python3 cli.py check > "$checkout/check-result.json"; then
+        cat "$checkout/check-result.json" >&2
+        exit 1
+    fi
+    printf 'OMC graph check passed for %s\n' "$revision" >&2
+)
+
+checked=''
+while read -r local_ref local_oid remote_ref remote_oid; do
+    [ "$local_ref" != '(delete)' ] || continue
+    revision=$(git -C "$root" rev-parse --verify "${local_oid}^{commit}")
+    case " $checked " in
+        *" $revision "*) continue ;;
+    esac
+    check_revision "$revision"
+    checked="$checked $revision"
+done

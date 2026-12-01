@@ -3,12 +3,14 @@
 It verifies the document's own structure and the paths that lead an agent to
 it. It does not judge whether any work complied with an article.
 """
+import json
 from pathlib import Path
 import re
 
 CONSTITUTION = "docs/OMC_CONSTITUTION.md"
 ENTRY = "AGENTS.md"
 OPERATING_MODEL = "docs/OMC_OPERATING_MODEL.md"
+ROUTES = "docs/agent-rules/routes.json"
 MAP_HEADING = "헌법을 다음 작업에서 읽는 연결"
 HEADER = re.compile(r"^v(\d+)\.(\d+) · (\d{4}-\d{2}-\d{2}) · ", re.M)
 ARTICLE = re.compile(r'^<a id="([a-z0-9-]+)"></a>\n## 제(\d+)조 ', re.M)
@@ -71,6 +73,18 @@ def check_constitution(root):
         name, _, anchor = target.partition("#")
         if name == "OMC_CONSTITUTION.md" and anchor and anchor not in anchors:
             problems.append(f"{OPERATING_MODEL} links missing constitution anchor: {anchor}")
+
+    # Every routed task selects the whole constitution, not only the AGENTS.md link.
+    try:
+        routes = json.loads((root / ROUTES).read_bytes())
+        whole = {node["id"] for node in routes["nodes"] if node.get("type") == "Source"
+                 and node.get("path") == CONSTITUTION and node.get("section", "@body") == "@body"}
+        routed = any(edge.get("from") == "task:base" and edge.get("type") == "REQUIRES" and edge.get("to") in whole
+                     for edge in routes["edges"])
+    except (OSError, ValueError, TypeError, KeyError, AttributeError):
+        routed = False
+    if not routed:
+        problems.append(f"{ROUTES} does not require {CONSTITUTION} for task:base")
 
     return {"ok": not problems, "version": header.group(0).split(" · ")[0] if header else None,
             "articles": len(articles), "links": len(targets), "errors": problems,
