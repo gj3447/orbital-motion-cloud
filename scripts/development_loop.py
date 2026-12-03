@@ -8,6 +8,7 @@ from datetime import datetime, timezone
 from . import development_plan as plan
 
 SCHEMA = "omc-development-loop/1"
+FINGERPRINT_VERSION = 2
 POLL_SECONDS = 30
 UNCHANGED_LIMIT = 3
 MAX_WAIT_SECONDS = 3600
@@ -28,13 +29,16 @@ def read_probe(check_id):
     if check_id == "wsl-retained-2g":
         from .development_capacity_probe import observe
         return observe()
+    if check_id == "wsl-w08-rollout":
+        from .development_capacity_probe import observe_original
+        return observe_original()
     if check_id == "eval-wsl-3g":
         from .development_probe import evaluate
         return evaluate(check_id)
     raise ValueError("Unknown development probe")
 
 
-def signal(observation):
+def signal(observation, *, include_retained_capacity=True):
     """Compare the decision and its bindings, ignoring sample clocks and incidental Git commits."""
     evidence = observation.get("evidence", {})
     routes = [(r["node"], r.get("host_uid"), r.get("physical_host_uid"), r.get("execution_binding_sha256"),
@@ -47,15 +51,26 @@ def signal(observation):
         return (observation["check"], observation["status"], observation["reason"],
                 evidence.get("project"), evidence.get("runner_sha256"), evidence.get("ram_bytes"))
     if observation["check"] == "wsl-retained-2g":
+        binding = (observation["check"], observation["status"], observation["reason"],
+                   evidence.get("execution_binding_sha256"), evidence.get("input_sha256"))
+        if not include_retained_capacity:
+            return binding
+        storage = evidence.get("retained_storage", {})
+        return (*binding, tuple(storage.get(field) for field in ("retained_bytes", "retained_limit_bytes",
+                                                                 "reserved_disk_bytes", "requested_disk_bytes")))
+    if observation["check"] == "wsl-w08-rollout":
         return (observation["check"], observation["status"], observation["reason"],
-                evidence.get("execution_binding_sha256"), evidence.get("input_sha256"))
+                tuple(evidence.get(field) for field in ("execution_binding_sha256", "current_binding_sha256",
+                    "record_status", "next_action", "route_status", "admission_preview", "route_reason")))
     return (observation["check"], observation["status"], observation["reason"],
             observation.get("main", {}).get("sha256"), observation.get("candidate", {}).get("sha256"),
             evidence.get("program_sha256"), routes)
 
 
 def fingerprint(report):
-    signals = {uid: signal(obs) for uid, obs in report["observations"].items()}
+    include_capacity = report.get("fingerprintVersion", 1) == FINGERPRINT_VERSION
+    signals = {uid: signal(obs, include_retained_capacity=include_capacity)
+               for uid, obs in report["observations"].items()}
     return digest([report["workItems"], report["steps"], report["repositoryHandoffs"],
                    report["verifiedPrerequisites"], report["sources"], signals])
 
@@ -168,6 +183,7 @@ def assess(model, name=None, *, probe=False, reader=read_probe, root=plan.ROOT):
     }
     # A refreshed timestamp or drifting free memory must not wake the same blocked step.
     # When a signal matches, the full evidence is available for review in this report.
+    result["fingerprintVersion"] = FINGERPRINT_VERSION
     result["stateFingerprint"] = fingerprint(result)
     return result
 
@@ -182,11 +198,17 @@ def previous_cursor(path):
     plan.require(isinstance(previous, dict) and previous.get("schema") == SCHEMA and
                  isinstance(previous.get("stateFingerprint"), str) and
                  re.fullmatch(r"[0-9a-f]{64}", previous["stateFingerprint"]), "Invalid prior loop report")
+    version = previous.get("fingerprintVersion", 1)
+    plan.require(type(version) is int and version in (1, FINGERPRINT_VERSION),
+                 "Invalid prior loop report fingerprint version")
     try:
         verified = fingerprint(previous) == previous["stateFingerprint"]
     except (AttributeError, KeyError, TypeError) as error:
         raise ValueError("Invalid prior loop report structure") from error
     plan.require(verified, "Prior loop report fingerprint differs")
+    if version == 1:
+        previous["fingerprintVersion"] = FINGERPRINT_VERSION
+        previous["stateFingerprint"] = fingerprint(previous)
     return previous
 
 

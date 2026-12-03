@@ -1,5 +1,6 @@
 import copy
 import unittest
+from unittest.mock import patch
 
 
 class DevelopmentCapacityProbeTests(unittest.TestCase):
@@ -192,6 +193,36 @@ class DevelopmentCapacityProbeTests(unittest.TestCase):
             result = self.classify(value, catalog)
             self.assertEqual(result["status"], "UNKNOWN")
             self.assertIn("reason", result)
+
+    def test_w08_uses_only_original_preflight_and_exact_input(self):
+        catalog = self.catalog()
+        ready = self.plan(catalog)
+        waiting = self.plan(catalog, status="WAITING", eligible=False, retained="BLOCKED")
+        waiting["candidates"][0]["reason"] = "Cluster owner changed: policy_sha256"
+        review = {
+            "status": "REVIEWED", "runtimeEffects": False, "nextAction": "PRESERVE_ORIGINAL_ROUTE_OR_OBTAIN_OWNER_REPLAN",
+            "input": {"status": "MATCH", "sha256": self.probe.FIXED_INPUT_SHA256},
+            "originalCatalog": {"binding": {"requestMatches": True, "executionBindingSha256": "original"}},
+            "currentCatalog": {"binding": {"requestMatches": False, "executionBindingSha256": "current"}},
+            "record": {"status": "WAITING"},
+            "preflight": {"original": {"status": "READ", "plan": waiting},
+                          "current": {"status": "READ", "plan": ready}},
+        }
+        with patch.object(self.launch, "load", return_value=catalog), \
+                patch.object(self.probe.versioned_rollout, "review", return_value=review) as read, \
+                patch.object(self.probe.time, "time", return_value=101.0) as clock:
+            result = self.probe.observe_original()
+            self.assertTrue(read.call_args.kwargs["probe_owner"])
+            self.assertEqual(result["status"], "WAITING")
+            self.assertEqual(result["evidence"]["route_reason"], waiting["candidates"][0]["reason"])
+            review["preflight"]["original"]["plan"] = ready
+            result = self.probe.observe_original()
+            self.assertEqual(result["status"], "MATCH")
+            self.assertEqual(result["evidence"]["valid_until_epoch"], 130.0)
+            clock.return_value = 131.0
+            self.assertEqual(self.probe.observe_original()["reason"], "W08_ORIGINAL_PREVIEW_EXPIRED")
+            review["input"]["sha256"] = "changed"
+            self.assertEqual(self.probe.observe_original()["status"], "UNKNOWN")
 
 
 if __name__ == "__main__":

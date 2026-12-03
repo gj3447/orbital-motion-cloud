@@ -356,7 +356,7 @@ dp:DevelopmentResumeProbeShape a sh:NodeShape ;
  sh:class dp:ResolutionStep ;
  sh:property [ sh:path dp:stepKind ; sh:hasValue "TECHNICAL" ] ;
  sh:property [ sh:path dp:resumeProbe ; sh:minCount 1 ; sh:maxCount 1 ;
-               sh:in ( "eval-wsl-3g" "hoh-deadline-worker" "wsl-retained-2g" "dev01-storage-canary-admission" ) ] ;
+               sh:in ( "eval-wsl-3g" "hoh-deadline-worker" "wsl-retained-2g" "wsl-w08-rollout" "dev01-storage-canary-admission" ) ] ;
  sh:sparql [
   sh:prefixes dp:DiagnosisPrefixes ;
   sh:message "Resume probe must use one allowed resolution-step and probe pair." ;
@@ -365,6 +365,7 @@ dp:DevelopmentResumeProbeShape a sh:NodeShape ;
    FILTER(!($this = <urn:omc:development-plan:resolution-step:d01-d05-paired-accounting-readiness> && ?probe = "dev01-storage-canary-admission" && ?owner = <urn:omc:memory-plan:owner:omc>) &&
           !($this = <urn:omc:development-plan:resolution-step:d01-d05-stage-cap-correction> && ?probe = "hoh-deadline-worker" && ?owner = <urn:omc:memory-plan:owner:hoh>) &&
           !($this = <urn:omc:development-plan:resolution-step:d02-fresh-capacity-readback> && ?probe = "wsl-retained-2g" && ?owner = <urn:omc:memory-plan:owner:omc>) &&
+          !($this = <urn:omc:development-plan:resolution-step:d02-parallel-closeout> && ?probe = "wsl-w08-rollout" && ?owner = <urn:omc:memory-plan:owner:omc>) &&
           !($this = <urn:omc:development-plan:resolution-step:d05-eval-ready> && ?probe = "eval-wsl-3g" && ?owner = <urn:omc:memory-plan:owner:omc>))
   }""" ] .
 

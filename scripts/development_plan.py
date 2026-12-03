@@ -63,6 +63,7 @@ RESOLUTION_KINDS = {"TECHNICAL","USER_DECISION"}
 RESUME_PROBES = {
  NS+"resolution-step:d01-d05-paired-accounting-readiness": ("dev01-storage-canary-admission", "urn:omc:memory-plan:owner:omc"),
  NS+"resolution-step:d02-fresh-capacity-readback": ("wsl-retained-2g", "urn:omc:memory-plan:owner:omc"),
+ NS+"resolution-step:d02-parallel-closeout": ("wsl-w08-rollout", "urn:omc:memory-plan:owner:omc"),
  NS+"resolution-step:d05-eval-ready": ("eval-wsl-3g", "urn:omc:memory-plan:owner:omc"),
  NS+"resolution-step:d01-d05-stage-cap-correction": ("hoh-deadline-worker", "urn:omc:memory-plan:owner:hoh"),
 }

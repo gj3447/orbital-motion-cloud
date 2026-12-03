@@ -6,6 +6,7 @@ import sys
 import time
 
 from . import cluster_owner, program_launch as launch
+from . import versioned_rollout
 
 PROGRAM = "hoh-feedback-browser"
 NODE = "windows-metahumo-wsl"
@@ -105,7 +106,8 @@ def observe():
         expected = input_digest()
         launch.require(expected == FIXED_INPUT_SHA256, "Fixed HOH input unavailable")
         started = time.monotonic()
-        result = subprocess.run([sys.executable, "-B", str(launch.ROOT / "cli.py"), "launch", "plan", PROGRAM,
+        result = subprocess.run([sys.executable, "-B", str(launch.ROOT / "cli.py"), "launch",
+                                 "--catalog", str(launch.DEFAULT), "plan", PROGRAM,
                                  "--on", NODE, "--memory", "3G", "--input", str(input_path)],
                                 cwd=launch.ROOT, capture_output=True, timeout=45)
         launch.require(len(result.stdout) <= 1024**2 and input_digest() == expected, "Capacity plan input changed")
@@ -114,3 +116,54 @@ def observe():
         return classify(plan, catalog, expected, now=time.time(), elapsed=time.monotonic() - started)
     except (OSError, KeyError, ValueError, TypeError, subprocess.SubprocessError) as error:
         return {**_result("UNKNOWN", "CAPACITY_PLAN_UNAVAILABLE"), "detail": str(error)[:200]}
+
+
+def observe_original(catalog_path=None):
+    """Review only the fixed W08 request; its result cannot close other old requests."""
+    try:
+        catalog_path = launch.DEFAULT if catalog_path is None else catalog_path
+        catalog = launch.validate(launch.load(catalog_path))
+        review = versioned_rollout.review(catalog, catalog_path.absolute().parent / "runs",
+                                          PROGRAM, REFERENCE_RUN, NODE, probe_owner=True)
+        require = launch.require
+        require(review["status"] == "REVIEWED" and review["runtimeEffects"] is False and
+                review["input"]["status"] == "MATCH" and review["input"]["sha256"] == FIXED_INPUT_SHA256,
+                "Original W08 input or review unavailable")
+        original = review["originalCatalog"]["binding"]
+        require(original["requestMatches"] is True, "Original W08 binding unavailable")
+        evidence = {
+            "run_id": REFERENCE_RUN,
+            "input_sha256": FIXED_INPUT_SHA256,
+            "execution_binding_sha256": original["executionBindingSha256"],
+            "current_binding_sha256": review["currentCatalog"]["binding"].get("executionBindingSha256"),
+            "record_status": review["record"]["status"],
+            "next_action": review["nextAction"],
+        }
+        if review["nextAction"] == "TERMINAL_READ_ONLY":
+            return _result("WAITING", "W08_TERMINAL_OWNER_VERIFICATION_REQUIRED", evidence)
+        if review["nextAction"] == "RECONCILE_SAME_ID_REQUIRED":
+            return _result("WAITING", "W08_SAME_ID_RECONCILIATION_REQUIRED", evidence)
+        preflight = review["preflight"]["original"]
+        require(preflight["status"] == "READ", "Original owner preflight unavailable")
+        plan = preflight["plan"]
+        row, = plan["candidates"]
+        require(row["node"] == NODE and plan["reservation_created"] is False, "Original owner scope changed")
+        preview = plan["admission_preview"]["status"]
+        evidence.update(route_status=plan["status"], admission_preview=preview, route_reason=row.get("reason"))
+        if plan["status"] != "READY" or preview != "PREVIEW_FITS":
+            return _result("WAITING", "W08_ORIGINAL_ADMISSION_UNCONFIRMED", evidence)
+        require(plan["selected"] == NODE and row["eligible"] is True, "Original owner route differs")
+        observation = row["observation"]
+        storage = observation["retained_storage"]
+        age = storage["observation_age_seconds"]
+        require(storage["status"] == "FITS" and storage["requested_disk_bytes"] == DISK_BYTES and
+                observation["reservation"] is False and _duration(age) and _duration(observation["at"]) and
+                type(observation["ttl"]) is int and 1 <= observation["ttl"] <= 30,
+                "Original owner capacity evidence differs or has no usable clock")
+        deadline = observation["at"] + min(
+            observation["ttl"], cluster_owner.RETAINED_STORAGE_OBSERVATION_TTL_SECONDS - age)
+        if not observation["at"] <= time.time() <= deadline:
+            return _result("WAITING", "W08_ORIGINAL_PREVIEW_EXPIRED", evidence)
+        return _result("MATCH", "W08_ORIGINAL_PREVIEW_FITS", {**evidence, "valid_until_epoch": deadline})
+    except (OSError, KeyError, ValueError, TypeError, AttributeError, subprocess.SubprocessError) as error:
+        return {**_result("UNKNOWN", "W08_ORIGINAL_REVIEW_UNAVAILABLE"), "detail": str(error)[:200]}

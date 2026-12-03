@@ -60,10 +60,14 @@ class DevelopmentLoopTests(unittest.TestCase):
     def test_wsl_fit_reopens_capacity_review_without_approving_cleanup_or_replanning(self):
         step = self.step + "d02-fresh-capacity-readback"
         def observe(status, reason):
-            read = Mock(return_value={"status": status, "reason": reason,
-                                      "evidence": {"execution_binding_sha256": "same"}})
+            def probe(name):
+                if name == "wsl-w08-rollout":
+                    return {"status": "WAITING", "reason": "W08_ORIGINAL_ADMISSION_UNCONFIRMED"}
+                return {"status": status, "reason": reason, "evidence": {"execution_binding_sha256": "same"}}
+            read = Mock(side_effect=probe)
             report = loop.assess(self.model, "d02", probe=True, reader=read)
-            read.assert_called_once_with("wsl-retained-2g")
+            self.assertCountEqual([call.args[0] for call in read.call_args_list],
+                                  ["wsl-retained-2g", "wsl-w08-rollout"])
             return report
         before = observe("WAITING", "NEEDS_OWNER_MEASUREMENT")
         after = observe("MATCH", "FITS")
@@ -74,6 +78,45 @@ class DevelopmentLoopTests(unittest.TestCase):
         self.assertIn(self.step + "d02-retained-cleanup-scope", result["groups"]["WAITING_USER"])
         self.assertIn(self.step + "d02-replan-owner-decision", result["groups"]["WAITING_OWNER"])
         self.assertEqual(result["workloadsSubmitted"], 0)
+
+    def test_w08_review_cannot_close_other_old_requests(self):
+        step = self.step + "d02-parallel-closeout"
+        def probe(name):
+            if name == "wsl-w08-rollout":
+                return {"status": "MATCH", "reason": "W08_ORIGINAL_PREVIEW_FITS"}
+            return {"status": "WAITING", "reason": "NEEDS_OWNER_MEASUREMENT"}
+        result = loop.assess(self.model, "d02", probe=True, reader=probe)
+        self.assertEqual(result["reviewSteps"], [step])
+        self.assertIn(step, result["groups"]["WAITING_OWNER"])
+        self.assertEqual(result["workloadsSubmitted"], 0)
+
+    def test_capacity_changes_without_a_verdict_change_are_visible(self):
+        storage = {"retained_bytes": 100, "retained_limit_bytes": 120,
+                   "reserved_disk_bytes": 10, "requested_disk_bytes": 30,
+                   "observation_age_seconds": 1.0}
+        sample = {"check": "wsl-retained-2g", "status": "WAITING", "reason": "BLOCKED",
+                  "evidence": {"retained_storage": storage}}
+        before = loop.signal(sample)
+        storage["observation_age_seconds"] += 1.0
+        self.assertEqual(loop.signal(sample), before)
+        storage["retained_bytes"] -= 1
+        self.assertNotEqual(loop.signal(sample), before)
+
+    def test_saved_wsl_cursor_from_before_capacity_signals_is_readable(self):
+        evidence = {"retained_storage": {"retained_bytes": 100, "retained_limit_bytes": 120,
+                                         "reserved_disk_bytes": 10, "requested_disk_bytes": 30}}
+        current = loop.assess(self.model, "d02", probe=True,
+                              reader=lambda name: {"status": "WAITING", "reason": "BLOCKED",
+                                                   "evidence": evidence})
+        legacy = copy.deepcopy(current)
+        del legacy["fingerprintVersion"]
+        legacy["stateFingerprint"] = loop.fingerprint(legacy)
+        self.assertNotEqual(legacy["stateFingerprint"], current["stateFingerprint"])
+        with TemporaryDirectory() as folder:
+            path = Path(folder) / "before-upgrade.json"
+            path.write_text(json.dumps(legacy))
+            migrated = loop.previous_cursor(path)
+        self.assertEqual(migrated["stateFingerprint"], current["stateFingerprint"])
 
     def test_capacity_match_that_expires_during_other_reads_requires_a_new_observation(self):
         step = self.step + "d02-fresh-capacity-readback"
