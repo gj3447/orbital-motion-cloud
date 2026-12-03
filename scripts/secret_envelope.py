@@ -332,6 +332,8 @@ def main(argv=None):
     if args.command == 'seal':
         recipient = recipients().get(args.to)
         require(recipient, 'Unknown recipient: ' + args.to)
+        # The grant is mined a moment after sealing; a shorter life can lapse before it is recorded.
+        require(args.ttl >= 30, 'TTL below 30 seconds cannot be recorded reliably')
         secret = private_bytes(args.secret_file, MAX_SECRET)
         envelope, request = seal(secret, job=args.job, recipient=recipient, signer=sender_key(), origin=args.origin,
                                  purpose=args.purpose, decision=args.decision, ttl=args.ttl)
@@ -367,5 +369,8 @@ def main(argv=None):
     return emit(chain({'action': 'revoke', 'id': '0x' + args.grant_id, 'reason': '0x' + sha(args.reason.encode())}))
 
 
-if __name__ == '__main__':
-    raise SystemExit(main())
+if __name__ == '__main__':  # a worker host may hold only this file
+    try:
+        raise SystemExit(main())
+    except (ValueError, OSError) as error:
+        raise SystemExit('secret: ' + str(error)[:600])
