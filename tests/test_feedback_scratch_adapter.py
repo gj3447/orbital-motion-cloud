@@ -219,12 +219,13 @@ class ScratchFeedbackAdapterTests(unittest.TestCase):
         subprocess.run(["git", "-C", str(release), "add", "controller"], check=True)
         subprocess.run(["git", "-C", str(release), "commit", "-qm", "release"], check=True)
         revision = subprocess.check_output(["git", "-C", str(release), "rev-parse", "HEAD"], text=True).strip()
-        self.assertEqual(adapter._release_root(release, revision, "a" * 64), release)
-        with self.assertRaisesRegex(ValueError, "identity differs"):
-            adapter._release_root(release, "b" * 40, "a" * 64)
-        subprocess.run(["git", "-C", str(release), "remote", "set-url", "origin", "https://example.invalid/HOH.git"], check=True)
-        with self.assertRaisesRegex(ValueError, "identity differs"):
-            adapter._release_root(release, revision, "a" * 64)
+        with patch.object(adapter, "DEFAULT_HOH_ROOT", release):
+            self.assertEqual(adapter._release_root(release, revision, "a" * 64), release)
+            with self.assertRaisesRegex(ValueError, "identity differs"):
+                adapter._release_root(release, "b" * 40, "a" * 64)
+            subprocess.run(["git", "-C", str(release), "remote", "set-url", "origin", "https://example.invalid/HOH.git"], check=True)
+            with self.assertRaisesRegex(ValueError, "identity differs"):
+                adapter._release_root(release, revision, "a" * 64)
 
     def test_owner_release_arguments_reach_the_placement_validator(self):
         raw = adapter.encoded({"schema": "omc-feedback-scratch-input/1", "run_id": "bulk-run", "campaign": {}})

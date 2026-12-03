@@ -255,11 +255,18 @@ def _release_root(hoh_root: Path, revision: str, controller_sha256: str) -> Path
                                 capture_output=True, timeout=10, check=False)
         head = subprocess.run(["git", "--no-replace-objects", "-C", str(root), "rev-parse", "--verify", "HEAD^{commit}"],
                               capture_output=True, timeout=10, check=False)
+        common = subprocess.run(["git", "--no-replace-objects", "-C", str(root), "rev-parse",
+                                 "--path-format=absolute", "--git-common-dir"],
+                                capture_output=True, timeout=10, check=False)
     except (OSError, subprocess.TimeoutExpired) as error:
         raise ValueError("Owner release Git read is unavailable") from error
     require(origin.returncode == 0 and origin.stderr == b"" and origin.stdout.decode().strip() == HOH_ORIGIN and
             head.returncode == 0 and head.stderr == b"" and head.stdout.decode().strip() == revision,
             "Owner release identity differs")
+    common_root = Path(common.stdout.decode().strip()) if common.returncode == 0 and common.stderr == b"" else None
+    require(common_root is not None and common_root.name == ".git" and
+            common_root.parent == DEFAULT_HOH_ROOT.resolve(),
+            "Owner release common checkout differs")
     return root
 
 
@@ -283,6 +290,10 @@ def load_controller(hoh_root: Path = DEFAULT_HOH_ROOT, *, fixture: bool = False,
     module = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(module)
     require(Path(module.__file__).resolve() == path.resolve(), "HOH feedback controller source changed")
+    if not fixture and release_controller_sha256 is not None:
+        area = direct_directory(Path(getattr(module, "AREA", "")), "Owner release ledger root")
+        require(area == DEFAULT_HOH_ROOT.resolve() / ".usl/local/feedback-20261110",
+                "Owner release ledger root differs")
     return module, digest(raw)
 
 
