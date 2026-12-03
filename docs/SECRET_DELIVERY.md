@@ -3,7 +3,7 @@
 2026-12-03 · SECONDARY_AI 구현·관측. 사용자의 "되는것은 싹다 되게 해줘봐봐"를 적용했다.
 API 키 같은 비밀을 작업에 건넬 때 **명령줄·환경변수·체인에 비밀을 두지 않고**, 지정한 작업자 키로만
 풀리는 봉투를 작업 입력(stdin)으로 보낸다. 허가와 철회는 로컬 EVM의 `SecretGrant` 계약에 남긴다.
-근거 문헌과 설계 대안은 인역강 연구 [HOW_TO_OMC_CRYPTO_SECRET_DELIVERY](https://github.com/gj3447/HOW_TO_OMC_CRYPTO_SECRET_DELIVERY)에 있다.
+근거 문헌과 설계 대안은 [인역강 연구 `omc-crypto-secret-delivery`](../../THE_GREAT_FLOW/data/research-organization/omc-crypto-secret-delivery-20261203/HOW_TO.md)에 있다.
 
 ## 사용
 
