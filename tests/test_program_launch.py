@@ -555,6 +555,155 @@ class LaunchTests(unittest.TestCase):
             self.assertEqual(len(calls), 1)
             with self.assertRaises(ValueError): l.run(c, 'hash', directory, 'same', memory=2*l.GIB, on='dtd', planner=planning)
 
+    def test_owner_permit_retries_only_an_archived_preworker_scratch_refusal(self):
+        c = catalog()
+        p = c['programs']['hash']
+        p['memory_bytes'] = 3 * l.GIB
+        p['timeout_seconds'] = 1200
+        p['max_disk_bytes'] = 2 * l.GIB
+        p['profiles'] = {'dev-01': p['profiles']['dev-01']}
+        ticket = l.run_ticket(c, 'hash', 'dev-01', 3 * l.GIB,
+                              hashlib.sha256(b'fixed-input').hexdigest(), True, None)
+        key = l.PREWORKER_RECOVERY_RUN_ID
+        receipt = {
+            'schema': 'storage-job-receipt/v1', 'id': 'a' * 32,
+            'label': l.owner_label(key), 'ram_limit_bytes': 3 * l.GIB,
+            'swap_limit_bytes': 0, 'budget_bytes': 2 * l.GIB, 'exit_code': 125,
+            'work_dir': None, 'child_pid': None,
+            'started_at': '2026-12-03T00:00:00+00:00',
+            'finished_at': '2026-12-03T00:02:45.116255+00:00',
+            'reason': "Command '['/usr/bin/du']' timed out after 90 seconds",
+        }
+        common = subprocess.check_output(
+            ['git', '-C', str(l.ROOT), 'rev-parse', '--path-format=absolute', '--git-common-dir'],
+            text=True).strip()
+        receipt['project'] = hashlib.sha256(os.path.realpath(common).encode()).hexdigest()[:20]
+        def planner(*_args, **_kwargs):
+            return {'schema': 'omc-program-plan/1', 'memory_bytes': 3 * l.GIB,
+                    'status': 'READY', 'selected': 'dev-01',
+                    'candidates': [{'node': 'dev-01', 'host_uid': 'host:dev-01',
+                                    'eligible': True, 'observation': probe(c['nodes']['dev-01'])}],
+                    'reservation_created': False}
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp) / 'runs'
+            folder = root / key; folder.mkdir(parents=True)
+            source = Path(temp) / 'input'; source.write_bytes(b'fixed-input')
+            request = {'program': 'hash', 'program_sha256': l.digest(p), 'catalog_sha256': l.digest(c),
+                       'input_sha256': hashlib.sha256(b'fixed-input').hexdigest(), 'input_present': True,
+                       'memory': 3 * l.GIB, 'on': 'dev-01', 'prefer': 'auto',
+                       'binding_schema': 'omc-launch-intent/2',
+                       'execution_binding_sha256': l.execution_binding(c, 'hash', 'dev-01'),
+                       'plan_ticket_sha256': ticket['sha256']}
+            old = {'schema': 'omc-program-run/1', 'run_id': key, 'request': request,
+                   'plan': planner(), 'status': 'FAILED', 'returncode': 125, 'transport_error': None,
+                   'node': 'dev-01', 'execution_host_uid': 'host:dev-01', 'execution_owner': 'scratch',
+                   'stdout_sha256': l.sha(b''), 'stderr_sha256': l.sha(
+                       (json.dumps(receipt) + '\n').encode())}
+            l.atomic(folder / 'run.json', old)
+            (folder / 'input').write_bytes(b'fixed-input')
+            (folder / 'stdout').write_bytes(b'')
+            (folder / 'stderr').write_text(json.dumps(receipt) + '\n')
+            original_sha = l.sha((folder / 'run.json').read_bytes())
+            permit = {
+                'schema': l.PREWORKER_PERMIT_SCHEMA, 'runId': key,
+                'inputSha256': request['input_sha256'], 'planTicketSha256': ticket['sha256'],
+                'executionBindingSha256': request['execution_binding_sha256'],
+                'originalRunSha256': original_sha, 'refusalReceiptId': receipt['id'],
+                'refusalReceiptCanonicalSha256': l._canonical_sha(receipt),
+                'canaryReceiptId': 'b' * 32, 'priorElapsedSeconds': 165.116255,
+                'nativeTimeoutSeconds': 1034, 'maxRetries': 1,
+            }
+            permit_path = Path(temp) / 'permit.json'; permit_path.write_text(json.dumps(permit))
+            home = Path(temp) / 'home'
+            persisted = home / '.local/state/storage-guard/receipts' / (receipt['id'] + '.json')
+            persisted.parent.mkdir(parents=True)
+            persisted.write_text(json.dumps(receipt, sort_keys=True, separators=(',', ':')))
+            seen = []
+            def executor(argv, cwd, source_stream, directory, timeout, output_limit):
+                seen.append((argv, timeout, source_stream.read_bytes()))
+                (directory / 'stdout').write_bytes(b'recovered')
+                (directory / 'stderr').write_bytes(b'')
+                return {'returncode': 0, 'transport_error': None}
+            catalog_path = Path(temp) / 'catalog.json'
+            l.atomic(catalog_path, c)
+            with patch.object(l, 'DEFAULT', catalog_path), \
+                    patch.object(l.Path, 'home', return_value=home), \
+                    patch.object(l, '_canonical_launch_directory', return_value=folder), \
+                    patch.object(l, '_owner_preworker_permit',
+                                 return_value=(permit_path.read_bytes(), permit, 'c' * 64)):
+                with self.assertRaisesRegex(ValueError, 'canonical launch directory'):
+                    l.preworker_recovery(old, Path(temp) / 'copied-run', request, ticket,
+                                         permit_path.read_bytes(), permit)
+                value = l.run(c, 'hash', root, key, source, on='dev-01', planner=planner,
+                              executor=executor, plan_ticket=ticket,
+                              recover_preworker=True)
+            self.assertEqual(value['status'], 'SUCCEEDED')
+            self.assertEqual(seen[0][1:], (1034, b'fixed-input'))
+            self.assertNotIn('--recover-preworker', seen[0][0])
+            self.assertEqual(seen[0][0][seen[0][0].index('--timeout') + 1], '1034')
+            self.assertIn('OMC_FEEDBACK_PARENT_DEADLINE_MONOTONIC=', ' '.join(seen[0][0]))
+            recovery = folder / 'preworker-recovery'
+            self.assertEqual(l.sha((recovery / 'original-run.json').read_bytes()), original_sha)
+            self.assertEqual((recovery / 'original-stdout').read_bytes(), b'')
+            self.assertEqual(Path(value['stdout']).parent, recovery / 'attempt-1')
+            self.assertEqual(value['preworker_recovery']['native_timeout_seconds'], 1034)
+            self.assertFalse(value['preworker_recovery_metadata']['selected_for_timing'])
+            self.assertNotIn('dispatch_timing', value)
+
+    def test_preworker_permit_waiting_preview_leaves_failed_record_and_permit_is_not_generic_retry(self):
+        c = catalog()
+        with tempfile.TemporaryDirectory() as temp:
+            folder = Path(temp) / 'runs' / 'failed'; folder.mkdir(parents=True)
+            request = {'program': 'hash', 'program_sha256': l.digest(c['programs']['hash']),
+                       'catalog_sha256': l.digest(c), 'input_sha256': l.sha(b''), 'input_present': False,
+                       'memory': None, 'on': None, 'prefer': 'auto',
+                       'binding_schema': 'omc-launch-intent/2',
+                       'execution_binding_sha256': l.execution_binding(c, 'hash', None)}
+            old = {'schema': 'omc-program-run/1', 'run_id': 'failed',
+                   'request': request,
+                   'status': 'FAILED', 'returncode': 1, 'transport_error': None}
+            l.atomic(folder / 'run.json', old)
+            replay = l.run(c, 'hash', Path(temp) / 'runs', 'failed', planner=planning)
+            self.assertTrue(replay['replayed'])
+            self.assertEqual(l.load(folder / 'run.json'), old)
+
+    def test_preworker_permit_must_be_the_single_canonical_owner_ledger_row(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp) / 'orbital_motion_cloud'
+            ledger = root.parent / 'HOH/.usl/local/feedback-20261110/remote/d01-offline-stage-owner-tmpfs-execution-20261203.json'
+            ledger.parent.mkdir(parents=True)
+            permit = {
+                'schema': l.PREWORKER_PERMIT_SCHEMA, 'runId': 'd01-feedback-placement-20261203-01',
+                'inputSha256': 'a' * 64, 'planTicketSha256': 'b' * 64,
+                'executionBindingSha256': 'c' * 64, 'originalRunSha256': 'd' * 64,
+                'refusalReceiptId': 'e' * 32, 'refusalReceiptCanonicalSha256': 'f' * 64,
+                'canaryReceiptId': '0' * 32, 'priorElapsedSeconds': 165.116255,
+                'nativeTimeoutSeconds': 1034, 'maxRetries': 1,
+            }
+            row = {'runId': permit['runId'], 'archiveSha256': l.PREWORKER_RECOVERY_ARCHIVE,
+                   'node': 'dev-01', 'timeoutSeconds': 1200, 'retryPermit': permit}
+            value = {'schema': 'hoh-feedback-execution/1',
+                     'parent': 'hoh-feedback-mobility-d01-offline-stage-owner-tmpfs-20261130',
+                     'fixedNode': 'dev-01', 'fixedMemoryBytes': 3 * l.GIB,
+                     'maxVerifyAttempts': 2, 'maxVerifySeconds': 2400, 'maxAttemptsPerNode': 2,
+                     'archiveSha256': l.PREWORKER_RECOVERY_ARCHIVE,
+                     'fixedWorkerRevision': l.PREWORKER_RECOVERY_WORKER_REVISION,
+                     'fixedWorkerSha256': l.PREWORKER_RECOVERY_WORKER_SHA256,
+                     'fixedRunIds': [permit['runId'], 'd01-feedback-placement-20261203-02'],
+                     'verifyAttempts': [row]}
+            l.atomic(ledger, value)
+            profile = {'argv': ['/bin/true', 'run-live-dev01-offline-deadline', '--owner-bulk-control',
+                                '--owner-controller-root', str(Path(temp) / 'release'),
+                                '--owner-controller-revision', '1' * 40,
+                                '--owner-controller-sha256', '2' * 64]}
+            with patch.object(l, 'ROOT', root):
+                raw, actual, ledger_sha = l._owner_preworker_permit(profile, permit['runId'])
+            self.assertEqual((json.loads(raw), actual, ledger_sha), (permit, permit, l.sha(ledger.read_bytes())))
+            value['verifyAttempts'].append({**row, 'runId': 'd01-feedback-placement-20261203-02'})
+            l.atomic(ledger, value)
+            with patch.object(l, 'ROOT', root), self.assertRaisesRegex(ValueError, 'owner ledger'):
+                l._owner_preworker_permit(profile, permit['runId'])
+
     def test_waiting_is_retryable_without_start_intent(self):
         with tempfile.TemporaryDirectory() as directory:
             first = l.run(catalog(), 'hash', directory, 'queued', memory=128*l.GIB, planner=planning)
