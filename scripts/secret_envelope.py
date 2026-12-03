@@ -357,6 +357,14 @@ def recipients(path=None):
 
 
 def main(argv=None):
+    argv = sys.argv[1:] if argv is None else argv
+    if argv[:1] == ['problems']:  # the open problems of this work, as a checked graph
+        import importlib.util
+        spec = importlib.util.spec_from_file_location('secret_problems', ROOT / 'scripts/secret_problems.py')
+        module = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(module)
+        sys.argv = [str(ROOT / 'scripts/secret_problems.py'), *argv[1:]]
+        return module.main(argv[1:] or ['remaining'])
     parser = argparse.ArgumentParser(prog='cli.py secret', description=__doc__.split('\n')[0])
     sub = parser.add_subparsers(dest='command', required=True)
     item = sub.add_parser('keygen', help='worker: create a delivery key (0600) and print its public key')

@@ -35,6 +35,7 @@ CHECKS = {
     "graph/hswm-architecture.jsonld": ["node", "scripts/architecture_graph.mjs", "check"],
     "graph/workload-mobility-plan.jsonld": [PYTHON, "scripts/workload_plan.py", "check"],
     "graph/development-plan.jsonld": [PYTHON, "scripts/development_plan.py", "check"],
+    "graph/secret-delivery-problems.jsonld": [PYTHON, "scripts/secret_problems.py", "check"],
 }
 # Each auxiliary artifact is consumed by the listed model's owner validator.
 AUXILIARY = {

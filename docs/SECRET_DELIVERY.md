@@ -107,6 +107,23 @@ python3 cli.py secret log                  # 허가·철회 사건을 체인 순
   이미 입력을 봉인된 memfd로 넘기므로 같은 장비의 격리 작업에는 그 경로를 쓰면 된다.
 - 실제 자격(진짜 API 키)으로는 돌리지 않았다. 회사(METAHUMO) 장비로는 보내지 않았다.
 
+## 남은 문제 조회
+
+남은 문제는 [문제 그래프](../graph/secret-delivery-problems.jsonld)에 막힘·진단·해결 경로·단계로 들어 있다.
+개발 계획 그래프의 어휘와 SHACL 규칙을 그대로 쓰고, 소유자·에이전트·정의 요소는 그 그래프의 UID를 참조한다.
+
+```sh
+python3 cli.py secret problems             # 열린 막힘마다: 다음에 움직일 주체, 단계 상태, 해소 조건
+python3 cli.py secret problems query user  # 사용자 결정을 기다리는 단계 (other-owner, now, resolved, mhc-owned, undecided)
+python3 cli.py secret problems check       # 구조·SHACL·질의 정답·원문 바이트. cli.py check에도 포함된다
+```
+
+그래프의 상태는 2026-12-03에 기록한 값이다. 단계가 풀리면 그 근거를 `SourceArtifact`로 추가하고 단계의
+`stepState`와 `proof`, 질의의 `expectedIds`를 함께 고친다. 검사는 기록의 일관성을 볼 뿐 현재 상태를 다시
+읽지 않는다. 2026-12-03 기준 열린 막힘은 다섯이다: 원격 노드의 `launch` 전달(D02 실행기 교체 대기), 실제 자격
+(사용자 결정 대기), 호스트 관리자(조회한 DW 장비 세 대에 격리 실행 하드웨어 없음), MHC 체인 이전(MHC 소유
+커밋 대기), 공유 체크아웃 뒤처짐(다른 세션의 미커밋 작업 대기).
+
 ## 결정 (2026-12-03)
 
 사용자가 "정해줄거 정해줘봐봐"로 맡겼고 아래는 Claude가 정한 운영 기본값이다(SECONDARY_AI). 사용자가 바꿀 수 있다.
