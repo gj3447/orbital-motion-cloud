@@ -240,6 +240,23 @@ Windows 메모리 진단용 두 번째 재부팅을 요청했다.
 13분 후에도 Windows SSH가 응답하지 않아 오프라인 검사 결과와 C: 후속 상태는 관측하지 못했다.
 이때 Proxmox의 운영 VM200은 `running`이었고 NFSv4가 응답했다.
 
+후속 조회에서 Windows는 10:08:39 UTC에 정상 기동했고, 10:19:06 UTC의 Windows 메모리 진단
+결과(`System` 이벤트 1201, `Debug` 이벤트 2001)는 오류 0건이었다. 11:41 UTC까지 진단 뒤 새 bug check가
+관측되지 않았다. C:는 여전히 `Spot Fix Needed`였고, 같은 `IndexOffset` 한 건과 디렉터리 접근 실패가 남았다.
+다른 진단 부팅 항목 없이 `Repair-Volume -SpotFix`가 등록한 C: 시작 검사 항목을 별도 세션에서 읽었다.
+11:42:31 UTC에 해당 디스크 복구를 위한 Windows 재부팅을 요청했다.
+11:42:56 UTC의 정상 기동 뒤 예약은 소비됐으나 C:는 dirty와 `Spot Fix Needed` 상태였고, 같은 손상 한 건이
+남았다. SSH와 로컬 `SYSTEM` 예약 작업 모두 `chkdsk.exe`와 `chkntfs.exe` 읽기 전용 호출에서 실행이 거부됐다.
+검사용 예약 작업을 회수했다. 두 검사 실행 파일과 `autochk.exe`의 서명은 유효했고, `sfc /verifyfile`의
+`autochk.exe`와 `chkdsk.exe` 검증은 exit 0이었다. `reagentc /info`에서 WinRE가 활성화된 것을 확인했다.
+다음 C: 복구는 WinRE 콘솔에서 Windows 볼륨을 식별하고 그 볼륨에 `chkdsk /spotfix`를 실행하는 단계다.
+[WinRE의 CHKDSK 사용 근거](https://learn.microsoft.com/windows-server/administration/windows-commands/chkdsk).
+
+재부팅 뒤 유선 LAN의 임시 암호화 SMB 3.1.1 공유를 다시 연결했다. 32 MiB 쓰기와 `fsync`, 재마운트 뒤
+SHA-256이 Windows의 직접 읽기와 일치했다. 검사용 공유·규칙·계정·파일을 회수했다. D:에 보관한 기존
+VM200 VMA 아카이브의 전체 SHA-256도 이전에 검증한 원본과 일치했다. 운영 VM200과 NFSv4는 응답했고,
+C: 복구와 Windows 장비 안정성 확인이 남았다.
+
 ## Proxmox 운영 구성 통합 — 2026-10-26
 
 사용자의 4개 구성 요청을 적용했다. 상시 가동 guest는 **13 → 7 → 4개**다.
