@@ -3463,7 +3463,8 @@
    "stepState": "WAITING_OWNER",
    "completion": "owner가 bulk project의 admission 경로에서 complete storage count를 제한 시간 안에 다시 읽고, count result·project·request storage 2 GiB·RAM 3 GiB·reservation 0을 same-ID recovery 계약에 결속한다. warmup helper의 partial 또는 timeout 결과는 complete accounting으로 쓰지 않는다.",
    "evidence": [
-    "urn:omc:development-plan:source:d01-paired-bulk-inventory-timeout-20261203"
+    "urn:omc:development-plan:source:d01-paired-bulk-inventory-timeout-20261203",
+    "urn:omc:development-plan:source:d01-paired-preworker-retry-20261203"
    ],
    "attributedTo": "urn:omc:agent:codex",
    "resumeProbe": "dev01-storage-canary-admission"
@@ -3471,7 +3472,7 @@
   {
    "id": "urn:omc:development-plan:resolution-step:d01-d05-paired-first-id-retry-contract",
    "type": "ResolutionStep",
-   "label": "failed bulk -01의 동일 ID bounded retry owner contract",
+   "label": "bulk -01의 기존 원장 행에 동일 ID 재개 허가 발급",
    "authority": "SECONDARY_AI",
    "assignedTo": "urn:omc:memory-plan:owner:hoh",
    "requiresStep": [
@@ -3479,9 +3480,10 @@
    ],
    "stepKind": "TECHNICAL",
    "stepState": "WAITING_OWNER",
-   "completion": "owner가 d01-feedback-placement-20261203-01의 pre-worker refusal을 같은 ID·input·ticket·worker·RAM 3 GiB·storage 2 GiB·1,200초로 bounded retry 또는 final refusal로 처리할 수 있음을 원장에 기록한다. retry는 새 verifyAttempt·새 ID·한도 확대를 만들지 않는다.",
+   "completion": "HOH가 같은 프로젝트의 128 MiB RAM·16 MiB 저장소 검증 작업의 종료와 예약 반납을 확인하고 bulk -01의 기존 행에 단회 retryPermit을 기록하거나 원래 거절을 최종 판정한다. 재개 시 원래 입력·티켓·worker를 결속하고 1,200초에서 앞선 예약의 165.116255초를 차감해 최대 1,034초를 허용한다.",
    "evidence": [
-    "urn:omc:development-plan:source:d01-paired-bulk-inventory-timeout-20261203"
+    "urn:omc:development-plan:source:d01-paired-bulk-inventory-timeout-20261203",
+    "urn:omc:development-plan:source:d01-paired-preworker-retry-20261203"
    ],
    "attributedTo": "urn:omc:agent:codex"
   },
@@ -3499,7 +3501,8 @@
    "completion": "bulk -01이 same-ID terminal receipt로 확정된 뒤에만 owner가 tmpfs -02 발급과 admission을 결정한다. 두 조건의 terminal receipt·verifier·collector·lease return을 대조하며, 실패 또는 거절은 성능·시간 예측 성공 표본으로 사용하지 않는다.",
    "evidence": [
     "urn:omc:development-plan:source:d01-paired-bulk-inventory-timeout-20261203",
-    "urn:omc:development-plan:source:d01-paired-placement-release-20261203"
+    "urn:omc:development-plan:source:d01-paired-placement-release-20261203",
+    "urn:omc:development-plan:source:d01-paired-preworker-retry-20261203"
    ],
    "attributedTo": "urn:omc:agent:codex"
   },
@@ -5473,6 +5476,18 @@
    "observedOn": "2026-12-03",
    "command": "python3 -B cli.py launch plan hoh-feedback-browser --on windows-metahumo-wsl --memory 3G --input <원래 W08 입력>; python3 -B cli.py rollout review hoh-feedback-browser --id w08-feedback-cancel-20261123-02 --on windows-metahumo-wsl --probe-owner; python3 -B cli.py launch refresh-retained --node windows-metahumo-wsl",
    "result": "원래 W08 -02 입력 SHA-256과 스냅샷 카탈로그가 일치했다. 같은 요청은 기동 전 보관량 거절로 WAITING이며 구판 사전 조회는 현재 owner의 policy_sha256 변경으로 WAITING이다. 신판은 경로 READY이나 고정 2 GiB 계획의 보관량은 NEEDS_OWNER_MEASUREMENT, 입장 미확정 RECHECK_REQUIRED다. 등록 계측기는 4.456초에 20만 항목 한도에 도달해 INCOMPLETE / ENTRY_LIMIT를 반환했다. 예약과 작업 제출은 없었다."
+  },
+  {
+   "id": "urn:omc:development-plan:source:d01-paired-preworker-retry-20261203",
+   "type": "SourceArtifact",
+   "label": "dev-01의 900초 입장 대기와 HOH·OMC 동일 ID 재개 구현",
+   "authority": "SECONDARY_AI",
+   "sourceKind": "LIVE_OBSERVATION",
+   "sourceStatus": "POINT_IN_TIME",
+   "observedOn": "2026-12-03",
+   "locator": "records/2026-12-03/d01-placement-comparison/README.md",
+   "command": "128 MiB native canary run, HOH show-scratch, OMC 복구 및 HOH 발급기 회귀 검사",
+   "result": "09:07 UTC 입장 조회에서 CPU load1 37.65625(상한 12), FIFO 선행 대기를 관측했다. 09:22 UTC 검증 작업은 exit 125로 대기 종료했고 child·예약·영수증은 0건이었다. HOH 첫 행은 PRE_WORKER_STORAGE_REFUSAL, 두 번째 ID는 UNISSUED다. 발급기와 실행기는 기존 행의 permit, 원본 영수증, 누적 시간을 검사한다. 실제 허가와 bulk·tmpfs 실행은 대기 중이다."
   }
  ]
 }
