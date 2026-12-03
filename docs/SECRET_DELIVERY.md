@@ -76,10 +76,16 @@ python3 cli.py secret log                  # 허가·철회 사건을 체인 순
 
 실험 뒤 원격 키·파일과 수신자 등록을 지웠다. 각 한 번씩의 실행이고 SSH를 직접 썼다.
 
-`launch` 등록 프로그램 경로: dev-01에 `secret-open-sha256`을 등록했지만 실행은 확인하지 못했다. 세 번의 실행
-(`launch-secret-001`, `-002`, 기존 `sha256-stdin` 대조 실행)이 모두 dev-01 scratch 소유자의
-`INVENTORY_TIMEOUT`으로 작업 시작 전에 끝났다. 기존 프로그램도 같은 오류라 이 기능의 결함은 아니고,
-소유자(ORCA_SETTING 저장소 가드)의 상태가 풀린 뒤 다시 돌려야 한다.
+`launch` 등록 프로그램 경로: dev-01에 등록한 `secret-open-sha256`에 패킷을 `--input`으로 주어 실행했다
+(`launch-secret-003-6`, SUCCEEDED). scratch 소유자의 관리 슬롯 안에서 개봉기가 `ACTIVE_BY_SIGNED_STATUS`로
+열었고 자식이 출력한 SHA-256이 보낸 합성 값과 같았다. 그 전 세 번의 실행(`launch-secret-001`, `-002`, 기존
+`sha256-stdin` 대조 실행)은 소유자의 입장 단계에서 끝났다: NFS 전체 계수(`du`)가 90초를 넘긴
+`INVENTORY_TIMEOUT`, 이어서 다른 작업이 RAM 예산을 다 쓴 `ram-reserve` 대기였다. 둘 다 이 기능과 무관한
+소유자 입장 조건이며, 풀릴 때까지 `launch plan`을 다시 조회한 뒤 실행했다.
+
+원격 cluster 노드(`windows-metahumo-wsl` 등)는 설치된 `cluster_job.py`의 고정 작업만 실행한다
+(`launch register`가 `Installed cluster profile`로 거절). 거기서 `launch`로 비밀을 건네려면 개봉 작업을 넣은
+실행기 판본을 릴리스해야 하며 아직 하지 않았다.
 
 2026-12-03에 구현자와 독립된 검토 에이전트가 코드를 읽고 반례를 실행했다. 수신자 한정 복호, 발신자 고정,
 변조·만료·재생 거절을 깨는 결함은 찾지 못했고, 권한 영역 자기 신고, 체인 없는 경로의 조건 미대조, 명령 오타의
