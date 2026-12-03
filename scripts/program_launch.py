@@ -937,7 +937,7 @@ def _owner_preworker_permit(profile, key):
             isinstance(controller_sha, str) and SHA.fullmatch(controller_sha),
             'Pre-worker recovery owner release differs')
     from .rebalance_corpus import read_bytes
-    ledger_path = ROOT.parent / 'HOH/.usl/local/feedback-20261110/remote/d01-offline-stage-owner-tmpfs-execution-20261203.json'
+    ledger_path = _recovery_common_directory().parent.parent / 'HOH/.usl/local/feedback-20261110/remote/d01-offline-stage-owner-tmpfs-execution-20261203.json'
     ledger_raw = read_bytes(ledger_path, limit=64 * 1024)
     ledger = json.loads(ledger_raw)
     rows = ledger.get('verifyAttempts')
@@ -978,14 +978,18 @@ def _canonical_sha(value):
     return sha(json.dumps(value, sort_keys=True, separators=(',', ':')).encode())
 
 
-def _canonical_launch_directory(key):
+def _recovery_common_directory():
     common = subprocess.run(['git', '-C', str(ROOT), 'rev-parse', '--path-format=absolute', '--git-common-dir'],
                             capture_output=True, text=True, timeout=10, check=False)
     require(common.returncode == 0 and not common.stderr, 'Pre-worker recovery launch registry is unavailable')
     git_dir = Path(common.stdout.strip())
     require(git_dir.is_absolute() and git_dir.name == '.git' and git_dir.is_dir() and not git_dir.is_symlink() and
             git_dir.parent.is_dir() and not git_dir.parent.is_symlink(), 'Pre-worker recovery launch registry differs')
-    return git_dir.parent / '.local/launch/runs' / key
+    return git_dir
+
+
+def _canonical_launch_directory(key):
+    return _recovery_common_directory().parent / '.local/launch/runs' / key
 
 
 def _copy_recovery_bytes(path, raw, label):
@@ -1011,8 +1015,6 @@ def _copy_recovery_bytes(path, raw, label):
             os.fsync(parent)
         finally:
             os.close(parent)
-    except Exception:
-        raise
     finally:
         temporary.unlink(missing_ok=True)
 
@@ -1040,11 +1042,9 @@ def preworker_recovery(old, directory, request, plan_ticket, permit_raw, permit,
     stderr = _recovery_read(directory / 'stderr', 'Pre-worker recovery original stderr', 8 * 1024**2)
     input_raw = _recovery_read(directory / 'input', 'Pre-worker recovery original input', 1024**2)
     receipt = _receipt_from_stderr(stderr)
-    common = subprocess.run(['git', '-C', str(ROOT), 'rev-parse', '--path-format=absolute', '--git-common-dir'],
-                            capture_output=True, text=True, timeout=10, check=False)
-    require(common.returncode == 0 and not common.stderr and Path(common.stdout.strip()).is_absolute(),
-            'Pre-worker recovery project identity is unavailable')
-    project = hashlib.sha256(os.path.realpath(common.stdout.strip()).encode()).hexdigest()[:20]
+    project = sha(os.fsencode(_recovery_common_directory().resolve()))[:20]
+    require(isinstance(receipt.get('id'), str) and re.fullmatch(r'[0-9a-f]{32}', receipt['id']),
+            'Pre-worker recovery receipt identity differs')
     expected = {
         'runId': old['run_id'], 'inputSha256': old['request']['input_sha256'],
         'planTicketSha256': old['request'].get('plan_ticket_sha256'),
@@ -1470,7 +1470,7 @@ def run(c, name, root, key, input_path=None, memory=None, on=None, prefer='auto'
             expected_input_sha256, expected_stdout_sha256)
     ids = timing_ids(timing_runs, on, prefer)
     require(key not in ids, 'A run cannot use itself as timing evidence')
-    directory=run_directory(root,key);root=directory.parent
+    directory=run_directory(root,key,create=not recover_preworker);root=directory.parent
     with run_lock(directory/'.lock'):
         p = c['programs'][name]; require(p['kind'] == 'batch', 'Batch required')
         input_started = time.perf_counter()
@@ -1495,13 +1495,13 @@ def run(c, name, root, key, input_path=None, memory=None, on=None, prefer='auto'
         # Capture before durable intent or WAITING state.  Existing records
         # retain their original digest and are never reclassified using a later
         # catalog snapshot.
-        if not record.exists():
+        if recover_preworker:
+            require(record.exists(), 'Pre-worker recovery requires the original failed launch')
+        elif not record.exists():
             capture_catalog_snapshot(snapshot_state_for_runs(root, create=True), c)
         refusals=[]
         recovery = None
         permit_raw = permit = None
-        if recover_preworker:
-            require(record.exists(), 'Pre-worker recovery requires the original failed launch')
         if record.exists():
             old = load(record); require(same_intent(old['request'],request), 'Run ID already binds a different request')
             if old['status'] != 'WAITING':
@@ -1606,6 +1606,7 @@ def run(c, name, root, key, input_path=None, memory=None, on=None, prefer='auto'
             adapter=cluster_owner if n['adapter']=='cluster-job' else windows_owner
             _,binding=adapter.prepare_request(n,p,profile,key,decision['memory_bytes'],data,directory,**scope_arg)
             value['native_request_binding']=binding
+        output_directory = directory / 'preworker-recovery' / 'attempt-1' if recovery is not None else directory
         atomic(record, value)
         try:
             sent_at = time.time()
@@ -1629,8 +1630,6 @@ def run(c, name, root, key, input_path=None, memory=None, on=None, prefer='auto'
                 # shim in argv opens and verifies this snapshot itself. Test
                 # executors retain the source argument as their assertion seam.
                 source_for_executor = None if n['adapter'] == 'scratch' and executor is execute else (stdin if input_path else None)
-                output_directory = (directory / 'preworker-recovery' / 'attempt-1'
-                                    if recovery is not None else directory)
                 if recovery is not None:
                     output_directory.mkdir(mode=0o700, exist_ok=False)
                 if recovery is not None and executor is execute:
@@ -1647,8 +1646,7 @@ def run(c, name, root, key, input_path=None, memory=None, on=None, prefer='auto'
             observed_at = time.time()
             unknown = result['transport_error'] or (n.get('ssh') and result['returncode'] == 255)
             value.update(result, status='UNKNOWN' if unknown else ('SUCCEEDED' if result['returncode'] == 0 else 'FAILED'))
-            collection_root = output_directory if recovery is not None else directory
-            collection = (result_collection(collection_root, p['max_output_bytes'])
+            collection = (result_collection(output_directory, p['max_output_bytes'])
                           if not result.get('admission_refused') else {'status': 'NOT_ATTEMPTED',
                                                                        'reason': 'OWNER_ADMISSION_REFUSED'})
             verification = verify_stdout(collection, expected_stdout_sha256)
@@ -1685,8 +1683,7 @@ def run(c, name, root, key, input_path=None, memory=None, on=None, prefer='auto'
                 input_elapsed, bool(input_path), request['input_sha256'],
                 dispatch={'status': 'UNKNOWN', 'reason': str(e)[:160], 'owner': n['adapter']},
                 collection={'status': 'NOT_ATTEMPTED', 'reason': 'DISPATCH_UNKNOWN'})
-        output_root = output_directory if recovery is not None else directory
-        value.update(updated_at=time.time(), stdout=str(output_root / 'stdout'), stderr=str(output_root / 'stderr'))
+        value.update(updated_at=time.time(), stdout=str(output_directory / 'stdout'), stderr=str(output_directory / 'stderr'))
         collection = value['lifecycle']['phases']['result_collection']
         value.update({item['name'] + '_sha256': item['sha256'] for item in collection.get('artifacts', [])})
         atomic(record, value)

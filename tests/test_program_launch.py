@@ -574,10 +574,6 @@ class LaunchTests(unittest.TestCase):
             'finished_at': '2026-12-03T00:02:45.116255+00:00',
             'reason': "Command '['/usr/bin/du']' timed out after 90 seconds",
         }
-        common = subprocess.check_output(
-            ['git', '-C', str(l.ROOT), 'rev-parse', '--path-format=absolute', '--git-common-dir'],
-            text=True).strip()
-        receipt['project'] = hashlib.sha256(os.path.realpath(common).encode()).hexdigest()[:20]
         def planner(*_args, **_kwargs):
             return {'schema': 'omc-program-plan/1', 'memory_bytes': 3 * l.GIB,
                     'status': 'READY', 'selected': 'dev-01',
@@ -585,7 +581,10 @@ class LaunchTests(unittest.TestCase):
                                     'eligible': True, 'observation': probe(c['nodes']['dev-01'])}],
                     'reservation_created': False}
         with tempfile.TemporaryDirectory() as temp:
-            root = Path(temp) / 'runs'
+            checkout = Path(temp).resolve() / 'omc'
+            subprocess.run(['git', 'init', '--quiet', str(checkout)], check=True)
+            root = checkout / '.local/launch/runs'
+            receipt['project'] = l.sha(os.fsencode(checkout / '.git'))[:20]
             folder = root / key; folder.mkdir(parents=True)
             source = Path(temp) / 'input'; source.write_bytes(b'fixed-input')
             request = {'program': 'hash', 'program_sha256': l.digest(p), 'catalog_sha256': l.digest(c),
@@ -628,15 +627,30 @@ class LaunchTests(unittest.TestCase):
             l.atomic(catalog_path, c)
             with patch.object(l, 'DEFAULT', catalog_path), \
                     patch.object(l.Path, 'home', return_value=home), \
-                    patch.object(l, '_canonical_launch_directory', return_value=folder), \
+                    patch.object(l, 'ROOT', checkout), \
                     patch.object(l, '_owner_preworker_permit',
                                  return_value=(permit_path.read_bytes(), permit, 'c' * 64)):
                 with self.assertRaisesRegex(ValueError, 'canonical launch directory'):
                     l.preworker_recovery(old, Path(temp) / 'copied-run', request, ticket,
                                          permit_path.read_bytes(), permit)
+                waiting_plan = {**planner(), 'selected': None, 'status': 'WAITING'}
+                preview = l.run(c, 'hash', root, key, source, on='dev-01',
+                                planner=lambda *_: waiting_plan, executor=executor, plan_ticket=ticket,
+                                recover_preworker=True)
+                self.assertEqual(preview['recovery_preview']['status'], 'WAITING')
+                self.assertEqual(l.sha((folder / 'run.json').read_bytes()), original_sha)
+                self.assertFalse((folder / 'preworker-recovery').exists())
+                self.assertFalse(seen)
                 value = l.run(c, 'hash', root, key, source, on='dev-01', planner=planner,
                               executor=executor, plan_ticket=ticket,
                               recover_preworker=True)
+                replay = l.run(c, 'hash', root, key, source, on='dev-01', planner=planner,
+                               executor=executor, plan_ticket=ticket)
+                self.assertTrue(replay['replayed'])
+                with self.assertRaisesRegex(ValueError, 'exact scratch refusal'):
+                    l.run(c, 'hash', root, key, source, on='dev-01', planner=planner,
+                          executor=executor, plan_ticket=ticket, recover_preworker=True)
+                self.assertEqual(len(seen), 1)
             self.assertEqual(value['status'], 'SUCCEEDED')
             self.assertEqual(seen[0][1:], (1034, b'fixed-input'))
             self.assertNotIn('--recover-preworker', seen[0][0])
@@ -650,10 +664,13 @@ class LaunchTests(unittest.TestCase):
             self.assertFalse(value['preworker_recovery_metadata']['selected_for_timing'])
             self.assertNotIn('dispatch_timing', value)
 
-    def test_preworker_permit_waiting_preview_leaves_failed_record_and_permit_is_not_generic_retry(self):
+    def test_missing_recovery_does_not_create_state_and_ordinary_failure_replays(self):
         c = catalog()
         with tempfile.TemporaryDirectory() as temp:
             folder = Path(temp) / 'runs' / 'failed'; folder.mkdir(parents=True)
+            with self.assertRaises(ValueError):
+                l.run(c, 'hash', folder.parent, 'missing', planner=planning, recover_preworker=True)
+            self.assertFalse((folder.parent / 'missing').exists())
             request = {'program': 'hash', 'program_sha256': l.digest(c['programs']['hash']),
                        'catalog_sha256': l.digest(c), 'input_sha256': l.sha(b''), 'input_present': False,
                        'memory': None, 'on': None, 'prefer': 'auto',
@@ -669,7 +686,8 @@ class LaunchTests(unittest.TestCase):
 
     def test_preworker_permit_must_be_the_single_canonical_owner_ledger_row(self):
         with tempfile.TemporaryDirectory() as temp:
-            root = Path(temp) / 'orbital_motion_cloud'
+            root = Path(temp).resolve() / 'orbital_motion_cloud'
+            subprocess.run(['git', 'init', '--quiet', str(root)], check=True)
             ledger = root.parent / 'HOH/.usl/local/feedback-20261110/remote/d01-offline-stage-owner-tmpfs-execution-20261203.json'
             ledger.parent.mkdir(parents=True)
             permit = {
