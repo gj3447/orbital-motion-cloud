@@ -22,6 +22,10 @@ python3 cli.py secret seal --secret-file /run/user/1000/token --to dev-01-a \
 # 작업자에서: 검사·복호 후 명령을 실행한다. 비밀은 OMC_SECRET_FD가 가리키는 봉인된 memfd로만 간다.
 python3 cli.py secret open --key ~/.omc-secret/key --sender 04… -- program arg < envelope.json
 
+# 체인에 닿지 않는 작업자에게는 봉투에 "방금 ACTIVE였다"는 서명된 상태를 붙여 보낸다(최대 300초 유효).
+python3 cli.py secret packet --envelope envelope.json > packet.json
+python3 cli.py secret open --key ~/.omc-secret/key --sender 04… --no-chain -- program arg < packet.json
+
 python3 cli.py secret show <grant_id>      # ACTIVE / EXPIRED / REVOKED / MISSING
 python3 cli.py secret revoke <grant_id> --reason "작업 취소"
 python3 cli.py secret log                  # 허가·철회 사건을 체인 순서로
@@ -29,15 +33,25 @@ python3 cli.py secret log                  # 허가·철회 사건을 체인 순
 
 봉투는 암호문이라 기존 실행 경로의 작업 입력으로 그대로 보낼 수 있다. `ailab-batch`처럼 stdin만 넘어가는
 경로에서는 `--stdin workload-data`로 등록한 프로그램의 argv를 `secret open … -- <원래 프로그램>`으로 두고
-봉투를 `--input`으로 준다. 체인에 닿지 않는 호스트는 `open --no-chain`을 써야 하고, 이때 결과에
-`NOT_CHECKED_AT_OPEN`이 찍힌다. **원격 호스트에는 아직 아무것도 설치하지 않았다.**
+봉투나 패킷을 `--input`으로 준다. 체인에 닿지 않는 호스트의 `open --no-chain`은 발신자가 서명한 상태가
+없거나 오래됐으면 거절한다. 철회·만료된 허가에는 관리 세션이 상태를 서명하지 않으므로, 이 경로에서 철회는
+이미 발급한 상태의 유효 시간(기본 120초)이 지나면 효력을 갖는다.
+
+비밀 파일의 권한 영역은 옆의 `<파일>.authority`(내용 `DW` 또는 `METAHUMO`, 0600)에서 읽고, 없으면 DW로 본다.
+다른 권한 영역의 수신자에게 보내려면 `--decision records/…`가 필요하고, 그 기록은 수신자 이름을 담고 있어야
+하며 SHA-256이 봉투 헤더에 들어간다.
+
+작업자 키 교체: 새 키를 `keygen`으로 만들고 `recipient remove` 후 새 공개키로 `recipient add` 한다. 옛 키로
+봉인된 봉투는 새 키로 열리지 않으므로 다시 봉인한다. 작업자 키는 백업하지 않는다(잃으면 새로 만든다).
+허가자 키 `.local/secret/chain/granter.key`를 잃으면 그 체인의 허가를 더 만들거나 철회할 수 없다.
 
 ## 무엇을 검사하나
 
 | 단계 | 거절하는 경우 |
 |---|---|
-| `seal` | 목적 없음. DW 비밀을 METAHUMO·P2P 수신자에게 보내는데 `records/` 아래 결정 기록이 없음([헌법 제1조](OMC_CONSTITUTION.md#authority)). 체인 허가 기록 실패 |
-| `open` | 다른 수신자 키. 고정한 발신자가 아니거나 서명 불일치. 헤더·암호문 변조. 만료. 체인의 허가가 ACTIVE가 아니거나 조건(수신자·작업·만료·커밋)이 봉투와 다름. 같은 작업자에서 두 번째 개봉 |
+| `seal` | 목적 없음. 다른 권한 영역의 수신자에게 보내는데 `records/` 아래 결정 기록이 없거나 그 기록이 수신자를 명시하지 않음([헌법 제1조](OMC_CONSTITUTION.md#authority)). 체인 허가 기록 실패 |
+| `open` | 다른 수신자 키. 고정한 발신자가 아니거나 서명 불일치. 헤더·암호문 변조. 만료. 체인의 허가가 ACTIVE가 아니거나 조건(허가자·수신자·작업·만료·커밋)이 봉투와 다름. `--no-chain`인데 서명된 상태가 없거나 오래됨. 같은 작업자에서 두 번째 개봉. 실행할 명령이 없음(허가를 쓰기 전에 확인) |
+| `packet` | 봉투가 이 허가자의 서명이 아님. 체인의 허가가 ACTIVE가 아니거나 조건이 봉투와 다름 |
 | 체인 | 허가자 키가 아닌 철회, 같은 ID의 다른 조건 재허가, 24시간 초과 만료 |
 
 체인에는 허가자·수신자 주소, 작업 ID 해시, 만료 시각, 솔트를 섞은 비밀 커밋만 올라간다. 비밀과 암호문은
@@ -45,15 +59,31 @@ python3 cli.py secret log                  # 허가·철회 사건을 체인 순
 
 ## 확인한 것과 남은 것
 
-`python3 -m unittest tests.test_secret_envelope`의 15개가 통과한다. 그중 3개는 실제 로컬 EVM(Anvil)에서
+`python3 -m unittest tests.test_secret_envelope`의 18개가 통과한다. 그중 3개는 실제 로컬 EVM(Anvil)에서
 허가→개봉→철회→거절, 만료, 허가자 키 불일치를 확인한다. 2026-12-03 dev-01에서 합성 값으로 실제 CLI를
 한 번 돌려 개봉, 재개봉 거절, 철회 후 거절, 결정 없는 METAHUMO 수신자 거절을 관측했다.
 
 같은 날 DW 권한의 개인 장비(`windows-metahumo`의 WSL `OMC-CI`, Python 3.12.3, cryptography 41.0.7)로
-합성 값을 실제 원격 전달했다. 키는 원격에서 만들었고 봉투만 SSH stdin으로 보냈다. 원격 자식이 읽은 값의
-SHA-256이 보낸 값과 같았고, 원격의 어떤 프로세스 명령줄에도 값이 없었다. 같은 봉투의 재개봉과 헤더를 바꾼
-봉투는 거절됐다. 이 호스트는 체인에 닿지 않아 `NOT_CHECKED_AT_OPEN`으로 열렸다. 실험 뒤 원격 키와 파일,
-수신자 등록을 지웠다. 등록된 `launch` 프로그램이 아니라 SSH를 직접 쓴 실험이다.
+합성 값을 SSH stdin으로 실제 원격 전달했다. 키는 원격에서 만들었다. 관측한 것:
+
+| 원격에 보낸 것 | 결과 |
+|---|---|
+| 패킷(봉투 + 서명된 ACTIVE 상태) | 개봉. 자식이 읽은 값의 SHA-256이 보낸 값과 일치 (`ACTIVE_BY_SIGNED_STATUS`) |
+| 상태 없는 봉투 | 거절 (`A signed grant status is required`) |
+| 철회 뒤, 철회 전에 받아 둔 5초짜리 상태의 패킷 | 거절 (`Grant status is stale`). 관리 세션은 철회된 허가의 상태 서명을 거절 (`Grant is REVOKED`) |
+| 만료된 봉투 + 일부러 새로 서명한 상태 | 거절 (`Envelope expired`) |
+| 같은 봉투 재개봉, 헤더를 바꾼 봉투 (첫 실험) | 거절. 원격의 어떤 프로세스 명령줄에도 값이 없었다 |
+
+실험 뒤 원격 키·파일과 수신자 등록을 지웠다. 각 한 번씩의 실행이고 SSH를 직접 썼다.
+
+`launch` 등록 프로그램 경로: dev-01에 `secret-open-sha256`을 등록했지만 실행은 확인하지 못했다. 세 번의 실행
+(`launch-secret-001`, `-002`, 기존 `sha256-stdin` 대조 실행)이 모두 dev-01 scratch 소유자의
+`INVENTORY_TIMEOUT`으로 작업 시작 전에 끝났다. 기존 프로그램도 같은 오류라 이 기능의 결함은 아니고,
+소유자(ORCA_SETTING 저장소 가드)의 상태가 풀린 뒤 다시 돌려야 한다.
+
+2026-12-03에 구현자와 독립된 검토 에이전트가 코드를 읽고 반례를 실행했다. 수신자 한정 복호, 발신자 고정,
+변조·만료·재생 거절을 깨는 결함은 찾지 못했고, 권한 영역 자기 신고, 체인 없는 경로의 조건 미대조, 명령 오타의
+허가 소진, 필드 타입 미검사를 지적해 모두 고쳤다. 이것은 외부 전문가의 보안 감사가 아니다.
 
 - **호스트 관리자는 막지 못한다.** 복호된 비밀은 그 호스트의 root와 같은 UID 프로세스가 읽을 수 있다.
   회사 장비·공개 참여자에게 건네는 일은 이 기능만으로 안전해지지 않으며 격리 실행(TEE)이 필요하다.
@@ -63,11 +93,13 @@ SHA-256이 보낸 값과 같았고, 원격의 어떤 프로세스 명령줄에�
   떴다가 내려간다. 여러 당사자가 서로를 검증하는 효과는 아직 없고, 지금은 서명된 허가 기록부 역할이다.
   MHC 체인으로 옮기는 일은 MHC 소유 작업이다.
 - 암호화는 표준 부품(secp256k1 ECDH, HKDF-SHA256, ChaCha20-Poly1305, ECDSA)의 조합이며 RFC 9180의 등록된
-  suite가 아니다. 외부 보안 검토는 받지 않았다.
+  suite가 아니다. 외부 전문가의 보안 감사는 받지 않았다.
+- 권한 영역 표식과 수신자의 권한 영역은 여전히 관리 세션이 적는 값이다. 실수를 막는 장치이고, 관리 세션
+  자체가 속이려 들면 막지 못한다.
 - DW `private` 실행 경로(root가 설치한 격리 작업자)에는 연결하지 않았다. 그 작업자는 네트워크와 외부
-  라이브러리가 없어 개봉기를 돌릴 수 없고, 설치 판본 교체는 root 작업이다.
-- `launch` 카탈로그에 등록한 원격 프로그램으로의 전달, LLM 공급자 자격의 실제 중개, 키 교체·백업 절차는
-  하지 않았다. 회사(METAHUMO) 장비로는 보내지 않았다.
+  라이브러리가 없어 개봉기를 돌릴 수 없고, 설치 판본 교체는 root 작업이다. dev-01 안에서는 `private run`이
+  이미 입력을 봉인된 memfd로 넘기므로 같은 장비의 격리 작업에는 그 경로를 쓰면 된다.
+- 실제 자격(진짜 API 키)으로는 돌리지 않았다. 회사(METAHUMO) 장비로는 보내지 않았다.
 
 ## 결정 (2026-12-03)
 

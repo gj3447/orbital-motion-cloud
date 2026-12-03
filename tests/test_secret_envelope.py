@@ -103,30 +103,63 @@ class EnvelopeTests(Base):
     def test_grant_record_must_be_active_and_match(self):
         envelope, request = self.seal()
         raw, address = self.raw(envelope), '0x' + 'ab' * 20
-        grant = {'status': 'ACTIVE', 'recipient': address, 'commitment': request['commitment'],
+        granter = '0x' + 'ee' * 20
+        grant = {'status': 'ACTIVE', 'recipient': address, 'granter': granter, 'commitment': request['commitment'],
                  'job': request['job'], 'expires_at': request['expires_at']}
-        self.assertEqual(self.open(raw, grant=grant, address=address), SECRET)
+        self.assertEqual(self.open(raw, grant=grant, address=address, granter=granter), SECRET)
         for change, message in (({'status': 'REVOKED'}, 'REVOKED'), ({'status': 'MISSING'}, 'MISSING'),
                                 ({'commitment': '0x' + '0' * 64}, 'terms differ'),
-                                ({'recipient': '0x' + 'cd' * 20}, 'another recipient')):
+                                ({'recipient': '0x' + 'cd' * 20}, 'another recipient'),
+                                ({'granter': '0x' + 'cd' * 20}, 'not made by the trusted sender')):
             with self.assertRaisesRegex(ValueError, message):
-                self.open(raw, grant={**grant, **change}, address=address)
+                self.open(raw, grant={**grant, **change}, address=address, granter=granter)
+
+    def test_wrong_field_types_are_refused_as_invalid_envelopes(self):
+        envelope = json.loads(self.raw(self.seal()[0]))
+        for change in ({'signature': 7}, {'nonce': None}):
+            with self.assertRaisesRegex(ValueError, 'Invalid envelope field type'):
+                self.open(self.raw({**envelope, **change}))
+        with self.assertRaisesRegex(ValueError, 'Invalid envelope field type'):
+            self.open(self.raw({**envelope, 'header': {**envelope['header'], 'job': 5}}))
+        with self.assertRaisesRegex(ValueError, 'Invalid envelope'):
+            se.unpack(b'[' * 100000)
 
 
 class AuthorityTests(Base):
     def test_dw_secret_does_not_reach_metahumo_or_p2p_without_a_recorded_decision(self):
+        root = self.dir / 'root'
+        (root / 'records/2026-12-03').mkdir(parents=True)
+        (root / 'records/2026-12-03/decision.txt').write_text('worker-a에게 이 비밀을 건넨다')
+        (root / 'records/2026-12-03/unrelated.txt').write_text('다른 내용')
+        (root / 'outside.txt').write_text('worker-a')
         for authority in ('METAHUMO', 'P2P'):
             target = {**self.recipient, 'authority': authority}
             with self.assertRaisesRegex(ValueError, 'requires a recorded decision'):
-                self.seal(recipient=target)
-            with self.assertRaisesRegex(ValueError, 'existing file under records'):
-                self.seal(recipient=target, decision='docs/OMC_CONSTITUTION.md')
-            with self.assertRaisesRegex(ValueError, 'existing file under records'):
-                self.seal(recipient=target, decision='records/../cli.py')
-            decision = 'records/2026-11-22/metahumo-public-p2p-dw-private/user-verbatim.txt'
-            envelope, _ = self.seal(recipient=target, decision=decision)
-            self.assertEqual((envelope['header']['origin_authority'], envelope['header']['recipient_authority'],
-                              envelope['header']['decision']), ('DW', authority, decision))
+                self.seal(recipient=target, root=root)
+            for wrong in ('outside.txt', 'records/../outside.txt', 'records/2026-12-03/missing.txt'):
+                with self.assertRaisesRegex(ValueError, 'existing file under records'):
+                    self.seal(recipient=target, decision=wrong, root=root)
+            with self.assertRaisesRegex(ValueError, 'does not name recipient'):
+                self.seal(recipient=target, decision='records/2026-12-03/unrelated.txt', root=root)
+            decision = 'records/2026-12-03/decision.txt'
+            header = self.seal(recipient=target, decision=decision, root=root)[0]['header']
+            self.assertEqual((header['origin_authority'], header['recipient_authority'], header['decision']),
+                             ('DW', authority, decision))
+            self.assertEqual(header['decision_sha256'], se.sha((root / decision).read_bytes()))
+
+    def test_origin_comes_from_the_secret_file_label_and_defaults_to_dw(self):
+        secret = self.dir / 'token'
+        se.write_private(secret, SECRET)
+        self.assertEqual(se.secret_origin(secret), 'DW')
+        se.write_private(self.dir / 'token.authority', b'METAHUMO\n')
+        self.assertEqual(se.secret_origin(secret), 'METAHUMO')
+        os.chmod(self.dir / 'token.authority', 0o644)
+        with self.assertRaisesRegex(ValueError, 'Owner-only'):
+            se.secret_origin(secret)
+        (self.dir / 'token.authority').unlink()
+        se.write_private(self.dir / 'token.authority', b'P2P\n')
+        with self.assertRaisesRegex(ValueError, 'Unknown authority label'):
+            se.secret_origin(secret)
 
     def test_purpose_is_always_required(self):
         with self.assertRaisesRegex(ValueError, 'purpose'):
@@ -142,14 +175,50 @@ class DeliveryTests(Base):
         done = se.run_with_secret(SECRET, [sys.executable, '-c', probe], capture_output=True)
         self.assertEqual(done.stdout, SECRET + b'|0|0')
 
+    def packet(self, envelope, **options):
+        status = se.sign_status(envelope['header']['grant_id'], options.pop('signer', self.signer), **options)
+        return se.canonical({'envelope': envelope, 'status': status})
+
+    def test_host_off_the_chain_needs_a_fresh_status_signed_by_the_sender(self):
+        envelope, _ = self.seal()
+        gid = envelope['header']['grant_id']
+        raw, status = se.unpack(self.packet(envelope))
+        self.assertEqual(raw, self.raw(envelope))
+        se.check_status(status, gid, self.sender)
+        with self.assertRaisesRegex(ValueError, 'signed grant status is required'):
+            se.check_status(se.unpack(self.raw(envelope))[1], gid, self.sender)
+        with self.assertRaisesRegex(ValueError, 'stale'):
+            se.check_status(status, gid, self.sender, now=status['valid_until'])
+        with self.assertRaisesRegex(ValueError, 'another grant'):
+            se.check_status(status, '0' * 64, self.sender)
+        with self.assertRaisesRegex(ValueError, 'signature is invalid'):
+            se.check_status({**status, 'valid_until': status['valid_until'] + 100}, gid, self.sender)
+        se.generate_key(self.dir / 'forger.key')
+        forged = se.sign_status(gid, se.load_key(self.dir / 'forger.key'))
+        with self.assertRaisesRegex(ValueError, 'signature is invalid'):
+            se.check_status(forged, gid, self.sender)
+        with self.assertRaisesRegex(ValueError, '1..300'):
+            se.sign_status(gid, self.signer, valid=301)
+
     def test_cli_pipes_an_envelope_over_stdin_to_the_worker_command(self):
-        raw = self.raw(self.seal()[0])
+        envelope = self.seal()[0]
+        bare, raw = self.raw(envelope), self.packet(envelope)
         command = [sys.executable, str(ROOT / 'cli.py'), 'secret', 'open', '--key', str(self.key_path), '--sender', self.sender,
                    '--no-chain',
                    '--', sys.executable, '-c', READ_FD]
+        refused = subprocess.run(command, input=bare, capture_output=True)
+        self.assertEqual((refused.returncode, refused.stdout), (1, b''))
+        self.assertIn(b'signed grant status is required', refused.stderr)
+        stale = subprocess.run(command, input=self.packet(envelope, now=time.time() - 1000), capture_output=True)
+        self.assertEqual((stale.returncode, stale.stdout), (1, b''))
+        self.assertIn(b'stale', stale.stderr)
         done = subprocess.run(command, input=raw, capture_output=True)
         self.assertEqual((done.returncode, done.stdout), (0, SECRET), done.stderr)
-        self.assertIn(b'NOT_CHECKED_AT_OPEN', done.stderr)
+        self.assertIn(b'ACTIVE_BY_SIGNED_STATUS', done.stderr)
+        typo = [*command[:-3], '/nonexistent/program']
+        missing = subprocess.run(typo, input=self.packet(self.seal(job='job-typo')[0]), capture_output=True)
+        self.assertIn(b'Command not found', missing.stderr)
+        self.assertFalse((self.dir / 'opened').exists() and len(list((self.dir / 'opened').iterdir())) > 1)
         again = subprocess.run(command, input=raw, capture_output=True)
         self.assertEqual((again.returncode, again.stdout), (1, b''))
         self.assertIn(b'already opened', again.stderr)
@@ -161,6 +230,7 @@ class ChainTests(Base):
         super().setUp()
         self.chain_dir = self.dir / 'chain'
         self.address = se.chain({'action': 'address', 'public_key': self.recipient['public_key']}, self.chain_dir)['address']
+        self.granter = se.chain({'action': 'init'}, self.chain_dir)['registry']['granter']
 
     def grant(self, **changes):
         envelope, request = self.seal(**changes)
@@ -174,7 +244,7 @@ class ChainTests(Base):
         self.assertEqual((granted['grant']['status'], granted['replayed']), ('ACTIVE', False))
         self.assertEqual(granted['grant']['recipient'], self.address)
         raw = self.raw(envelope)
-        self.assertEqual(self.open(raw, grant=self.state(envelope), address=self.address), SECRET)
+        self.assertEqual(self.open(raw, grant=self.state(envelope), address=self.address, granter=self.granter), SECRET)
         again = se.chain({'action': 'grant', 'id': '0x' + envelope['header']['grant_id'], 'recipient': self.address,
                           'commitment': granted['grant']['commitment'], 'job': granted['grant']['job'],
                           'expires_at': granted['grant']['expires_at']}, self.chain_dir)
@@ -187,7 +257,7 @@ class ChainTests(Base):
         revoked = se.chain({'action': 'revoke', 'id': '0x' + envelope['header']['grant_id'], 'reason': reason}, self.chain_dir)
         self.assertEqual(revoked['grant']['status'], 'REVOKED')
         with self.assertRaisesRegex(ValueError, 'REVOKED'):
-            self.open(raw, grant=self.state(envelope), address=self.address)
+            self.open(raw, grant=self.state(envelope), address=self.address, granter=self.granter)
         log = se.chain({'action': 'log'}, self.chain_dir)['events']
         self.assertEqual([(e['event'], e['id']) for e in log],
                          [('Granted', '0x' + envelope['header']['grant_id']), ('Revoked', '0x' + envelope['header']['grant_id'])])
@@ -200,7 +270,7 @@ class ChainTests(Base):
         envelope, _ = self.seal()
         self.assertEqual(self.state(envelope)['status'], 'MISSING')
         with self.assertRaisesRegex(ValueError, 'MISSING'):
-            self.open(self.raw(envelope), grant=self.state(envelope), address=self.address)
+            self.open(self.raw(envelope), grant=self.state(envelope), address=self.address, granter=self.granter)
         short, granted = self.grant(ttl=3)
         self.assertEqual(granted['grant']['status'], 'ACTIVE')
         time.sleep(max(0, short['header']['expires_at'] - time.time()) + 0.2)

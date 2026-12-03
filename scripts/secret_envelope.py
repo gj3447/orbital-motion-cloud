@@ -21,6 +21,7 @@ import os
 from pathlib import Path
 import re
 import secrets as random
+import shutil
 import stat
 import subprocess
 import sys
@@ -39,12 +40,14 @@ AUTHORITIES = ('DW', 'METAHUMO', 'P2P')
 MAX_SECRET = 64 * 1024
 MAX_ENVELOPE = 256 * 1024
 MAX_TTL = 24 * 3600
+STATUS_SCHEMA = 'omc-secret-grant-status/1'
+MAX_STATUS_AGE = 300
 BLOCK = 256
 NAME = re.compile(r'[a-zA-Z0-9][a-zA-Z0-9_.-]{0,63}\Z')
 PUBLIC = re.compile(r'04[0-9a-f]{128}\Z')
 HEX32 = re.compile(r'[0-9a-f]{64}\Z')
 CORE = ('schema', 'job', 'recipient', 'recipient_public_key', 'recipient_authority', 'origin_authority',
-        'purpose', 'decision', 'commitment', 'expires_at', 'nonce')
+        'purpose', 'decision', 'decision_sha256', 'commitment', 'expires_at', 'nonce')
 
 
 def require(condition, message):
@@ -127,18 +130,35 @@ def grant_id(header) -> str:
     return sha(canonical({key: header[key] for key in CORE}))
 
 
-def authority_gate(origin, recipient_authority, purpose, decision, root=ROOT):
-    """Constitution article 1: a secret leaves its authority only with a stated purpose and decision."""
-    require(origin in AUTHORITIES[:2] and recipient_authority in AUTHORITIES, 'Unknown authority')
+def secret_origin(path) -> str:
+    """Authority a secret file belongs to. `<file>.authority` names it; an unlabelled secret is DW."""
+    label = Path(str(path) + '.authority')
+    if not label.exists():
+        return 'DW'
+    origin = private_bytes(label, 32).decode().strip()
+    require(origin in AUTHORITIES[:2], 'Unknown authority label: ' + str(label))
+    return origin
+
+
+def authority_gate(origin, recipient, purpose, decision, root=ROOT):
+    """Constitution article 1: a secret leaves its authority only with a stated purpose and decision.
+
+    Returns the SHA-256 of the decision record, or None inside one authority.
+    """
+    require(origin in AUTHORITIES[:2] and recipient.get('authority') in AUTHORITIES, 'Unknown authority')
     require(isinstance(purpose, str) and 0 < len(purpose.strip()) <= 200, 'A stated purpose is required')
-    if origin == recipient_authority:
-        require(decision is None or isinstance(decision, str), 'Invalid decision reference')
-        return
-    require(isinstance(decision, str) and decision, origin + ' secret to ' + recipient_authority
+    if origin == recipient['authority']:
+        require(decision is None, 'A decision reference applies only to a cross-authority hand-over')
+        return None
+    require(isinstance(decision, str) and decision, origin + ' secret to ' + recipient['authority']
             + ' requires a recorded decision')
     target = (Path(root) / decision).resolve()
     records = (Path(root) / 'records').resolve()
-    require(records in target.parents and target.is_file(), 'Decision must be an existing file under records/')
+    require(records in target.parents and target.is_file() and target.stat().st_size <= 1024**2,
+            'Decision must be an existing file under records/')
+    text = target.read_bytes()
+    require(recipient['name'].encode() in text, 'Decision record does not name recipient ' + recipient['name'])
+    return sha(text)
 
 
 def seal(secret: bytes, *, job, recipient, signer, origin='DW', purpose, decision=None, ttl, now=None, root=ROOT):
@@ -147,12 +167,12 @@ def seal(secret: bytes, *, job, recipient, signer, origin='DW', purpose, decisio
     require(isinstance(job, str) and NAME.fullmatch(job), 'Invalid job id')
     require(type(ttl) is int and 0 < ttl <= MAX_TTL, 'TTL must be 1..86400 seconds')
     require(isinstance(recipient, dict) and NAME.fullmatch(str(recipient.get('name', ''))), 'Invalid recipient')
-    authority_gate(origin, recipient.get('authority'), purpose, decision, root)
+    decision_sha256 = authority_gate(origin, recipient, purpose, decision, root)
     target = load_public(recipient.get('public_key'))
     salt = random.token_bytes(32)
     header = {'schema': SCHEMA, 'job': job, 'recipient': recipient['name'],
               'recipient_public_key': recipient['public_key'], 'recipient_authority': recipient['authority'],
-              'origin_authority': origin, 'purpose': purpose.strip(), 'decision': decision,
+              'origin_authority': origin, 'purpose': purpose.strip(), 'decision': decision, 'decision_sha256': decision_sha256,
               'commitment': sha(salt + secret), 'expires_at': int(now if now is not None else time.time()) + ttl,
               'nonce': random.token_hex(16)}
     header['grant_id'] = grant_id(header)
@@ -181,13 +201,80 @@ def parse(raw: bytes):
     header = envelope['header']
     require(isinstance(header, dict) and set(header) == set(CORE) | {'grant_id'} and header['schema'] == SCHEMA,
             'Unsupported envelope header')
-    require(type(header['expires_at']) is int and header['grant_id'] == grant_id(header), 'Grant id does not match')
-    require(HEX32.fullmatch(str(header['commitment'])), 'Invalid commitment')
+    text = lambda value: isinstance(value, str)
+    require(all(text(envelope[key]) for key in ('ephemeral_public_key', 'nonce', 'ciphertext', 'sender_public_key', 'signature'))
+            and all(text(header[key]) for key in ('job', 'recipient', 'recipient_public_key', 'recipient_authority',
+                                                  'origin_authority', 'purpose', 'commitment', 'nonce', 'grant_id'))
+            and all(header[key] is None or text(header[key]) for key in ('decision', 'decision_sha256'))
+            and type(header['expires_at']) is int, 'Invalid envelope field type')
+    require(header['grant_id'] == grant_id(header), 'Grant id does not match')
+    require(HEX32.fullmatch(header['commitment']) and NAME.fullmatch(header['job']), 'Invalid commitment or job')
     load_public(envelope['ephemeral_public_key'])
     return envelope
 
 
-def open_envelope(raw: bytes, key, *, sender, grant=None, address=None, consumed=None, now=None) -> bytes:
+def verify_sender(envelope, sender):
+    require(envelope['sender_public_key'] == sender, 'Envelope is not from the trusted sender')
+    try:
+        load_public(sender).verify(bytes.fromhex(envelope['signature']), signed_bytes(envelope), ec.ECDSA(hashes.SHA256()))
+    except (InvalidSignature, ValueError, TypeError):
+        raise ValueError('Sender signature is invalid') from None
+
+
+def check_grant(header, grant, address, granter):
+    """The chain record must be active, made by the trusted sender, and carry the envelope's terms."""
+    require(grant.get('status') == 'ACTIVE', 'Grant is ' + str(grant.get('status')))
+    require(grant.get('commitment') == '0x' + header['commitment'] and grant.get('expires_at') == header['expires_at']
+            and grant.get('job') == '0x' + sha(header['job'].encode()), 'Grant terms differ from the envelope')
+    require(isinstance(address, str) and str(grant.get('recipient', '')).lower() == address.lower(),
+            'Grant names another recipient')
+    require(isinstance(granter, str) and str(grant.get('granter', '')).lower() == granter.lower(),
+            'Grant was not made by the trusted sender')
+
+
+def status_bytes(status) -> bytes:
+    return b'omc-secret-grant-status/1\n' + canonical({key: status[key] for key in
+                                                       ('schema', 'grant_id', 'status', 'observed_at', 'valid_until')})
+
+
+def sign_status(grant_id_hex, signer, *, valid=120, now=None):
+    """The granter attests that it just read this grant as ACTIVE; a worker without chain access checks this."""
+    require(type(valid) is int and 0 < valid <= MAX_STATUS_AGE, 'Status validity must be 1..300 seconds')
+    observed = int(now if now is not None else time.time())
+    status = {'schema': STATUS_SCHEMA, 'grant_id': grant_id_hex, 'status': 'ACTIVE', 'observed_at': observed,
+              'valid_until': observed + valid}
+    status['signature'] = signer.sign(status_bytes(status), ec.ECDSA(hashes.SHA256())).hex()
+    return status
+
+
+def check_status(status, grant_id_hex, sender, now=None):
+    require(isinstance(status, dict) and set(status) == {'schema', 'grant_id', 'status', 'observed_at', 'valid_until',
+                                                         'signature'} and status['schema'] == STATUS_SCHEMA,
+            'A signed grant status is required')
+    try:
+        load_public(sender).verify(bytes.fromhex(status['signature']), status_bytes(status), ec.ECDSA(hashes.SHA256()))
+    except (InvalidSignature, ValueError, TypeError):
+        raise ValueError('Grant status signature is invalid') from None
+    require(status['grant_id'] == grant_id_hex and status['status'] == 'ACTIVE', 'Grant status is for another grant')
+    now = now if now is not None else time.time()
+    require(type(status['observed_at']) is int and type(status['valid_until']) is int
+            and 0 < status['valid_until'] - status['observed_at'] <= MAX_STATUS_AGE, 'Invalid grant status window')
+    require(status['observed_at'] - 60 <= now < status['valid_until'], 'Grant status is stale')
+
+
+def unpack(raw: bytes):
+    """Accept a bare envelope or a packet {envelope, status}; return (envelope bytes, status or None)."""
+    require(len(raw) <= MAX_ENVELOPE, 'Envelope too large')
+    try:
+        value = json.loads(raw)
+    except RecursionError:
+        raise ValueError('Invalid envelope') from None
+    if isinstance(value, dict) and set(value) == {'envelope', 'status'}:
+        return canonical(value['envelope']), value['status']
+    return raw, None
+
+
+def open_envelope(raw: bytes, key, *, sender, grant=None, address=None, granter=None, consumed=None, now=None) -> bytes:
     """Decrypt after every check passes.
 
     `sender` is the granter public key this worker was configured to trust.
@@ -198,18 +285,10 @@ def open_envelope(raw: bytes, key, *, sender, grant=None, address=None, consumed
     envelope = parse(raw)
     header = envelope['header']
     require(header['recipient_public_key'] == public_hex(key.public_key()), 'Envelope is for another recipient')
-    require(envelope['sender_public_key'] == sender, 'Envelope is not from the trusted sender')
-    try:
-        load_public(sender).verify(bytes.fromhex(envelope['signature']), signed_bytes(envelope), ec.ECDSA(hashes.SHA256()))
-    except (InvalidSignature, ValueError):
-        raise ValueError('Sender signature is invalid') from None
+    verify_sender(envelope, sender)
     require((now if now is not None else time.time()) < header['expires_at'], 'Envelope expired')
     if grant is not None:
-        require(grant.get('status') == 'ACTIVE', 'Grant is ' + str(grant.get('status')))
-        require(grant.get('commitment') == '0x' + header['commitment'] and grant.get('expires_at') == header['expires_at']
-                and grant.get('job') == '0x' + sha(header['job'].encode()), 'Grant terms differ from the envelope')
-        require(isinstance(address, str) and str(grant.get('recipient', '')).lower() == address.lower(),
-                'Grant names another recipient')
+        check_grant(header, grant, address, granter)
     try:
         shared = key.exchange(ec.ECDH(), load_public(envelope['ephemeral_public_key']))
         body = ChaCha20Poly1305(aead_key(shared, envelope['ephemeral_public_key'], header['recipient_public_key'])).decrypt(
@@ -252,8 +331,11 @@ def chain(request, directory=None):
     directory = private_directory(directory or STATE / 'chain')
     with open(directory / 'lock', 'a') as lock:
         fcntl.flock(lock, fcntl.LOCK_EX)
-        done = subprocess.run(['node', str(ROOT / 'scripts/secret_grant_chain.mjs'), str(directory)],
-                              input=canonical(request), capture_output=True, timeout=60)
+        try:
+            done = subprocess.run(['node', str(ROOT / 'scripts/secret_grant_chain.mjs'), str(directory)],
+                                  input=canonical(request), capture_output=True, timeout=60)
+        except subprocess.TimeoutExpired:
+            raise ValueError('Grant chain did not answer in 60 seconds') from None
     require(done.returncode == 0, 'Grant chain: ' + done.stderr.decode(errors='replace').strip()[:400])
     return json.loads(done.stdout)
 
@@ -280,7 +362,7 @@ def main(argv=None):
     item = sub.add_parser('keygen', help='worker: create a delivery key (0600) and print its public key')
     item.add_argument('--key', required=True)
     item = sub.add_parser('recipient', help='controller: register or list recipient keys')
-    item.add_argument('action', choices=['add', 'list'])
+    item.add_argument('action', choices=['add', 'remove', 'list'])
     item.add_argument('--name')
     item.add_argument('--public-key')
     item.add_argument('--authority', choices=AUTHORITIES)
@@ -290,7 +372,6 @@ def main(argv=None):
     item.add_argument('--job', required=True)
     item.add_argument('--ttl', type=int, default=600)
     item.add_argument('--purpose', required=True)
-    item.add_argument('--origin', choices=AUTHORITIES[:2], default='DW')
     item.add_argument('--decision', help='records/ path of the decision allowing a cross-authority hand-over')
     item.add_argument('--output')
     item = sub.add_parser('open', help='worker: check, decrypt and run a command with the secret on a descriptor')
@@ -298,13 +379,16 @@ def main(argv=None):
     item.add_argument('--sender', required=True, help='trusted sender public key, from `secret sender`')
     item.add_argument('--envelope', help='default: stdin')
     item.add_argument('--no-chain', action='store_true',
-                      help='this host cannot reach the grant chain; rely on the sender check and expiry')
+                      help='this host cannot reach the grant chain; require a fresh status signed by the sender')
     item.add_argument('argv', nargs=argparse.REMAINDER)
     for name in ('show', 'revoke'):
         item = sub.add_parser(name)
         item.add_argument('grant_id')
         if name == 'revoke':
             item.add_argument('--reason', required=True)
+    item = sub.add_parser('packet', help='controller: envelope plus a fresh signed ACTIVE status, for hosts off the chain')
+    item.add_argument('--envelope', required=True)
+    item.add_argument('--valid', type=int, default=120, help='seconds the status stays acceptable (max 300)')
     sub.add_parser('sender', help='controller: public key that workers pin as the trusted sender')
     sub.add_parser('log', help='grant and revocation events in chain order')
     args = parser.parse_args(argv)
@@ -318,12 +402,18 @@ def main(argv=None):
         return emit({'public_key': public, 'key_file': str(Path(args.key).resolve()), 'use': 'DECRYPT_ONLY'})
     if args.command == 'recipient':
         known = recipients()
+        if args.action == 'remove':
+            require(args.name in known, 'Unknown recipient')
+            del known[args.name]
         if args.action == 'add':
             require(args.name and NAME.fullmatch(args.name) and args.authority, '--name and --authority required')
             load_public(args.public_key)
             require(args.name not in known, 'Recipient already registered')
+            # One key under two names could carry two authority labels.
+            require(all(item['public_key'] != args.public_key for item in known.values()), 'Public key already registered')
             known[args.name] = {'name': args.name, 'public_key': args.public_key, 'authority': args.authority,
                                 'address': chain({'action': 'address', 'public_key': args.public_key})['address']}
+        if args.action != 'list':
             path = private_directory(STATE) / 'recipients.json'
             fresh = path.with_name(path.name + '.' + random.token_hex(4))
             write_private(fresh, canonical(known))
@@ -335,7 +425,7 @@ def main(argv=None):
         # The grant is mined a moment after sealing; a shorter life can lapse before it is recorded.
         require(args.ttl >= 30, 'TTL below 30 seconds cannot be recorded reliably')
         secret = private_bytes(args.secret_file, MAX_SECRET)
-        envelope, request = seal(secret, job=args.job, recipient=recipient, signer=sender_key(), origin=args.origin,
+        envelope, request = seal(secret, job=args.job, recipient=recipient, signer=sender_key(), origin=secret_origin(args.secret_file),
                                  purpose=args.purpose, decision=args.decision, ttl=args.ttl)
         granted = chain({**request, 'recipient': recipient['address']})
         require(granted['grant']['status'] == 'ACTIVE', 'Grant was not recorded')
@@ -349,16 +439,34 @@ def main(argv=None):
     if args.command == 'open':
         command = args.argv[1:] if args.argv[:1] == ['--'] else args.argv
         require(command, 'A command to receive the secret is required after --')
-        raw = Path(args.envelope).read_bytes() if args.envelope else sys.stdin.buffer.read(MAX_ENVELOPE + 1)
+        # Checked before the grant is claimed, so a mistyped command does not burn it.
+        require(shutil.which(command[0]), 'Command not found: ' + command[0])
+        raw, status = unpack(Path(args.envelope).read_bytes() if args.envelope else sys.stdin.buffer.read(MAX_ENVELOPE + 1))
         key = load_key(args.key)
-        grant = address = None
-        if not args.no_chain:
+        grant = address = granter = None
+        if args.no_chain:
+            check_status(status, parse(raw)['header']['grant_id'], args.sender)
+        else:
             grant = chain({'action': 'state', 'id': '0x' + parse(raw)['header']['grant_id']})['grant']
             address = chain({'action': 'address', 'public_key': public_hex(key.public_key())})['address']
-        secret = open_envelope(raw, key, sender=args.sender, grant=grant, address=address, consumed=Path(args.key).resolve().parent / 'opened')
+            granter = chain({'action': 'address', 'public_key': args.sender})['address']
+        secret = open_envelope(raw, key, sender=args.sender, grant=grant, address=address, granter=granter, consumed=Path(args.key).resolve().parent / 'opened')
         print(json.dumps({'grant_id': parse(raw)['header']['grant_id'],
-                          'grant_check': 'NOT_CHECKED_AT_OPEN' if args.no_chain else 'ACTIVE_AT_OPEN'}), file=sys.stderr)
+                          'grant_check': 'ACTIVE_BY_SIGNED_STATUS' if args.no_chain else 'ACTIVE_AT_OPEN'}), file=sys.stderr)
         return run_with_secret(secret, command).returncode
+    if args.command == 'packet':
+        envelope = parse(Path(args.envelope).read_bytes())
+        gid = envelope['header']['grant_id']
+        signer = sender_key()
+        verify_sender(envelope, public_hex(signer.public_key()))
+        state = chain({'action': 'state', 'id': '0x' + gid})['grant']
+        # The worker cannot read the chain, so the terms are compared here before anything is signed.
+        check_grant(envelope['header'], state,
+                    chain({'action': 'address', 'public_key': envelope['header']['recipient_public_key']})['address'],
+                    chain({'action': 'address', 'public_key': public_hex(signer.public_key())})['address'])
+        valid = min(args.valid, max(1, state['expires_at'] - int(time.time())))
+        sys.stdout.buffer.write(canonical({'envelope': envelope, 'status': sign_status(gid, signer, valid=valid)}) + b'\n')
+        return 0
     if args.command == 'sender':
         return emit({'sender_public_key': public_hex(sender_key().public_key()), 'registry': chain({'action': 'init'})['registry']})
     if args.command == 'log':
