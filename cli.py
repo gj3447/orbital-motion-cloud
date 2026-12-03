@@ -70,6 +70,13 @@ def main():
         except (ValueError, OSError) as error:
             print("private: " + str(error)[:600], file=sys.stderr)
             return 1
+    if len(sys.argv) >= 2 and sys.argv[1] == "secret":
+        from scripts import secret_envelope
+        try:
+            return secret_envelope.main(sys.argv[2:])
+        except (ValueError, OSError) as error:
+            print("secret: " + str(error)[:600], file=sys.stderr)
+            return 1
     if len(sys.argv) >= 2 and sys.argv[1] == "market":
         import os
         if len(sys.argv) >= 3 and sys.argv[2] in {"hswm", "readiness"}:
@@ -140,7 +147,7 @@ def main():
         return rebalance_knowledge.main(sys.argv[2:])
     command = sys.argv[1] if len(sys.argv) == 2 else ""
     if command not in {"identity", "show", "check"}:
-        raise SystemExit("usage: cli.py private status|run|show|revoke|recover | market offers|init|upgrade|buy|advance|show|cancel|status|graph|demo | development [check|query|show|status|diagnose|resolve|remaining|loop|acceptance|export] | tool-evaluation prepare|worker-input|evaluate | architecture check|questions|query|why|show|export | nodes refresh|status|graph | launch list|graph|check|register|plan|compare-plan|feedback-plan|verify-feedback|run|show|reconcile|cancel|retire|connect | rollout select|review|run | async-evidence record-phase|audit | identity|show|check | philosophy hydrate|check|query|show | definition check|list|query|proposal | agents catalog|inspect|run|show | ops catalog|inspect|query|native|memory|route-plan|route-apply|cycle|loop|serve-metrics")
+        raise SystemExit("usage: cli.py private status|run|show|revoke|recover | secret keygen|recipient|seal|open|show|revoke|log | market offers|init|upgrade|buy|advance|show|cancel|status|graph|demo | development [check|query|show|status|diagnose|resolve|remaining|loop|acceptance|export] | tool-evaluation prepare|worker-input|evaluate | architecture check|questions|query|why|show|export | nodes refresh|status|graph | launch list|graph|check|register|plan|compare-plan|feedback-plan|verify-feedback|run|show|reconcile|cancel|retire|connect | rollout select|review|run | async-evidence record-phase|audit | identity|show|check | philosophy hydrate|check|query|show | definition check|list|query|proposal | agents catalog|inspect|run|show | ops catalog|inspect|query|native|memory|route-plan|route-apply|cycle|loop|serve-metrics")
     try:
         raw = (ROOT / "APOSTLE_MODULE.json").read_bytes()
         data = json.loads(raw)
