@@ -53,6 +53,11 @@ regressions that reject source drift and malformed graphs, then `python3 cli.py 
 These checks establish source and graph integrity, not the truth of philosophical
 claims or measured effectiveness of the proposed cloud architecture.
 
+The [graph verification rules](docs/agent-rules/OWNER.md) are selected by the
+`graph` task in CD instruction-routing. When enabled, `.githooks/pre-push`
+runs the same full check against each distinct revision being pushed.
+See the linked rules for local setup and source prerequisites.
+
 Start with [WHAT_IS](docs/WHAT_IS.md) for the conceptual map, then [RESEARCH_MAP](docs/RESEARCH_MAP.md) for source-to-claim relationships and current limits. [HOW_TO](docs/HOW_TO.md) gives a reproducible reading and evidence procedure.
 
 [AILAB 수집](docs/AILAB_IMPORT.md)은 DellTower의 기존 CLI로 Git 브랜치·태그·이력, 문서·GitHub 메타데이터·등록 데이터 파일을 비공개 bulk 보관소에 가져온다. `omc import status --summary`, `omc import search '검색어'`, `omc import read --repo AILAB_DASHBOARD --path README.md`로 확보한 원문을 바로 읽는다. DCAT/PROV 그래프를 SHACL과 SPARQL로 검증하며, systemd timer가 제한된 회차로 수집을 이어간다. Git 원문 확보와 파일 펼치기, Git 밖 데이터의 미수집 범위를 구분한다.
