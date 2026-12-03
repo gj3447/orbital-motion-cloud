@@ -209,6 +209,33 @@ class ScratchFeedbackAdapterTests(unittest.TestCase):
             adapter.run_live_dev01_offline_deadline(self.root, "bad-run", raw, fixture=True,
                                                     owner_tmpfs=True, owner_bulk_control=True)
 
+    def test_owner_release_root_requires_the_private_origin_and_exact_head(self):
+        release = self.root / "release"; release.mkdir()
+        subprocess.run(["git", "init", "-q", "-b", "main", str(release)], check=True)
+        subprocess.run(["git", "-C", str(release), "config", "user.name", "fixture"], check=True)
+        subprocess.run(["git", "-C", str(release), "config", "user.email", "fixture@example.invalid"], check=True)
+        subprocess.run(["git", "-C", str(release), "remote", "add", "origin", adapter.HOH_ORIGIN], check=True)
+        (release / "controller").write_text("fixture")
+        subprocess.run(["git", "-C", str(release), "add", "controller"], check=True)
+        subprocess.run(["git", "-C", str(release), "commit", "-qm", "release"], check=True)
+        revision = subprocess.check_output(["git", "-C", str(release), "rev-parse", "HEAD"], text=True).strip()
+        self.assertEqual(adapter._release_root(release, revision, "a" * 64), release)
+        with self.assertRaisesRegex(ValueError, "identity differs"):
+            adapter._release_root(release, "b" * 40, "a" * 64)
+        subprocess.run(["git", "-C", str(release), "remote", "set-url", "origin", "https://example.invalid/HOH.git"], check=True)
+        with self.assertRaisesRegex(ValueError, "identity differs"):
+            adapter._release_root(release, revision, "a" * 64)
+
+    def test_owner_release_arguments_reach_the_placement_validator(self):
+        raw = adapter.encoded({"schema": "omc-feedback-scratch-input/1", "run_id": "bulk-run", "campaign": {}})
+        with patch.object(adapter, "deadline_parent_monotonic", return_value=(123.0, False)), \
+                patch.object(adapter, "_run_live_campaign", return_value={"status": "FAILED"}) as live:
+            adapter.run_live_dev01_offline_deadline(
+                self.root, "bulk-run", raw, fixture=True, owner_bulk_control=True,
+                release_revision="a" * 40, release_controller_sha256="b" * 64)
+        self.assertEqual(live.call_args.kwargs["owner_release"], {
+            "release_revision": "a" * 40, "release_controller_sha256": "b" * 64})
+
     def test_large_failure_excerpts_keep_full_digests_but_never_expand_the_public_artifact_set(self):
         self.worker.write_text(self.worker.read_text().replace('"PASS"', '"FAIL"') +
                                'print("x" * (70 * 1024), end="")\n'

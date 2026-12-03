@@ -43,6 +43,7 @@ DEPENDENCY_RESULT_SCHEMA = "omc-feedback-verify-dependencies-result/1"
 NPM_REGISTRY = "https://registry.npmjs.org/"
 ROOT = Path(__file__).resolve().parents[1]
 DEFAULT_HOH_ROOT = ROOT.parent / "HOH"
+HOH_ORIGIN = "https://github.com/gj3447/HOH.git"
 RUN_ID = re.compile(r"[A-Za-z0-9][A-Za-z0-9_.-]{0,63}\Z")
 SHA256 = re.compile(r"[a-f0-9]{64}\Z")
 ARTIFACT_NAME = re.compile(r"feedback-[a-z-]+\.(json|png|zip)\Z")
@@ -243,12 +244,40 @@ def safe_tar_members(raw: bytes) -> dict[str, bytes]:
     return files
 
 
-def load_controller(hoh_root: Path = DEFAULT_HOH_ROOT, *, fixture: bool = False):
+def _release_root(hoh_root: Path, revision: str, controller_sha256: str) -> Path:
+    """Bind a non-canonical controller to an exact private HOH release worktree."""
+    require(re.fullmatch(r"[0-9a-f]{40}", revision or "") is not None and
+            SHA256.fullmatch(controller_sha256 or "") is not None,
+            "Owner release identity is invalid")
+    root = direct_directory(hoh_root, "HOH release root")
+    try:
+        origin = subprocess.run(["git", "--no-replace-objects", "-C", str(root), "config", "--get", "remote.origin.url"],
+                                capture_output=True, timeout=10, check=False)
+        head = subprocess.run(["git", "--no-replace-objects", "-C", str(root), "rev-parse", "--verify", "HEAD^{commit}"],
+                              capture_output=True, timeout=10, check=False)
+    except (OSError, subprocess.TimeoutExpired) as error:
+        raise ValueError("Owner release Git read is unavailable") from error
+    require(origin.returncode == 0 and origin.stderr == b"" and origin.stdout.decode().strip() == HOH_ORIGIN and
+            head.returncode == 0 and head.stderr == b"" and head.stdout.decode().strip() == revision,
+            "Owner release identity differs")
+    return root
+
+
+def load_controller(hoh_root: Path = DEFAULT_HOH_ROOT, *, fixture: bool = False,
+                    release_revision: str | None = None, release_controller_sha256: str | None = None):
     hoh_root = direct_directory(hoh_root, "HOH root")
     if not fixture:
-        require(hoh_root == DEFAULT_HOH_ROOT.resolve(), "Feedback owner root is not the registered HOH checkout")
+        if hoh_root != DEFAULT_HOH_ROOT.resolve():
+            require(release_revision is not None and release_controller_sha256 is not None,
+                    "Feedback owner release identity is required")
+            hoh_root = _release_root(hoh_root, release_revision, release_controller_sha256)
+        else:
+            require(release_revision is None and release_controller_sha256 is None,
+                    "Canonical owner root cannot use release identity")
     path = hoh_root / "scripts" / "feedback-cluster.py"
     raw = regular_bytes(path, 512 * 1024, "HOH feedback controller")
+    if not fixture and release_controller_sha256 is not None:
+        require(digest(raw) == release_controller_sha256, "Owner release controller bytes differ")
     spec = importlib.util.spec_from_file_location("omc_feedback_controller", path)
     require(spec is not None and spec.loader is not None, "HOH feedback controller is not importable")
     module = importlib.util.module_from_spec(spec)
@@ -257,13 +286,16 @@ def load_controller(hoh_root: Path = DEFAULT_HOH_ROOT, *, fixture: bool = False)
     return module, digest(raw)
 
 
-def _issued_campaign_binding(hoh_root: Path, campaign: dict, budget: str, *, fixture: bool = False) -> tuple[object, dict]:
+def _issued_campaign_binding(hoh_root: Path, campaign: dict, budget: str, *, fixture: bool = False,
+                             release_revision: str | None = None,
+                             release_controller_sha256: str | None = None) -> tuple[object, dict]:
     """Accept an exact HOH-issued D01 campaign using the shared parent ledger contract."""
     require(isinstance(campaign, dict) and set(campaign) == {"schema", "budget", "run_id", "archive_sha256", "node",
             "memory_bytes", "timeout_seconds"} and campaign.get("schema") == "hoh-feedback-scratch-campaign/1",
             "Invalid HOH scratch campaign")
     require(campaign["budget"] == budget, "Scratch campaign selects the wrong owner budget")
-    controller, _ = load_controller(hoh_root, fixture=fixture)
+    controller, _ = load_controller(hoh_root, fixture=fixture, release_revision=release_revision,
+                                    release_controller_sha256=release_controller_sha256)
     rule = controller.BUDGETS.get(budget)
     run_ids = rule.get("runIds") if isinstance(rule, dict) else None
     require(isinstance(rule, dict) and (rule.get("attempts"), rule.get("seconds"), rule.get("perNode"), rule.get("node")) ==
@@ -319,10 +351,14 @@ def deadline_campaign_binding(hoh_root: Path, campaign: dict, *, fixture: bool =
     return controller, rule
 
 
-def owner_tmpfs_campaign_binding(hoh_root: Path, campaign: dict, *, variant: str, fixture: bool = False) -> tuple[object, dict]:
+def owner_tmpfs_campaign_binding(hoh_root: Path, campaign: dict, *, variant: str, fixture: bool = False,
+                                 release_revision: str | None = None,
+                                 release_controller_sha256: str | None = None) -> tuple[object, dict]:
     """Require a future, separately-issued A/B campaign before changing temp placement."""
     budget = "d01-offline-stage-owner-tmpfs-20261130"
-    controller, rule = _issued_campaign_binding(hoh_root, campaign, budget, fixture=fixture)
+    controller, rule = _issued_campaign_binding(hoh_root, campaign, budget, fixture=fixture,
+                                                 release_revision=release_revision,
+                                                 release_controller_sha256=release_controller_sha256)
     prior = [controller.BUDGETS.get(name, {}).get("runIds") for name in
              ("d01-scratch-memory-20261126", DEV01_OFFLINE_DEADLINE_BUDGET)]
     prior_rules = [controller.BUDGETS.get(name) for name in
@@ -1173,7 +1209,7 @@ def resume_verify_dependencies_offline(hoh_root: Path, run_id: str, node: str, t
 def _run_live_campaign(hoh_root: Path, run_id: str, node: str, raw_input: bytes, timeout: int, *,
                        campaign_validator, fixture: bool, expected_worker_sha256: str | None = None,
                        parent_deadline_monotonic: float | None = None, worker_provider=None, clock=time.monotonic,
-                       owner_tmpfs=False, owner_bulk_control=False) -> dict:
+                       owner_tmpfs=False, owner_bulk_control=False, owner_release: dict | None = None) -> dict:
     """Shared reservation/package/seal/run path; campaign admission stays owner-specific."""
     require(RUN_ID.fullmatch(run_id) and len(raw_input) <= MAX_RESULT_BYTES, "Invalid live scratch request")
     require(not (owner_tmpfs and owner_bulk_control), "Choose owner tmpfs or bulk control placement")
@@ -1191,6 +1227,11 @@ def _run_live_campaign(hoh_root: Path, run_id: str, node: str, raw_input: bytes,
     require(campaign.get("run_id") == run_id, "Scratch run ID differs from the HOH campaign")
     require(node == campaign.get("node"), "Scratch node differs from the HOH campaign")
     options = {"variant": "OWNER_TMPFS" if owner_tmpfs else "OWNER_BULK_CONTROL"} if (owner_tmpfs or owner_bulk_control) else {}
+    if owner_release is not None:
+        require(owner_tmpfs or owner_bulk_control, "Owner release only applies to a placement campaign")
+        require(set(owner_release) == {"release_revision", "release_controller_sha256"},
+                "Owner release identity fields differ")
+        options.update(owner_release)
     controller, rule = campaign_validator(hoh_root, campaign, fixture=fixture, **options)
     cache = Path(os.environ["STORAGE_PROJECT_CACHE"])
     worker = (worker_provider(state, run_id, hoh_root, rule, fixture=fixture) if worker_provider is not None else
@@ -1270,17 +1311,24 @@ def deadline_parent_monotonic(entry_monotonic: float, timeout: int) -> tuple[flo
 
 
 def run_live_dev01_offline_deadline(hoh_root: Path, run_id: str, raw_input: bytes, *, fixture: bool = False,
-                                    clock=time.monotonic, owner_tmpfs=False, owner_bulk_control=False) -> dict:
+                                    clock=time.monotonic, owner_tmpfs=False, owner_bulk_control=False,
+                                    release_revision: str | None = None,
+                                    release_controller_sha256: str | None = None) -> dict:
     """Run only the separately-issued fixed dev-01 offline deadline candidate."""
     entry = clock()
     deadline, externally_started = deadline_parent_monotonic(entry, 1200)
     require(not (owner_tmpfs and owner_bulk_control), "Choose owner tmpfs or bulk control placement")
     placement_mode = owner_tmpfs or owner_bulk_control
+    release = None
+    if release_revision is not None or release_controller_sha256 is not None:
+        require(placement_mode and release_revision is not None and release_controller_sha256 is not None,
+                "Owner release requires a complete placement campaign identity")
+        release = {"release_revision": release_revision, "release_controller_sha256": release_controller_sha256}
     value = _run_live_campaign(hoh_root, run_id, "host:dev-01", raw_input, 1200,
                                 campaign_validator=owner_tmpfs_campaign_binding if placement_mode else deadline_campaign_binding, fixture=fixture,
                                 expected_worker_sha256=DEV01_OFFLINE_DEADLINE_WORKER_SHA256,
                                 parent_deadline_monotonic=deadline, owner_tmpfs=owner_tmpfs, owner_bulk_control=owner_bulk_control,
-                                worker_provider=deadline_worker_from_revision, clock=clock)
+                                worker_provider=deadline_worker_from_revision, clock=clock, owner_release=release)
     value["deadline_adapter"] = {"mode": "DEV01_OFFLINE_VERIFY_PARENT_DEADLINE/1",
                                  "external_parent_deadline": externally_started}
     return value
@@ -1345,6 +1393,9 @@ def main(argv=None):
     deadline_live.add_argument("--id-from-input", action="store_true")
     deadline_live.add_argument("--owner-tmpfs", action="store_true")
     deadline_live.add_argument("--owner-bulk-control", action="store_true")
+    deadline_live.add_argument("--owner-controller-root", type=Path)
+    deadline_live.add_argument("--owner-controller-revision")
+    deadline_live.add_argument("--owner-controller-sha256")
     prepare = sub.add_parser("prepare-runtime", help="Prepare HOH's pinned runtime in the current managed scratch lease")
     prepare.add_argument("--id", required=True); prepare.add_argument("--node", default="host:dev-01"); prepare.add_argument("--timeout", type=int, default=1200)
     dependencies = sub.add_parser("prepare-dependencies", help="Populate and offline-check backend npm cache from sealed HOH verify bytes")
@@ -1391,9 +1442,12 @@ def main(argv=None):
             args.id = envelope["run_id"]
         require(not args.id_from_input or RUN_ID.fullmatch(args.id), "Input run ID is invalid")
         require(args.id is not None and RUN_ID.fullmatch(args.id), "Invalid deadline scratch run identity")
-        value = run_live_dev01_offline_deadline(DEFAULT_HOH_ROOT, args.id, raw_input,
+        owner_root = args.owner_controller_root or DEFAULT_HOH_ROOT
+        value = run_live_dev01_offline_deadline(owner_root, args.id, raw_input,
                                                  owner_tmpfs=args.owner_tmpfs,
-                                                 owner_bulk_control=args.owner_bulk_control)
+                                                 owner_bulk_control=args.owner_bulk_control,
+                                                 release_revision=args.owner_controller_revision,
+                                                 release_controller_sha256=args.owner_controller_sha256)
     elif args.command == "prepare-runtime":
         require(args.state is None, "Runtime preparation state is assigned by the managed reservation")
         value = prepare_runtime_live(DEFAULT_HOH_ROOT, args.id, args.node, args.timeout)
