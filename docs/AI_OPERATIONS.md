@@ -146,6 +146,100 @@ K3s 노드 `Ready`, NFSv4 응답, 12:14 UTC HOH 내부·외부 HTTP 200을 확�
 HOH HTTP 200과 NFSv4 응답을 다시 확인했다. 12:20 UTC `hswm-native` 관리 작업 `6bfb1ae23024426cb9804bf92d21b9bd`는
 RAM 128 MiB·디스크 1 MiB 조건에서 입장해 종료 코드 0을 반환했다. 기존 시간별 보관 타이머가 다음 회차의 실제 상태를 다시 검사한다.
 
+## Windows 기반 VM200 복구 사본 — 2026-11-29
+
+VM200의 11월 29일 부팅 백업 아카이브 21,146,962,016 bytes를 기존 DW OpenSSH 경로로
+Windows D:의 소유 계정·SYSTEM 전용 복구 디렉터리에 복제했다. 원본 VMA 구조 검사를 통과했다.
+이 아카이브는 시스템 디스크와 EFI 복구점이다. cloud-init 설정이 있고, NAS 물리 데이터 디스크 두 개는
+`backup=0`으로 범위에서 제외돼 있다.
+
+첫 SSH 스트림은 초기에 정체됐고, 새 SFTP 전송은 같은 크기의 파일을 만들었다.
+완료 뒤 독립 SHA-256 비교가 일치하지 않아 첫 사본을 `.sha-mismatch` 이름으로 분리했다.
+원본을 반복해서 읽은 해시는 같았다. Windows 사본과 직접 비교해 다른 8 MiB 구간 세 개를 찾아,
+D:의 별도 작업 사본에 원본 블록만 대조하여 썼다. 최종 이름으로 전환하기 전과 후에 각각
+전체 SHA-256을 읽어 원래 값과 **두 번 일치**했다. 잠긴 첫 스트림의 임시 파일은 정확히 일치한
+자기 전송 프로세스를 종료한 뒤 회수했다. 손상 구간이 생긴 원인은 미확정이며, 불일치 사본은
+계속 격리 상태다. 근거는 비공개 `.local/ops/vm200-windows-recovery-20261129/verification.json`과
+구간 대조 기록에 있다.
+
+08:31 UTC readback은 VM200 `running`, NFSv4 응답, D: 가용 **110.91 GiB**, C: 가용 **0.317 GiB**였다.
+위 결과는 Windows 복구 사본의 무결성이다. 실제 VM 복원과 Windows SMB 부팅 경로는 미수용이다.
+
+### Windows SMB 부팅 경로 후속 검증
+
+같은 날 Windows D:는 별도 NVMe이고 NTFS `OK`였다. Windows C:는 약 3.2 GiB가 남았고, NTFS 이벤트 98과
+`fsutil`에서 `Spot Fix Needed`와 dirty 상태를 확인했다. Windows 이벤트 1001에는 12:39–13:44 UTC에
+비정상 재부팅을 동반한 bug check가 3회 있었다. 두 건은 `0x1a`였으며 발생 원인은 미확정이다.
+[Windows NTFS 복구 문서](https://learn.microsoft.com/windows-server/administration/windows-commands/chkdsk),
+[Windows MEMORY_MANAGEMENT 문서](https://learn.microsoft.com/windows-hardware/drivers/debugger/bug-check-0x1a--memory-management).
+
+Proxmox에서 Tailscale SMB 접속은 TCP 445에서 시간 초과됐다. 유선 LAN의 지정 Proxmox 주소 하나만 허용한
+임시 공유에서 암호화된 SMB 3.1.1을 사용했다. 32 MiB 쓰기·`fsync`·재마운트 후 SHA-256을 읽었고
+Windows가 D:에서 직접 읽은 값과 일치했다. Proxmox CIFS의 `smbclient` 상태 확인 명령도 통과했다.
+운영 후보인 유선 LAN의 양쪽 주소는 DHCP 할당이므로 장기 사용에는 재부팅 뒤에도 주소가 유지되는 경로가 필요하다.
+
+검증된 복구본과 동일한 Proxmox 원본 VMA에서 64 GiB 시스템 디스크와 EFI를 Windows D:의 임시 SMB 공유에
+복원했다(819.5초). 처음 사용한 QEMU `cache=none` 옵션은 EFI 파일을 여는 단계에서 `EINVAL`로 실패했다.
+`cache=writethrough`로 같은 복원본을 다시 열어 Debian과 systemd까지 기동했다. NAS 디스크를 빼고 부팅하면
+필수 bind mount 때문에 emergency mode에 들어갔다. 운영 데이터를 붙이지 않고 빈 ext4 디스크 두 개에 해당
+마운트 속성과 경로만 구성하자, NIC 없는 QEMU에서 `data-01 login:`까지 **22.0초**에 도달했다. 관리 작업
+`fa8f049377f549cd98b010d25b4a4371`은 exit 0으로 종료했다. 이 시험은 OS 디스크와 EFI의 부팅 가능성을
+확인했다. 운영 VM200의 데이터 서비스와 Windows 재부팅 후 자동 연결은 이 시험 범위 밖이다.
+종료 뒤 임시 공유·방화벽 규칙·계정·시험 디스크를 회수했고, 21,146,962,016 bytes 복구 아카이브를
+다시 조회했다. VM200과 VM309는 `running`, 운영 NFSv4는 응답했고 `pve/data`는 88.84%였다.
+
+운영 전환은 Windows 오류 수리와 안정화 뒤에 다시 판정한다. 다음 순서는 C: 주요 데이터 백업 확인,
+Windows 메모리 진단과 C: NTFS 복구, 유선 주소 고정 및 Windows 재부팅 뒤 SMB 연결 재현, 그리고 원본을
+보존하는 VM200 시스템·EFI·cloud-init 전환과 NFS 확인이다. 지금 VM200 원본 볼륨은 `local-lvm`에 있다.
+
+### Windows C: 복구 준비와 복사 무결성 재검증 — 2026-11-29
+
+19:43 UTC에 C:는 NTFS dirty 및 `Spot Fix Needed`, D:는 NTFS `OK`였다. `wbadmin`은 D:에 있는 Windows
+시스템 백업을 찾지 못했다. Windows 부팅 설정은 보호된 D: 복구 디렉터리의 `windows-system-bcd-20261129.bak`로
+내보냈고, `bcdedit /store`로 다시 열었다. 512 MiB를 여섯 패턴으로 읽고 쓴 온라인 메모리 검사에서는 불일치가
+없었다. C:와 D:의 NVMe SMART 로그는 각각 `CriticalWarning=0`, `MediaDataIntegrityErrors=0`이었다.
+[NVMe SMART 로그 계약](https://learn.microsoft.com/en-us/windows/win32/fileio/working-with-nvme-devices).
+
+`D:\OMC-Windows-C-recovery-20261129`를 소유 계정과 SYSTEM으로 제한하고 `C:\BlenderWork`의 지정 자료와
+`C:\kg`를 복사했다. `BlenderWork`의 ZIP 약 736 GiB, GGUF, 오프라인·재분석 지점은 복사 범위에서 제외했다.
+Robocopy의 파일 크기·시각 비교는 둘 다 차이 0을 반환했으나, Blender 파일 SHA-256 점검과 후속 전체 점검에서
+각각 다른 사본 한 개가 실패했다. 두 초기 사본은 각각 원본과 1비트 달랐고 반복 읽기에서 불일치가 재현됐다.
+원본에서 다시 복사한 파일은 최종 경로에서 SHA-256을 대조했고 두 초기 사본은 격리했다. 전체 대조 결과와
+실패 파일의 보완 검증을 합쳐 **64,013개, 16,004,872,610 bytes**가 원본과 일치했다.
+
+복사 오류의 발생 위치는 미확정이다. C:의 제외 자료와 별도 백업 범위, 재부팅 시 로컬 화면 접근 가능 여부를 확인한 뒤
+오프라인 메모리 진단과 NTFS 복구를 진행한다. Windows가 안정화되기 전에는 운영 VM200을 이관하지 않는다.
+
+11월 30일 재대조에서 어제 복구한 66,719바이트 JPEG의 C: 읽기 값이 처음 격리한 사본과 같았다.
+파일 수정 시각은 동일했고 8회 일반 읽기, 5회 무버퍼 읽기, dev-01의 독립 SHA-256이 같은 차이를 확인했다.
+두 버전의 차이는 오프셋 4,063에서 1비트였다. 두 JPEG 모두 디코딩됐으며 최초 바이트의 출처는 미확정이다.
+Windows C:의 현재 값과 D: 백업을 다시 일치시켰고, 앞서 검증한 버전도 보호된
+`integrity-quarantine`에 보존했다. 해당 파일과 전날의 다른 교체 파일은 독립 확인에서 현재 원본과 일치했다.
+
+8 GiB 온라인 메모리 검사에서 네 패턴 모두 불일치 0건이었다. 마지막 Windows 기동 시간과 bug check 기록은
+전날과 같았고, C:는 여전히 dirty 및 `Spot Fix Needed`였다. C: 자동 검사를 제어하는 Windows의 `chkntfs.exe`가
+원격 세션에서 `Access is denied`를 반환했다. C:의 미보존 중요 자료 및 로컬 콘솔 확인 전에는 재부팅을 보류했다.
+[Windows 시작 시 자동 디스크 검사](https://learn.microsoft.com/windows-server/administration/windows-commands/autochk).
+
+### Windows 부팅 진단과 NTFS 복구 — 2026-12-03
+
+Windows는 00:22 UTC에 `0x3b` bug check 이후 재기동했다. C: 여유는 오전 점검 중 약 300 MiB까지 내려갔다.
+재생성 가능한 NVIDIA DXCache의 오래된 `.nvph` 142개만 회수해 약 5.15 GiB까지 확보했다.
+Windows의 시스템 이미지 백업은 조회되지 않았다. 이전 부분 백업을 다시 읽었고 장애 덤프를 D:의
+소유자 전용 복구 디렉터리에 복사하여 해시를 대조했다.
+
+C:의 `$Corrupt`에는 `IndexOffset` 한 건, `$Verify`에는 항목이 없었다. NTFS 레코드를 읽어
+손상 범위를 Codex의 설치형 `semver` 패키지 `bin` 디렉터리 인덱스로 확인했다.
+파일 ID에 대한 온라인 복구 요청 뒤에도 그 항목이 남았다. `Repair-Volume -SpotFix`는 `Failed`와
+다음 시작에 적용할 C: 검사 항목을 반환했다. 첫 재부팅 요청 직후 새 `0x3b`가 발생했고,
+Windows SSH 복귀 뒤 C:는 여전히 dirty였으며 메모리 진단 결과는 없었다.
+
+최대 절전 기능을 일시 해제해 C: 가용 공간을 16.11 GiB로 늘렸다. EFI의 메모리 진단 실행 파일을
+읽었고, D:에 내보낸 BCD와 진단 전용 1회 부팅 설정을 별도 세션에서 확인했다. 09:11:46 UTC에
+Windows 메모리 진단용 두 번째 재부팅을 요청했다.
+13분 후에도 Windows SSH가 응답하지 않아 오프라인 검사 결과와 C: 후속 상태는 관측하지 못했다.
+이때 Proxmox의 운영 VM200은 `running`이었고 NFSv4가 응답했다.
+
 ## Proxmox 운영 구성 통합 — 2026-10-26
 
 사용자의 4개 구성 요청을 적용했다. 상시 가동 guest는 **13 → 7 → 4개**다.
