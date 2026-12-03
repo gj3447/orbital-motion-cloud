@@ -725,7 +725,7 @@ def command(n, p, profile, key, memory, input_snapshot=None, input_sha256=None, 
     return remote(n, ['/bin/sh', '-c', 'cd -- ' + shlex.quote(profile['cwd']) + ' && exec ' + shlex.join(argv)])
 
 
-def execute(argv, cwd, source, directory, timeout, output_limit):
+def execute(argv, cwd, source, directory, timeout, output_limit, *, absolute_deadline=None):
     """Bound output while streaming it to private files; never capture it in RAM."""
     outputs = [directory / 'stdout', directory / 'stderr']
     streams = []; proc = None
@@ -735,14 +735,18 @@ def execute(argv, cwd, source, directory, timeout, output_limit):
         with source.open('rb') if source else open(os.devnull, 'rb') as stdin:
             proc = subprocess.Popen(argv, cwd=cwd, stdin=stdin, stdout=subprocess.PIPE,
                                     stderr=subprocess.PIPE, start_new_session=True)
-        started = time.monotonic(); count = 0; reason = None
+        started = time.monotonic()
+        deadline = started + timeout + 30 if absolute_deadline is None else absolute_deadline
+        require(math.isfinite(deadline) and deadline >= started, 'Execution deadline is unavailable')
+        count = 0; reason = None
         with selectors.DefaultSelector() as selector:
             for pipe, dest in zip((proc.stdout, proc.stderr), streams):
                 os.chmod(dest.name, 0o600); selector.register(pipe, selectors.EVENT_READ, dest)
             while selector.get_map():
-                if time.monotonic() - started > timeout + 30:
+                remaining = deadline - time.monotonic()
+                if remaining <= 0:
                     reason = 'TRANSPORT_DEADLINE'; break
-                for key, _ in selector.select(timeout=.25):
+                for key, _ in selector.select(timeout=min(.25, remaining)):
                     chunk = os.read(key.fileobj.fileno(), 65536)
                     if not chunk: selector.unregister(key.fileobj); continue
                     count += len(chunk)
@@ -751,7 +755,8 @@ def execute(argv, cwd, source, directory, timeout, output_limit):
                 if reason: break
         if reason:
             stop_group(proc, signal.SIGTERM)
-        try: code = proc.wait(timeout=5)
+        remaining = max(0, deadline - time.monotonic())
+        try: code = proc.wait(timeout=min(5, remaining))
         except subprocess.TimeoutExpired:
             stop_group(proc, signal.SIGKILL); code = proc.wait()
         return {'returncode': code, 'transport_error': reason}
@@ -915,12 +920,13 @@ PREWORKER_PERMIT_FIELDS = {
 PREWORKER_RECOVERY_ARCHIVE = '4f6aea7a8c108ae19c791e7175c08dacdd785803abdacc18baf45a9106de66e5'
 PREWORKER_RECOVERY_WORKER_REVISION = '83818a9ae67040bb8e3406a5062b540fdbc627c4'
 PREWORKER_RECOVERY_WORKER_SHA256 = '3b5e184bbdabac0c64188d11d86f5cd4a4edf7a58b88f4fa4f9c79ca383e2911'
+PREWORKER_RECOVERY_RUN_ID = 'd01-feedback-placement-20261203-01'
 
 
 def _owner_preworker_permit(profile, key):
     """Read the canonical owner permit already bound by the original profile."""
     argv = profile.get('argv')
-    require(isinstance(argv, list) and argv and isinstance(argv[0], str),
+    require(key == PREWORKER_RECOVERY_RUN_ID and isinstance(argv, list) and argv and isinstance(argv[0], str),
             'Pre-worker recovery profile is unavailable')
     required = ('--owner-controller-root', '--owner-controller-revision', '--owner-controller-sha256')
     positions = {flag: argv.index(flag) for flag in required if argv.count(flag) == 1}
@@ -972,6 +978,16 @@ def _canonical_sha(value):
     return sha(json.dumps(value, sort_keys=True, separators=(',', ':')).encode())
 
 
+def _canonical_launch_directory(key):
+    common = subprocess.run(['git', '-C', str(ROOT), 'rev-parse', '--path-format=absolute', '--git-common-dir'],
+                            capture_output=True, text=True, timeout=10, check=False)
+    require(common.returncode == 0 and not common.stderr, 'Pre-worker recovery launch registry is unavailable')
+    git_dir = Path(common.stdout.strip())
+    require(git_dir.is_absolute() and git_dir.name == '.git' and git_dir.is_dir() and not git_dir.is_symlink() and
+            git_dir.parent.is_dir() and not git_dir.parent.is_symlink(), 'Pre-worker recovery launch registry differs')
+    return git_dir.parent / '.local/launch/runs' / key
+
+
 def _copy_recovery_bytes(path, raw, label):
     require(path.parent.is_dir() and not path.parent.is_symlink(), label + ' parent differs')
     if path.exists():
@@ -1016,8 +1032,8 @@ def preworker_recovery(old, directory, request, plan_ticket, permit_raw, permit,
             old.get('execution_owner') == 'scratch' and old.get('node') == 'dev-01' and
             old.get('execution_host_uid') == 'host:dev-01',
             'Pre-worker recovery requires the exact scratch refusal')
-    canonical_directory = (DEFAULT.parent / 'runs' / old['run_id']).resolve()
-    require(directory.resolve() == canonical_directory and directory == canonical_directory,
+    canonical_directory = _canonical_launch_directory(old['run_id'])
+    require(directory.resolve() == canonical_directory.resolve() and directory == canonical_directory,
             'Pre-worker recovery requires the canonical launch directory')
     original_raw = _recovery_read(directory / 'run.json', 'Pre-worker recovery original run', 1024 * 1024)
     stdout = _recovery_read(directory / 'stdout', 'Pre-worker recovery original stdout', 8 * 1024**2)
@@ -1484,6 +1500,8 @@ def run(c, name, root, key, input_path=None, memory=None, on=None, prefer='auto'
         refusals=[]
         recovery = None
         permit_raw = permit = None
+        if recover_preworker:
+            require(record.exists(), 'Pre-worker recovery requires the original failed launch')
         if record.exists():
             old = load(record); require(same_intent(old['request'],request), 'Run ID already binds a different request')
             if old['status'] != 'WAITING':
@@ -1494,6 +1512,8 @@ def run(c, name, root, key, input_path=None, memory=None, on=None, prefer='auto'
                         'Pre-worker recovery requires the original dev-01 plan')
                 permit_raw, permit, ledger_sha = _owner_preworker_permit(p['profiles']['dev-01'], key)
                 recovery = preworker_recovery(old, directory, request, plan_ticket, permit_raw, permit)
+            elif recover_preworker:
+                raise ValueError('Pre-worker recovery cannot submit a waiting launch')
             prior_scope = old.get('rollout_scope_sha256')
             if prior_scope is not None:
                 require(rollout_scope_sha256 in (None, prior_scope), 'Prior rollout ledger changed')
@@ -1548,8 +1568,11 @@ def run(c, name, root, key, input_path=None, memory=None, on=None, prefer='auto'
             recovery = preworker_recovery(old, directory, request, plan_ticket, permit_raw, permit, commit=True)
         # Input is snapshotted before intent. Retrying an ambiguous start never launches again.
         stdin = directory / 'input'
-        if input_path:
+        if input_path and recovery is None:
             with stdin.open('wb') as f: os.chmod(stdin, 0o600); f.write(data)
+        elif recovery is not None:
+            require(_recovery_read(stdin, 'Pre-worker recovery original input', 1024**2) == data,
+                    'Pre-worker recovery input changed before dispatch')
         value.update(status='START_INTENT', node=host, execution_host_uid=n['uid'], execution_owner=n['adapter'],
                      memory_enforcement='HARD_CGROUP_LIMIT' if n['adapter'] == 'scratch' else 'OWNER_MEMORY_HIGH_SOFT_LIMIT',
                      reservation_semantics='DELEGATED_TO_MANAGED_SCRATCH' if n['adapter'] == 'scratch' else 'NONE_SOFT_THROTTLING_ONLY')
@@ -1610,9 +1633,13 @@ def run(c, name, root, key, input_path=None, memory=None, on=None, prefer='auto'
                                     if recovery is not None else directory)
                 if recovery is not None:
                     output_directory.mkdir(mode=0o700, exist_ok=False)
-                result = executor(argv, profile['cwd'] if n['adapter'] == 'scratch' else ROOT,
-                                  source_for_executor,
-                                  output_directory, recovery_timeout or p['timeout_seconds'], p['max_output_bytes'])
+                if recovery is not None and executor is execute:
+                    result = executor(argv, profile['cwd'], source_for_executor, output_directory,
+                                      recovery_timeout, p['max_output_bytes'], absolute_deadline=recovery_deadline)
+                else:
+                    result = executor(argv, profile['cwd'] if n['adapter'] == 'scratch' else ROOT,
+                                      source_for_executor,
+                                      output_directory, recovery_timeout or p['timeout_seconds'], p['max_output_bytes'])
             elapsed = time.monotonic() - started
             if recovery is not None:
                 require(recovery['prior_elapsed_seconds'] + elapsed <= 1200,
@@ -1633,8 +1660,12 @@ def run(c, name, root, key, input_path=None, memory=None, on=None, prefer='auto'
                           'owner': n['adapter']},
                 collection=collection, verification=verification)
             if result.get('admission_refused'):
-                value.update(status='WAITING',reason=result['admission_refused'],execution_started=False)
-                value['prestart_refusals']=(refusals+[{'node':host,'reason':result['admission_refused'],'at':time.time()}])[-16:]
+                if recovery is not None:
+                    value.update(status='FAILED', reason='RECOVERY_ADMISSION_REFUSED',
+                                 execution_started=False, recovery_admission_refusal=result['admission_refused'])
+                else:
+                    value.update(status='WAITING',reason=result['admission_refused'],execution_started=False)
+                    value['prestart_refusals']=(refusals+[{'node':host,'reason':result['admission_refused'],'at':time.time()}])[-16:]
             elif value['status'] == 'SUCCEEDED' and expected_stdout_sha256 is not None and verification['status'] != 'VERIFIED':
                 value.update(status='FAILED', verification_failed=True,
                              reason='EXPECTED_STDOUT_SHA256_MISMATCH' if verification['status']=='FAILED'

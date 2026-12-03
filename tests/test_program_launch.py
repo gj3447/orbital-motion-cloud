@@ -564,9 +564,10 @@ class LaunchTests(unittest.TestCase):
         p['profiles'] = {'dev-01': p['profiles']['dev-01']}
         ticket = l.run_ticket(c, 'hash', 'dev-01', 3 * l.GIB,
                               hashlib.sha256(b'fixed-input').hexdigest(), True, None)
+        key = l.PREWORKER_RECOVERY_RUN_ID
         receipt = {
             'schema': 'storage-job-receipt/v1', 'id': 'a' * 32,
-            'label': l.owner_label('preworker'), 'ram_limit_bytes': 3 * l.GIB,
+            'label': l.owner_label(key), 'ram_limit_bytes': 3 * l.GIB,
             'swap_limit_bytes': 0, 'budget_bytes': 2 * l.GIB, 'exit_code': 125,
             'work_dir': None, 'child_pid': None,
             'started_at': '2026-12-03T00:00:00+00:00',
@@ -585,7 +586,7 @@ class LaunchTests(unittest.TestCase):
                     'reservation_created': False}
         with tempfile.TemporaryDirectory() as temp:
             root = Path(temp) / 'runs'
-            folder = root / 'preworker'; folder.mkdir(parents=True)
+            folder = root / key; folder.mkdir(parents=True)
             source = Path(temp) / 'input'; source.write_bytes(b'fixed-input')
             request = {'program': 'hash', 'program_sha256': l.digest(p), 'catalog_sha256': l.digest(c),
                        'input_sha256': hashlib.sha256(b'fixed-input').hexdigest(), 'input_present': True,
@@ -593,7 +594,7 @@ class LaunchTests(unittest.TestCase):
                        'binding_schema': 'omc-launch-intent/2',
                        'execution_binding_sha256': l.execution_binding(c, 'hash', 'dev-01'),
                        'plan_ticket_sha256': ticket['sha256']}
-            old = {'schema': 'omc-program-run/1', 'run_id': 'preworker', 'request': request,
+            old = {'schema': 'omc-program-run/1', 'run_id': key, 'request': request,
                    'plan': planner(), 'status': 'FAILED', 'returncode': 125, 'transport_error': None,
                    'node': 'dev-01', 'execution_host_uid': 'host:dev-01', 'execution_owner': 'scratch',
                    'stdout_sha256': l.sha(b''), 'stderr_sha256': l.sha(
@@ -604,7 +605,7 @@ class LaunchTests(unittest.TestCase):
             (folder / 'stderr').write_text(json.dumps(receipt) + '\n')
             original_sha = l.sha((folder / 'run.json').read_bytes())
             permit = {
-                'schema': l.PREWORKER_PERMIT_SCHEMA, 'runId': 'preworker',
+                'schema': l.PREWORKER_PERMIT_SCHEMA, 'runId': key,
                 'inputSha256': request['input_sha256'], 'planTicketSha256': ticket['sha256'],
                 'executionBindingSha256': request['execution_binding_sha256'],
                 'originalRunSha256': original_sha, 'refusalReceiptId': receipt['id'],
@@ -627,12 +628,13 @@ class LaunchTests(unittest.TestCase):
             l.atomic(catalog_path, c)
             with patch.object(l, 'DEFAULT', catalog_path), \
                     patch.object(l.Path, 'home', return_value=home), \
+                    patch.object(l, '_canonical_launch_directory', return_value=folder), \
                     patch.object(l, '_owner_preworker_permit',
                                  return_value=(permit_path.read_bytes(), permit, 'c' * 64)):
                 with self.assertRaisesRegex(ValueError, 'canonical launch directory'):
                     l.preworker_recovery(old, Path(temp) / 'copied-run', request, ticket,
                                          permit_path.read_bytes(), permit)
-                value = l.run(c, 'hash', root, 'preworker', source, on='dev-01', planner=planner,
+                value = l.run(c, 'hash', root, key, source, on='dev-01', planner=planner,
                               executor=executor, plan_ticket=ticket,
                               recover_preworker=True)
             self.assertEqual(value['status'], 'SUCCEEDED')
