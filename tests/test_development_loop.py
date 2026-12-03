@@ -35,9 +35,11 @@ class DevelopmentLoopTests(unittest.TestCase):
     def test_match_is_only_a_review_and_checks_stay_in_scope(self):
         read = Mock(return_value={"status": "MATCH", "reason": "MEASURED"})
         one = loop.assess(self.model, "d01", probe=True, reader=read)
-        read.assert_not_called()
-        self.assertEqual(one["reviewSteps"], [])
-        self.assertEqual((one["state"], one["workloadsSubmitted"]), ("AWAITING_EVIDENCE", 0))
+        read.assert_called_once_with("dev01-storage-canary-admission")
+        accounting = self.step + "d01-d05-paired-accounting-readiness"
+        self.assertEqual(one["reviewSteps"], [accounting])
+        self.assertIn(accounting, one["groups"]["WAITING_OWNER"])
+        self.assertEqual((one["state"], one["workloadsSubmitted"]), ("REVIEW_OBSERVATION", 0))
         read.reset_mock()
         proposal = loop.assess(self.model, "d08", probe=True, reader=read)
         read.assert_not_called()

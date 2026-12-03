@@ -50,6 +50,7 @@ class NativeAdmissionAudit(unittest.TestCase):
             cfg={'state_dir':str(state),'owner':'fixture/audit','max_parallel':4}
             stack.enter_context(patch.object(guard,'snapshot',return_value={'pool':{},'root':{},'bulk':{}}))
             stack.enter_context(patch.object(guard,'decide'))
+            stack.enter_context(patch.object(guard,'process_identity',return_value={'boot_id':'0'*8+'-0000-0000-0000-000000000000','start_ticks':'fixture'}))
             headroom=guard.resource_result(13*G,0,{'min_available_memory_bytes':12*G,'max_load1':12})
             stack.enter_context(patch.object(guard,'resource_headroom',return_value=headroom))
             with self.assertRaises(guard.SlotBusy):
@@ -141,6 +142,8 @@ class ReceiptAndTerminationAudit(unittest.TestCase):
                 'available_bytes':8*G,'admission_blockers':[],'enforcement':'SYSTEMD_CGROUP'}))
             stack.enter_context(patch.object(cj,'retained_bytes',return_value=0))
             stack.enter_context(patch.object(cj,'kernel_memory_peak',return_value=None))
+            stack.enter_context(patch.object(cj,'boot_id',return_value='0'*8+'-0000-0000-0000-000000000000'))
+            stack.enter_context(patch.object(cj,'process_start',return_value='fixture'))
             unit='omc-ci-'+__import__('hashlib').sha256(request['key'].encode()).hexdigest()[:24]
             stack.enter_context(patch.object(cj,'systemd_state',return_value={
                 'LoadState':'loaded','ActiveState':'active','MainPID':'123',

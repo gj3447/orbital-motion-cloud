@@ -19,6 +19,9 @@ def digest(value):
 
 
 def read_probe(check_id):
+    if check_id == "dev01-storage-canary-admission":
+        from .development_canary_probe import observe
+        return observe()
     if check_id == "hoh-deadline-worker":
         from .development_hoh_probe import observe
         return observe()
@@ -40,6 +43,9 @@ def signal(observation):
         issued = observation["scoped_campaign"]
         return (observation["check"], observation["status"], observation["reason"], issued["ledger_sha256"],
                 issued["worker_revision"], issued["worker_sha256"], tuple(issued["issued_run_ids"]))
+    if observation["check"] == "dev01-storage-canary-admission":
+        return (observation["check"], observation["status"], observation["reason"],
+                evidence.get("project"), evidence.get("runner_sha256"), evidence.get("ram_bytes"))
     if observation["check"] == "wsl-retained-2g":
         return (observation["check"], observation["status"], observation["reason"],
                 evidence.get("execution_binding_sha256"), evidence.get("input_sha256"))

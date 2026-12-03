@@ -1683,6 +1683,7 @@
    "authority": "SECONDARY_AI",
    "sparql": "PREFIX dp: <https://gj3447.github.io/orbital_motion_cloud/development-plan/v1/> SELECT DISTINCT ?id WHERE { ?id a dp:ResolutionStep ; dp:resumeProbe ?probe }",
    "expectedIds": [
+    "urn:omc:development-plan:resolution-step:d01-d05-paired-accounting-readiness",
     "urn:omc:development-plan:resolution-step:d01-d05-stage-cap-correction",
     "urn:omc:development-plan:resolution-step:d02-fresh-capacity-readback",
     "urn:omc:development-plan:resolution-step:d05-eval-ready"
@@ -3459,7 +3460,8 @@
    "evidence": [
     "urn:omc:development-plan:source:d01-paired-bulk-inventory-timeout-20261203"
    ],
-   "attributedTo": "urn:omc:agent:codex"
+   "attributedTo": "urn:omc:agent:codex",
+   "resumeProbe": "dev01-storage-canary-admission"
   },
   {
    "id": "urn:omc:development-plan:resolution-step:d01-d05-paired-first-id-retry-contract",

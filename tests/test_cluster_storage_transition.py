@@ -38,6 +38,7 @@ class StorageTransitionTests(unittest.TestCase):
     def execute(self):
         output=io.StringIO()
         with patch('sys.stdin',io.StringIO(json.dumps(self.request))),contextlib.redirect_stdout(output),\
+             patch.object(job.sys,'platform','linux'),\
              patch('subprocess.run',return_value=subprocess.CompletedProcess([],0,json.dumps({'filesystems':[self.mount]}),'')):
             try:exec(INSTALL,{})
             except SystemExit as e:self.assertEqual(e.code,0)

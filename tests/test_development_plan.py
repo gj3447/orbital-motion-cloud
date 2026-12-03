@@ -115,7 +115,7 @@ class DevelopmentPlanTests(unittest.TestCase):
   d05=p.resolutions(self.model,"d05")["items"][0]
   budget=p.NS+"resolution-step:d01-d05-new-fixed-budget"
   authorization=p.NS+"resolution-step:d01-d05-user-budget-authorized"
-  root=p.NS+"resolution-step:d01-d05-paired-native-recovery"
+  root=p.NS+"resolution-step:d01-d05-paired-accounting-readiness"
   self.assertEqual(d01["paths"][0]["waitingOn"],[root])
   self.assertIn(budget,d01["paths"][0]["steps"])
   self.assertEqual(p.resolutions(self.model,"d01")["steps"][authorization]["state"],"VERIFIED")
@@ -136,7 +136,7 @@ class DevelopmentPlanTests(unittest.TestCase):
 
  def test_shared_campaign_has_distinct_measurement_goals_and_scoped_decisions(self):
   uid=lambda name:p.NS+"resolution-step:"+name
-  successor=uid("d01-d05-paired-native-recovery")
+  successor=uid("d01-d05-paired-continuation")
   d01path=next(r for r in p.resolutions(self.model,"d01")["items"][0]["paths"] if r["id"]==p.NS+"resolution:d01-next-campaign")
   d05path=next(r for r in p.resolutions(self.model,"d05")["items"][0]["paths"] if r["id"]==p.NS+"resolution:d05-next-campaign")
   self.assertEqual(d01path["goal"],successor)
@@ -195,17 +195,19 @@ class DevelopmentPlanTests(unittest.TestCase):
                     p.NS+"unit:generic-route-timing",p.NS+"unit:generic-stage-verification-retrieval-timing",
                     p.NS+"unit:retained-storage-preflight"])
   self.assertEqual([x["id"] for x in p.questions(self.model,"resume-probes")[0]["answers"]],
-                   [p.NS+"resolution-step:d01-d05-stage-cap-correction",
+                   [p.NS+"resolution-step:d01-d05-paired-accounting-readiness",
+                    p.NS+"resolution-step:d01-d05-stage-cap-correction",
                     p.NS+"resolution-step:d02-fresh-capacity-readback",
                     p.NS+"resolution-step:d05-eval-ready"])
 
- def test_resume_probe_is_limited_to_the_two_read_only_step_pairs(self):
+ def test_resume_probe_is_limited_to_the_registered_read_only_step_pairs(self):
   d01=self.node("resolution-step:d01-d05-stage-cap-correction")
   d02=self.node("resolution-step:d02-fresh-capacity-readback")
   d05=self.node("resolution-step:d05-eval-ready")
   self.assertEqual(d01["resumeProbe"],"hoh-deadline-worker")
   self.assertEqual(d02["resumeProbe"],"wsl-retained-2g")
   self.assertEqual(d05["resumeProbe"],"eval-wsl-3g")
+  self.assertEqual(self.node("resolution-step:d01-d05-paired-accounting-readiness")["resumeProbe"],"dev01-storage-canary-admission")
   from rdflib import Graph
   for node,probe in ((self.node("resolution-step:d04-worker-pin"),"eval-wsl-3g"),
                      (d02,"eval-wsl-3g"),
@@ -258,7 +260,7 @@ class DevelopmentPlanTests(unittest.TestCase):
   recovery=self.node("diagnosis:d05-storage-admission")
   self.assertIn(p.NS+"source:obs-d05-hoh-archive-complete-20261128",recovery["evidence"])
   self.assertIn(p.NS+"source:obs-d05-hswm-canary-20261128",recovery["evidence"])
-  self.assertEqual(self.node("observation:d01")["observedOn"],"2026-11-30")
+  self.assertEqual(self.node("observation:d01")["observedOn"],"2026-12-03")
   self.assertIn(p.NS+"source:obs-d01-dev01-admission-20261126",self.node("observation:d01")["evidence"])
   self.assertIn(p.NS+"source:obs-d03-lifecycle-20261126",self.node("observation:d03")["evidence"])
   self.assertIn(p.NS+"source:obs-d04-test-credit-20261126",self.node("observation:d04")["evidence"])

@@ -42,3 +42,7 @@ bulk `-01`은 plan ticket과 3 GiB admission 뒤 project 전체 storage count가
 - tmpfs 조건의 비공개 placement digest·발급 memory/disk budget
 
 한 조건의 실패, 미관측, `UNKNOWN`, `START_INTENT`, lease 잔존은 성공·0초·성능 우위로 바꾸지 않는다. 두 ID가 terminal이 아닌 동안 두 번째 결과를 다음 선택 표본으로 사용하지 않는다.
+
+## OMC 회귀 검증
+
+입운구 전용 Mac CI `omc-core-4f9b4a1c772c642d`에서 375개 중 372개가 통과했고 3개를 건너뛰었다. 실패와 오류는 0개였다. Linux 부팅 ID와 볼륨 결속을 사용하는 테스트는 해당 시스템 관측을 fixture로 제공해 macOS에서도 같은 검사를 수행한다. D01 루프는 `--probe`로 128 MiB canary의 입장 가능 여부를 읽으며, 계측 실행과 HOH 대조에는 각 소유자의 원장을 사용한다.
