@@ -35,6 +35,8 @@ HOH_OWNER_ROOT = ROOT.parent / "HOH"
 DEADLINE_SCRATCH_BUDGET = "d01-offline-stage-deadline-20261129"
 OWNER_TMPFS_SCRATCH_BUDGET = "d01-offline-stage-owner-tmpfs-20261130"
 OWNER_TMPFS_BYTES = 64 * 1024**2
+HOH_ORIGIN = "https://github.com/gj3447/HOH.git"
+OWNER_RELEASE_FLAGS = ("--owner-controller-root", "--owner-controller-revision", "--owner-controller-sha256")
 
 
 
@@ -89,6 +91,101 @@ def _literal_pins(path, names, *, expected_digest=None, maximum=512 * 1024):
     return pins
 
 
+def _source_literal(node):
+    """Read only the integer expression used by the fixed 3GiB owner rule."""
+    if isinstance(node, ast.Constant) and (node.value is None or type(node.value) in (str, int, bool)):
+        return node.value
+    if isinstance(node, ast.List):
+        return [_source_literal(value) for value in node.elts]
+    if isinstance(node, ast.Dict):
+        return {_source_literal(key): _source_literal(value) for key, value in zip(node.keys, node.values)}
+    if isinstance(node, ast.BinOp) and isinstance(node.op, (ast.Pow, ast.Mult)):
+        left, right = _source_literal(node.left), _source_literal(node.right)
+        if type(left) is not int or type(right) is not int:
+            raise ValueError("Owner controller rule is dynamic")
+        if isinstance(node.op, ast.Pow) and (left, right) == (1024, 3):
+            return 1024**3
+        if isinstance(node.op, ast.Mult) and {left, right} == {3, 1024**3}:
+            return 3 * 1024**3
+    raise ValueError("Owner controller rule is dynamic")
+
+
+def _release_controller(root, revision, controller_sha256):
+    """Read a release source after pinning it to the canonical private checkout."""
+    _digest(controller_sha256, "Owner release controller digest")
+    launch.require(isinstance(revision, str) and re.fullmatch(r"[0-9a-f]{40}", revision),
+                   "Owner release revision is invalid")
+    root = Path(root).absolute()
+    launch.require(root.is_dir() and not root.is_symlink() and root.resolve() == root,
+                   "Owner release root is invalid")
+    try:
+        origin = subprocess.run(["git", "--no-replace-objects", "-C", str(root), "config", "--get", "remote.origin.url"],
+                                capture_output=True, timeout=10, check=False)
+        head = subprocess.run(["git", "--no-replace-objects", "-C", str(root), "rev-parse", "--verify", "HEAD^{commit}"],
+                              capture_output=True, timeout=10, check=False)
+        common = subprocess.run(["git", "--no-replace-objects", "-C", str(root), "rev-parse",
+                                 "--path-format=absolute", "--git-common-dir"],
+                                capture_output=True, timeout=10, check=False)
+    except (OSError, subprocess.TimeoutExpired) as error:
+        raise ValueError("Owner release Git read is unavailable") from error
+    canonical = HOH_OWNER_ROOT.resolve()
+    common_path = Path(common.stdout.decode().strip()) if common.returncode == 0 and common.stderr == b"" else None
+    launch.require(origin.returncode == 0 and origin.stderr == b"" and origin.stdout.decode().strip() == HOH_ORIGIN and
+                   head.returncode == 0 and head.stderr == b"" and head.stdout.decode().strip() == revision and
+                   common_path is not None and common_path.name == ".git" and common_path.parent == canonical,
+                   "Owner release identity differs")
+    _, raw = _file_bytes(root / "scripts" / "feedback-cluster.py", "Owner release controller", 512 * 1024)
+    launch.require(launch.sha(raw) == controller_sha256, "Owner release controller bytes differ")
+    # The registered SHA-256 and Git revision must refer to the same source bytes.
+    blob = hashlib.sha1(b"blob " + str(len(raw)).encode() + b"\0" + raw).hexdigest()
+    try:
+        tree = subprocess.run(["git", "--no-replace-objects", "-C", str(root), "ls-tree", revision,
+                               "--", "scripts/feedback-cluster.py"], capture_output=True, timeout=10)
+    except (OSError, subprocess.TimeoutExpired) as error:
+        raise ValueError("Owner release tree read is unavailable") from error
+    expected = {f"{mode} blob {blob}\tscripts/feedback-cluster.py\n".encode() for mode in ("100644", "100755")}
+    launch.require(tree.returncode == 0 and not tree.stderr and tree.stdout in expected,
+                   "Owner release controller differs from Git revision")
+    try:
+        tree = ast.parse(raw)
+    except (SyntaxError, UnicodeDecodeError) as error:
+        raise ValueError("Owner release controller is unavailable") from error
+    budgets = [statement.value for statement in tree.body if isinstance(statement, ast.Assign) and
+               len(statement.targets) == 1 and isinstance(statement.targets[0], ast.Name) and
+               statement.targets[0].id == "BUDGETS"]
+    area = [statement.value for statement in tree.body if isinstance(statement, ast.Assign) and
+            len(statement.targets) == 1 and isinstance(statement.targets[0], ast.Name) and
+            statement.targets[0].id == "AREA"]
+    launch.require(len(budgets) == 1 and len(area) == 1, "Owner release controller contract differs")
+    try:
+        registry = _source_literal(budgets[0])
+    except ValueError as error:
+        raise ValueError("Owner release controller rule is unavailable") from error
+    expected_area = canonical / ".usl/local/feedback-20261110"
+    expected_area_expr = area[0]
+    launch.require(isinstance(registry, dict) and isinstance(expected_area_expr, ast.BinOp) and
+                   isinstance(expected_area_expr.op, ast.Div) and isinstance(expected_area_expr.left, ast.Name) and
+                   expected_area_expr.left.id == "OWNER_ROOT" and isinstance(expected_area_expr.right, ast.Constant) and
+                   expected_area_expr.right.value == ".usl/local/feedback-20261110",
+                   "Owner release ledger root differs")
+    launch.require(expected_area.is_dir() and not expected_area.is_symlink() and expected_area.resolve() == expected_area and
+                   (expected_area / "remote").is_dir() and not (expected_area / "remote").is_symlink(),
+                   "Owner release ledger root differs")
+    return root, registry, launch.sha(raw), expected_area
+
+
+def _placement_release(argv):
+    found = [flag in argv for flag in OWNER_RELEASE_FLAGS]
+    if not any(found):
+        return None
+    launch.require(all(found), "Owner release profile identity is incomplete")
+    index = argv.index("--owner-controller-root")
+    launch.require(argv[index:index + 6:2] == list(OWNER_RELEASE_FLAGS) and len(argv) == index + 6,
+                   "Owner release profile argument order differs")
+    return {"root": argv[index + 1], "revision": argv[index + 3], "controller_sha256": argv[index + 5],
+            "argv_index": index}
+
+
 def scratch_timing_worker_binding(profile, campaign, *, owner_root=None):
     """Read the actual worker pin selected by one scratch execution profile.
 
@@ -123,10 +220,15 @@ def scratch_timing_worker_binding(profile, campaign, *, owner_root=None):
     owner_bulk = "--owner-bulk-control" in argv
     launch.require(not (owner_tmpfs and owner_bulk), "Scratch profile selects both owner placement modes")
     placement_flag = "--owner-tmpfs" if owner_tmpfs else "--owner-bulk-control" if owner_bulk else None
+    release = _placement_release(argv)
+    release_tail = ([] if release is None else [
+        "--owner-controller-root", release["root"],
+        "--owner-controller-revision", release["revision"],
+        "--owner-controller-sha256", release["controller_sha256"]])
     expected_argv = ([deadline_mode, "--id-from-input"] if placement_flag is None else
-                     [deadline_mode, "--id-from-input", placement_flag])
+                     [deadline_mode, "--id-from-input", placement_flag, *release_tail])
     expected_with_id = ([deadline_mode, "--id", campaign.get("run_id")] if placement_flag is None else
-                        [deadline_mode, "--id", campaign.get("run_id"), placement_flag])
+                        [deadline_mode, "--id", campaign.get("run_id"), placement_flag, *release_tail])
     budget = OWNER_TMPFS_SCRATCH_BUDGET if placement_flag is not None else DEADLINE_SCRATCH_BUDGET
     launch.require(argv[1:] in (expected_argv, expected_with_id) and
                    campaign.get("budget") == budget and campaign.get("node") == "host:dev-01" and
@@ -139,14 +241,22 @@ def scratch_timing_worker_binding(profile, campaign, *, owner_root=None):
         launch.require("scratch_tmpfs_bytes" not in profile,
                        "Owner bulk control profile must keep the native temporary storage")
     root = Path(root).absolute()
-    # Use the same registered local owner interface as the executor. Merely
-    # parsing a dictionary literal would miss computed or withdrawn rules.
-    from .feedback_scratch_adapter import load_controller
-    try:
-        controller, owner_digest = load_controller(root)
-    except (ImportError, SyntaxError) as error:
-        raise ValueError("Registered HOH budget controller is unavailable") from error
-    budgets = getattr(controller, "BUDGETS", None)
+    ledger_area = None
+    if release is not None:
+        launch.require(placement_flag is not None, "Owner release requires a placement profile")
+        root, budgets, owner_digest, ledger_area = _release_controller(
+            release["root"], release["revision"], release["controller_sha256"])
+    else:
+        # Use the same registered local owner interface as the executor. Merely
+        # parsing a dictionary literal would miss computed or withdrawn rules.
+        from .feedback_scratch_adapter import load_controller
+        try:
+            controller, owner_digest = load_controller(root)
+        except (ImportError, SyntaxError) as error:
+            raise ValueError("Registered HOH budget controller is unavailable") from error
+        budgets = getattr(controller, "BUDGETS", None)
+        if placement_flag is not None:
+            ledger_area = Path(getattr(controller, "AREA", ""))
     launch.require(isinstance(budgets, dict), "HOH budget registry is unavailable")
     rule = budgets.get(budget)
     legacy = budgets.get("d01-scratch-memory-20261126")
@@ -191,7 +301,10 @@ def scratch_timing_worker_binding(profile, campaign, *, owner_root=None):
                "owner_controller_sha256": owner_digest, "adapter_executable_sha256": profile["executable_sha256"]}
     if placement_flag is None:
         return binding
-    _, ledger_raw, ledger = _json_bytes(Path(controller.AREA) / "remote" / rule["file"],
+    launch.require(ledger_area is not None and ledger_area.is_dir() and not ledger_area.is_symlink() and
+                   ledger_area.resolve() == ledger_area,
+                   "Issued scratch campaign ledger root is unavailable")
+    _, ledger_raw, ledger = _json_bytes(ledger_area / "remote" / rule["file"],
                                         "Issued scratch campaign ledger")
     issued = ledger.get("verifyAttempts")
     launch.require(ledger.get("schema") == "hoh-feedback-execution/1" and
@@ -219,6 +332,9 @@ def scratch_timing_worker_binding(profile, campaign, *, owner_root=None):
         binding["owner_tmpfs_bytes"] = OWNER_TMPFS_BYTES
     else:
         binding["owner_bulk_control"] = True
+    if release is not None:
+        binding.update(owner_release_revision=release["revision"],
+                       owner_release_controller_sha256=release["controller_sha256"])
     return binding
 
 

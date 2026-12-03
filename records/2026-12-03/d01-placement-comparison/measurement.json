@@ -1,0 +1,104 @@
+{
+  "schema": "omc-paired-placement-observation/1",
+  "observedOn": "2026-12-03",
+  "authority": "SECONDARY_AI",
+  "ownerBudget": "d01-offline-stage-owner-tmpfs-20261130",
+  "ownerIssuerRevision": "4237603238e85386244a1915cb521548cc8b47ef",
+  "ownerIssuerSha256": "8415dae6bed7f031d03e705e32788d9387a1f2524afa9d1bde8ad52006f59918",
+  "ownerReadbackRevision": "34363d12d8f553346238a3ca1ea542b13f8ab52c",
+  "adapterRevision": "634bff23798e26d08e9ca64ba78c103a680275df",
+  "adapterSha256": "31d4a6df2d0400193fe9aab4ee21e9478e6fc36a0bfbd579f0acd691ed559a5d",
+  "fixedArchiveSha256": "4f6aea7a8c108ae19c791e7175c08dacdd785803abdacc18baf45a9106de66e5",
+  "fixedWorkerSha256": "3b5e184bbdabac0c64188d11d86f5cd4a4edf7a58b88f4fa4f9c79ca383e2911",
+  "issuedIds": [
+    "d01-feedback-placement-20261203-01"
+  ],
+  "intendedIds": [
+    "d01-feedback-placement-20261203-01",
+    "d01-feedback-placement-20261203-02"
+  ],
+  "profiles": {
+    "bulk": {
+      "catalogSha256": "7b3db8e466eda497faff16e7a0bbb2ebe98531be095837d5ce68cd79f0b4e055",
+      "executionBinding": "e03acb44259308a949189fe9dcf8914bf8915b61e759ea50ed47ae4dafb971b9",
+      "limits": {
+        "--max-bytes": 2147483648,
+        "--memory-bytes": 0,
+        "--ram-bytes": 3221225472,
+        "--timeout": 1200
+      }
+    },
+    "tmpfs": {
+      "catalogSha256": "7309c36f14daed103060e9063e27b8e69b18fa2904f34f877a9e6ab1b4b3b5ca",
+      "executionBinding": "8eff31f1f6f00baaffef164478858fadacc8c671ba792a2382ef31e18f182d28",
+      "limits": {
+        "--max-bytes": 2080374784,
+        "--memory-bytes": 67108864,
+        "--ram-bytes": 3221225472,
+        "--timeout": 1200
+      }
+    }
+  },
+  "bulk": {
+    "launchStatus": "FAILED",
+    "returncode": 125,
+    "inputSha256": "975f2727cd977e27b438a33544188e27d6e65f75fc79df5a75ddec4c78047fef",
+    "runTicketSha256": "05536314c73e0d5c20a1dcaa05126991343184eb8ad2cc27d678e334611ab1dc",
+    "ownerReadback": "PRE_WORKER_STORAGE_REFUSAL",
+    "receiptId": "f5bd82e2bc4b4f6ca02fe642aa7b44de",
+    "receiptCanonicalSha256": "64577c7c1050c6ded767d1aed2bf1913bce86b5327667730eee5c0d53443a53c",
+    "receiptFileSha256": "55803af021dd3e97b9d52c0afe0951ffd9e013474c05349be29b6128e27e6d1d",
+    "nativeStartedAt": "2026-12-03T02:24:08.969973+00:00",
+    "nativeFinishedAt": "2026-12-03T02:26:54.086228+00:00",
+    "supervisorSeconds": 165.116255,
+    "reason": "STORAGE_FULL_COUNT_TIMEOUT",
+    "childStarted": false,
+    "workDirectoryCreated": false,
+    "leaseReleased": true,
+    "verifierSeconds": null,
+    "fiveSecondTest": null
+  },
+  "tmpfs": {
+    "issued": false,
+    "childStarted": false,
+    "fiveSecondTest": null
+  },
+  "eligibleTimingSamples": 0,
+  "warmCount": {
+    "probeRevision": "426affc26e4d18eeb61e0611b4de91795101c6ac",
+    "runtimeSha256": "415ec30b4d7d6baa5d56374c9d0024b3428a9c57ccce8afaa68f5fff576d9daf",
+    "startedAt": "2026-12-03T02:46:27.140878+00:00",
+    "elapsedSeconds": 46.919534,
+    "fullCountBytes": 177907228672,
+    "outerLimitSeconds": 90,
+    "helper": {
+      "configuredSeconds": 20,
+      "status": "FAILED",
+      "exitCode": 1,
+      "countUsed": false
+    },
+    "managedJobStarted": false,
+    "wrapperSwitched": false
+  },
+  "storageCanary": {
+    "command": "/usr/bin/true",
+    "ramBytes": 134217728,
+    "maxStorageBytes": 16777216,
+    "waitSeconds": 300,
+    "startedAt": "2026-12-03T02:52:26.056215+00:00",
+    "finishedAt": "2026-12-03T02:57:26.231017+00:00",
+    "status": "ADMISSION_WAIT_TIMED_OUT",
+    "observedBlocker": "cpu-load",
+    "commandStarted": false,
+    "newReceiptIds": []
+  },
+  "preexistingControl": {
+    "date": "2026-11-30",
+    "focusedTestsPassed": 40,
+    "focusedTestsTotal": 41,
+    "targetTestDisposition": "VITEST_TEST_TIMEOUT",
+    "targetReportedMs": 5437,
+    "testTimeoutMs": 5000
+  },
+  "outcome": "NO_PAIRED_WORKLOAD_OBSERVATION"
+}

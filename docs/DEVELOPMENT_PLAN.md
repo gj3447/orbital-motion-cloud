@@ -3,6 +3,14 @@
 2026-11-10 · SECONDARY_AI 설계(Claude). 독자: 사용자와 OMC 작업을 시작하는 담당자.
 **D08의 로컬 변경안은 산출물 검증을 통과했다.** 정의 관계와 공유 KG 발행 결정은 열려 있다. D01–D07의 전체 수용 기준도 미판정이다. 구현한 기능과 남은 개발은 `python3 cli.py development`에서, 장비에서 확인한 결과와 막힌 조건은 `python3 cli.py development status`에서 조회한다.
 
+## 12월 3일 dev-01 대조 실행
+
+같은 입력·작업기·5초 기준으로 bulk와 tmpfs 프로필을 등록했다. bulk ID `d01-feedback-placement-20261203-01`은 3 GiB 예약을 받은 뒤 관리 프로젝트의 전체 저장량을 집계하다가 종료됐다. 작업 디렉터리와 자식 프로세스가 만들어지기 전이었다. 소유자 영수증과 반환된 예약을 대조한 결과는 `PRE_WORKER_STORAGE_REFUSAL`이다. tmpfs ID는 미발급이고, 이번 대조에서 채팅 검사 실행 횟수와 시간 예측용 성공 표본은 모두 0이다.
+
+같은 프로젝트에서 제한을 90초로 유지한 단발 재계측은 46.92초에 177,907,228,672바이트를 반환했다. 이 값은 완료된 GNU `du`의 결과다. 별도 20초 메타데이터 예열은 시간 만료로 끝났다. 저장소 실행기 후보의 시작·종료 계측을 점검하는 작은 작업은 CPU 입장을 300초 기다린 뒤 시작 전에 종료됐다. 공유 실행기 전환은 보류 중이다.
+
+`show-scratch`로 실패한 첫 ID의 영수증을 조회할 수 있다. 실제 대조를 재개하려면 전체 저장량 계측이 관리 작업의 입장·종료 시점에도 완료되는지 확인하고, 첫 ID의 원장·반납·사용 시간을 보존하는 재개 조건을 소유자가 확정해야 한다. [원문·실험 범위](../records/2026-12-03/d01-placement-comparison/README.md) · [계측 및 원장 대조](../records/2026-12-03/d01-placement-comparison/measurement.json)
+
 ## 남은 작업 조회
 
 `python3 cli.py development remaining`은 D01–D08의 활성 경로에 남은 단계를 작업 ID별로 한 번씩 보여준다. 예를 들어 `python3 cli.py development remaining d02`는 WSL의 보관 공간과 실행기 교체를 각각 어떤 경로로 해결할 수 있는지 보여준다.

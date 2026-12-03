@@ -631,6 +631,78 @@ pathlib.Path(os.environ["OMC_CLUSTER_RESULT"]).write_text(json.dumps(result))
                 with self.assertRaisesRegex(ValueError, "placement mode"):
                     evidence.scratch_timing_worker_binding(bulk, campaign, owner_root=hoh)
 
+    def test_release_pinned_owner_profile_reads_only_the_canonical_issued_ledger(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            directory = Path(temporary).resolve()
+            canonical = directory / "HOH"; scripts = canonical / "scripts"; scripts.mkdir(parents=True)
+            worker = scripts / "feedback-cluster-worker.py"; worker.write_bytes(b"candidate worker\n")
+            for command in (("git", "init", "-q", "-b", "main", str(canonical)),
+                            ("git", "-C", str(canonical), "config", "user.email", "fixture@example.test"),
+                            ("git", "-C", str(canonical), "config", "user.name", "fixture"),
+                            ("git", "-C", str(canonical), "remote", "add", "origin", evidence.HOH_ORIGIN),
+                            ("git", "-C", str(canonical), "add", "scripts/feedback-cluster-worker.py"),
+                            ("git", "-C", str(canonical), "commit", "-qm", "candidate")):
+                subprocess.run(command, check=True)
+            candidate_revision = subprocess.check_output(
+                ["git", "-C", str(canonical), "rev-parse", "HEAD"], text=True).strip()
+            worker_sha = hashlib.sha256(worker.read_bytes()).hexdigest()
+            release = directory / "release"
+            subprocess.run(["git", "-C", str(canonical), "worktree", "add", "-q", "-b", "release", str(release)], check=True)
+            ids = ["release-bulk", "release-tmpfs"]
+            archive = "a" * 64
+            rule = {"file": "placement.json", "attempts": 2, "seconds": 2400, "perNode": 2,
+                    "archive": archive, "node": "dev-01", "runIds": ids, "memoryBytes": 3 * 1024**3,
+                    "workerRevision": candidate_revision, "workerSha256": worker_sha}
+            old = {"file": "old.json", "archive": archive, "runIds": ["old-one", "old-two"]}
+            deadline = {"file": "deadline.json", "archive": archive, "runIds": ["deadline-one", "deadline-two"]}
+            controller = release / "scripts/feedback-cluster.py"
+            controller.write_text("OWNER_ROOT = None\nAREA = OWNER_ROOT / \".usl/local/feedback-20261110\"\n"
+                                  "BUDGETS = " + repr({"d01-scratch-memory-20261126": old,
+                                                      evidence.DEADLINE_SCRATCH_BUDGET: deadline,
+                                                      evidence.OWNER_TMPFS_SCRATCH_BUDGET: rule}) + "\n")
+            subprocess.run(["git", "-C", str(release), "add", "scripts/feedback-cluster.py"], check=True)
+            subprocess.run(["git", "-C", str(release), "commit", "-qm", "release"], check=True)
+            release_revision = subprocess.check_output(
+                ["git", "-C", str(release), "rev-parse", "HEAD"], text=True).strip()
+            controller_sha = hashlib.sha256(controller.read_bytes()).hexdigest()
+            area = canonical / ".usl/local/feedback-20261110/remote"; area.mkdir(parents=True)
+            ledger = {"schema": "hoh-feedback-execution/1",
+                      "parent": "hoh-feedback-mobility-" + evidence.OWNER_TMPFS_SCRATCH_BUDGET,
+                      "maxVerifyAttempts": 2, "maxVerifySeconds": 2400, "maxAttemptsPerNode": 2,
+                      "archiveSha256": archive, "fixedNode": "dev-01", "fixedRunIds": ids,
+                      "fixedMemoryBytes": 3 * 1024**3, "fixedWorkerRevision": candidate_revision,
+                      "fixedWorkerSha256": worker_sha,
+                      "verifyAttempts": [{"runId": ids[0], "archiveSha256": archive,
+                                          "node": "dev-01", "timeoutSeconds": 1200}]}
+            (area / rule["file"]).write_text(json.dumps(ledger))
+            adapter = directory / "adapter.py"
+            adapter.write_text(f"DEV01_OFFLINE_DEADLINE_WORKER_REVISION = {candidate_revision!r}\n"
+                               f"DEV01_OFFLINE_DEADLINE_WORKER_SHA256 = {worker_sha!r}\n")
+            profile = {"argv": [str(adapter), "run-live-dev01-offline-deadline", "--id-from-input",
+                                 "--owner-bulk-control", "--owner-controller-root", str(release),
+                                 "--owner-controller-revision", release_revision,
+                                 "--owner-controller-sha256", controller_sha],
+                       "executable_sha256": hashlib.sha256(adapter.read_bytes()).hexdigest()}
+            campaign = {"schema": "hoh-feedback-scratch-campaign/1",
+                        "budget": evidence.OWNER_TMPFS_SCRATCH_BUDGET, "run_id": ids[0],
+                        "archive_sha256": archive, "node": "host:dev-01",
+                        "memory_bytes": 3 * 1024**3, "timeout_seconds": 1200}
+            with patch.object(evidence, "HOH_OWNER_ROOT", canonical):
+                binding = evidence.scratch_timing_worker_binding(profile, campaign)
+            self.assertEqual(binding["mode"], "DEADLINE_OWNER_BULK_CONTROL_GIT_OBJECT")
+            self.assertEqual(binding["owner_release_revision"], release_revision)
+            self.assertEqual(binding["owner_release_controller_sha256"], controller_sha)
+            self.assertEqual(binding["campaign_issued_run_ids"], [ids[0]])
+            with patch.object(evidence, "HOH_OWNER_ROOT", canonical):
+                with self.assertRaisesRegex(ValueError, "argument order differs"):
+                    evidence.scratch_timing_worker_binding(
+                        {**profile, "argv": profile["argv"][:-1]}, campaign)
+                source = release / "scripts" / "feedback-cluster.py"
+                source.write_bytes(source.read_bytes() + b"\n# uncommitted change\n")
+                altered = {**profile, "argv": [*profile["argv"][:-1], hashlib.sha256(source.read_bytes()).hexdigest()]}
+                with self.assertRaisesRegex(ValueError, "differs from Git revision"):
+                    evidence.scratch_timing_worker_binding(altered, campaign)
+
     def test_deadline_profile_holds_plan_when_owner_rule_is_not_registered(self):
         with tempfile.TemporaryDirectory() as temporary:
             directory = Path(temporary).resolve()

@@ -115,7 +115,7 @@ class DevelopmentPlanTests(unittest.TestCase):
   d05=p.resolutions(self.model,"d05")["items"][0]
   budget=p.NS+"resolution-step:d01-d05-new-fixed-budget"
   authorization=p.NS+"resolution-step:d01-d05-user-budget-authorized"
-  root=p.NS+"resolution-step:d01-d05-vitest-root-cause"
+  root=p.NS+"resolution-step:d01-d05-paired-native-recovery"
   self.assertEqual(d01["paths"][0]["waitingOn"],[root])
   self.assertIn(budget,d01["paths"][0]["steps"])
   self.assertEqual(p.resolutions(self.model,"d01")["steps"][authorization]["state"],"VERIFIED")
@@ -136,22 +136,49 @@ class DevelopmentPlanTests(unittest.TestCase):
 
  def test_shared_campaign_has_distinct_measurement_goals_and_scoped_decisions(self):
   uid=lambda name:p.NS+"resolution-step:"+name
-  successor=uid("d01-d05-successor-enrollment")
+  successor=uid("d01-d05-paired-native-recovery")
   d01path=next(r for r in p.resolutions(self.model,"d01")["items"][0]["paths"] if r["id"]==p.NS+"resolution:d01-next-campaign")
   d05path=next(r for r in p.resolutions(self.model,"d05")["items"][0]["paths"] if r["id"]==p.NS+"resolution:d05-next-campaign")
   self.assertEqual(d01path["goal"],successor)
   self.assertEqual(d05path["goal"],uid("d05-compare-physical-routes"))
   self.assertIn(successor,self.node("resolution-step:d05-compare-physical-routes")["requiresStep"])
   self.assertFalse(d01path["goalVerified"])
+  self.assertEqual(self.node("resolution-step:d03-hoh-scratch-next-plan")["stepState"],"WAITING_RESOURCE")
+  self.assertEqual(self.node("resolution-step:d05-compare-physical-routes")["stepState"],"WAITING_RESOURCE")
   d08=p.resolutions(self.model,"d08")
   relation,publication=uid("d08-user-decision"),uid("d08-publication-decision")
   self.assertCountEqual(d08["frontier"]["WAITING_USER"],[relation,publication])
   self.assertCountEqual(d08["steps"][uid("d08-record-definition")]["unmet"],[relation,publication])
 
+ def test_paired_bulk_inventory_failure_requires_same_id_recovery_before_followup_measurements(self):
+  uid=lambda name:p.NS+"resolution-step:"+name
+  recovery=uid("d01-d05-paired-native-recovery")
+  self.assertEqual(self.node("blocker:d01-paired-native-inventory")["needsUserDecision"],False)
+  self.assertEqual(self.node("diagnosis:d01-paired-native-inventory")["basisKind"],"CAUSE_UNKNOWN")
+  self.assertEqual(self.node("resolution:d01-next-campaign")["goalStep"],uid("d01-d05-paired-continuation"))
+  self.assertEqual(self.node("resolution:d01-successor-campaign")["goalStep"],uid("d01-d05-paired-continuation"))
+  self.assertIn(uid("d01-d05-paired-continuation"),self.node("resolution-step:d03-hoh-scratch-next-plan")["requiresStep"])
+  self.assertIn(uid("d01-d05-paired-continuation"),self.node("resolution-step:d05-compare-physical-routes")["requiresStep"])
+  self.assertEqual(self.node("resolution-step:d03-hoh-scratch-next-plan")["stepState"],"WAITING_RESOURCE")
+  self.assertEqual(self.node("resolution-step:d05-compare-physical-routes")["stepState"],"WAITING_RESOURCE")
+
+ def test_complete_count_readback_does_not_authorize_bulk_retry_or_tmpfs_issue(self):
+  uid=lambda name:p.NS+"resolution-step:"+name
+  recovery=uid("d01-d05-paired-native-recovery")
+  accounting=uid("d01-d05-paired-accounting-readiness")
+  retry=uid("d01-d05-paired-first-id-retry-contract")
+  continuation=uid("d01-d05-paired-continuation")
+  self.assertEqual(self.node(recovery.removeprefix(p.NS))["stepState"],"VERIFIED")
+  self.assertEqual(self.node(accounting.removeprefix(p.NS))["stepState"],"WAITING_OWNER")
+  self.assertEqual(self.node(retry.removeprefix(p.NS))["requiresStep"],[accounting])
+  self.assertEqual(self.node(continuation.removeprefix(p.NS))["requiresStep"],[retry])
+  source=self.node("source:d01-paired-bulk-inventory-timeout-20261203")
+  self.assertEqual((source["sourceStatus"],source["path"]),("PINNED_BYTES","records/2026-12-03/d01-placement-comparison/measurement.json"))
+
  def test_real_plan_has_exact_answers_and_is_not_execution(self):
   result=p.check(self.model)
   self.assertEqual(result["status"],"PASS")
-  self.assertEqual(result["shacl"]["targets"],{"work":8,"implementation":5,"definition":13,"existing":3,"role":5,"observation":9,"blocker":17,"diagnosis":17,"resolutionPath":20,"resolutionStep":56,"option":5,"handoff":1})
+  self.assertEqual(result["shacl"]["targets"],{"work":8,"implementation":5,"definition":13,"existing":3,"role":5,"observation":9,"blocker":18,"diagnosis":18,"resolutionPath":20,"resolutionStep":60,"option":5,"handoff":1})
   self.assertEqual({k:result["roles"][k] for k in ("roles","externalWorks","externalPaths")},{"roles":5,"externalWorks":29,"externalPaths":20})
   self.assertEqual(result["questions"],27)
   self.assertEqual(result["verifiedOutputs"],[p.NS+"d08"])
@@ -159,7 +186,7 @@ class DevelopmentPlanTests(unittest.TestCase):
   self.assertEqual(result["execution"],"NOT_STARTED")
   self.assertFalse(result["runtimeEffects"])
   self.assertEqual([x["id"] for x in p.questions(self.model,"unrealized")[0]["answers"]],[p.NS+"def:dw-view",p.NS+"def:philosophy"])
-  self.assertEqual([x["id"] for x in p.questions(self.model,"blocked")[0]["answers"]],[p.NS+s for s in ("d01","d02","d05","d07","d08")])
+  self.assertEqual([x["id"] for x in p.questions(self.model,"blocked")[0]["answers"]],[p.NS+s for s in ("d01","d02","d03","d05","d07","d08")])
   self.assertEqual([x["id"] for x in p.questions(self.model,"recommended-route")[0]["answers"]],[p.NS+"option:dev01-after-d01"])
   self.assertEqual([x["id"] for x in p.questions(self.model,"implementation-ready")[0]["answers"]],[p.NS+"d01",p.NS+"d02"])
   self.assertEqual([x["id"] for x in p.questions(self.model,"implementation-focus")[0]["answers"]],[p.NS+"d02"])
@@ -256,7 +283,7 @@ class DevelopmentPlanTests(unittest.TestCase):
 
  def test_blocker_diagnosis_questions_and_negative_cases(self):
   result=p.check(self.model)
-  self.assertEqual(result["shacl"]["targets"]["diagnosis"],17)
+  self.assertEqual(result["shacl"]["targets"]["diagnosis"],18)
   self.assertEqual(result["questions"],27)
   nodes=p.model_check(self.model)
   diagnoses=[n for n in nodes.values() if n["type"]=="BlockerDiagnosis"]
@@ -330,7 +357,7 @@ class DevelopmentPlanTests(unittest.TestCase):
   self.assertEqual(next(r for r in rows if r["work"]==p.NS+"d05")["progress"],"PARTIAL")
   for change,error in [
     (lambda: self.node("observation:d02").update(progress="DONE"),"Unproven completion"),
-    (lambda: self.node("observation:d03").update(progress="BLOCKED"),"Blocked without a blocker"),
+    (lambda: self.node("observation:d04").update(progress="BLOCKED"),"Blocked without a blocker"),
     (lambda: (self.model["@graph"].remove(self.node("observation:d06")),self.node("question:status")["expectedIds"].remove(p.NS+"observation:d06")),"Status coverage"),
     (lambda: self.model["@graph"].append(dict(self.node("observation:d06"),id=p.NS+"observation:d06-again")),"More than one current observation"),
     (lambda: self.node("observation:d02").update(observes=p.NS+"blocker:route-choice"),"reversed observes"),
@@ -404,7 +431,7 @@ class DevelopmentPlanTests(unittest.TestCase):
    for n in self.model["@graph"]:
     for path in ([n["path"]] if "path" in n else [])+n.get("targetPaths",[]):
      target=root/"repo"/path;target.parent.mkdir(parents=True,exist_ok=True);shutil.copyfile(p.ROOT/path,target)
-   self.assertEqual(p.verify_sources(self.model,root/"repo")["pinned"],17)
+   self.assertEqual(p.verify_sources(self.model,root/"repo")["pinned"],19)
    (root/"repo"/source["path"]).write_text("입운구는 다른 것이다\n")
    with self.assertRaisesRegex(ValueError,"Source bytes changed"):p.verify_sources(self.model,root/"repo")
    shutil.copyfile(p.ROOT/source["path"],root/"repo"/source["path"]);(root/"repo/scripts/rebalance.py").unlink()
