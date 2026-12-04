@@ -2644,7 +2644,7 @@
    "observes": "urn:omc:development-plan:d01",
    "progress": "PARTIAL",
    "observedOn": "2026-12-04",
-   "summary": "00:45 UTC에는 CPU 입장 대기로 끝났고 04:01 UTC에는 같은 등록 작업이 루트 디스크 8 GiB 보호선에서 대기열 진입 전에 거절됐다. CT307 루트 TRIM으로 물리 풀에서 1,945,174,016 bytes가 반환됐다. 후속 조회에서도 루트 보호선과 thin pool 98% 기준이 충족되지 않았다. bulk는 원래 거절 상태, tmpfs는 미발급이다.",
+   "summary": "00:45 UTC에는 CPU 입장 대기, 04:01에는 루트 디스크 보호선에서 같은 등록 작업이 거절됐다. CT307의 루트 TRIM 두 차례에서 각각 1,945,174,016 bytes와 4,161,011,712 bytes의 물리 블록 감소를 관측했다. 04:19 UTC에도 루트 가용 3.21 GiB와 thin pool 사용률 98.91%가 입장 기준에 미달했다. bulk -01은 원래 거절 상태이고 tmpfs -02는 미발급이다.",
    "evidence": [
     "urn:omc:development-plan:source:memory-plan-doc",
     "urn:omc:development-plan:source:obs-memory",
@@ -5605,8 +5605,8 @@
    "sourceKind": "OWNER_DOCUMENT",
    "sourceStatus": "PINNED_BYTES",
    "path": "records/2026-12-04/d01-placement-comparison/capacity-recovery.json",
-   "sha256": "1ec8e57994161a62a1a9f659688c9d9929e384087d309e5fd4bd340c5538ccf6",
-   "bytes": 3205,
+   "sha256": "fca11139c37d0d0eb603188ded1e2210b0f6a76e05710e3badcaa68c7b7767cc",
+   "bytes": 3909,
    "locator": "2026-12-04 04시 등록 실행기와 pool 관측, 소형 작업 영수증 수"
   },
   {

@@ -84,6 +84,23 @@
     "storage-after.json": "a5f7cd26497598e9367b2f298f4bc4af553f685b81e05f917b03c278c79b0fec",
     "jobs-after.json": "ea8f0d50b41bfe31784c711b2dfab10e5c67fa1c8105157c71da4a28bc87f964",
     "probe.json": "30432e7cd85d432d7fc57e2d4807b8d9dba7675761fe382678fde8291d163392",
-    "pnpm-prune.json": "d9d3830ee68f68f4f3aa8dbc67ce422fb6ff82e04f551e22493f360fb8f1ca84"
+    "pnpm-prune.json": "d9d3830ee68f68f4f3aa8dbc67ce422fb6ff82e04f551e22493f360fb8f1ca84",
+    "root-trim-after-temp.json": "c0b2a732c99b40edd3200974fac427b016d52e101b636aac64bd8b5c0e61263d"
+  },
+  "followUpRootTrim": {
+    "trigger": "thin pool at 99.97% after temporary allocations; dev-01 filesystem had released blocks",
+    "containerId": 307,
+    "mount": "/",
+    "otherMountsIncluded": false,
+    "startedAt": "2026-12-04T04:18:52.418522+00:00",
+    "finishedAt": "2026-12-04T04:19:00.244401+00:00",
+    "reportedBytes": 11478994944,
+    "poolChunksBefore": 5972909,
+    "poolChunksAfter": 5909417,
+    "poolChunksTotal": 5974528,
+    "thinChunkBytes": 65536,
+    "poolAllocatedBytesReclaimed": 4161011712,
+    "poolDataPercentAfter": 98.9102,
+    "rootAvailableBytesAfter": 3450257408
   }
 }
