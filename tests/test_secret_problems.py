@@ -94,7 +94,7 @@ class ShaclTests(Base):
             'A user-decision blocker needs a user-decision step':
                 lambda n, _: n[NS + 'step:credential-decision'].update(stepKind='TECHNICAL', stepState='WAITING_OWNER', decisionFor=[]),
             'Every current blocker needs one resolution path':
-                lambda n, m: m['@graph'].remove(n[NS + 'path:checkout-behind']),
+                lambda n, m: m['@graph'].remove(n[NS + 'path:host-admin']),
             'proof': lambda n, _: n[NS + 'step:launch-dev01'].pop('proof'),
             'Verified user decision requires USER_PRIMARY proof':
                 lambda n, _: n[NS + 'step:credential-decision'].update(stepState='VERIFIED', proof=NS + 'source:doc'),
