@@ -13,7 +13,7 @@ WHITELIST = (
     "MIB", "RETAINED_REFRESH_MAX_SECONDS", "RETAINED_REFRESH_MAX_ENTRIES",
     "RETAINED_REFRESH_MAX_DEPTH", "RETAINED_REFRESH_MAX_RUN_RECORDS",
     "RETAINED_REFRESH_MAX_RECORD_BYTES", "RETAINED_REFRESH_MAX_CACHE_BYTES",
-    "CENSUS_SCHEMA", "CENSUS_APPROVAL_ID", "CENSUS_MAX_SECONDS", "CENSUS_MAX_ENTRIES", "CENSUS_MAX_RECORD_BYTES",
+    "CENSUS_SCHEMA", "CENSUS_BUDGETS", "CENSUS_MAX_RECORD_BYTES",
     "TERMINAL", "require", "sha", "identity", "Lock", "storage_paths", "volume_observation",
     "storage_snapshot", "storage_status", "require_storage", "RetainedRefreshIncomplete",
     "retained_roots", "refresh_tick", "descriptor_tree_bytes", "bounded_tree_bytes", "read_accounting_record",
@@ -47,7 +47,7 @@ def build_observer(source: bytes) -> bytes:
     extracted = _extract(source)
     copied = "\n\n".join(extracted[name] for name in WHITELIST)
     template = '''#!/usr/bin/env python3
-"""Generated retained-storage observer. It permits only one guarded measurement."""
+"""Generated retained-storage observer. Each approved census permits one guarded measurement."""
 import argparse
 import fcntl
 import hashlib

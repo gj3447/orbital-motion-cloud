@@ -2183,7 +2183,8 @@
     "urn:omc:development-plan:source:wsl-rollout-readback-20261129",
     "urn:omc:development-plan:source:versioned-dispatch-20261129",
     "urn:omc:development-plan:source:w08-original-owner-policy-readback-20261129",
-    "urn:omc:development-plan:source:d02-w08-owner-readback-20261203"
+    "urn:omc:development-plan:source:d02-w08-owner-readback-20261203",
+    "urn:omc:development-plan:source:wsl-retained-census-20261204"
    ],
    "detail": "11월 29일 07시대 로컬 교체 사전 조회에서 대기 12건이 영향권이다. 격리 환경의 판본 공존과 장애 복구를 확인했고, 운영 교체에는 WSL 미결 요청별 재개·종료 증거가 필요하다. 12월 3일 W08 -02의 원본은 일치했으며 구판 사전 조회는 소유자 정책 해시에서 멈췄다.",
    "attributedTo": "urn:omc:agent:codex"
@@ -2648,8 +2649,8 @@
    "authority": "SECONDARY_AI",
    "observes": "urn:omc:development-plan:d02",
    "progress": "PARTIAL",
-   "observedOn": "2026-12-03",
-   "summary": "12월 3일 W08 원래 입력과 스냅샷은 일치했다. 구판 소유자 정책 결속이 달라 재개 사전 조회는 WAITING이다. 신판 경로는 READY, 고정 2 GiB 입장은 RECHECK_REQUIRED다. 일반 등록 계측은 4.456초에 20만 항목 상한으로 INCOMPLETE였다. 11월 29일 완전 표본의 BLOCKED 판정은 과거 기록으로 유지한다. 기존 구판 요청의 종료·반납과 같은 HOH 작업의 실물 취소 검증은 열린 상태다.",
+   "observedOn": "2026-12-04",
+   "summary": "12월 4일 완전 표본은 WSL 보관량 35,285,478,415바이트와 예약 0을 확인했다. 고정 2 GiB 계획은 BLOCKED였으며 당시 부족량은 3,073,223,695바이트였다. 유효기간은 5분이다. W08 원래 입력·카탈로그는 보존됐고 현재 정책 해시 불일치로 구판 재개는 WAITING이다. 구판 의무의 종료·반납 또는 소유자 재계획은 열려 있다.",
    "evidence": [
     "urn:omc:development-plan:source:mobility-doc",
     "urn:omc:development-plan:source:obs-feedback-run",
@@ -2667,7 +2668,8 @@
     "urn:omc:development-plan:source:w08-original-owner-policy-readback-20261129",
     "urn:omc:development-plan:source:d02-native-incomplete-measurement-20261129",
     "urn:omc:development-plan:source:mac-dedicated-ci-chu-phases-20261129",
-    "urn:omc:development-plan:source:d02-w08-owner-readback-20261203"
+    "urn:omc:development-plan:source:d02-w08-owner-readback-20261203",
+    "urn:omc:development-plan:source:wsl-retained-census-20261204"
    ],
    "blockedBy": [
     "urn:omc:development-plan:blocker:wsl-refresh-rollout",
@@ -2997,9 +2999,10 @@
    "evidence": [
     "urn:omc:development-plan:source:wsl-retained-census-20261129",
     "urn:omc:development-plan:source:wsl-fixed-input-storage-recheck-20261129",
-    "urn:omc:development-plan:source:d02-w08-owner-readback-20261203"
+    "urn:omc:development-plan:source:d02-w08-owner-readback-20261203",
+    "urn:omc:development-plan:source:wsl-retained-census-20261204"
    ],
-   "detail": "07:53 UTC owner 표본의 retained_bytes 35,020,446,837가 retained_limit_bytes 34,359,738,368보다 660,708,469 bytes 컸고, 2 GiB HOH plan은 Retained owner storage budget으로 BLOCKED였다. 이 표본은 5분 TTL 안의 같은 정책·owner·예약량에만 admission 근거다. 16:41 고정 입력 재조회에서는 보관량을 확정할 표본이 없어 RECHECK_REQUIRED였다. 12월 3일에는 동일 입력과 일반 계측으로 다시 확인했으나 새 완전 표본은 나오지 않았다.",
+   "detail": "12월 4일 00:54:33 UTC 완전 표본에서 보관량 35,285,478,415바이트, 한도 34,359,738,368바이트, 예약 0이었다. 고정 2 GiB 계획은 BLOCKED였고 부족량은 3,073,223,695바이트였다. 이 관측으로 현재 가용량을 재사용할 수 있는 기간은 5분이다.",
    "attributedTo": "urn:omc:agent:codex"
   },
   {
@@ -3010,15 +3013,16 @@
    "diagnoses": "urn:omc:development-plan:blocker:wsl-retained-capacity",
    "basisKind": "OBSERVED_GATE",
    "timeScope": "AS_OF_RECORD",
-   "asOf": "2026-12-03",
+   "asOf": "2026-12-04",
    "affectedOperation": "WSL에서 2 GiB HOH 입력의 owner admission",
-   "symptom": "같은 owner의 두 readback이 retained_bytes 35,020,446,837와 한도 34,359,738,368를 보였고 plan은 BLOCKED였다. 16:41 재조회에서 사용량이 미측정이므로 07시의 초과량은 현재 부족량에 대한 근거로 쓰지 않는다. 12월 3일 일반 등록 계측은 20만 항목에서 중단했고 고정 2 GiB 입장은 미확정이다.",
+   "symptom": "00:54 UTC 완전 표본을 소비한 고정 2 GiB 계획은 BLOCKED였다. 당시 사용량 35,285,478,415바이트, 한도 34,359,738,368바이트, 예약 0이었고 입장까지 필요한 부족량은 3,073,223,695바이트였다.",
    "nextCheck": "같은 policy와 owner의 5분 TTL 안 표본으로 재조회한다. TTL 만료 또는 정책·예약량 변화 뒤에는 새 owner 표본 없이 admission을 허용하지 않는다.",
    "clearWhen": "유효한 새 owner 표본에서 retained_bytes와 예약량, 요청 2 GiB를 반영한 다음 plan이 FITS를 반환한다.",
    "evidence": [
     "urn:omc:development-plan:source:wsl-retained-census-20261129",
     "urn:omc:development-plan:source:wsl-fixed-input-storage-recheck-20261129",
-    "urn:omc:development-plan:source:d02-w08-owner-readback-20261203"
+    "urn:omc:development-plan:source:d02-w08-owner-readback-20261203",
+    "urn:omc:development-plan:source:wsl-retained-census-20261204"
    ],
    "attributedTo": "urn:omc:agent:codex"
   },
@@ -3641,7 +3645,8 @@
     "urn:omc:development-plan:source:tgf-executor-rollout",
     "urn:omc:development-plan:source:versioned-dispatch-20261129",
     "urn:omc:development-plan:source:request-catalog-preservation-20261129",
-    "urn:omc:development-plan:source:d02-w08-owner-readback-20261203"
+    "urn:omc:development-plan:source:d02-w08-owner-readback-20261203",
+    "urn:omc:development-plan:source:wsl-retained-census-20261204"
    ],
    "attributedTo": "urn:omc:agent:codex",
    "resumeProbe": "wsl-w08-rollout"
@@ -4018,7 +4023,8 @@
    "completion": "각 요청의 시작 여부를 확인하고 요청 소유자가 취소 또는 명시적 대체를 선택한 경우 원 ID와 대체 ID·입력·예산을 원장에 결속한다.",
    "evidence": [
     "urn:omc:development-plan:source:tgf-executor-rollout",
-    "urn:omc:development-plan:source:w08-original-owner-policy-readback-20261129"
+    "urn:omc:development-plan:source:w08-original-owner-policy-readback-20261129",
+    "urn:omc:development-plan:source:wsl-retained-census-20261204"
    ],
    "attributedTo": "urn:omc:agent:codex"
   },
@@ -4834,7 +4840,8 @@
    "evidence": [
     "urn:omc:development-plan:source:wsl-retained-census-20261129",
     "urn:omc:development-plan:source:wsl-fixed-input-storage-recheck-20261129",
-    "urn:omc:development-plan:source:d02-native-incomplete-measurement-20261129"
+    "urn:omc:development-plan:source:d02-native-incomplete-measurement-20261129",
+    "urn:omc:development-plan:source:wsl-retained-census-20261204"
    ],
    "attributedTo": "urn:omc:agent:codex"
   },
@@ -5012,7 +5019,8 @@
     "urn:omc:development-plan:source:wsl-fixed-input-storage-recheck-20261129",
     "urn:omc:development-plan:source:d02-native-incomplete-measurement-20261129",
     "urn:omc:development-plan:source:d02-w08-owner-recheck-20261130",
-    "urn:omc:development-plan:source:d02-w08-owner-readback-20261203"
+    "urn:omc:development-plan:source:d02-w08-owner-readback-20261203",
+    "urn:omc:development-plan:source:wsl-retained-census-20261204"
    ],
    "attributedTo": "urn:omc:agent:codex"
   },
@@ -5027,7 +5035,8 @@
    ],
    "goalStep": "urn:omc:development-plan:resolution-step:d02-fresh-capacity-readback",
    "evidence": [
-    "urn:omc:development-plan:source:wsl-retained-census-20261129"
+    "urn:omc:development-plan:source:wsl-retained-census-20261129",
+    "urn:omc:development-plan:source:wsl-retained-census-20261204"
    ],
    "attributedTo": "urn:omc:agent:codex"
   },
@@ -5040,9 +5049,10 @@
    "requiresStep": [],
    "stepKind": "USER_DECISION",
    "stepState": "WAITING_USER",
-   "completion": "직접 정리를 선택할 경우, 소유자 정책상 재생 가능한 성공 CI 자료의 회수 범위에 대한 사용자 원문을 확보한다. 실행 영수증과 결과·입력 참조를 보존한다. 07:51 표본의 부족량은 2,808,192,117바이트였으며 실제 필요한 양은 새 표본으로 정한다.",
+   "completion": "직접 정리를 선택할 경우, 소유자 정책상 재생 가능한 성공 CI 자료의 회수 범위에 대한 사용자 원문을 확보한다. 실행 영수증과 결과·입력 참조를 보존한다. 12월 4일 00:54 UTC 표본의 부족량은 3,073,223,695바이트였으며 실제 필요한 양은 다음 유효 표본으로 정한다.",
    "evidence": [
-    "urn:omc:development-plan:source:wsl-retained-census-20261129"
+    "urn:omc:development-plan:source:wsl-retained-census-20261129",
+    "urn:omc:development-plan:source:wsl-retained-census-20261204"
    ],
    "attributedTo": "urn:omc:agent:codex",
    "decisionFor": [
@@ -5572,6 +5582,23 @@
    "locator": "records/2026-12-03/d01-placement-comparison/README.md",
    "command": "128 MiB native canary run, HOH show-scratch, OMC 복구 및 HOH 발급기 회귀 검사",
    "result": "09:07 UTC 입장 조회에서 CPU load1 37.65625(상한 12), FIFO 선행 대기를 관측했다. 09:22 UTC 검증 작업은 exit 125로 대기 종료했고 child·예약·영수증은 0건이었다. HOH 첫 행은 PRE_WORKER_STORAGE_REFUSAL, 두 번째 ID는 UNISSUED다. 발급기와 실행기는 기존 행의 permit, 원본 영수증, 누적 시간을 검사한다. 실제 허가와 bulk·tmpfs 실행은 대기 중이다."
+  },
+  {
+   "id": "urn:omc:development-plan:source:wsl-retained-census-20261204",
+   "type": "SourceArtifact",
+   "label": "WSL 12월 4일 완전 보관량과 고정 W08의 2 GiB 입장 거절",
+   "authority": "SECONDARY_AI",
+   "sourceKind": "LIVE_OBSERVATION",
+   "sourceStatus": "POINT_IN_TIME",
+   "observedOn": "2026-12-04",
+   "freshnessSeconds": 300,
+   "command": "python3 -B cli.py launch retained-census --node windows-metahumo-wsl --approval-id wsl-retained-complete-20261204 --show; python3 -B cli.py development loop d02 --probe",
+   "result": "00:54:33 UTC의 별도 승인 ID가 1,215,021 항목을 20.683초에 완전 계측했다. 같은 정책의 고정 W08 2 GiB 계획은 표본 나이 약 1초와 45초에 BLOCKED였고 예약·실행 제출은 없었다. 구판 사전 조회는 owner policy_sha256 불일치로 WAITING이었다. 두 승인 ID를 재조회해 새 COMPLETE와 11월 29일 INCOMPLETE가 각각 보존됐음을 확인했다.",
+   "retainedBytes": 35285478415,
+   "retainedLimitBytes": 34359738368,
+   "reservedBytes": 0,
+   "requestBytes": 2147483648,
+   "reclaimShortfallBytes": 3073223695
   }
  ]
 }
