@@ -1,11 +1,8 @@
-"""Read the dev-01 native admission view for the bounded inventory canary."""
+"""Read the complete dev-01 admission view for the bounded inventory canary."""
 from __future__ import annotations
 
-import hashlib
-import json
 import math
 from pathlib import Path
-import subprocess
 import time
 
 from . import program_launch as launch
@@ -15,22 +12,12 @@ from .rebalance_corpus import read_bytes
 ROOT = Path(__file__).resolve().parents[1]
 LABEL = "omc-inventory-canary-20261203"
 RAM_BYTES = 128 * 1024**2
-MAX_OUTPUT_BYTES = 1024 * 1024
+DISK_BYTES = 16 * 1024**2
 TTL_SECONDS = 30
 WAIT_BLOCKERS = {
-    "cpu-load", "ram-reserve", "GLOBAL_SLOTS_FULL", "PROJECT_LANE_OCCUPIED", "ELIGIBLE_FIFO_WAITERS",
+    "cpu-load", "memory-reserve", "ram-budget-exhausted", "ram-reserve",
+    "GLOBAL_SLOTS_FULL", "PROJECT_LANE_OCCUPIED", "ELIGIBLE_FIFO_WAITERS",
 }
-
-
-def _project(root=ROOT):
-    result = subprocess.run(["git", "-C", str(root), "rev-parse", "--path-format=absolute", "--git-common-dir"],
-                            capture_output=True, text=True, timeout=10, check=False)
-    launch.require(result.returncode == 0 and not result.stderr.strip(), "OMC Git common directory is unavailable")
-    common = Path(result.stdout.strip()).resolve()
-    launch.require(common.name == ".git" and common.is_dir() and not common.is_symlink() and
-                   common.parent.is_dir() and not common.parent.is_symlink(),
-                   "OMC common directory differs")
-    return hashlib.sha256(str(common).encode()).hexdigest()[:20]
 
 
 def _registered_runner(catalog):
@@ -41,44 +28,70 @@ def _registered_runner(catalog):
     return str(runner), launch.sha(read_bytes(runner, limit=1024**2))
 
 
-def classify(value, catalog, *, now):
-    """Classify an owner view without creating the canary it describes."""
+def _codes(value):
+    launch.require(isinstance(value, list) and all(isinstance(code, str) and code for code in value),
+                   "Canary blocker list differs")
+    return sorted(set(value))
+
+
+def classify(preview, catalog, *, now):
+    """Classify a read-only native preview without creating a scratch request."""
     try:
         _, runner_sha = _registered_runner(catalog)
-        launch.require(isinstance(value, dict) and value.get("schema") == "storage-jobs/v1" and
-                       type(value.get("observed_epoch")) in (int, float) and
-                       math.isfinite(value["observed_epoch"]) and 0 <= now - value["observed_epoch"] <= TTL_SECONDS,
-                       "Owner jobs observation is stale or invalid")
-        submission = value["submission"]
-        launch.require(isinstance(submission, dict) and submission.get("project") == _project() and
-                       submission.get("label") == LABEL and submission.get("requested_ram_bytes") == RAM_BYTES and
-                       submission.get("reservation_created") is False and
-                       isinstance(submission.get("can_attempt_admission"), bool) and
-                       isinstance(submission.get("blockers"), list) and
-                       all(isinstance(row, str) and row for row in submission["blockers"]) and
-                       len(submission["blockers"]) == len(set(submission["blockers"])),
-                       "Canary admission view differs")
-        blockers = sorted(set(submission["blockers"]))
+        launch.require(isinstance(preview, dict) and
+                       preview.get("schema") == "omc-scratch-admission-preview/1" and
+                       preview.get("status") in {"READY", "BLOCKED"},
+                       "Canary preview differs")
+        diagnostic = preview.get("diagnostic")
+        launch.require(isinstance(diagnostic, dict) and
+                       diagnostic.get("schema") == "omc-scratch-admission-diagnostic/1" and
+                       diagnostic.get("owner") == "MANAGED_SCRATCH" and
+                       diagnostic.get("label") == LABEL and
+                       diagnostic.get("requested_ram_bytes") == RAM_BYTES and
+                       diagnostic.get("reservation_created") is False,
+                       "Canary diagnostic differs")
+        observed = diagnostic.get("observed_epoch")
+        launch.require(type(observed) in (int, float) and math.isfinite(observed) and
+                       0 <= now - observed <= TTL_SECONDS, "Canary preview is stale")
+        cpu_memory = diagnostic.get("cpu_memory_headroom")
+        ram = diagnostic.get("ram_admission")
+        submission = diagnostic.get("submission")
+        storage = diagnostic.get("storage_budget")
+        launch.require(isinstance(cpu_memory, dict) and isinstance(ram, dict) and
+                       isinstance(submission, dict) and isinstance(storage, dict) and
+                       storage.get("requested_bytes") == DISK_BYTES and
+                       storage.get("reservation_created") is False and
+                       storage.get("status") in {"READY", "BLOCKED", "UNAVAILABLE"},
+                       "Canary preview capacity differs")
+        blockers = _codes(cpu_memory.get("blockers")) + _codes(ram.get("blockers")) + _codes(submission.get("blockers"))
+        blockers = sorted(set(blockers))
+        storage_status = storage["status"]
         evidence = {
             "runtime_effects": False, "runner_sha256": runner_sha,
-            "project": submission["project"], "label": LABEL, "ram_bytes": RAM_BYTES,
-            "blockers": blockers,
-            "can_attempt_admission": submission["can_attempt_admission"], "reservation_created": False,
-            "load1": value.get("resource_headroom", {}).get("load1"),
-            "limits": value.get("resource_headroom", {}).get("limits"),
-            "uncommitted_ram_bytes": value.get("ram_admission", {}).get("uncommitted_bytes"),
-            "observed_epoch": value["observed_epoch"], "valid_until_epoch": value["observed_epoch"] + TTL_SECONDS,
+            "label": LABEL, "ram_bytes": RAM_BYTES, "disk_bytes": DISK_BYTES,
+            "blockers": blockers, "storage_status": storage_status,
+            "can_attempt_admission": submission.get("can_attempt_admission"),
+            "reservation_created": False, "observed_epoch": observed,
+            "valid_until_epoch": observed + TTL_SECONDS,
+            "cpu_memory_headroom": cpu_memory, "ram_admission": ram,
         }
-        if submission["can_attempt_admission"]:
-            launch.require(not blockers, "Owner admission view is contradictory")
+        if preview["status"] == "READY":
+            launch.require(not blockers and storage_status == "READY" and
+                           submission.get("can_attempt_admission") is True,
+                           "Ready canary preview is contradictory")
             return {"schema": "omc-development-canary-probe/1", "status": "MATCH",
                     "reason": "CANARY_ADMISSION_READY", "evidence": evidence}
-        if blockers and set(blockers) <= WAIT_BLOCKERS:
+        if storage_status == "UNAVAILABLE":
+            return {"schema": "omc-development-canary-probe/1", "status": "UNKNOWN",
+                    "reason": "CANARY_STORAGE_PREVIEW_UNAVAILABLE", "evidence": evidence}
+        if storage_status == "BLOCKED":
+            blockers.append("storage-budget")
+        if blockers and set(blockers) <= WAIT_BLOCKERS | {"storage-budget"}:
             return {"schema": "omc-development-canary-probe/1", "status": "WAITING",
-                    "reason": "WAIT_" + "_".join(sorted(blockers)), "evidence": evidence}
+                    "reason": "WAIT_" + "_".join(blockers), "evidence": evidence}
         return {"schema": "omc-development-canary-probe/1", "status": "UNKNOWN",
                 "reason": "UNRECOGNIZED_ADMISSION_BLOCKER", "evidence": evidence}
-    except (KeyError, OSError, TypeError, ValueError, subprocess.SubprocessError) as error:
+    except (KeyError, OSError, TypeError, ValueError) as error:
         return {"schema": "omc-development-canary-probe/1", "status": "UNKNOWN",
                 "reason": "CANARY_ADMISSION_UNVERIFIED", "detail": str(error)[:200],
                 "evidence": {"runtime_effects": False}}
@@ -87,16 +100,15 @@ def classify(value, catalog, *, now):
 def observe(*, now=time.time):
     try:
         catalog = launch.validate(launch.load(launch.DEFAULT))
-        runner, original_sha = _registered_runner(catalog)
-        result = subprocess.run([runner, "jobs", "--for-label", LABEL, "--ram-bytes", str(RAM_BYTES)],
-                                cwd=ROOT, capture_output=True, timeout=20, check=False)
-        launch.require(result.returncode == 0 and len(result.stdout) <= MAX_OUTPUT_BYTES and not result.stderr,
-                       "Native jobs view did not complete")
-        observation = classify(json.loads(result.stdout), catalog, now=now())
+        _, original_sha = _registered_runner(catalog)
+        preview = launch.scratch_admission_preview(catalog, label=LABEL, ram_bytes=RAM_BYTES,
+                                                   disk_bytes=DISK_BYTES, cwd=ROOT)
+        observation = classify(preview, catalog, now=now())
         if observation["status"] != "UNKNOWN":
-            launch.require(observation["evidence"]["runner_sha256"] == original_sha, "Canary runner changed during observation")
+            launch.require(observation["evidence"]["runner_sha256"] == original_sha,
+                           "Canary runner changed during observation")
         return observation
-    except (OSError, KeyError, TypeError, ValueError, subprocess.SubprocessError) as error:
+    except (OSError, KeyError, TypeError, ValueError) as error:
         return {"schema": "omc-development-canary-probe/1", "status": "UNKNOWN",
                 "reason": "CANARY_ADMISSION_UNAVAILABLE", "detail": str(error)[:200],
                 "evidence": {"runtime_effects": False}}

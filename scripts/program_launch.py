@@ -539,8 +539,11 @@ def observation(n):
             if storage['status'] != 'READY':
                 raise AdmissionBlocked('Managed scratch storage: ' + storage.get('reason', storage['status']), diagnostic)
         if not (admission.get('available', 0) > 0 and not resources.get('blockers') and
+                not diagnostic['ram_admission']['blockers'] and
                 isinstance(submission, dict) and submission.get('can_attempt_admission') is True):
-            reasons = diagnostic['cpu_memory_headroom']['blockers'] + diagnostic['submission']['blockers']
+            reasons = (diagnostic['cpu_memory_headroom']['blockers'] +
+                       diagnostic['ram_admission']['blockers'] +
+                       diagnostic['submission']['blockers'])
             raise AdmissionBlocked('Managed scratch admission currently blocked: ' + ','.join(reasons or ['OWNER_VIEW_MISSING']), diagnostic)
         require(0 <= time.time() - admission['observed_epoch'] <= 30, 'Managed scratch observation stale')
         raw = observe(n['uid'])
@@ -576,6 +579,46 @@ def observation(n):
             'owner_room_bytes': max(0, raw['batch']['high'] - raw['batch']['current']),
             'owner_state': 'AILAB_BATCH_SOFT_THROTTLE', 'reservation': False,
             'daemon_at': raw['daemonAt'], 'profile': raw['profile']}
+
+
+def scratch_admission_preview(catalog, *, label, ram_bytes, disk_bytes, cwd):
+    """Read the registered scratch owner's complete admission view without a reservation.
+
+    This reuses the exact jobs and storage-budget-preview path used by planning.
+    It creates no run directory, lease, queue entry, or native child.
+    """
+    validate(catalog)
+    require(isinstance(label, str) and NAME.fullmatch(label), 'Scratch preview label')
+    require(type(ram_bytes) is int and 0 < ram_bytes <= 8 * GIB, 'Scratch preview RAM')
+    require(type(disk_bytes) is int and disk_bytes >= 16 * 1024**2, 'Scratch preview storage')
+    directory = Path(cwd)
+    require(directory.is_absolute() and directory.is_dir() and not directory.is_symlink(),
+            'Scratch preview working directory')
+    node = copy.deepcopy(catalog['nodes'].get('dev-01'))
+    require(isinstance(node, dict) and node.get('adapter') == 'scratch' and
+            node.get('authority') == 'Dimension Walker' and node.get('uid') == 'host:dev-01',
+            'Registered dev-01 scratch owner differs')
+    require(ram_bytes <= node['max_job_bytes'], 'Scratch preview exceeds registered job cap')
+    node.update(launch_cwd=str(directory), launch_label=label, launch_ram_bytes=ram_bytes,
+                launch_disk_bytes=disk_bytes, launch_storage_profile=None,
+                launch_scratch_tmpfs_bytes=0)
+    try:
+        value = observation(node)
+        storage = value.get('storage_budget', {'status': 'READY', 'requested_bytes': disk_bytes,
+                                               'reservation_created': False})
+        diagnostic = {
+            'schema': 'omc-scratch-admission-diagnostic/1', 'owner': 'MANAGED_SCRATCH',
+            'observed_epoch': value['at'], 'label': label, 'requested_ram_bytes': ram_bytes,
+            'slots_available': 1, 'cpu_memory_headroom': {'blockers': []},
+            'ram_admission': {'blockers': []},
+            'submission': {'can_attempt_admission': True, 'blockers': [], 'queued_behind': False},
+            'storage_budget': storage, 'reservation_created': False,
+        }
+        return {'schema': 'omc-scratch-admission-preview/1', 'status': 'READY',
+                'diagnostic': diagnostic}
+    except AdmissionBlocked as error:
+        return {'schema': 'omc-scratch-admission-preview/1', 'status': 'BLOCKED',
+                'diagnostic': error.diagnostic}
 
 
 def eligibility(n, p, o, memory, now):
