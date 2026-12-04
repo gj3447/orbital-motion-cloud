@@ -1,0 +1,142 @@
+{
+  "observedOn": "2026-12-04",
+  "authority": "SECONDARY_AI",
+  "project": "0f8ea9ab527179326fce",
+  "host": "dev-01",
+  "campaign": "d01-offline-stage-owner-tmpfs-20261130",
+  "ownerReadbackRevision": "7001c263512be1387dde2793cd01b82fc280aa43",
+  "launcherRevision": "2b2da74c692465bcbddf5c467eb9c513a6fe4262",
+  "canary": {
+    "label": "omc-inventory-canary-20261203",
+    "argv": [
+      "proxmox-scratch",
+      "run",
+      "omc-inventory-canary-20261203",
+      "--tier",
+      "bulk",
+      "--timeout",
+      "60",
+      "--ram-bytes",
+      "134217728",
+      "--max-bytes",
+      "16777216",
+      "--wait-seconds",
+      "300",
+      "--",
+      "/usr/bin/true"
+    ],
+    "wrapperSha256": "c6d5c18fdcfd9bfb6d21fb80785c851c3d8bb25f8eba94d5693fae42537d1064",
+    "implementationSha256": "c91ea11200bcd75b35eea6f2bcabd7e7c51eb9744aa35fbe6eedf63933e78f9c",
+    "startedAt": "2026-12-04T00:45:03.313448+00:00",
+    "finishedAt": "2026-12-04T00:50:03.453302+00:00",
+    "queueRequestId": "f47452bd1e03403c8f7adebbe77d24f6",
+    "exitCode": 125,
+    "ownerMessage": "storage-guard: refused: Admission wait timed out; no command was started",
+    "childStarted": false,
+    "receiptIds": [],
+    "activeLeasesAfter": [],
+    "admissionBefore": {
+      "at": "2026-12-04T00:45:03.286318+00:00",
+      "load1": 26.84033203125,
+      "limit": 12,
+      "blockers": [
+        "cpu-load"
+      ],
+      "uncommittedRamBytes": 14109700624,
+      "reservationCreated": false
+    },
+    "admissionWhileQueued": {
+      "at": "2026-12-04T00:48:45.486631+00:00",
+      "load1": 32.62890625,
+      "limit": 12,
+      "blockers": [
+        "ELIGIBLE_FIFO_WAITERS",
+        "cpu-load"
+      ],
+      "uncommittedRamBytes": 13728035580,
+      "reservationCreated": false,
+      "queuedBehindOnlyThisRequest": true
+    },
+    "admissionAfter": {
+      "at": "2026-12-04T00:50:18.945925+00:00",
+      "load1": 34.13720703125,
+      "limit": 12,
+      "blockers": [
+        "cpu-load"
+      ],
+      "uncommittedRamBytes": 13785450104,
+      "reservationCreated": false
+    },
+    "storageCountBytes": null
+  },
+  "paired": {
+    "readAt": "2026-12-04T00:50:19.261945+00:00",
+    "ledgerSha256": "b16752f0fe0a2eb5a03a6b0bbdde7314bc2bde101417bc10fc1422b4347d17cc",
+    "issuedIds": [
+      "d01-feedback-placement-20261203-01"
+    ],
+    "permitCount": 0,
+    "bulk": {
+      "id": "d01-feedback-placement-20261203-01",
+      "ownerStatus": "PRE_WORKER_STORAGE_REFUSAL",
+      "refusalReceiptId": "f5bd82e2bc4b4f6ca02fe642aa7b44de",
+      "refusalReceiptCanonicalSha256": "64577c7c1050c6ded767d1aed2bf1913bce86b5327667730eee5c0d53443a53c",
+      "sealedInputSha256": "975f2727cd977e27b438a33544188e27d6e65f75fc79df5a75ddec4c78047fef",
+      "planTicketSha256": "05536314c73e0d5c20a1dcaa05126991343184eb8ad2cc27d678e334611ab1dc",
+      "originalNativeSeconds": 165.116255,
+      "maxRecoverySeconds": 1034,
+      "recoveryDirectoryPresent": false,
+      "placementPreview": {
+        "status": "WAITING",
+        "observedAt": "2026-12-04T00:46:59.182012+00:00",
+        "reservationCreated": false,
+        "storageBudgetPreview": "READY",
+        "requestedRamBytes": 3221225472,
+        "requestedStorageBytes": 2147483648,
+        "tmpfsBytes": 0,
+        "blockers": [
+          "ELIGIBLE_FIFO_WAITERS",
+          "cpu-load"
+        ]
+      },
+      "targetTestResult": null
+    },
+    "tmpfs": {
+      "id": "d01-feedback-placement-20261203-02",
+      "ownerStatus": "UNISSUED",
+      "runDirectoryPresent": false,
+      "placementPreview": {
+        "status": "WAITING",
+        "observedAt": "2026-12-04T00:46:59.674005+00:00",
+        "reservationCreated": false,
+        "storageBudgetPreview": "READY",
+        "requestedRamBytes": 3221225472,
+        "requestedStorageBytes": 2147483648,
+        "tmpfsBytes": 67108864,
+        "blockers": [
+          "ELIGIBLE_FIFO_WAITERS",
+          "cpu-load"
+        ]
+      },
+      "targetTestResult": null
+    },
+    "targetTest": "program-feed-chat-turns.test.ts:159",
+    "testTimeoutMs": 5000
+  },
+  "privateEvidence": {
+    "directory": ".local/ops/d01-recovery-20261204/registered-canary",
+    "sha256": {
+      "invocation.json": "fb402aa0371cff5717c33b8d6cf322c82e333898d482e178c64b35e1b78f2695",
+      "admission.json": "01552534f5c80803a426ccb8815cfb718fb7be761801b9018422eb364cffff39",
+      "queue-observation.json": "141fae4c7f69dc23c1c328bced64220c2ec6dccb13284f3b060c30b6d3fa8a73",
+      "exit.json": "a2605ff9c2f49a4dc5af4b12262916fc62eaa613aaf61667f4cf765ca821fd51",
+      "stderr": "41dce797fe174cad6b96d3526cbfafe2dab5d35e051165f1f233da457c282bd9",
+      "after-admission.json": "46d63b673d89d04e350629ad7158779bb1a84a587c4c633c82e7d9279b1a4a64",
+      "bulk-preview.json": "8a54694b253512f13d612aeceef70c427c4d76473cc5dd48f021c8255f109751",
+      "tmpfs-preview.json": "5014e77e2e5f85e63f36eb53798b13143e0537049e7836ba5aa1dddbd4279137",
+      "owner-after-01.json": "fe1d86bb08a170fad310caec0af14fe8468da976bc6bde833dd757692e397150",
+      "owner-after-02.json": "0d4e5830debacedde10dabae15946cabd4eaa9d394e515398a7f698b63c35aa3",
+      "owner-index.json": "dc11ae40cece71252654d390403207f4f5a89d0cae31cb1cd53f31a99fe6adb3"
+    }
+  }
+}

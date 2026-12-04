@@ -2041,7 +2041,8 @@
    "evidence": [
     "urn:omc:development-plan:source:d01-fixed-campaign-outcomes-20261129",
     "urn:omc:development-plan:source:d01-deadline-campaign-outcomes-20261130",
-    "urn:omc:development-plan:source:d01-paired-bulk-inventory-timeout-20261203"
+    "urn:omc:development-plan:source:d01-paired-bulk-inventory-timeout-20261203",
+    "urn:omc:development-plan:source:d01-d05-paired-placement-user-budget-20261203"
    ],
    "detail": "기존 고정 ID -01/-02와 별도 deadline ID -01/-02는 각각 소진됐다. deadline 두 회는 1,423.872260초를 사용했고 OOM·memory.high·memory.max 증가는 0이었으나 같은 focused Vitest verifier 실패로 collector는 시작하지 않았다. deadline budget은 성공 표본이나 재시도 권한을 남기지 않는다. 후속 회차는 owner가 5초 기준 아래의 실패 원인을 수정·검증하고 사용자에게 distinct IDs·입력·worker·누적 예산을 새로 승인받아야 한다.",
    "attributedTo": "urn:omc:agent:codex"
@@ -2049,15 +2050,18 @@
   {
    "id": "urn:omc:development-plan:blocker:d01-paired-native-inventory",
    "type": "Blocker",
-   "label": "paired bulk 첫 ID의 complete storage count와 동일 ID recovery 계약 부재",
+   "label": "dev-01 저장소 검증 영수증과 bulk 첫 ID 재개 허가 대기",
    "authority": "SECONDARY_AI",
    "blockerKind": "VERIFICATION_PREREQUISITE",
    "needsUserDecision": false,
    "actor": "urn:omc:memory-plan:owner:omc",
    "evidence": [
-    "urn:omc:development-plan:source:d01-paired-bulk-inventory-timeout-20261203"
+    "urn:omc:development-plan:source:d01-paired-bulk-inventory-timeout-20261203",
+    "urn:omc:development-plan:source:d01-paired-preworker-retry-20261203",
+    "urn:omc:development-plan:source:d01-registered-canary-readback-20261204",
+    "urn:omc:development-plan:source:d01-registered-canary-measurement-20261204"
    ],
-   "detail": "bulk -01은 worker를 시작하기 전 project 전체 storage count가 90초를 넘겨 exit 125로 terminal 처리됐다. partial count, 한도 변경, 새 ID 발급은 recovery 근거가 될 수 없다.",
+   "detail": "bulk -01은 원래 3 GiB 입장 뒤 90초 전체 계측 제한에 걸려 작업기 시작 전에 종료됐다. 동일 ID 재개 계약은 구현됐다. HOH는 같은 프로젝트에서 소형 작업이 정상 종료되고 예약이 반납된 영수증을 확인한 뒤 첫 원장 행에 허가를 기록한다.",
    "attributedTo": "urn:omc:agent:codex"
   },
   {
@@ -2293,7 +2297,7 @@
    "authority": "SECONDARY_AI",
    "diagnoses": "urn:omc:development-plan:blocker:d01-d05-next-campaign",
    "basisKind": "DECISION_REQUIRED",
-   "timeScope": "AS_OF_RECORD",
+   "timeScope": "HISTORICAL_ONLY",
    "asOf": "2026-11-30",
    "affectedOperation": "dev-01에서 고정 HOH feedback campaign의 반복·수용 실측",
    "symptom": "deadline -01/-02는 각각 696.360468초와 727.511792초 뒤 exit 2로 종료했고 lease가 반납됐다. npm ci는 두 회 모두 통과했지만 focused Vitest chat-turns가 실패해 verifier·collector 성공 표본은 0이다. 두 새 ID도 모두 소진돼 1,423.872260초 계약의 잔여 시간은 새 실행 권한이 아니다.",
@@ -2301,7 +2305,8 @@
    "clearWhen": "successor campaign의 owner contract가 실패 원인 수정의 검증 근거와 USER_PRIMARY 새 승인 범위를 함께 결속하고, 그 새 ID에서 verifier·collector 성공과 lease 반납이 확인된다.",
    "evidence": [
     "urn:omc:development-plan:source:d01-fixed-campaign-outcomes-20261129",
-    "urn:omc:development-plan:source:d01-deadline-campaign-outcomes-20261130"
+    "urn:omc:development-plan:source:d01-deadline-campaign-outcomes-20261130",
+    "urn:omc:development-plan:source:d01-d05-paired-placement-user-budget-20261203"
    ],
    "attributedTo": "urn:omc:agent:codex"
   },
@@ -2313,13 +2318,16 @@
    "diagnoses": "urn:omc:development-plan:blocker:d01-paired-native-inventory",
    "basisKind": "CAUSE_UNKNOWN",
    "timeScope": "AS_OF_RECORD",
-   "asOf": "2026-12-03",
+   "asOf": "2026-12-04",
    "affectedOperation": "bulk -01의 native admission 이후 worker dispatch",
    "symptom": "bulk -01은 plan ticket과 3 GiB cgroup admission을 받았으나, child PID와 work_dir가 만들어지기 전 complete storage count backend가 90초에서 timeout됐다.",
-   "nextCheck": "동일 project의 bounded complete count와 first ID의 recovery가 같은 input·ticket·storage 2 GiB·RAM 3 GiB·1,200초 계약을 유지하는지 owner가 증명한다. 첫 ID의 terminal 상태가 확정되기 전 tmpfs -02는 발급하지 않는다.",
-   "clearWhen": "same-ID recovery 또는 owner가 기록한 최종 pre-worker refusal이 complete count 결과와 함께 readback되고, 부분 count·한도 변경·새 ID 없이 bulk -01의 상태가 명확해진다.",
+   "nextCheck": "별도 CPU 입장 조건이 열리면 등록된 저장소 검증 작업이 동일 프로젝트의 전체 계측과 예약 반납을 끝내는지 읽는다. 앞선 90초 timeout의 근본 원인은 미확정이다.",
+   "clearWhen": "원래 거절과 같은 프로젝트에서 완전한 계측 및 반납을 실측하고 HOH가 첫 ID에 대한 재개 또는 최종 거절을 원장에 결속한다.",
    "evidence": [
-    "urn:omc:development-plan:source:d01-paired-bulk-inventory-timeout-20261203"
+    "urn:omc:development-plan:source:d01-paired-bulk-inventory-timeout-20261203",
+    "urn:omc:development-plan:source:d01-paired-preworker-retry-20261203",
+    "urn:omc:development-plan:source:d01-registered-canary-readback-20261204",
+    "urn:omc:development-plan:source:d01-registered-canary-measurement-20261204"
    ],
    "attributedTo": "urn:omc:agent:codex"
   },
@@ -2568,8 +2576,8 @@
    "authority": "SECONDARY_AI",
    "observes": "urn:omc:development-plan:d01",
    "progress": "PARTIAL",
-   "observedOn": "2026-12-03",
-   "summary": "기존 고정 HOH -01/-02와 deadline -01/-02는 실패·반납됐고 성공 verifier·collector 표본은 0이다. paired bulk -01은 3 GiB admission 뒤 worker 시작 전 full storage count가 90초를 넘겨 terminal refusal이 됐다. 같은 project의 scoped full count는 46.919534초에 COMPLETE였으나 same-ID retry와 tmpfs -02 발급은 owner contract 대기다.",
+   "observedOn": "2026-12-04",
+   "summary": "dev-01의 128 MiB 검증 작업은 등록 실행기에서 CPU 입장을 300초 기다린 뒤 명령 시작 없이 끝났다. 원래 bulk -01은 165.116255초의 저장 계측 거절로 남아 있다. 동일 ID 재개 기능은 준비됐고 실제 허가는 0건, tmpfs -02는 미발급이다.",
    "evidence": [
     "urn:omc:development-plan:source:memory-plan-doc",
     "urn:omc:development-plan:source:obs-memory",
@@ -2583,15 +2591,19 @@
     "urn:omc:development-plan:source:dev01-staged-deadline-profile-20261129",
     "urn:omc:development-plan:source:d01-owner-issued-deadline-interop-20261129",
     "urn:omc:development-plan:source:d01-deadline-campaign-outcomes-20261130",
-    "urn:omc:development-plan:source:d01-paired-bulk-inventory-timeout-20261203"
+    "urn:omc:development-plan:source:d01-paired-bulk-inventory-timeout-20261203",
+    "urn:omc:development-plan:source:d01-paired-preworker-retry-20261203",
+    "urn:omc:development-plan:source:d01-registered-canary-readback-20261204",
+    "urn:omc:development-plan:source:d01-registered-canary-measurement-20261204"
    ],
    "blockedBy": [
-    "urn:omc:development-plan:blocker:d01-d05-next-campaign",
-    "urn:omc:development-plan:blocker:d01-paired-native-inventory"
+    "urn:omc:development-plan:blocker:d01-paired-native-inventory",
+    "urn:omc:development-plan:blocker:d01-storage-canary-cpu-admission"
    ],
    "verificationGaps": [],
    "historicalBlockers": [
-    "urn:omc:development-plan:blocker:memory-pressure"
+    "urn:omc:development-plan:blocker:memory-pressure",
+    "urn:omc:development-plan:blocker:d01-d05-next-campaign"
    ],
    "attributedTo": "urn:omc:agent:codex"
   },
@@ -2640,8 +2652,8 @@
    "authority": "SECONDARY_AI",
    "observes": "urn:omc:development-plan:d03",
    "progress": "PARTIAL",
-   "observedOn": "2026-12-03",
-   "summary": "Windows 고정 stdout과 DGX CHU 경로는 각각 성공 표본을 다음 계획에서 소비했다. dev-01 paired bulk -01은 worker 전 full count timeout으로 terminal refusal이 됐고, count recovery만 COMPLETE다. same-ID contract와 tmpfs -02가 확정되기 전 비용 예측의 성공 verifier·collector 표본은 0건이다.",
+   "observedOn": "2026-12-04",
+   "summary": "Windows 고정 stdout과 DGX CHU의 선행 성공 표본은 각각 다음 계획에서 소비됐다. 12월 4일 dev-01의 소형 검증 작업은 시작되지 않았다. bulk와 tmpfs 모두 목표 검사 시간은 미관측이며 이번 대조에서 추가된 D03 표본은 0건이다.",
    "evidence": [
     "urn:omc:development-plan:source:mobility-doc",
     "urn:omc:development-plan:source:obs-d03-lifecycle-20261126",
@@ -2652,7 +2664,10 @@
     "urn:omc:development-plan:source:d03-chu-dgx-two-measurements-20261129",
     "urn:omc:development-plan:source:mac-dedicated-ci-chu-phases-20261129",
     "urn:omc:development-plan:source:d01-deadline-campaign-outcomes-20261130",
-    "urn:omc:development-plan:source:d01-paired-bulk-inventory-timeout-20261203"
+    "urn:omc:development-plan:source:d01-paired-bulk-inventory-timeout-20261203",
+    "urn:omc:development-plan:source:d01-paired-preworker-retry-20261203",
+    "urn:omc:development-plan:source:d01-registered-canary-readback-20261204",
+    "urn:omc:development-plan:source:d01-registered-canary-measurement-20261204"
    ],
    "blockedBy": [
     "urn:omc:development-plan:blocker:d01-paired-native-inventory"
@@ -2693,8 +2708,8 @@
    "authority": "SECONDARY_AI",
    "observes": "urn:omc:development-plan:d05",
    "progress": "PARTIAL",
-   "observedOn": "2026-12-03",
-   "summary": "paired bulk·tmpfs 대조 release와 dev-01 profile은 결속됐으나 bulk -01은 worker 전 full count timeout으로 terminal refusal이 됐다. full count recovery는 COMPLETE였고 tmpfs -02는 미발급이다. 두 물리 경로의 실제 성능 비교는 미수행이며, owner가 same-ID recovery와 paired continuation을 결정해야 한다.",
+   "observedOn": "2026-12-04",
+   "summary": "대조할 bulk·tmpfs 카탈로그 결속과 총 2 GiB 저장 예산을 다시 확인했다. 두 계획은 dev-01 입장 대기였고 예약을 만들지 않았다. bulk -01은 저장 계측 거절 상태, tmpfs -02는 미발급이며 5초 채팅 검사와 성능 비교는 미실행이다.",
    "evidence": [
     "urn:omc:development-plan:source:mobility-doc",
     "urn:omc:development-plan:source:obs-d05-runs",
@@ -2720,10 +2735,12 @@
     "urn:omc:development-plan:source:d05-round2-applicability-20261129",
     "urn:omc:development-plan:source:d01-owner-issued-deadline-interop-20261129",
     "urn:omc:development-plan:source:d01-deadline-campaign-outcomes-20261130",
-    "urn:omc:development-plan:source:d01-paired-bulk-inventory-timeout-20261203"
+    "urn:omc:development-plan:source:d01-paired-bulk-inventory-timeout-20261203",
+    "urn:omc:development-plan:source:d01-paired-preworker-retry-20261203",
+    "urn:omc:development-plan:source:d01-registered-canary-readback-20261204",
+    "urn:omc:development-plan:source:d01-registered-canary-measurement-20261204"
    ],
    "blockedBy": [
-    "urn:omc:development-plan:blocker:d01-d05-next-campaign",
     "urn:omc:development-plan:blocker:route-choice",
     "urn:omc:development-plan:blocker:dev01-owner-root",
     "urn:omc:development-plan:blocker:eval-vm-capacity",
@@ -2734,7 +2751,8 @@
     "urn:omc:development-plan:blocker:dev01-disk",
     "urn:omc:development-plan:blocker:d05-storage-admission",
     "urn:omc:development-plan:blocker:d05-fixed-campaign-consumed",
-    "urn:omc:development-plan:blocker:memory-pressure"
+    "urn:omc:development-plan:blocker:memory-pressure",
+    "urn:omc:development-plan:blocker:d01-d05-next-campaign"
    ],
    "verificationGaps": [],
    "attributedTo": "urn:omc:agent:codex"
@@ -2994,12 +3012,12 @@
    "authority": "SECONDARY_AI",
    "forWork": "urn:omc:development-plan:d01",
    "addresses": [
-    "urn:omc:development-plan:blocker:d01-d05-next-campaign",
     "urn:omc:development-plan:blocker:d01-paired-native-inventory"
    ],
    "goalStep": "urn:omc:development-plan:resolution-step:d01-d05-paired-continuation",
    "evidence": [
-    "urn:omc:development-plan:source:d01-fixed-campaign-outcomes-20261129"
+    "urn:omc:development-plan:source:d01-fixed-campaign-outcomes-20261129",
+    "urn:omc:development-plan:source:d01-d05-paired-placement-user-budget-20261203"
    ],
    "attributedTo": "urn:omc:agent:codex"
   },
@@ -3010,14 +3028,17 @@
    "authority": "SECONDARY_AI",
    "forWork": "urn:omc:development-plan:d01",
    "addresses": [
-    "urn:omc:development-plan:blocker:d01-d05-next-campaign",
-    "urn:omc:development-plan:blocker:d01-paired-native-inventory"
+    "urn:omc:development-plan:blocker:d01-paired-native-inventory",
+    "urn:omc:development-plan:blocker:d01-storage-canary-cpu-admission"
    ],
    "goalStep": "urn:omc:development-plan:resolution-step:d01-d05-paired-continuation",
    "evidence": [
     "urn:omc:development-plan:source:d01-deadline-campaign-outcomes-20261130",
     "urn:omc:development-plan:source:d01-tmpfs-placement-candidate-20261130",
-    "urn:omc:development-plan:source:d01-paired-bulk-inventory-timeout-20261203"
+    "urn:omc:development-plan:source:d01-paired-bulk-inventory-timeout-20261203",
+    "urn:omc:development-plan:source:d01-d05-paired-placement-user-budget-20261203",
+    "urn:omc:development-plan:source:d01-registered-canary-readback-20261204",
+    "urn:omc:development-plan:source:d01-registered-canary-measurement-20261204"
    ],
    "attributedTo": "urn:omc:agent:codex"
   },
@@ -3232,13 +3253,13 @@
    "authority": "SECONDARY_AI",
    "forWork": "urn:omc:development-plan:d05",
    "addresses": [
-    "urn:omc:development-plan:blocker:d01-d05-next-campaign",
     "urn:omc:development-plan:blocker:d01-paired-native-inventory"
    ],
    "goalStep": "urn:omc:development-plan:resolution-step:d05-compare-physical-routes",
    "evidence": [
     "urn:omc:development-plan:source:d01-fixed-campaign-outcomes-20261129",
-    "urn:omc:development-plan:source:d05-ct307-vm309-physical-parents-20261129"
+    "urn:omc:development-plan:source:d05-ct307-vm309-physical-parents-20261129",
+    "urn:omc:development-plan:source:d01-d05-paired-placement-user-budget-20261203"
    ],
    "attributedTo": "urn:omc:agent:codex"
   },
@@ -3460,11 +3481,13 @@
     "urn:omc:development-plan:resolution-step:d01-d05-paired-native-recovery"
    ],
    "stepKind": "TECHNICAL",
-   "stepState": "WAITING_OWNER",
-   "completion": "owner가 bulk project의 admission 경로에서 complete storage count를 제한 시간 안에 다시 읽고, count result·project·request storage 2 GiB·RAM 3 GiB·reservation 0을 same-ID recovery 계약에 결속한다. warmup helper의 partial 또는 timeout 결과는 complete accounting으로 쓰지 않는다.",
+   "stepState": "WAITING_RESOURCE",
+   "completion": "고정 프로젝트의 등록 실행기에서 RAM 128 MiB·저장소 16 MiB 검증 작업이 전체 계측 후 정상 종료하고 예약을 반납한 영수증을 확보한다. HOH가 그 영수증을 확인한 뒤 bulk -01의 원래 RAM 3 GiB·저장소 2 GiB 요청을 재검사한다.",
    "evidence": [
     "urn:omc:development-plan:source:d01-paired-bulk-inventory-timeout-20261203",
-    "urn:omc:development-plan:source:d01-paired-preworker-retry-20261203"
+    "urn:omc:development-plan:source:d01-paired-preworker-retry-20261203",
+    "urn:omc:development-plan:source:d01-registered-canary-readback-20261204",
+    "urn:omc:development-plan:source:d01-registered-canary-measurement-20261204"
    ],
    "attributedTo": "urn:omc:agent:codex",
    "resumeProbe": "dev01-storage-canary-admission"
@@ -3483,7 +3506,9 @@
    "completion": "HOH가 같은 프로젝트의 128 MiB RAM·16 MiB 저장소 검증 작업의 종료와 예약 반납을 확인하고 bulk -01의 기존 행에 단회 retryPermit을 기록하거나 원래 거절을 최종 판정한다. 재개 시 원래 입력·티켓·worker를 결속하고 1,200초에서 앞선 예약의 165.116255초를 차감해 최대 1,034초를 허용한다.",
    "evidence": [
     "urn:omc:development-plan:source:d01-paired-bulk-inventory-timeout-20261203",
-    "urn:omc:development-plan:source:d01-paired-preworker-retry-20261203"
+    "urn:omc:development-plan:source:d01-paired-preworker-retry-20261203",
+    "urn:omc:development-plan:source:d01-registered-canary-readback-20261204",
+    "urn:omc:development-plan:source:d01-registered-canary-measurement-20261204"
    ],
    "attributedTo": "urn:omc:agent:codex"
   },
@@ -3502,7 +3527,9 @@
    "evidence": [
     "urn:omc:development-plan:source:d01-paired-bulk-inventory-timeout-20261203",
     "urn:omc:development-plan:source:d01-paired-placement-release-20261203",
-    "urn:omc:development-plan:source:d01-paired-preworker-retry-20261203"
+    "urn:omc:development-plan:source:d01-paired-preworker-retry-20261203",
+    "urn:omc:development-plan:source:d01-registered-canary-readback-20261204",
+    "urn:omc:development-plan:source:d01-registered-canary-measurement-20261204"
    ],
    "attributedTo": "urn:omc:agent:codex"
   },
@@ -4079,7 +4106,6 @@
    "authority": "SECONDARY_AI",
    "sparql": "PREFIX dp: <https://gj3447.github.io/orbital_motion_cloud/development-plan/v1/> SELECT DISTINCT ?id WHERE { ?a a dp:ResolutionPath ; dp:forWork ?work ; dp:addresses ?id . ?b a dp:ResolutionPath ; dp:forWork ?work ; dp:addresses ?id . FILTER(?a != ?b) FILTER NOT EXISTS { ?a dp:pathState \"HISTORICAL\" } FILTER NOT EXISTS { ?b dp:pathState \"HISTORICAL\" } }",
    "expectedIds": [
-    "urn:omc:development-plan:blocker:d01-d05-next-campaign",
     "urn:omc:development-plan:blocker:d01-paired-native-inventory",
     "urn:omc:development-plan:blocker:wsl-refresh-rollout",
     "urn:omc:development-plan:blocker:wsl-retained-capacity"
@@ -4123,9 +4149,8 @@
    "type": "CompetencyQuestion",
    "label": "사용자 결정을 기다리는 막힘은?",
    "authority": "SECONDARY_AI",
-   "sparql": "PREFIX mp: <https://gj3447.github.io/orbital_motion_cloud/memory-plan/v1/> PREFIX dp: <https://gj3447.github.io/orbital_motion_cloud/development-plan/v1/> SELECT DISTINCT ?id WHERE { ?id a dp:Blocker ; dp:needsUserDecision true }",
+   "sparql": "PREFIX mp: <https://gj3447.github.io/orbital_motion_cloud/memory-plan/v1/> PREFIX dp: <https://gj3447.github.io/orbital_motion_cloud/development-plan/v1/> SELECT DISTINCT ?id WHERE { ?observation a dp:StatusObservation ; dp:blockedBy ?id . ?id a dp:Blocker ; dp:needsUserDecision true }",
    "expectedIds": [
-    "urn:omc:development-plan:blocker:d01-d05-next-campaign",
     "urn:omc:development-plan:blocker:dev01-owner-root",
     "urn:omc:development-plan:blocker:d07-decision",
     "urn:omc:development-plan:blocker:d08-decision"
@@ -4384,7 +4409,8 @@
     "urn:omc:development-plan:blocker:eval-vm-reachability",
     "urn:omc:development-plan:blocker:dev01-disk",
     "urn:omc:development-plan:blocker:d05-storage-admission",
-    "urn:omc:development-plan:blocker:wsl-retained-coverage"
+    "urn:omc:development-plan:blocker:wsl-retained-coverage",
+    "urn:omc:development-plan:blocker:d01-d05-next-campaign"
    ]
   },
   {
@@ -5488,6 +5514,64 @@
    "locator": "records/2026-12-03/d01-placement-comparison/README.md",
    "command": "128 MiB native canary run, HOH show-scratch, OMC 복구 및 HOH 발급기 회귀 검사",
    "result": "09:07 UTC 입장 조회에서 CPU load1 37.65625(상한 12), FIFO 선행 대기를 관측했다. 09:22 UTC 검증 작업은 exit 125로 대기 종료했고 child·예약·영수증은 0건이었다. HOH 첫 행은 PRE_WORKER_STORAGE_REFUSAL, 두 번째 ID는 UNISSUED다. 발급기와 실행기는 기존 행의 permit, 원본 영수증, 누적 시간을 검사한다. 실제 허가와 bulk·tmpfs 실행은 대기 중이다."
+  },
+  {
+   "id": "urn:omc:development-plan:blocker:d01-storage-canary-cpu-admission",
+   "type": "Blocker",
+   "label": "dev-01 소형 검증 작업의 CPU 입장 대기",
+   "authority": "SECONDARY_AI",
+   "blockerKind": "HARDWARE_CAPACITY",
+   "needsUserDecision": false,
+   "actor": "urn:omc:memory-plan:owner:omc",
+   "evidence": [
+    "urn:omc:development-plan:source:d01-registered-canary-readback-20261204",
+    "urn:omc:development-plan:source:d01-registered-canary-measurement-20261204"
+   ],
+   "detail": "2026-12-04에 등록 실행기가 CPU load1 상한 12를 적용했다. 제출 직전과 대기 종료 직후의 조회에서 CPU만 입장을 막았다.",
+   "attributedTo": "urn:omc:agent:codex"
+  },
+  {
+   "id": "urn:omc:development-plan:diagnosis:d01-storage-canary-cpu-admission",
+   "type": "BlockerDiagnosis",
+   "label": "검증 작업의 CPU 입장 거절과 대기 종료",
+   "authority": "SECONDARY_AI",
+   "diagnoses": "urn:omc:development-plan:blocker:d01-storage-canary-cpu-admission",
+   "basisKind": "OBSERVED_GATE",
+   "timeScope": "AS_OF_RECORD",
+   "asOf": "2026-12-04",
+   "affectedOperation": "소형 검증 작업의 첫 예약 및 자식 시작",
+   "symptom": "00:45 UTC 제출 시 load1 26.84, 선행 요청 0건이었다. 소유 실행기는 300초 뒤 대기를 종료했다. 최종 조회 시 load1 34.14, 같은 라벨의 대기·예약·새 영수증은 0건이었다.",
+   "nextCheck": "같은 프로젝트·라벨·RAM을 지정한 jobs 조회에서 CPU와 FIFO 조건을 다시 확인한다.",
+   "clearWhen": "등록 실행기가 검증 작업을 실제로 입장시켜 새 예약을 만들면 CPU 대기를 해제한다. 전체 계측·작업 종료·반납은 후속 영수증에서 판정한다.",
+   "evidence": [
+    "urn:omc:development-plan:source:d01-registered-canary-readback-20261204",
+    "urn:omc:development-plan:source:d01-registered-canary-measurement-20261204"
+   ],
+   "attributedTo": "urn:omc:agent:codex"
+  },
+  {
+   "id": "urn:omc:development-plan:source:d01-registered-canary-readback-20261204",
+   "type": "SourceArtifact",
+   "label": "12월 4일 dev-01 등록 실행기와 HOH 원장의 현장 조회",
+   "authority": "SECONDARY_AI",
+   "sourceKind": "LIVE_OBSERVATION",
+   "sourceStatus": "POINT_IN_TIME",
+   "observedOn": "2026-12-04",
+   "locator": "records/2026-12-04/d01-placement-comparison/measurement.json",
+   "command": "proxmox-scratch jobs 및 run, 두 카탈로그의 launch plan, HOH show-scratch -01/-02",
+   "result": "00:45:03–00:50:03 UTC 소형 검증 작업은 CPU 입장 대기로 exit 125. child와 새 영수증은 0건이고 종료 뒤 예약은 없었다. HOH 원장은 1행, 재개 허가 0건이다. -01은 PRE_WORKER_STORAGE_REFUSAL, -02는 UNISSUED였다."
+  },
+  {
+   "id": "urn:omc:development-plan:source:d01-registered-canary-measurement-20261204",
+   "type": "SourceArtifact",
+   "label": "등록 실행기 대기 결과와 두 원장 조회를 결속한 계측 기록",
+   "authority": "SECONDARY_AI",
+   "sourceKind": "OWNER_DOCUMENT",
+   "sourceStatus": "PINNED_BYTES",
+   "path": "records/2026-12-04/d01-placement-comparison/measurement.json",
+   "sha256": "0a7f8b418e1431eac71c411dfd22725906df80e90ffbfed4fe7174dd3f0acdaf",
+   "bytes": 5196,
+   "locator": "실행 판본·요청·입장 관측 시각·원래 영수증·봉인 입력·티켓·원시 로그 SHA-256"
   }
  ]
 }

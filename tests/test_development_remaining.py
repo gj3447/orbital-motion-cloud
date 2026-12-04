@@ -68,6 +68,6 @@ class DevelopmentRemainingTests(unittest.TestCase):
   path = next(node for node in model["@graph"]
               if node["id"] == plan.NS + "resolution:d01-next-campaign")
   path["goalStep"] = plan.NS + "resolution-step:d01-repeat-observation"
-  path["addresses"] = [plan.NS + "blocker:d01-d05-next-campaign"]
+  path["addresses"] = [plan.NS + "blocker:d01-paired-native-inventory"]
   with self.assertRaises(ValueError):
    plan.remaining(model)

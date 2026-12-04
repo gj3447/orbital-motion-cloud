@@ -38,7 +38,7 @@ class DevelopmentLoopTests(unittest.TestCase):
         read.assert_called_once_with("dev01-storage-canary-admission")
         accounting = self.step + "d01-d05-paired-accounting-readiness"
         self.assertEqual(one["reviewSteps"], [accounting])
-        self.assertIn(accounting, one["groups"]["WAITING_OWNER"])
+        self.assertIn(accounting, one["groups"]["WAITING_RESOURCE"])
         self.assertEqual((one["state"], one["workloadsSubmitted"]), ("REVIEW_OBSERVATION", 0))
         read.reset_mock()
         proposal = loop.assess(self.model, "d08", probe=True, reader=read)
