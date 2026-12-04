@@ -391,7 +391,8 @@ class LaunchTests(unittest.TestCase):
         response = {'available': 1, 'observed_epoch': time.time(), 'storage_budget_preview_protocol': 1,
                     'resource_headroom': {'blockers': [], 'available_memory_bytes': 64*l.GIB,
                                           'limits': {'min_available_memory_bytes': 8*l.GIB}},
-                    'submission': {'can_attempt_admission': True, 'blockers': []},
+                    'submission': {'project': '0' * 20, 'can_attempt_admission': True, 'blockers': [],
+                                   'queued_behind': False},
                     'ram_admission': {'schema': 'storage-ram-admission/v1', 'method': 'FULL_DECLARED_CAPS',
                                       'maximum_request_bytes': 0, 'committed_bytes': 0,
                                       'available_memory_bytes': 64*l.GIB, 'reserve_bytes': 8*l.GIB,
@@ -400,7 +401,8 @@ class LaunchTests(unittest.TestCase):
                    'requested_bytes': 16*1024**2, 'reservation_created': False, 'status': 'READY'}
         with tempfile.TemporaryDirectory() as directory:
             with patch.object(l, 'query', side_effect=[json.dumps(response).encode(),
-                                                       json.dumps({**response, 'storage_budget': storage}).encode()]):
+                                                       json.dumps({**response, 'storage_budget': storage}).encode()]), \
+                    patch.object(l, 'scratch_project_identity', return_value='0' * 20):
                 preview = l.scratch_admission_preview(c, label='omc-inventory-canary-20261203',
                                                       ram_bytes=128*1024**2, disk_bytes=16*1024**2,
                                                       cwd=directory)

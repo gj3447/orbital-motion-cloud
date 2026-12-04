@@ -180,11 +180,15 @@ def admission_diagnostic(admission, *, label, ram_bytes, storage_profile):
     def number(value):
         return value if type(value) in {int, float} and math.isfinite(value) and value >= 0 else None
     def codes(value):
-        return sorted({item for item in value if isinstance(item, str) and NAME.fullmatch(item)}) if isinstance(value, list) else []
+        require(isinstance(value, list) and all(isinstance(item, str) and NAME.fullmatch(item) for item in value) and
+                len(value) == len(set(value)), 'Native admission blocker codes invalid')
+        return sorted(value)
     return {
         'schema': 'omc-scratch-admission-diagnostic/1', 'owner': 'MANAGED_SCRATCH',
         'observed_epoch': number(admission.get('observed_epoch')) if isinstance(admission, dict) else None,
         'label': label, 'requested_ram_bytes': ram_bytes,
+        'project': submission.get('project') if isinstance(submission, dict) and
+                   isinstance(submission.get('project'), str) else None,
         **({'storage_profile': storage_profile} if storage_profile else {}),
         'slots_available': number(admission.get('available')) if isinstance(admission, dict) else None,
         'cpu_memory_headroom': {
@@ -465,7 +469,7 @@ def prepare_invocation(c, argv, cwd, *, memory=GIB, timeout=120, disk=64*1024**2
     return derived, name
 
 
-def observation(n):
+def observation(n, *, include_admission_diagnostic=False):
     started = time.time()
     if n['adapter'] == 'cluster-job':
         from . import cluster_owner
@@ -568,7 +572,8 @@ def observation(n):
                 'owner_room_bytes': room, 'owner_state': 'MANAGED_SCRATCH_ADMISSION_REQUIRED',
                 'ram_admission_protocol':1 if ram is not None else 0,
                 **({'storage_budget': storage} if storage is not None else {}),
-                'reservation': False, 'boot_id': raw['boot_id']}
+                'reservation': False, 'boot_id': raw['boot_id'],
+                **({'admission_diagnostic': diagnostic} if include_admission_diagnostic else {})}
     raw = json.loads(query(n, [n['observer'], 'status', '--json']))
     require(raw['node'] == n['owner_node'] and raw['profile'] == n.get('profile'), 'Owner/profile identity mismatch')
     require(0 <= time.time() - raw['daemonAt'] <= 30 and 0 <= time.time() - raw['at'] <= 30, 'Owner observation stale')
@@ -579,6 +584,17 @@ def observation(n):
             'owner_room_bytes': max(0, raw['batch']['high'] - raw['batch']['current']),
             'owner_state': 'AILAB_BATCH_SOFT_THROTTLE', 'reservation': False,
             'daemon_at': raw['daemonAt'], 'profile': raw['profile']}
+
+
+def scratch_project_identity(cwd):
+    """Derive the storage-guard project identity from the caller's Git common directory."""
+    result = subprocess.run(['git', '-C', str(cwd), 'rev-parse', '--path-format=absolute', '--git-common-dir'],
+                            capture_output=True, text=True, timeout=10, check=False)
+    require(result.returncode == 0 and not result.stderr.strip(), 'Scratch preview project identity unavailable')
+    common = Path(result.stdout.strip()).resolve()
+    require(common.name == '.git' and common.is_dir() and not common.is_symlink(),
+            'Scratch preview project identity differs')
+    return sha(os.fsencode(common))[:20]
 
 
 def scratch_admission_preview(catalog, *, label, ram_bytes, disk_bytes, cwd):
@@ -599,24 +615,19 @@ def scratch_admission_preview(catalog, *, label, ram_bytes, disk_bytes, cwd):
             node.get('authority') == 'Dimension Walker' and node.get('uid') == 'host:dev-01',
             'Registered dev-01 scratch owner differs')
     require(ram_bytes <= node['max_job_bytes'], 'Scratch preview exceeds registered job cap')
+    project = scratch_project_identity(directory)
     node.update(launch_cwd=str(directory), launch_label=label, launch_ram_bytes=ram_bytes,
                 launch_disk_bytes=disk_bytes, launch_storage_profile=None,
                 launch_scratch_tmpfs_bytes=0)
     try:
-        value = observation(node)
-        storage = value.get('storage_budget', {'status': 'READY', 'requested_bytes': disk_bytes,
-                                               'reservation_created': False})
-        diagnostic = {
-            'schema': 'omc-scratch-admission-diagnostic/1', 'owner': 'MANAGED_SCRATCH',
-            'observed_epoch': value['at'], 'label': label, 'requested_ram_bytes': ram_bytes,
-            'slots_available': 1, 'cpu_memory_headroom': {'blockers': []},
-            'ram_admission': {'blockers': []},
-            'submission': {'can_attempt_admission': True, 'blockers': [], 'queued_behind': False},
-            'storage_budget': storage, 'reservation_created': False,
-        }
+        value = observation(node, include_admission_diagnostic=True)
+        diagnostic = value.pop('admission_diagnostic', None)
+        require(isinstance(diagnostic, dict) and diagnostic.get('project') == project,
+                'Scratch preview project differs')
         return {'schema': 'omc-scratch-admission-preview/1', 'status': 'READY',
                 'diagnostic': diagnostic}
     except AdmissionBlocked as error:
+        require(error.diagnostic.get('project') == project, 'Scratch preview project differs')
         return {'schema': 'omc-scratch-admission-preview/1', 'status': 'BLOCKED',
                 'diagnostic': error.diagnostic}
 

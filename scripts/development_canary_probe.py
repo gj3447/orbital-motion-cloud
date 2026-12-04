@@ -20,6 +20,10 @@ WAIT_BLOCKERS = {
 }
 
 
+def _project():
+    return launch.scratch_project_identity(ROOT)
+
+
 def _registered_runner(catalog):
     node = catalog["nodes"]["dev-01"]
     launch.require(node["uid"] == "host:dev-01" and node["adapter"] == "scratch" and
@@ -31,6 +35,7 @@ def _registered_runner(catalog):
 def _codes(value):
     launch.require(isinstance(value, list) and all(isinstance(code, str) and code for code in value),
                    "Canary blocker list differs")
+    launch.require(len(value) == len(set(value)), "Canary blocker list is duplicated")
     return sorted(set(value))
 
 
@@ -47,6 +52,7 @@ def classify(preview, catalog, *, now):
                        diagnostic.get("schema") == "omc-scratch-admission-diagnostic/1" and
                        diagnostic.get("owner") == "MANAGED_SCRATCH" and
                        diagnostic.get("label") == LABEL and
+                       diagnostic.get("project") == _project() and
                        diagnostic.get("requested_ram_bytes") == RAM_BYTES and
                        diagnostic.get("reservation_created") is False,
                        "Canary diagnostic differs")
@@ -61,7 +67,7 @@ def classify(preview, catalog, *, now):
                        isinstance(submission, dict) and isinstance(storage, dict) and
                        storage.get("requested_bytes") == DISK_BYTES and
                        storage.get("reservation_created") is False and
-                       storage.get("status") in {"READY", "BLOCKED", "UNAVAILABLE"},
+                       storage.get("status") in {"READY", "BLOCKED", "UNAVAILABLE", "UNKNOWN"},
                        "Canary preview capacity differs")
         blockers = _codes(cpu_memory.get("blockers")) + _codes(ram.get("blockers")) + _codes(submission.get("blockers"))
         blockers = sorted(set(blockers))
@@ -70,6 +76,7 @@ def classify(preview, catalog, *, now):
             "runtime_effects": False, "runner_sha256": runner_sha,
             "label": LABEL, "ram_bytes": RAM_BYTES, "disk_bytes": DISK_BYTES,
             "blockers": blockers, "storage_status": storage_status,
+            **({'storage_reason': storage["reason"]} if isinstance(storage.get("reason"), str) else {}),
             "can_attempt_admission": submission.get("can_attempt_admission"),
             "reservation_created": False, "observed_epoch": observed,
             "valid_until_epoch": observed + TTL_SECONDS,
@@ -81,9 +88,9 @@ def classify(preview, catalog, *, now):
                            "Ready canary preview is contradictory")
             return {"schema": "omc-development-canary-probe/1", "status": "MATCH",
                     "reason": "CANARY_ADMISSION_READY", "evidence": evidence}
-        if storage_status == "UNAVAILABLE":
+        if storage_status in {"UNAVAILABLE", "UNKNOWN"}:
             return {"schema": "omc-development-canary-probe/1", "status": "UNKNOWN",
-                    "reason": "CANARY_STORAGE_PREVIEW_UNAVAILABLE", "evidence": evidence}
+                    "reason": "CANARY_STORAGE_PREVIEW_" + storage_status, "evidence": evidence}
         if storage_status == "BLOCKED":
             blockers.append("storage-budget")
         if blockers and set(blockers) <= WAIT_BLOCKERS | {"storage-budget"}:

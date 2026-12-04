@@ -14,10 +14,10 @@ def catalog(root):
                                   "runner": str(runner)}}, "programs": {}}
 
 
-def preview(*, status="BLOCKED", cpu=(), ram=(), submission=(), storage="READY", ready=False, at=100.0):
+def preview(*, status="BLOCKED", project="0" * 20, cpu=(), ram=(), submission=(), storage="READY", ready=False, at=100.0):
     return {"schema": "omc-scratch-admission-preview/1", "status": status,
             "diagnostic": {"schema": "omc-scratch-admission-diagnostic/1", "owner": "MANAGED_SCRATCH",
-                           "label": probe.LABEL, "requested_ram_bytes": probe.RAM_BYTES,
+                           "label": probe.LABEL, "project": project, "requested_ram_bytes": probe.RAM_BYTES,
                            "reservation_created": False, "observed_epoch": at,
                            "cpu_memory_headroom": {"blockers": list(cpu)},
                            "ram_admission": {"blockers": list(ram)},
@@ -36,7 +36,8 @@ class CanaryProbeTests(unittest.TestCase):
         self.temp.cleanup()
 
     def classify(self, value, *, now=105):
-        return probe.classify(value, self.data, now=now)
+        with patch.object(probe, "_project", return_value="0" * 20):
+            return probe.classify(value, self.data, now=now)
 
     def test_ready_is_only_a_recheck_signal(self):
         value = self.classify(preview(status="READY", ready=True))
@@ -55,13 +56,17 @@ class CanaryProbeTests(unittest.TestCase):
     def test_stale_unknown_and_contradictory_ready_are_fail_closed(self):
         self.assertEqual(self.classify(preview(status="READY", ready=True), now=131)["status"], "UNKNOWN")
         self.assertEqual(self.classify(preview(storage="UNAVAILABLE"))["reason"], "CANARY_STORAGE_PREVIEW_UNAVAILABLE")
+        self.assertEqual(self.classify(preview(storage="UNKNOWN"))["reason"], "CANARY_STORAGE_PREVIEW_UNKNOWN")
         self.assertEqual(self.classify(preview(status="READY", cpu=["cpu-load"], ready=True))["status"], "UNKNOWN")
+        self.assertEqual(self.classify(preview(project="1" * 20))["status"], "UNKNOWN")
         self.assertEqual(self.classify(preview(submission=["unknown-native-code"]))["status"], "UNKNOWN")
+        self.assertEqual(self.classify(preview(cpu=["cpu-load", "cpu-load"]))["status"], "UNKNOWN")
 
     def test_observe_reuses_complete_registered_preview(self):
         native = preview(cpu=["cpu-load"], ram=["ram-budget-exhausted"], submission=["ram-reserve"])
         with patch.object(probe.launch, "load", return_value=self.data), \
                 patch.object(probe.launch, "validate", return_value=self.data), \
+                patch.object(probe, "_project", return_value="0" * 20), \
                 patch.object(probe.launch, "scratch_admission_preview", return_value=native) as read:
             value = probe.observe(now=lambda: 105)
         self.assertEqual(value["status"], "WAITING")
@@ -69,6 +74,7 @@ class CanaryProbeTests(unittest.TestCase):
                                                   "disk_bytes": probe.DISK_BYTES, "cwd": probe.ROOT})
         with patch.object(probe.launch, "load", return_value=self.data), \
                 patch.object(probe.launch, "validate", return_value=self.data), \
+                patch.object(probe, "_project", return_value="0" * 20), \
                 patch.object(probe.launch, "scratch_admission_preview", side_effect=ValueError("owner changed")):
             self.assertEqual(probe.observe()["status"], "UNKNOWN")
 
