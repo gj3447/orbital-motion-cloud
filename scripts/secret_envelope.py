@@ -326,23 +326,44 @@ def run_with_secret(secret: bytes, argv, **options):
         os.close(fd)
 
 
+def chain_backend():
+    """`local`: OMC's own disposable chain. `mhc`: the market alpha chain tool owned by metahumocoin,
+    where the grant record sits in the same EVM state as the job escrow."""
+    name = os.environ.get('OMC_SECRET_CHAIN', 'local')
+    require(name in ('local', 'mhc'), 'OMC_SECRET_CHAIN must be local or mhc')
+    return name
+
+
+def chain_directory(directory=None) -> Path:
+    return private_directory(directory or STATE / ('mhc-chain' if chain_backend() == 'mhc' else 'chain'))
+
+
 def chain(request, directory=None):
     """Apply one request to the grant chain; commands are serialized by a lock."""
-    directory = private_directory(directory or STATE / 'chain')
+    directory = chain_directory(directory)
     with open(directory / 'lock', 'a') as lock:
         fcntl.flock(lock, fcntl.LOCK_EX)
+        if chain_backend() == 'mhc':
+            tool = Path(os.environ.get('OMC_EVM_RUNTIME') or ROOT.parent / 'metahumocoin') / 'tools/secret_grant.mjs'
+            require(tool.is_file(), 'NOT_HYDRATED: metahumocoin tools/secret_grant.mjs is missing')
+            key = directory / 'granter.key'
+            if not key.exists():
+                require(not (directory / 'chain.json').exists(), 'Granter key missing for an existing chain')
+                generate_key(key)
+            command = ['node', str(tool), str(directory), str(ROOT / 'contracts/SecretGrant.sol'), str(key)]
+        else:
+            command = ['node', str(ROOT / 'scripts/secret_grant_chain.mjs'), str(directory)]
         try:
-            done = subprocess.run(['node', str(ROOT / 'scripts/secret_grant_chain.mjs'), str(directory)],
-                                  input=canonical(request), capture_output=True, timeout=60)
+            done = subprocess.run(command, input=canonical(request), capture_output=True, timeout=90)
         except subprocess.TimeoutExpired:
-            raise ValueError('Grant chain did not answer in 60 seconds') from None
+            raise ValueError('Grant chain did not answer in 90 seconds') from None
     require(done.returncode == 0, 'Grant chain: ' + done.stderr.decode(errors='replace').strip()[:400])
     return json.loads(done.stdout)
 
 
 def sender_key(directory=None):
     """The granter key of the chain also signs envelopes; both uses are signatures."""
-    directory = private_directory(directory or STATE / 'chain')
+    directory = chain_directory(directory)
     chain({'action': 'init'}, directory)
     return load_key(directory / 'granter.key')
 

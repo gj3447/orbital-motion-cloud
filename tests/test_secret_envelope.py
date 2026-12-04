@@ -6,6 +6,7 @@ import sys
 import tempfile
 import time
 import unittest
+from unittest.mock import patch
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
@@ -284,6 +285,36 @@ class ChainTests(Base):
         se.write_private(self.chain_dir / 'granter.key', b'0x' + b'33' * 32 + b'\n')
         with self.assertRaisesRegex(ValueError, 'does not match'):
             se.chain({'action': 'revoke', 'id': '0x' + envelope['header']['grant_id'], 'reason': '0x' + '22' * 32}, self.chain_dir)
+
+
+MHC_TOOL = RUNTIME / 'tools/secret_grant.mjs'
+
+
+@unittest.skipUnless(CHAIN_READY and MHC_TOOL.is_file(), 'NOT_HYDRATED: metahumocoin chain tool with secret_grant.mjs is not installed')
+class MhcChainTests(ChainTests):
+    """The same grant, revocation and opening checks, on the market chain tool owned by metahumocoin."""
+
+    def setUp(self):
+        self.backend = patch.dict(os.environ, {'OMC_SECRET_CHAIN': 'mhc'})
+        self.backend.start()
+        self.addCleanup(self.backend.stop)
+        super().setUp()
+
+    def test_grant_and_escrow_of_the_same_job_are_read_together(self):
+        registry = se.chain({'action': 'init'}, self.chain_dir)['registry']
+        self.assertEqual((registry['chain_id'], registry['scope']), (31337, 'MHC_LOCAL_ANVIL_ALPHA'))
+        envelope, granted = self.grant()
+        job = '0x' + se.sha(envelope['header']['job'].encode())
+        self.assertEqual((granted['grant']['status'], granted['grant']['job']), ('ACTIVE', job))
+        # No market job was funded under this name: the joint read says so instead of omitting the escrow.
+        self.assertEqual((granted['escrow_job']['id'], granted['escrow_job']['state']), (job, 'MISSING'))
+        deadline = int(time.time()) + 900
+        funded = subprocess.run(['node', str(RUNTIME / 'tools/market_chain.mjs'), str(self.chain_dir)], capture_output=True,
+                                input=json.dumps({'action': 'fund', 'id': job, 'requester': 'requester', 'provider': 'provider-a',
+                                                  'price': 10, 'cap': 10, 'deadline': deadline, 'terms': '0x' + '11' * 32}).encode())
+        self.assertEqual(funded.returncode, 0, funded.stderr)
+        state = se.chain({'action': 'state', 'id': '0x' + envelope['header']['grant_id']}, self.chain_dir)
+        self.assertEqual((state['grant']['status'], state['escrow_job']['state'], state['escrow_job']['price']), ('ACTIVE', 'FUNDED', '10'))
 
 
 if __name__ == '__main__':

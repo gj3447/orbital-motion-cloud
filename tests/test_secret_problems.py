@@ -99,7 +99,7 @@ class ShaclTests(Base):
             'Verified user decision requires USER_PRIMARY proof':
                 lambda n, _: n[NS + 'step:credential-decision'].update(stepState='VERIFIED', proof=NS + 'source:doc'),
             'matching diagnosis scopes':
-                lambda n, _: n[NS + 'diagnosis:mhc-chain'].update(timeScope='HISTORICAL_ONLY'),
+                lambda n, _: n[NS + 'diagnosis:remote-launch'].update(timeScope='HISTORICAL_ONLY'),
             'Wrong competency answer':
                 lambda n, _: n[NS + 'step:mhc-commit'].update(assignedTo='urn:omc:memory-plan:owner:omc'),
         }
