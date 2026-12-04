@@ -69,5 +69,5 @@ class DevelopmentRemainingTests(unittest.TestCase):
               if node["id"] == plan.NS + "resolution:d01-next-campaign")
   path["goalStep"] = plan.NS + "resolution-step:d01-repeat-observation"
   path["addresses"] = [plan.NS + "blocker:d01-paired-native-inventory"]
-  with self.assertRaises(ValueError):
+  with self.assertRaisesRegex(ValueError, "exhausted step"):
    plan.remaining(model)

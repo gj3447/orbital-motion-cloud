@@ -417,6 +417,7 @@ def resolution_check(rows, nodes, observed, used_sources):
           isinstance(path.get("attributedTo"),str),"Resolution path contract")
   if path_state=="ACTIVE":
    require(set(addresses)<=current[work],"Active resolution path addresses historical blocker")
+   require(steps[path["goalStep"]]["stepState"]!="EXHAUSTED","Active resolution path targets an exhausted step")
    for blocker in addresses:
     path_by_pair.add((work,blocker))
   else:
