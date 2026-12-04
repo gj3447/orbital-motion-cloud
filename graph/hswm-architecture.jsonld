@@ -2087,8 +2087,8 @@
       "artifactKind": "AI_DOCUMENT",
       "storedBy": "omc:architecture:owner:mhc",
       "path": "docs/MARKET_ALPHA.md",
-      "sha256": "e5a74b751216fd45d59c310b5d4410969fa8c6acef2ac9ca9af201a99ffef538",
-      "bytes": 24471
+      "sha256": "854b48e51d48bfd6cf22c96cd1fd79f4589dc71befff84988321012c31308b99",
+      "bytes": 25456
     },
     {
       "id": "omc:architecture:source:mhc-market-launch",
