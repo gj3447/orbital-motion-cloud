@@ -117,6 +117,11 @@ class DevelopmentPlanTests(unittest.TestCase):
   authorization=p.NS+"resolution-step:d01-d05-user-budget-authorized"
   root=p.NS+"resolution-step:d01-d05-paired-accounting-readiness"
   self.assertEqual(d01["paths"][0]["waitingOn"],[root])
+  previous_budget = p.NS+"blocker:d01-d05-next-campaign"
+  for work in ("d01", "d05"):
+   observed = self.node("observation:"+work)
+   self.assertIn(previous_budget, observed["historicalBlockers"])
+   self.assertNotIn(previous_budget, observed["blockedBy"])
   self.assertIn(budget,d01["paths"][0]["steps"])
   self.assertEqual(p.resolutions(self.model,"d01")["steps"][authorization]["state"],"VERIFIED")
   self.assertIn(authorization,p.resolutions(self.model,"d01")["steps"][budget]["requires"])
@@ -155,6 +160,7 @@ class DevelopmentPlanTests(unittest.TestCase):
   recovery=uid("d01-d05-paired-native-recovery")
   self.assertEqual(self.node("blocker:d01-paired-native-inventory")["needsUserDecision"],False)
   self.assertEqual(self.node("diagnosis:d01-paired-native-inventory")["basisKind"],"CAUSE_UNKNOWN")
+  self.assertEqual(self.node("diagnosis:d01-storage-canary-cpu-admission")["basisKind"],"OBSERVED_GATE")
   self.assertEqual(self.node("resolution:d01-next-campaign")["goalStep"],uid("d01-d05-paired-continuation"))
   self.assertEqual(self.node("resolution:d01-successor-campaign")["goalStep"],uid("d01-d05-paired-continuation"))
   self.assertIn(uid("d01-d05-paired-continuation"),self.node("resolution-step:d03-hoh-scratch-next-plan")["requiresStep"])
@@ -169,7 +175,7 @@ class DevelopmentPlanTests(unittest.TestCase):
   retry=uid("d01-d05-paired-first-id-retry-contract")
   continuation=uid("d01-d05-paired-continuation")
   self.assertEqual(self.node(recovery.removeprefix(p.NS))["stepState"],"VERIFIED")
-  self.assertEqual(self.node(accounting.removeprefix(p.NS))["stepState"],"WAITING_OWNER")
+  self.assertEqual(self.node(accounting.removeprefix(p.NS))["stepState"],"WAITING_RESOURCE")
   self.assertEqual(self.node(retry.removeprefix(p.NS))["requiresStep"],[accounting])
   self.assertEqual(self.node(continuation.removeprefix(p.NS))["requiresStep"],[retry])
   source=self.node("source:d01-paired-bulk-inventory-timeout-20261203")
@@ -178,7 +184,7 @@ class DevelopmentPlanTests(unittest.TestCase):
  def test_real_plan_has_exact_answers_and_is_not_execution(self):
   result=p.check(self.model)
   self.assertEqual(result["status"],"PASS")
-  self.assertEqual(result["shacl"]["targets"],{"work":8,"implementation":5,"definition":13,"existing":3,"role":5,"observation":9,"blocker":18,"diagnosis":18,"resolutionPath":20,"resolutionStep":60,"option":5,"handoff":1})
+  self.assertEqual(result["shacl"]["targets"],{"work":8,"implementation":5,"definition":13,"existing":3,"role":5,"observation":9,"blocker":19,"diagnosis":19,"resolutionPath":20,"resolutionStep":60,"option":5,"handoff":1})
   self.assertEqual({k:result["roles"][k] for k in ("roles","externalWorks","externalPaths")},{"roles":5,"externalWorks":29,"externalPaths":20})
   self.assertEqual(result["questions"],27)
   self.assertEqual(result["verifiedOutputs"],[p.NS+"d08"])
@@ -261,7 +267,7 @@ class DevelopmentPlanTests(unittest.TestCase):
   recovery=self.node("diagnosis:d05-storage-admission")
   self.assertIn(p.NS+"source:obs-d05-hoh-archive-complete-20261128",recovery["evidence"])
   self.assertIn(p.NS+"source:obs-d05-hswm-canary-20261128",recovery["evidence"])
-  self.assertEqual(self.node("observation:d01")["observedOn"],"2026-12-03")
+  self.assertEqual(self.node("observation:d01")["observedOn"],"2026-12-04")
   self.assertIn(p.NS+"source:obs-d01-dev01-admission-20261126",self.node("observation:d01")["evidence"])
   self.assertIn(p.NS+"source:obs-d03-lifecycle-20261126",self.node("observation:d03")["evidence"])
   self.assertIn(p.NS+"source:obs-d04-test-credit-20261126",self.node("observation:d04")["evidence"])
@@ -286,7 +292,7 @@ class DevelopmentPlanTests(unittest.TestCase):
 
  def test_blocker_diagnosis_questions_and_negative_cases(self):
   result=p.check(self.model)
-  self.assertEqual(result["shacl"]["targets"]["diagnosis"],18)
+  self.assertEqual(result["shacl"]["targets"]["diagnosis"],19)
   self.assertEqual(result["questions"],27)
   nodes=p.model_check(self.model)
   diagnoses=[n for n in nodes.values() if n["type"]=="BlockerDiagnosis"]
@@ -434,7 +440,7 @@ class DevelopmentPlanTests(unittest.TestCase):
    for n in self.model["@graph"]:
     for path in ([n["path"]] if "path" in n else [])+n.get("targetPaths",[]):
      target=root/"repo"/path;target.parent.mkdir(parents=True,exist_ok=True);shutil.copyfile(p.ROOT/path,target)
-   self.assertEqual(p.verify_sources(self.model,root/"repo")["pinned"],19)
+   self.assertEqual(p.verify_sources(self.model,root/"repo")["pinned"],20)
    (root/"repo"/source["path"]).write_text("입운구는 다른 것이다\n")
    with self.assertRaisesRegex(ValueError,"Source bytes changed"):p.verify_sources(self.model,root/"repo")
    shutil.copyfile(p.ROOT/source["path"],root/"repo"/source["path"]);(root/"repo/scripts/rebalance.py").unlink()
