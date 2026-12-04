@@ -188,6 +188,20 @@ class RetainedObserverTests(unittest.TestCase):
         self.assertEqual((result.returncode, replay["status"]), (0, "START_INTENT"))
         self.assertNotIn("retained_bytes", replay)
 
+    def test_followup_census_has_its_own_budget_and_cannot_reopen_bootstrap(self):
+        _, bootstrap = self.census()
+        followup = self.census_approval(id="wsl-retained-complete-20261204", max_entries=3_000_000)
+        for invalid in (dict(followup, max_entries=3_000_001), dict(followup, max_seconds=61),
+                        self.census_approval(max_entries=3_000_000)):
+            rejected, result = self.census(approval=invalid)
+            self.assertEqual((rejected.returncode, result["status"]), (2, "REJECTED"))
+        completed, value = self.census(approval=followup)
+        self.assertEqual((completed.returncode, value["status"]), (0, "COMPLETE"))
+        self.assertEqual(value["approval"], followup)
+        (self.owner_root / "after-followup").write_bytes(b"must not count on replay")
+        self.assertEqual(self.census(approval=followup)[1], value)
+        self.assertEqual(self.census("show-retained-census")[1], bootstrap)
+
     def test_census_active_or_busy_owner_does_not_publish_a_complete_measurement(self):
         active = self.owner_root / "runs" / "active"
         active.mkdir()

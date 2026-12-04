@@ -47,7 +47,9 @@ python3 cli.py launch plan hoh-feedback-browser --on windows-metahumo-wsl
 
 ### WSL 단발 보관량 계측
 
-WSL에 별도로 승인된 단발 보관량 계측에는 `launch retained-census --node windows-metahumo-wsl --approval-id wsl-retained-bootstrap-20261129`를 사용한다. `deploy/install_retained_observer.py --census`로 검증된 별도 릴리스를 등록해야 한다. 승인 범위는 유휴 시 한 번, 최대 60초·100만 항목이다. **이 ID는 11월 29일에 소진됐다.** 재조회에는 같은 명령에 `--show`를 붙인다. `INCOMPLETE`와 `START_INTENT`는 저장량을 제공하지 않는다. 실행기 결속과 기본 15초·20만 항목 정책은 기존 경로를 따른다.
+WSL에 별도로 승인된 단발 보관량 계측에는 `launch retained-census --node windows-metahumo-wsl --approval-id ID`를 사용한다. `deploy/install_retained_observer.py --census`로 검증된 별도 릴리스를 등록해야 한다. 재조회에는 같은 명령에 `--show`를 붙인다. `INCOMPLETE`와 `START_INTENT`는 저장량을 제공하지 않는다. 실행기 결속과 기본 15초·20만 항목 정책은 기존 경로를 따른다.
+
+`wsl-retained-bootstrap-20261129`는 유휴 시 한 번, 60초·100만 항목 범위였으며 11월 29일 소진됐다. 12월 4일 최신 완전 표본을 확보하라는 [사용자 후속 지시](../records/2026-12-04/d02-wsl-retained-census/user-verbatim.txt)를 유휴 시 한 번의 보관량 계측으로 적용한다(Codex, `SECONDARY_AI`). 새 ID `wsl-retained-complete-20261204`는 60초 상한을 유지하며 최대 300만 항목을 읽는다. 전 회차가 17.388초에 100만 항목에 도달한 관측으로 정한 상한이며 전체 항목 수는 미확인이다. 구판 승인 기록은 보존하고, 새 계측의 완전 표본만 기존 계획에 전달한다.
 
 ### dev-01의 고정 HOH 작업 준비
 

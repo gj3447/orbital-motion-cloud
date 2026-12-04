@@ -40,9 +40,11 @@ RETAINED_REFRESH_MAX_RUN_RECORDS = 8192
 RETAINED_REFRESH_MAX_RECORD_BYTES = 16 * MIB
 RETAINED_REFRESH_MAX_CACHE_BYTES = 64 * 1024
 CENSUS_SCHEMA = 'omc-retained-census/1'
-CENSUS_APPROVAL_ID = 'wsl-retained-bootstrap-20261129'
-CENSUS_MAX_SECONDS = 60
-CENSUS_MAX_ENTRIES = 1000000
+# Published scopes are immutable. A follow-up gets its own once-only record.
+CENSUS_BUDGETS = {
+    'wsl-retained-bootstrap-20261129': (60, 1_000_000),
+    'wsl-retained-complete-20261204': (60, 3_000_000),
+}
 CENSUS_MAX_RECORD_BYTES = 64 * 1024
 ADMISSION_REFUSAL_SCHEMA = 'omc-cluster-admission-refusal/1'
 RETAINED_MEASUREMENT_UNAVAILABLE = 'RETAINED_STORAGE_MEASUREMENT_UNAVAILABLE'
@@ -753,8 +755,9 @@ def census_approval(p, expected, approval):
               'max_seconds','max_entries'}
     require(isinstance(approval, dict) and set(approval) == fields and
             approval['schema'] == 'omc-retained-census-approval/1' and
-            approval['id'] == CENSUS_APPROVAL_ID and
-            approval['max_seconds'] == CENSUS_MAX_SECONDS and approval['max_entries'] == CENSUS_MAX_ENTRIES,
+            isinstance(approval['id'], str) and approval['id'] in CENSUS_BUDGETS and
+            (approval['max_seconds'], approval['max_entries']) == CENSUS_BUDGETS[approval['id']] and
+            type(approval['max_seconds']) is int and type(approval['max_entries']) is int,
             'Census approval contract')
     observed = identity(p)
     current = {name: observed[name] for name in
@@ -811,10 +814,11 @@ def census_retained(p, expected, approval):
             record = {**current, 'schema': CENSUS_SCHEMA, 'approval': approval, 'status': 'START_INTENT',
                       'started_at_epoch': time.time()}
             save_census_record(path, record)
-            deadline = started + CENSUS_MAX_SECONDS
+            deadline = started + approval['max_seconds']
+            entry_limit = approval['max_entries']
             try:
                 require_storage(p)
-                active, entries = refresh_active_runs(p, deadline=deadline, entry_limit=CENSUS_MAX_ENTRIES)
+                active, entries = refresh_active_runs(p, deadline=deadline, entry_limit=entry_limit)
                 if active:
                     result = {**record, 'status': 'INCOMPLETE', 'reason': 'ACTIVE_OWNER_RUN',
                               'entries_scanned': entries, 'elapsed_seconds': round(time.monotonic() - started, 3)}
@@ -822,7 +826,7 @@ def census_retained(p, expected, approval):
                     total = 0
                     for root in retained_roots(p):
                         value, count = bounded_tree_bytes(root, deadline=deadline,
-                                                          entry_limit=CENSUS_MAX_ENTRIES - entries)
+                                                          entry_limit=entry_limit - entries)
                         total += value
                         entries += count
                     refresh_tick(deadline)
