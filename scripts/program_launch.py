@@ -202,6 +202,7 @@ def admission_diagnostic(admission, *, label, ram_bytes, storage_profile):
             'available_memory_bytes': number(ram.get('available_memory_bytes')) if isinstance(ram, dict) else None,
             'reserve_bytes': number(ram.get('reserve_bytes')) if isinstance(ram, dict) else None,
             'committed_bytes': number(ram.get('committed_bytes')) if isinstance(ram, dict) else None,
+            'uncommitted_bytes': number(ram.get('uncommitted_bytes')) if isinstance(ram, dict) else None,
             'maximum_request_bytes': number(ram.get('maximum_request_bytes')) if isinstance(ram, dict) else None,
             'blockers': codes(ram.get('blockers')) if isinstance(ram, dict) else [],
         },
@@ -535,6 +536,13 @@ def observation(n, *, include_admission_diagnostic=False):
                 storage['reason'] = reason
         resources = admission['resource_headroom']
         submission = admission.get('submission')
+        if include_admission_diagnostic:
+            require(admission.get('schema') == 'storage-jobs/v1' and isinstance(submission, dict) and
+                    submission.get('label') == n['launch_label'] and
+                    submission.get('requested_ram_bytes') == n['launch_ram_bytes'] and
+                    submission.get('reservation_created') is False and
+                    isinstance(submission.get('can_attempt_admission'), bool),
+                    'Native preview request binding differs')
         diagnostic = admission_diagnostic(admission, label=n.get('launch_label', 'omc-program-launch'),
                                           ram_bytes=n.get('launch_ram_bytes', n['max_job_bytes']),
                                           storage_profile=profile)

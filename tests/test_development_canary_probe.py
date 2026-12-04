@@ -53,6 +53,18 @@ class CanaryProbeTests(unittest.TestCase):
         self.assertEqual(value["evidence"]["storage_status"], "BLOCKED")
         self.assertFalse(value["evidence"]["can_attempt_admission"])
 
+    def test_free_queue_does_not_override_full_root_or_thin_pool(self):
+        for reason, code in (("Root reserve exhausted", "storage-root-reserve"),
+                             ("Thin pool is critical", "storage-thin-pool")):
+            with self.subTest(reason=reason):
+                data = preview(ready=True, storage="BLOCKED")
+                data["diagnostic"]["storage_budget"]["reason"] = reason
+                result = self.classify(data)
+                self.assertEqual(result["reason"], "WAIT_" + code)
+                self.assertFalse(result["evidence"]["can_attempt_admission"])
+                self.assertTrue(result["evidence"]["submission_can_attempt_admission"])
+                self.assertEqual(result["evidence"]["project"], "0" * 20)
+
     def test_stale_unknown_and_contradictory_ready_are_fail_closed(self):
         self.assertEqual(self.classify(preview(status="READY", ready=True), now=131)["status"], "UNKNOWN")
         self.assertEqual(self.classify(preview(storage="UNAVAILABLE"))["reason"], "CANARY_STORAGE_PREVIEW_UNAVAILABLE")

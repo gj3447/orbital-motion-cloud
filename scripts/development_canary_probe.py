@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import math
+import subprocess
 from pathlib import Path
 import time
 
@@ -72,12 +73,19 @@ def classify(preview, catalog, *, now):
         blockers = _codes(cpu_memory.get("blockers")) + _codes(ram.get("blockers")) + _codes(submission.get("blockers"))
         blockers = sorted(set(blockers))
         storage_status = storage["status"]
+        gate = {"Root reserve exhausted": "storage-root-reserve", "Thin pool is critical": "storage-thin-pool"}
+        if storage_status == "BLOCKED":
+            blockers.append(gate.get(storage.get("reason"), "storage-budget"))
         evidence = {
             "runtime_effects": False, "runner_sha256": runner_sha,
-            "label": LABEL, "ram_bytes": RAM_BYTES, "disk_bytes": DISK_BYTES,
+            "project": diagnostic["project"], "label": LABEL, "ram_bytes": RAM_BYTES, "disk_bytes": DISK_BYTES,
+            "slots_available": diagnostic.get("slots_available"), "load1": cpu_memory.get("load1"),
+            "limits": {k: cpu_memory.get(k) for k in ("max_load1", "min_available_memory_bytes")},
+            "uncommitted_ram_bytes": ram.get("uncommitted_bytes"),
             "blockers": blockers, "storage_status": storage_status,
             **({'storage_reason': storage["reason"]} if isinstance(storage.get("reason"), str) else {}),
-            "can_attempt_admission": submission.get("can_attempt_admission"),
+            "can_attempt_admission": preview["status"] == "READY",
+            "submission_can_attempt_admission": submission.get("can_attempt_admission"),
             "reservation_created": False, "observed_epoch": observed,
             "valid_until_epoch": observed + TTL_SECONDS,
             "cpu_memory_headroom": cpu_memory, "ram_admission": ram,
@@ -91,14 +99,12 @@ def classify(preview, catalog, *, now):
         if storage_status in {"UNAVAILABLE", "UNKNOWN"}:
             return {"schema": "omc-development-canary-probe/1", "status": "UNKNOWN",
                     "reason": "CANARY_STORAGE_PREVIEW_" + storage_status, "evidence": evidence}
-        if storage_status == "BLOCKED":
-            blockers.append("storage-budget")
-        if blockers and set(blockers) <= WAIT_BLOCKERS | {"storage-budget"}:
+        if blockers and set(blockers) <= WAIT_BLOCKERS | {"storage-budget", *gate.values()}:
             return {"schema": "omc-development-canary-probe/1", "status": "WAITING",
                     "reason": "WAIT_" + "_".join(blockers), "evidence": evidence}
         return {"schema": "omc-development-canary-probe/1", "status": "UNKNOWN",
                 "reason": "UNRECOGNIZED_ADMISSION_BLOCKER", "evidence": evidence}
-    except (KeyError, OSError, TypeError, ValueError) as error:
+    except (KeyError, OSError, TypeError, ValueError, subprocess.SubprocessError) as error:
         return {"schema": "omc-development-canary-probe/1", "status": "UNKNOWN",
                 "reason": "CANARY_ADMISSION_UNVERIFIED", "detail": str(error)[:200],
                 "evidence": {"runtime_effects": False}}
@@ -115,7 +121,7 @@ def observe(*, now=time.time):
             launch.require(observation["evidence"]["runner_sha256"] == original_sha,
                            "Canary runner changed during observation")
         return observation
-    except (OSError, KeyError, TypeError, ValueError) as error:
+    except (OSError, KeyError, TypeError, ValueError, subprocess.SubprocessError) as error:
         return {"schema": "omc-development-canary-probe/1", "status": "UNKNOWN",
                 "reason": "CANARY_ADMISSION_UNAVAILABLE", "detail": str(error)[:200],
                 "evidence": {"runtime_effects": False}}

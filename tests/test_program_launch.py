@@ -388,10 +388,11 @@ class LaunchTests(unittest.TestCase):
 
     def test_scratch_native_ram_blocker_prevents_ready_preview_and_run_plan(self):
         c = catalog()
-        response = {'available': 1, 'observed_epoch': time.time(), 'storage_budget_preview_protocol': 1,
+        response = {'schema': 'storage-jobs/v1', 'available': 1, 'observed_epoch': time.time(), 'storage_budget_preview_protocol': 1,
                     'resource_headroom': {'blockers': [], 'available_memory_bytes': 64*l.GIB,
                                           'limits': {'min_available_memory_bytes': 8*l.GIB}},
-                    'submission': {'project': '0' * 20, 'can_attempt_admission': True, 'blockers': [],
+                    'submission': {'label': 'omc-inventory-canary-20261203', 'requested_ram_bytes': 128*1024**2,
+                                   'reservation_created': False, 'project': '0' * 20, 'can_attempt_admission': True, 'blockers': [],
                                    'queued_behind': False},
                     'ram_admission': {'schema': 'storage-ram-admission/v1', 'method': 'FULL_DECLARED_CAPS',
                                       'maximum_request_bytes': 0, 'committed_bytes': 0,
