@@ -315,8 +315,8 @@
       "artifactKind": "CODE",
       "storedBy": "omc:architecture:owner:mhc",
       "path": "tools/pilot_ledger.py",
-      "sha256": "3883c1d4e39a957e449636a93f3e7cb1169666bd4309697e47bcc475de424dfb",
-      "bytes": 16476
+      "sha256": "96006f81d4e078963caf4cd435cb7b2839c5837f04638df39a07f152a1250074",
+      "bytes": 20035
     },
     {
       "id": "omc:architecture:source:provenance",
