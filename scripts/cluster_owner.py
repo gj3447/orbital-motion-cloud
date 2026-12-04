@@ -192,21 +192,23 @@ def refresh_retained(n, *, registration=None):
 
 def retained_census(n, registration, approval_id, *, show=False):
     """Use the separately enrolled observer. The owner persists the single attempt before scanning."""
+    from .cluster_job import CENSUS_BUDGETS
     from .placement import load
     from .program_launch import require
-    require(approval_id == 'wsl-retained-bootstrap-20261129', 'Unknown one-time retained census approval')
+    require(approval_id in CENSUS_BUDGETS, 'Unknown one-time retained census approval')
+    seconds, entries = CENSUS_BUDGETS[approval_id]
     pin = load(registration)
     target = {**n, 'runner': observer_path(n, pin)}
     identity = {k: pin[k] for k in ('host_uid', 'policy_sha256', 'runner_sha256', 'python_sha256')}
     guard = {**identity, 'observer_sha256': pin['observer_sha256']}
     approval = {**identity, 'schema': 'omc-retained-census-approval/1', 'id': approval_id,
-                'max_seconds': 60, 'max_entries': 1_000_000}
+                'max_seconds': seconds, 'max_entries': entries}
     if not show:
         observed = query(n)
         require(type(observed.get('active')) is int and observed['active'] == 0,
                 'Owner must be idle for the one-time census')
     result = query(target, 'show-retained-census' if show else 'census-retained',
-                   guard=guard, approval=approval, timeout=30 if show else 85)
+                   guard=guard, approval=approval, timeout=30 if show else seconds + 25)
     require(result.get('schema') == 'omc-retained-census/1' and result.get('approval') == approval and
             all(result.get(k) == v for k, v in guard.items()), 'Unbound retained census result')
     status = result.get('status')
