@@ -1,0 +1,89 @@
+{
+  "host": "dev-01",
+  "project": "0f8ea9ab527179326fce",
+  "observedOn": "2026-12-04",
+  "authority": "SECONDARY_AI",
+  "submission": {
+    "startedAt": "2026-12-04T04:01:44.498144+00:00",
+    "finishedAt": "2026-12-04T04:01:44.560798+00:00",
+    "wrapperSha256": "c6d5c18fdcfd9bfb6d21fb80785c851c3d8bb25f8eba94d5693fae42537d1064",
+    "runnerSha256": "c91ea11200bcd75b35eea6f2bcabd7e7c51eb9744aa35fbe6eedf63933e78f9c",
+    "waitLimitSeconds": 1200,
+    "ramBytes": 134217728,
+    "storageBytes": 16777216,
+    "exit": 125,
+    "reason": "storage-guard: refused: Root reserve exhausted",
+    "receipts": [],
+    "queueEvents": [],
+    "childStarted": false
+  },
+  "rootTrim": {
+    "containerId": 307,
+    "mount": "/",
+    "otherMountsIncluded": false,
+    "startedAt": "2026-12-04T04:05:47.797674+00:00",
+    "finishedAt": "2026-12-04T04:05:52.834405+00:00",
+    "reportedBytes": 9028898816,
+    "poolChunksBefore": 5957045,
+    "poolChunksAfter": 5927364,
+    "thinChunkBytes": 65536,
+    "poolAllocatedBytesReclaimed": 1945174016,
+    "rootAvailableBytesAfter": 1982640128
+  },
+  "storageReadback": {
+    "at": "2026-12-04T04:11:48.811056+00:00",
+    "rootAvailableBytes": 1487138816,
+    "rootReserveBytes": 8589934592,
+    "rootAvailableInodes": 9592330,
+    "rootReserveInodes": 100000,
+    "thinPoolObservedAt": "2026-12-04T04:10:47.480488+00:00",
+    "thinPoolDataPercent": 99.5,
+    "thinPoolStopPercent": 98
+  },
+  "launchProbe": {
+    "observedEpoch": 1796357656.7887797,
+    "status": "WAITING",
+    "blockers": [
+      "cpu-load",
+      "memory-reserve",
+      "ram-budget-exhausted",
+      "ram-reserve",
+      "storage-root-reserve"
+    ],
+    "storageReason": "Root reserve exhausted",
+    "cpuLoad1": 24.919921875,
+    "maxLoad1": 12,
+    "reserveRamBytes": 12884901888,
+    "uncommittedRamBytes": 0,
+    "reservationCreated": false
+  },
+  "maintenance": {
+    "uv": "90-second timeout without force; released bytes unverified",
+    "pnpm": {
+      "at": "2026-12-04T04:09:05.699662+00:00",
+      "tool": "pnpm store prune",
+      "exit": 0,
+      "output": "",
+      "rootBefore": 2445901824,
+      "rootAfter": 2444382208
+    }
+  },
+  "pairedRuns": {
+    "budget": "d01-offline-stage-owner-tmpfs-20261130",
+    "bulkStatus": "PRE_WORKER_STORAGE_REFUSAL",
+    "retryPermitIssued": false,
+    "tmpfsStatus": "UNISSUED",
+    "targetTestResult": null
+  },
+  "privateEvidenceSha256": {
+    "invocation.json": "a02f4ac9aa58aa633adcc7824267c3e8318d7c5d1706cdac065a6b8c51c09192",
+    "before.json": "47ca5c0ad335da9167a282960ffb1090a686483406a1444d7846494535ab83bd",
+    "exit.json": "bbf5736f2f929e8ea17e6b4563d57c19eb5c8cac61753e475b1c0504187d2f4f",
+    "stderr": "007f44350cef80f68912ed8faf03096a6d2044a6f9f109016a81bedecf3e3cf3",
+    "root-trim.json": "ab9ec37bf42d07965a5282e3fe5524da10335b088bb896bd7f00744387a992b4",
+    "storage-after.json": "a5f7cd26497598e9367b2f298f4bc4af553f685b81e05f917b03c278c79b0fec",
+    "jobs-after.json": "ea8f0d50b41bfe31784c711b2dfab10e5c67fa1c8105157c71da4a28bc87f964",
+    "probe.json": "30432e7cd85d432d7fc57e2d4807b8d9dba7675761fe382678fde8291d163392",
+    "pnpm-prune.json": "d9d3830ee68f68f4f3aa8dbc67ce422fb6ff82e04f551e22493f360fb8f1ca84"
+  }
+}
