@@ -386,6 +386,30 @@ class LaunchTests(unittest.TestCase):
         self.assertEqual(observed[0], ['/bin/scratch', '--storage-profile', 'hswm-native', 'jobs',
                                        '--for-label', 'omc-measured', '--ram-bytes', str(l.GIB)])
 
+    def test_scratch_native_ram_blocker_prevents_ready_preview_and_run_plan(self):
+        c = catalog()
+        response = {'schema': 'storage-jobs/v1', 'available': 1, 'observed_epoch': time.time(), 'storage_budget_preview_protocol': 1,
+                    'resource_headroom': {'blockers': [], 'available_memory_bytes': 64*l.GIB,
+                                          'limits': {'min_available_memory_bytes': 8*l.GIB}},
+                    'submission': {'label': 'omc-inventory-canary-20261203', 'requested_ram_bytes': 128*1024**2,
+                                   'reservation_created': False, 'project': '0' * 20, 'can_attempt_admission': True, 'blockers': [],
+                                   'queued_behind': False},
+                    'ram_admission': {'schema': 'storage-ram-admission/v1', 'method': 'FULL_DECLARED_CAPS',
+                                      'maximum_request_bytes': 0, 'committed_bytes': 0,
+                                      'available_memory_bytes': 64*l.GIB, 'reserve_bytes': 8*l.GIB,
+                                      'unknown_lease_ids': [], 'blockers': ['ram-budget-exhausted']}}
+        storage = {'schema': 'storage-budget-preview/v1', 'tier': 'bulk', 'storage_profile': None,
+                   'requested_bytes': 16*1024**2, 'reservation_created': False, 'status': 'READY'}
+        with tempfile.TemporaryDirectory() as directory:
+            with patch.object(l, 'query', side_effect=[json.dumps(response).encode(),
+                                                       json.dumps({**response, 'storage_budget': storage}).encode()]), \
+                    patch.object(l, 'scratch_project_identity', return_value='0' * 20):
+                preview = l.scratch_admission_preview(c, label='omc-inventory-canary-20261203',
+                                                      ram_bytes=128*1024**2, disk_bytes=16*1024**2,
+                                                      cwd=directory)
+        self.assertEqual(preview['status'], 'BLOCKED')
+        self.assertEqual(preview['diagnostic']['ram_admission']['blockers'], ['ram-budget-exhausted'])
+
     def test_storage_profile_is_limited_to_named_local_scratch_profiles(self):
         c = catalog()
         c['programs']['hash']['profiles']['dtd']['storage_profile'] = 'hswm-native'
