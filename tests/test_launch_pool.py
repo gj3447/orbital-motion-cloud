@@ -8,7 +8,7 @@ import time
 import unittest
 from unittest.mock import Mock, patch
 
-from scripts import cluster_job, launch_pool, program_launch as launch, windows_job, windows_owner
+from scripts import cluster_job, cluster_owner, launch_pool, program_launch as launch, windows_job, windows_owner
 from tests.test_program_launch import catalog, probe
 
 
@@ -109,6 +109,14 @@ class PoolAdmissionTests(unittest.TestCase):
         self.assertEqual(launch_pool.status(self.catalog)['status'], 'DEGRADED')
         with self.assertRaises(ValueError):
             launch_pool.initialize(self.binding)
+
+    def test_stage_checks_owner_pool_before_sending_any_input(self):
+        node = self.catalog['nodes']['other-disk']
+        status = {'physical_pool_uuid':'fixture-pool','stage_accepts_expected_bytes':True}
+        with patch.object(cluster_owner,'query',return_value=status), patch.object(cluster_owner.subprocess,'Popen') as child:
+            with self.assertRaisesRegex(ValueError,'PHYSICAL_POOL_BINDING_REQUIRED'):
+                cluster_owner.stage(node,lambda out:out.write(b'input'))
+            child.assert_not_called()
 
     def test_alias_may_not_split_accounting(self):
         self.catalog['nodes']['tenant-two']['physical_pool'] = dict(self.binding, ledger_directory=str(self.root/'other'))

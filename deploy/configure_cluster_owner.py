@@ -103,6 +103,8 @@ def main():
     if a.work_root:policy['work_root']=a.work_root
     if a.cache_root:policy['cache_root']=a.cache_root
     if a.backing_path:policy['backing_path']=a.backing_path
+    if 'physical_pool' in node:
+        policy['physical_pool_uuid'] = node['physical_pool']['pool_uuid']
     if a.maintain_successful_ci is not None:policy['maintain_successful_ci']=a.maintain_successful_ci
     route={'ssh':a.ssh,'wsl_distribution':a.wsl_distribution}
     if not a.apply:print(json.dumps({'status':'PLAN','node':a.node,'policy':policy,'release':release}));return 0
@@ -117,6 +119,7 @@ def main():
              '--memory-gib':['max_memory_bytes','aggregate_memory_bytes'],'--reserve-gib':['reserve_bytes'],
              '--cpu-cores':['cpu_cores'],'--disk-gib':['max_run_bytes'],'--python':['python']}
     overrides=[field for flag,fields in mapping.items() if flag in flags for field in fields]
+    if 'physical_pool' in node:overrides.append('physical_pool_uuid')
     if a.maintain_successful_ci is not None:overrides.append('maintain_successful_ci')
     tool_overrides=[name for flag,name in [('--node-binary','node'),('--uv-binary','uv')] if flag in flags]
     r=subprocess.run(command,input=json.dumps({'files':files,'release':release,'policy':policy,'preserve_existing':True,

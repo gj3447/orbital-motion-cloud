@@ -467,7 +467,12 @@ def reconcile(n,value,directory, *, persist_outputs=True):
 
 def stage_size_args(n, size):
     """Negotiate the installed CLI, including pre-capability status versions."""
-    if query(n).get('stage_accepts_expected_bytes'):
+    from .program_launch import require
+    observed = query(n)
+    pool_uid = observed.get('physical_pool_uuid')
+    require(pool_uid is None or pool_uid == n.get('physical_pool', {}).get('pool_uuid'),
+            'PHYSICAL_POOL_BINDING_REQUIRED')
+    if observed.get('stage_accepts_expected_bytes'):
         return ['--expected-bytes', str(size)]
     probe = subprocess.run(command(n, '--help'), input=b'', capture_output=True, timeout=30)
     if probe.returncode == 0 and len(probe.stdout) <= 16384 and b'--expected-bytes EXPECTED_BYTES' in probe.stdout:
