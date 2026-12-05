@@ -45,15 +45,18 @@ def query(n, action='status', key=None):
 
 
 def observation(n):
+    from .windows_job import WORKSPACE_GROWTH_BYTES
     raw=query(n); require(raw['schema']=='omc-windows-status/1','Windows status schema')
     require(0<=time.time()-raw['observed_at_epoch']<=30,'Windows status stale/clock skew')
     require(not raw['busy'],'WINDOWS_OWNER_BUSY')
-    require(raw['disk_free_bytes']>=2*1024**3,'Windows disk reserve')
+    require(type(raw.get('disk_free_bytes')) is int and raw['disk_free_bytes'] >= 2*1024**3 + WORKSPACE_GROWTH_BYTES, 'Windows disk reserve')
     system=raw.get('system_disk')
     require(isinstance(system,dict) and type(system.get('free_bytes')) is int and
             type(system.get('reserve_bytes')) is int and system['reserve_bytes']>=2*1024**3,
             'Windows system disk not observed; refresh owner capability')
-    require(system['free_bytes']>=system['reserve_bytes'],'SYSTEM_DISK_RESERVE')
+    # Older owners do not report whether both paths share a volume.
+    growth = 0 if system.get('workspace_on_system_volume') is False else WORKSPACE_GROWTH_BYTES
+    require(system['free_bytes']>=system['reserve_bytes']+growth,'SYSTEM_DISK_RESERVE')
     if n.get('requested_task','').startswith('torch-'):
         gpu=raw.get('gpu_execution') or {}; require(gpu.get('enabled') is True,'GPU execution disabled')
         devices=[d for d in raw['gpu']['devices'] if d['uuid']==gpu['uuid']]

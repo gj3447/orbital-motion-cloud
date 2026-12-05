@@ -1,0 +1,218 @@
+"""Admission against one physical storage owner's sample and shared growth commitments."""
+import fcntl
+import json
+import os
+from pathlib import Path
+import stat
+import re
+import time
+import uuid
+from contextlib import contextmanager
+from decimal import Decimal, ROUND_CEILING
+
+from .memory_tier import read_regular
+from .placement import atomic, require
+
+LIMIT = 2**63
+MAX_CLAIMS = 4096
+
+
+def check_binding(binding):
+    require(isinstance(binding, dict) and set(binding) == {
+        'pool_uuid', 'observation', 'ledger_directory', 'data_ceiling_percent',
+        'metadata_ceiling_percent', 'max_age_seconds'}, 'Physical pool registration incomplete')
+    uid = binding['pool_uuid']
+    require(isinstance(uid, str) and 0 < len(uid) <= 128 and uid.isprintable(), 'Invalid physical pool identity')
+    for field in ('observation', 'ledger_directory'):
+        path = binding[field]
+        require(isinstance(path, str) and Path(path).is_absolute() and '..' not in Path(path).parts,
+                'Absolute physical pool path required')
+    for field in ('data_ceiling_percent', 'metadata_ceiling_percent'):
+        require(type(binding[field]) in (int, float) and 0 < binding[field] <= 100, 'Invalid physical pool ceiling')
+    require(type(binding['max_age_seconds']) is int and 1 <= binding['max_age_seconds'] <= 300,
+            'Invalid physical pool observation lifetime')
+
+
+def ledger(binding):
+    directory = Path(binding['ledger_directory'])
+    st = directory.lstat()
+    require(stat.S_ISDIR(st.st_mode) and directory.resolve() == directory and
+            st.st_uid == os.geteuid() and not (st.st_mode & 0o077), 'Physical pool ledger requires a private owner directory')
+    return directory / 'capacity.json'
+
+
+def read_claims(binding):
+    value = json.loads(read_regular(ledger(binding), 1024**2))
+    require(isinstance(value, dict) and value.get('schema') == 'omc-physical-pool-claims/1'
+            and value.get('pool_uuid') == binding['pool_uuid'], 'Physical pool ledger identity differs')
+    require(value.get('policy') == binding, 'Physical pool ledger policy differs')
+    last = value.get('last_sample')
+    require(last is None or isinstance(last, list) and len(last) == 4 and
+            all(type(x) in (int,float) and 0 <= x < LIMIT for x in last),
+            'Invalid physical pool observation watermark')
+    claims = value.get('claims')
+    require(isinstance(claims, dict) and len(claims) <= MAX_CLAIMS, 'Physical pool ledger is invalid')
+    for key, claim in claims.items():
+        require(re.fullmatch(r'[0-9a-f]{32}', key) and isinstance(claim, dict) and type(claim.get('bytes')) is int
+                and 0 < claim['bytes'] < LIMIT, 'Invalid physical pool claim')
+        stamp = claim.get('finished_at')
+        require(stamp is None or type(stamp) in (int, float) and 0 < stamp < LIMIT,
+                'Invalid physical pool completion time')
+    return value
+
+
+@contextmanager
+def locked(binding):
+    directory = ledger(binding).parent
+    fd = os.open(directory, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW)
+    try:
+        fcntl.flock(fd, fcntl.LOCK_EX)
+        yield
+    finally:
+        os.close(fd)
+
+
+def initialize(binding):
+    check_binding(binding)
+    assess(binding, 0, {'claims':{}})
+    directory = Path(binding['ledger_directory'])
+    require(directory.parent.resolve() == directory.parent, 'Pool owner directory redirected')
+    try:
+        directory.mkdir(mode=0o700)
+    except FileExistsError:
+        # An existing directory with a missing or damaged ledger must never reset live commitments.
+        read_claims(binding)
+    else:
+        atomic(ledger(binding), {'schema':'omc-physical-pool-claims/1',
+                                 'pool_uuid':binding['pool_uuid'], 'policy':binding, 'claims':{}, 'last_sample':None})
+    return {'status':'INITIALIZED', 'pool_uuid':binding['pool_uuid']}
+
+
+def assess(binding, requested, state):
+    sample = json.loads(read_regular(Path(binding['observation']), 65536))
+    require(isinstance(sample, dict) and sample.get('schema') == 'storage-pool-observation/v1'
+            and sample.get('pool_uuid') == binding['pool_uuid'], 'Physical pool observation identity differs')
+    at = sample.get('epoch')
+    now = time.time()
+    require(type(at) in (int,float) and now-binding['max_age_seconds'] <= at <= now,
+            'Physical pool observation stale')
+    size = sample.get('size_bytes')
+    require(type(size) is int and 0 < size < LIMIT and type(requested) is int and 0 <= requested < LIMIT,
+            'Invalid physical pool byte count')
+    for field in ('data_percent', 'metadata_percent'):
+        require(type(sample.get(field)) in (int,float) and 0 <= sample[field] <= 100, 'Invalid physical pool percentage')
+    identity = [at, size, sample['data_percent'], sample['metadata_percent']]
+    last = state.get('last_sample')
+    require(last is None or at > last[0] or identity == last, 'Physical pool observation regressed or conflicted')
+    state['last_sample'] = identity
+    # A completed job can leave durable data. Keep its growth charged until
+    # the physical owner has sampled the pool AFTER the completion.
+    claims = state['claims']
+    for key in list(claims):
+        if claims[key].get('finished_at') is not None and claims[key]['finished_at'] < at:
+            del claims[key]
+    reserved = sum(c['bytes'] for c in claims.values())
+    def bytes_at(percent):
+        return Decimal(size) * Decimal(str(percent)) / 100
+    # Allow one reporting unit for a gauge published to two decimal places.
+    used = int((bytes_at(sample['data_percent']) + bytes_at('0.01')).to_integral_value(rounding=ROUND_CEILING))
+    ceiling = int(bytes_at(binding['data_ceiling_percent']))
+    available = max(0, ceiling - used - reserved)
+    reason = None
+    if Decimal(str(sample['metadata_percent'])) + Decimal('0.01') >= Decimal(str(binding['metadata_ceiling_percent'])):
+        reason = 'POOL_METADATA_PRESSURE'
+    elif used + reserved + requested > ceiling:
+        reason = 'POOL_DISK_HEADROOM'
+    elif len(claims) >= MAX_CLAIMS:
+        reason = 'POOL_ACCOUNTING_FULL'
+    return {'pool_uuid':binding['pool_uuid'], 'observed_at':at, 'requested_bytes':requested,
+            'committed_bytes':reserved, 'available_growth_bytes':available,
+            'active_or_uncertain':sum(c.get('finished_at') is None for c in claims.values()),
+            'awaiting_new_sample':sum(c.get('finished_at') is not None for c in claims.values()),
+            'reclaim_to_ceiling_bytes':max(0,used-ceiling), 'reason':reason}
+
+
+def preview(binding, requested):
+    return assess(binding, requested, read_claims(binding))
+
+
+def admit(binding, requested, publish_intent):
+    """Publish both intent and claim before starting any owner; a crash leaves an inspectable run ID."""
+    require(type(requested) is int and requested > 0, 'Positive pool reservation required')
+    with locked(binding):
+        state = read_claims(binding)
+        view = assess(binding, requested, state)
+        if view['reason']:
+            return view
+        key = uuid.uuid4().hex
+        publish_intent({'pool_uuid':binding['pool_uuid'], 'id':key, 'bytes':requested})
+        state['claims'][key] = {'bytes':requested}
+        atomic(ledger(binding), state)
+    return view
+
+
+def finish(binding, run):
+    claim = run['physical_pool_claim']
+    require(binding['pool_uuid'] == claim['pool_uuid'], 'Original physical pool differs')
+    no_start = run.get('execution_started') is False and run['status'] in {'WAITING','FAILED'}
+    if not no_start and run['status'] not in {'SUCCEEDED','FAILED','CANCELLED'}:
+        return
+    with locked(binding):
+        state = read_claims(binding)
+        entry = state['claims'].get(claim['id'])
+        if entry is None or entry.get('finished_at') is not None:
+            return
+        require(entry['bytes'] == claim['bytes'], 'Physical pool reservation differs')
+        if no_start:
+            del state['claims'][claim['id']]
+        else:
+            entry['finished_at'] = max(time.time(), state['last_sample'][0])
+        atomic(ledger(binding), state)
+
+
+@contextmanager
+def stage_capacity(binding, size, stage_id):
+    """Native staging is content-addressed. A retry of the same archive reuses its claim."""
+    require(re.fullmatch(r'[0-9a-f]{64}', stage_id) and type(size) is int and 0 < size < LIMIT,
+            'Invalid physical pool stage request')
+    key = stage_id[:32]
+    # Serialize repeated uploads for the same key, without keeping the pool
+    # admission lock during transfer. The number of lock files is bounded.
+    stripe = ledger(binding).parent / ('stage-' + key[:2] + '.lock')
+    with stripe.open('a') as mutex:
+        fcntl.flock(mutex, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        with locked(binding):
+            state = read_claims(binding)
+            old = state['claims'].pop(key, None)
+            require(old is None or (old.get('stage_id') == stage_id and old['bytes'] == size),
+                    'Physical pool stage identity differs')
+            view = assess(binding, size, state)
+            require(view['reason'] is None, view['reason'])
+            state['claims'][key] = {'bytes':size, 'stage_id':stage_id}
+            atomic(ledger(binding), state)
+        yield
+        finish(binding, {'status':'SUCCEEDED', 'physical_pool_claim':{
+            'pool_uuid':binding['pool_uuid'], 'bytes':size, 'id':key}})
+
+
+def status(catalog):
+    pools = {}
+    for name, node in catalog['nodes'].items():
+        binding = node.get('physical_pool')
+        if binding is None:
+            continue
+        uid = binding['pool_uuid']
+        if uid not in pools:
+            try:
+                view = preview(binding, 0)
+                view['status'] = 'PRESSURE' if view['reason'] else 'OBSERVED'
+                if view['reason']:
+                    view['next_action'] = ('POOL_OWNER_RECLAIM_OR_ADD_CAPACITY' if view['reclaim_to_ceiling_bytes']
+                                           else 'INSPECT_POOL_METADATA' if view['reason'] == 'POOL_METADATA_PRESSURE'
+                                           else 'RECONCILE_POOL_COMMITMENTS')
+            except (OSError, ValueError, KeyError, TypeError) as error:
+                view = {'status':'UNAVAILABLE', 'reason':str(error)[:200]}
+            pools[uid] = {**view, 'nodes':[]}
+        pools[uid]['nodes'].append(name)
+    return {'pools':pools, 'status':('UNREGISTERED' if not pools else
+            'DEGRADED' if any(p['status'] != 'OBSERVED' for p in pools.values()) else 'OBSERVED')}

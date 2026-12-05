@@ -164,6 +164,23 @@ def retained_measurement_refusal(p, request):
     }
 
 
+def worker_memory_available(host_available, hierarchy):
+    # Workers are launched with --slice=omc-ci.slice in the system manager.
+    # Its slice, parent slice, and visible cgroup namespace root can each bind.
+    available = host_available
+    for group in (hierarchy, hierarchy/'omc.slice', hierarchy/'omc.slice/omc-ci.slice'):
+        for name in ('memory.max', 'memory.high'):
+            try:
+                limit = (group/name).read_text().strip()
+            except FileNotFoundError:
+                continue
+            if limit != 'max':
+                current = int((group/'memory.current').read_text())
+                require(current >= 0 and int(limit) >= 0, 'Invalid worker cgroup headroom')
+                available = min(available, max(0, int(limit)-current))
+    return available
+
+
 def memory_available():
     if sys.platform == 'darwin':
         text = subprocess.check_output(['/usr/bin/vm_stat'], text=True, timeout=5)
@@ -172,7 +189,7 @@ def memory_available():
         # Conservative: do not count compressor space or file-backed pages twice.
         return page * sum(int(fields.get(k, 0)) for k in ('Pages free', 'Pages inactive', 'Pages speculative'))
     values = {row.split(':')[0]: int(row.split()[1])*1024 for row in Path('/proc/meminfo').read_text().splitlines()}
-    return values['MemAvailable']
+    return worker_memory_available(values['MemAvailable'], Path('/sys/fs/cgroup'))
 
 
 class Lock:
@@ -269,6 +286,12 @@ def disk_admission(p, requested=None, commitments=0):
     if root<required:blockers.append('DISK_RESERVE')
     if workspace<required:blockers.append('Workspace disk reserve')
     if backing is not None and backing<required:blockers.append('Backing volume disk reserve')
+    extra = {}
+    for role in ('cache_root', 'tmp_root'):
+        if p.get(role):
+            extra[role] = shutil.disk_usage(p[role]).free
+            if extra[role] < required:
+                blockers.append(role + ' disk reserve')
     # Do not traverse legacy NTFS/NFS trees during a 30-second health query.
     # Admission below still measures synchronously under the owner lock.
     sample=cached_retained_sample(p,now=time.time())
@@ -276,9 +299,9 @@ def disk_admission(p, requested=None, commitments=0):
     retained=sample['bytes'] if sample and 0<=age<=300 else None
     if retained is not None and retained+budget+commitments>p['max_retained_bytes']:
         blockers.append('Retained owner storage budget')
-    capacity=min([root,workspace]+([backing] if backing is not None else []))-p['disk_reserve_bytes']-commitments
+    capacity=min([root,workspace,*extra.values()]+([backing] if backing is not None else []))-p['disk_reserve_bytes']-commitments
     if retained is not None:capacity=min(capacity,p['max_retained_bytes']-retained-commitments)
-    return {'disk_free_bytes':root,'workspace_disk_free_bytes':workspace,
+    return {'disk_free_bytes':root,'workspace_disk_free_bytes':workspace,'additional_disk_free_bytes':extra,
             'backing_disk_free_bytes':backing,'disk_required_bytes':required,
             'retained_bytes':retained,'retained_observation_age_seconds':age,
             'retained_limit_bytes':p['max_retained_bytes'],'admission_blockers':blockers,
@@ -296,14 +319,17 @@ def status(p, requested_disk=None):
         # Status remains usable by older registration and normal admission
         # callers.  Rollout preparation treats this missing proof as a block.
         scope = None
+    available = memory_available()
+    # Other admitted jobs may still grow to their declared caps after this sample.
+    room = max(0, min(p['aggregate_memory_bytes'], available-p['reserve_bytes'])-reserved)
     return {'schema': 'omc-cluster-status/1', 'stage_accepts_expected_bytes': True, 'disk_request_version':1,
             'retained_refresh_version': RETAINED_REFRESH_VERSION,
-            'max_run_bytes':p['max_run_bytes'],
+            'max_run_bytes':p['max_run_bytes'], 'physical_pool_uuid':p.get('physical_pool_uuid'),
             **({'ledger_scope_schema':'omc-cluster-ledger-scope/1', 'ledger_scope_sha256':scope, 'rollout_guard_version':1,
                 'rollout_scope_sha256':rollout_scope(p, scope)}
                if scope is not None else {}), **identity(p), 'observed_at_epoch': time.time(),
-            'available_bytes': memory_available(), 'active': len(rows), 'reserved_bytes': reserved,
-            'room_bytes': max(0, p['aggregate_memory_bytes']-reserved),
+            'available_bytes': available, 'active': len(rows), 'reserved_bytes': reserved,
+            'room_bytes': room,
             **storage, 'limits': {k:p[k] for k in
                 ('max_memory_bytes','aggregate_memory_bytes','reserve_bytes','max_parallel','cpu_cores','max_seconds')},
             'enforcement': 'SYSTEMD_CGROUP' if sys.platform == 'linux' else 'SAMPLED_PROCESS_GROUP_RSS'}
@@ -450,7 +476,7 @@ def stage(p, expected, stream, expected_bytes=None):
     require_storage(p)
     destination = archive_path(p, expected)
     maybe_maintain(p)
-    with Lock(Path(p['root'])/'stage.lock'):
+    with Lock(Path(p['root'])/'owner.lock'), Lock(Path(p['root'])/'stage.lock'):
         require_storage(p)
         if destination.exists():
             actual, original_bytes = archive_identity(destination,p['max_archive_bytes'])
@@ -463,7 +489,11 @@ def stage(p, expected, stream, expected_bytes=None):
         stream_limit = p['max_archive_bytes'] if expected_bytes is None else expected_bytes
         require(type(stream_limit) is int and 0 < stream_limit <= p['max_archive_bytes'], 'Declared archive bound')
         require(retained + stream_limit <= p['max_package_bytes'], 'Package budget')
-        require(shutil.disk_usage(p['root']).free >= p['disk_reserve_bytes']+stream_limit, 'Disk reserve')
+        commitments = sum(r['disk_bytes'] if 'disk_bytes' in r else p['max_run_bytes'] for r in active(p))
+        required = p['disk_reserve_bytes'] + stream_limit + commitments
+        require(shutil.disk_usage(p['root']).free >= required, 'Disk reserve')
+        if p.get('backing_path'):
+            require(shutil.disk_usage(p['backing_path']).free >= required, 'Backing volume disk reserve')
         temporary = destination.with_suffix('.incoming')
         require(not temporary.exists(), 'Incomplete stage requires inspection')
         h = hashlib.sha256(); size = 0
@@ -1170,8 +1200,9 @@ def run(p, request):
         require(archive_path(p,request['archive_sha256']).is_file(),'Archive not staged')
         source_metadata(archive_path(p,request['archive_sha256']),p,request)
         state=status(p,disk_budget)
-        require(state['active']<p['max_parallel'] and state['room_bytes']>=request['memory_bytes'],'OWNER_BUSY')
-        require(state['available_bytes']>=request['memory_bytes']+p['reserve_bytes'],'MEMORY_RESERVE')
+        require(state['active']<p['max_parallel'],'OWNER_BUSY')
+        require(state['available_bytes']>=request['memory_bytes']+p['reserve_bytes']+state['reserved_bytes'],'MEMORY_RESERVE')
+        require(state['room_bytes']>=request['memory_bytes'],'OWNER_BUSY')
         require(not state['admission_blockers'],state['admission_blockers'][0] if state['admission_blockers'] else '')
         work_root=Path(p.get('work_root',p['root']+'/runs'))
         try:

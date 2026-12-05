@@ -371,6 +371,11 @@ def step(config,state_path,*,apply=False,guard_reader=native_guard,observer=obse
             else:
                 state = ops.read(path)
                 status = validate_record(state)
+                if status in {'READY', 'OBSERVED'}:
+                    require(isinstance(state.get('session_id'), str) and state['session_id'] and
+                            type(state.get('no_progress')) is int and state['no_progress'] >= 0 and
+                            isinstance(state.get('history'), list) and not state.get('intent'),
+                            'Incomplete or ambiguous memory feedback history')
                 if status in TERMINAL:
                     require(isinstance(state.get('decision'), dict) and
                             isinstance(state['decision'].get('action'), str), 'Missing terminal memory decision')

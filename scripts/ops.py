@@ -232,7 +232,16 @@ def inspect(value):
             from .ops_kv_work import inspect as inspect_kv
             kv_work=inspect_kv(value,detail=False)
         except (OSError,ValueError,KeyError,TypeError) as error:kv_work={'configured':True,'status':'UNAVAILABLE','reason':str(error)[:240]}
-    return {'schema': 'omc-ops-inspect/1', 'observed_at_epoch': time.time(), 'endpoints': endpoints,'imports':imports,
+    from . import launch_pool, program_launch
+    catalog_path = Path(value.get('launch_catalog', program_launch.DEFAULT))
+    try:
+        if 'launch_catalog' not in value and not catalog_path.exists():
+            pool_health = {'status':'UNREGISTERED', 'pools':{}}
+        else:
+            pool_health = launch_pool.status(program_launch.validate(program_launch.load(catalog_path)))
+    except (OSError, ValueError, TypeError, KeyError) as error:
+        pool_health = {'status':'UNAVAILABLE', 'reason':str(error)[:240], 'pools':{}}
+    return {'schema': 'omc-ops-inspect/1', 'physical_pools':pool_health, 'observed_at_epoch': time.time(), 'endpoints': endpoints,'imports':imports,
             'import_progress': import_progress(imports), 'memory_feedback': inspect_state(value),
             'memory_work':work,
             'kv_work':kv_work,
@@ -312,7 +321,8 @@ def loop_step(value, state, routing_state, *, apply=False, deadline=None):
         supervision=ops_memory_observation.observe(value,state.get('memory_supervision'),identity=candidate)
     unhealthy = [name for name, row in snapshot['endpoints'].items() if row['status'] != 'HEALTHY']
     failed=(memory['status'].startswith('STOPPED') if memory else bool(unhealthy))
-    degraded=memory_unavailable or failed or bool(unhealthy) or (browser and browser['status'] in ('BLOCKED','DEGRADED','HOLD')) or (work and work['status'] in ('UNKNOWN','BLOCKED','FAILED')) or (kv_work and kv_work['status'] in ('UNKNOWN','BLOCKED','FAILED','RETIREMENT_UNKNOWN','RETIREMENT_FAILED'))
+    pool_pressure = snapshot.get('physical_pools', {}).get('status') in {'DEGRADED','UNAVAILABLE'}
+    degraded=pool_pressure or memory_unavailable or failed or bool(unhealthy) or (browser and browser['status'] in ('BLOCKED','DEGRADED','HOLD')) or (work and work['status'] in ('UNKNOWN','BLOCKED','FAILED')) or (kv_work and kv_work['status'] in ('UNKNOWN','BLOCKED','FAILED','RETIREMENT_UNKNOWN','RETIREMENT_FAILED'))
     if unhealthy:
         if memory:decision['monitoring_unhealthy']=unhealthy
         else:decision = {'action': 'HOLD', 'reason': 'Unhealthy dependencies', 'endpoints': unhealthy}

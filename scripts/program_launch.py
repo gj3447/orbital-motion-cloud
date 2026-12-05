@@ -33,6 +33,7 @@ from contextlib import contextmanager
 
 from .placement import atomic, canonical, load, require
 from .execution_observation import observe
+from . import launch_pool
 
 ROOT = Path(__file__).resolve().parents[1]
 DEFAULT = ROOT / '.local/launch/catalog.json'
@@ -221,6 +222,8 @@ def validate(c):
     require(c['source_refs'] and all(isinstance(x, str) and x for x in c['source_refs']), 'Source references required')
     require(0 < len(c['nodes']) <= 64 and len(c['programs']) <= 256, 'Catalog size')
     uids = set()
+    pools = {}
+    pool_directories = {}
     for name, n in c['nodes'].items():
         token(name)
         require(isinstance(n['uid'], str) and n['uid'].startswith(('host:', 'ailab:host:')) and n['uid'] not in uids, 'Host UID collision')
@@ -228,6 +231,13 @@ def validate(c):
         require(n['authority'] in {'Dimension Walker', 'METAHUMO'}, 'Node authority')
         require(n['adapter'] in {'scratch', 'ailab-batch', 'windows-job', 'cluster-job', 'systemd-edge', 'connect-only'}, 'Unknown owner adapter')
         require(isinstance(n['source_ref'], str) and n['source_ref'], 'Node source required')
+        if 'physical_pool' in n:
+            pool = n['physical_pool']
+            launch_pool.check_binding(pool)
+            uid = pool['pool_uuid']
+            require(pools.setdefault(uid, pool) == pool and
+                    pool_directories.setdefault(pool['ledger_directory'], uid) == uid,
+                    'Physical pool aliases must use the same capacity contract')
         if n['adapter'] == 'scratch':
             require(n['authority'] == 'Dimension Walker' and not n.get('ssh'), 'Scratch is the local DW owner')
             absolute(n['runner'])
@@ -470,6 +480,23 @@ def prepare_invocation(c, argv, cwd, *, memory=GIB, timeout=120, disk=64*1024**2
     return derived, name
 
 
+def workspace_headroom(n, path, growth, reader):
+    """Read the filesystem that actually receives this POSIX workload."""
+    raw = reader(n, ['df', '-Pk', path])
+    lines = raw.splitlines()
+    require(len(lines) == 2, 'Workspace filesystem observation unavailable')
+    match = re.search(rb'\s(\d+)\s+(\d+)\s+(-?\d+)\s+\d+%\s+', lines[1])
+    require(match is not None, 'Invalid workspace filesystem observation')
+    size, _, available = (int(x)*1024 for x in match.groups())
+    require(size > 0 and available <= size, 'Invalid workspace capacity')
+    reserve = n.get('disk_reserve_bytes', (size+19)//20)
+    require(type(reserve) is int and reserve >= 0, 'Invalid workspace disk reserve')
+    view = {'available_bytes':max(0, available), 'reserve_bytes':reserve, 'requested_bytes':growth}
+    if available-growth < reserve:
+        raise AdmissionBlocked('WORKSPACE_DISK_HEADROOM', {'workspace_disk':view})
+    return view
+
+
 def observation(n, *, include_admission_diagnostic=False):
     started = time.time()
     if n['adapter'] == 'cluster-job':
@@ -588,7 +615,10 @@ def observation(n, *, include_admission_diagnostic=False):
     require(raw['level'] == 'ok', 'Owner under memory pressure')
     require(raw['host']['memory']['some'] <= 20, 'Owner memory PSI too high')
     require(type(raw['batch']['high']) is int and type(raw['batch']['current']) is int, 'Owner batch budget unobserved')
-    return {'at': started, 'ttl': 30, 'available_bytes': raw['host']['available'],
+    disk = {}
+    if 'launch_disk_bytes' in n:
+        disk['workspace_disk'] = workspace_headroom(n, n['launch_cwd'], n['launch_disk_bytes'], query)
+    return {**disk, 'at': started, 'ttl': 30, 'available_bytes': raw['host']['available'],
             'owner_room_bytes': max(0, raw['batch']['high'] - raw['batch']['current']),
             'owner_state': 'AILAB_BATCH_SOFT_THROTTLE', 'reservation': False,
             'daemon_at': raw['daemonAt'], 'profile': raw['profile']}
@@ -632,6 +662,11 @@ def scratch_admission_preview(catalog, *, label, ram_bytes, disk_bytes, cwd):
         diagnostic = value.pop('admission_diagnostic', None)
         require(isinstance(diagnostic, dict) and diagnostic.get('project') == project,
                 'Scratch preview project differs')
+        if 'physical_pool' in node:
+            pool = launch_pool.preview(node['physical_pool'], disk_bytes)
+            diagnostic['physical_pool'] = pool
+            if pool['reason']:
+                raise AdmissionBlocked(pool['reason'], diagnostic)
         return {'schema': 'omc-scratch-admission-preview/1', 'status': 'READY',
                 'diagnostic': diagnostic}
     except AdmissionBlocked as error:
@@ -652,6 +687,9 @@ def eligibility(n, p, o, memory, now):
     require(type(reserve) is int and 0<=reserve<(1<<63),'Invalid owner reserve')
     digest(o)
     if not 0 <= now - o['at'] <= o['ttl']: return 'STALE_OBSERVATION'
+    owner_pool = o.get('physical_pool_uuid')
+    if owner_pool is not None and owner_pool != n.get('physical_pool',{}).get('pool_uuid'):
+        return 'PHYSICAL_POOL_BINDING_REQUIRED'
     if memory > n['max_job_bytes']: return 'OWNER_JOB_CAP'
     if memory + max(n['reserve_bytes'], o.get('owner_reserve_bytes', 0)) > o['available_bytes']: return 'MEMORY_RESERVE'
     if memory > o['owner_room_bytes']: return 'OWNER_BATCH_HEADROOM'
@@ -662,6 +700,26 @@ def eligibility(n, p, o, memory, now):
         effective=min(p['max_disk_bytes'],o['owner_max_disk_bytes'])
         if effective<16*1024**2 or effective>o['owner_disk_room_bytes']:return 'OWNER_DISK_HEADROOM'
     return None
+
+
+def pool_growth(node, program, profile, observed):
+    """Charge the native writer's bound, including fixed-cap and legacy owners."""
+    requested = program['max_disk_bytes']
+    if node['adapter'] == 'windows-job':
+        from .windows_job import WORKSPACE_GROWTH_BYTES
+        return WORKSPACE_GROWTH_BYTES
+    if node['adapter'] == 'scratch':
+        return requested - scratch_tmpfs_bytes(profile)
+    if node['adapter'] == 'cluster-job':
+        if node.get('disk_request_version') == 1:
+            return min(requested, node['max_run_bytes'])
+        maximum = observed.get('owner_default_disk_bytes')
+        require(type(maximum) is int and 0 < maximum < (1 << 63),
+                'Native disk bound required for shared pool admission')
+        return maximum
+    if node['adapter'] == 'systemd-edge':
+        return max(4*1024**2, requested)  # Bounded input, output and native metadata.
+    return requested
 
 
 def candidate_rank(c, row, prefer='auto'):
@@ -719,12 +777,18 @@ def plan(c, name, memory=None, on=None, prefer='auto', probe=observation, pinner
         if n['adapter'] == 'cluster-job' and 'max_disk_bytes' in p:
             n['launch_disk_bytes'] = p['max_disk_bytes']
         if n['adapter'] == 'windows-job': n['requested_task']=profile['argv'][3]
+        if n['adapter'] in ('ailab-batch','systemd-edge'):
+            n.update(launch_cwd=profile['cwd'], launch_disk_bytes=p['max_disk_bytes'])
         row = {'node': host, 'host_uid': n['uid'], 'eligible': False}
         if memory > n['max_job_bytes']:
             row['reason']='OWNER_JOB_CAP';rows.append(row);continue
         try:
             o = copy.deepcopy(probe(n))
             reason = eligibility(n, p, o, memory, time.time())
+            if 'physical_pool' in n:
+                pool = launch_pool.preview(n['physical_pool'], pool_growth(n, p, profile, o))
+                o['physical_pool'] = pool
+                reason = reason or pool['reason']
             row['observation'] = o
             if reason: row['reason'] = reason
             else:
@@ -838,6 +902,7 @@ def stop_group(proc, sig):
 
 def state_capacity(root, additional):
     """Bound this launcher's retained results without pruning another run."""
+    require(shutil.disk_usage(root).free >= additional, 'Coordinator disk cannot retain requested output')
     total = 0; count = 0
     for child in root.iterdir():
         require(not child.is_symlink(),'Unexpected run directory symlink in launch state')
@@ -1367,6 +1432,23 @@ def verified_total_timing(lifecycle, observed_at, route_binding_sha256, expected
             'scope': 'SEQUENTIAL_INPUT_SNAPSHOT_OWNER_DISPATCH_LOCAL_COLLECTION_STDOUT_VERIFICATION'}
 
 
+def settle_pool_claim(record, value):
+    if not value.get('physical_pool_claim') or value['status'] not in {'SUCCEEDED','FAILED','CANCELLED','WAITING'}:
+        return
+    # Recover the exact owner binding even if the current catalog has rotated.
+    try:
+        catalog, _ = load_catalog_snapshot(snapshot_state_for_runs(record.parent.parent),
+                                           value['request']['catalog_sha256'])
+        launch_pool.finish(catalog['nodes'][value['node']]['physical_pool'], value)
+    except (OSError, KeyError, ValueError, TypeError) as error:
+        # Keep the durable owner result readable. Replaying the same ID retries
+        # settlement without a second dispatch or an unverified budget release.
+        value['pool_settlement_pending'] = str(error)[:200]
+        return False
+    value.pop('pool_settlement_pending', None)
+    return True
+
+
 def save_reconciled(record, value):
     """Keep an output contract in force when an owner replays its native result."""
     expected = value['request'].get('expected_stdout_sha256')
@@ -1381,6 +1463,7 @@ def save_reconciled(record, value):
                          else 'RESULT_COLLECTION_UNCONFIRMED')
             value.pop('verified_timing', None)
     atomic(record, value)
+    settle_pool_claim(record, value)
 
 
 def timing_ids(ids, on, prefer):
@@ -1566,6 +1649,8 @@ def run(c, name, root, key, input_path=None, memory=None, on=None, prefer='auto'
         permit_raw = permit = None
         if record.exists():
             old = load(record); require(same_intent(old['request'],request), 'Run ID already binds a different request')
+            if settle_pool_claim(record, old) is False:
+                return {**old, 'replayed': True}
             if old['status'] != 'WAITING':
                 if not recover_preworker:
                     return {**old, 'replayed': True}
@@ -1626,8 +1711,6 @@ def run(c, name, root, key, input_path=None, memory=None, on=None, prefer='auto'
                 return {**old, 'recovery_preview': decision, 'recovery_permit_sha256': recovery['permit_sha256']}
             atomic(record, value); return value
         host = decision['selected']; n = c['nodes'][host]; profile = p['profiles'][host]
-        if recovery is not None:
-            recovery = preworker_recovery(old, directory, request, plan_ticket, permit_raw, permit, commit=True)
         # Input is snapshotted before intent. Retrying an ambiguous start never launches again.
         stdin = directory / 'input'
         if input_path and recovery is None:
@@ -1669,7 +1752,33 @@ def run(c, name, root, key, input_path=None, memory=None, on=None, prefer='auto'
             _,binding=adapter.prepare_request(n,p,profile,key,decision['memory_bytes'],data,directory,**scope_arg)
             value['native_request_binding']=binding
         output_directory = directory / 'preworker-recovery' / 'attempt-1' if recovery is not None else directory
-        atomic(record, value)
+        def publish_intent(claim=None):
+            if claim is not None:
+                value['physical_pool_claim'] = claim
+            if recovery is not None:
+                preworker_recovery(old, directory, request, plan_ticket, permit_raw, permit, commit=True)
+            atomic(record, value)
+
+        if 'physical_pool' in n:
+            try:
+                selected = next(row for row in decision['candidates'] if row['node'] == host)
+                growth = pool_growth(n, p, profile, selected['observation'])
+                check = launch_pool.admit(n['physical_pool'], growth, publish_intent)
+                refusal = check['reason']
+            except (OSError, ValueError, TypeError, KeyError) as error:
+                if 'physical_pool_claim' in value:
+                    raise  # Intent publication began. Preserve it for reconciliation.
+                refusal = 'POOL_ADMISSION_UNAVAILABLE: ' + str(error)[:200]
+            if refusal:
+                if recovery is not None:
+                    return {**old, 'recovery_refusal':refusal}
+                # No owner submission. A later placement can use another route.
+                value.update(status='WAITING', reason=refusal, execution_started=False)
+                value['prestart_refusals'] = (refusals+[{'node':host,'reason':refusal,'at':time.time()}])[-16:]
+                atomic(record, value)
+                return value
+        else:
+            publish_intent()
         try:
             sent_at = time.time()
             started = time.monotonic()
@@ -1749,6 +1858,7 @@ def run(c, name, root, key, input_path=None, memory=None, on=None, prefer='auto'
         collection = value['lifecycle']['phases']['result_collection']
         value.update({item['name'] + '_sha256': item['sha256'] for item in collection.get('artifacts', [])})
         atomic(record, value)
+        settle_pool_claim(record, value)
         return value
 
 
@@ -1781,9 +1891,17 @@ def main(argv=None):
     ap = argparse.ArgumentParser(description=__doc__)
     ap.add_argument('--catalog', type=Path, default=DEFAULT)
     sub = ap.add_subparsers(dest='action', required=True)
-    for name in ('list', 'graph', 'check'):
+    for name in ('list', 'graph', 'check', 'pool-status'):
         cmd = sub.add_parser(name)
         if name == 'graph': cmd.add_argument('--run', help='Inspect the exact private binding of a direct invocation')
+    register_pool = sub.add_parser('pool-register', help='Bind installed writers on one physical pool to the same capacity ledger')
+    register_pool.add_argument('--node', action='append', required=True)
+    register_pool.add_argument('--pool-uuid', required=True)
+    register_pool.add_argument('--observation', required=True)
+    register_pool.add_argument('--ledger-directory', required=True)
+    register_pool.add_argument('--data-ceiling-percent', type=float, required=True)
+    register_pool.add_argument('--metadata-ceiling-percent', type=float, required=True)
+    register_pool.add_argument('--max-age-seconds', type=int, default=120)
     reg = sub.add_parser('register', help='Register an installed program profile; no program or source copying')
     reg.add_argument('name'); reg.add_argument('--node', required=True); reg.add_argument('--cwd', required=True)
     reg.add_argument('--memory', type=size, default=GIB); reg.add_argument('--timeout', type=int, default=120)
@@ -1920,6 +2038,24 @@ def main(argv=None):
         elif a.action == 'graph':
             path = state/token(a.run)/'invocation.json' if a.run else a.catalog
             value = graph(validate(load(path)), path)
+        elif a.action == 'pool-register':
+            pool = {key:getattr(a,key) for key in ('pool_uuid','observation','ledger_directory','data_ceiling_percent',
+                                                   'metadata_ceiling_percent','max_age_seconds')}
+            with a.catalog.with_suffix('.lock').open('a') as lock:
+                fcntl.flock(lock, fcntl.LOCK_EX)
+                updated = validate(load(a.catalog))
+                for name in a.node:
+                    require(name in updated['nodes'] and updated['nodes'][name]['adapter'] != 'connect-only',
+                            'Registered execution owner required')
+                    n = updated['nodes'][name]
+                    require(n.get('physical_pool',pool) == pool, 'Existing physical pool registration differs')
+                    n['physical_pool'] = pool
+                validate(updated)
+                launch_pool.initialize(pool)
+                launch_pool.preview(pool, 1)  # Accept a full pool, never a stale or foreign sample.
+                atomic(a.catalog, updated)
+            value = {'status':'REGISTERED','pool_uuid':pool['pool_uuid'],'nodes':a.node}
+        elif a.action == 'pool-status': value = launch_pool.status(c)
         elif a.action == 'check': value = {'status': 'VALID', 'programs': len(c['programs']), 'nodes': len(c['nodes']), 'catalog_sha256': digest(c)}
         elif a.action == 'catalog-snapshot':
             snapshot = capture_catalog_snapshot(state.parent, c)
