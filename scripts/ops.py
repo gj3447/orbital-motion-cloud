@@ -54,9 +54,9 @@ def digest(value):
 
 def write(path, value):
     path = Path(path); path.parent.mkdir(parents=True, exist_ok=True)
-    temp = path.with_name(path.name+'.pending')
-    temp.write_text(json.dumps(value, ensure_ascii=False, indent=2, allow_nan=False)+'\n')
-    temp.replace(path)
+    from .memory_tier import atomic
+    raw = (json.dumps(value, ensure_ascii=False, indent=2, allow_nan=False)+'\n').encode()
+    atomic(path, raw)
 
 
 @contextlib.contextmanager
@@ -261,6 +261,7 @@ def loop_step(value, state, routing_state, *, apply=False, deadline=None):
     require(isinstance(value.get('health',{}),dict) and len(value.get('health',{}))<=24,'Health endpoint bound')
     decision = {'action': 'OBSERVE_ONLY', 'reason': 'No eligible enabled model replicas registered'}
     memory = None
+    memory_unavailable = False
     browser_enabled=value.get('browser_memory',{}).get('enabled') is True
     browser=None
     work_enabled=value.get('memory_work',{}).get('enabled') is True
@@ -279,6 +280,9 @@ def loop_step(value, state, routing_state, *, apply=False, deadline=None):
         from .ops_memory_loop import step
         memory_path=value['memory_loop'].get('state_path') or Path(routing_state).with_suffix('.memory.json')
         memory=step(value,memory_path,apply=apply,deadline=deadline)
+        memory_unavailable = memory['status'] == 'UNAVAILABLE'
+        if memory_unavailable:
+            apply = False
         decision={'action':'MEMORY_'+memory['decision']['action'],'reason':memory['decision'].get('reason')}
     if browser_enabled:
         from .ops_browser_memory import step as browser_step
@@ -308,11 +312,11 @@ def loop_step(value, state, routing_state, *, apply=False, deadline=None):
         supervision=ops_memory_observation.observe(value,state.get('memory_supervision'),identity=candidate)
     unhealthy = [name for name, row in snapshot['endpoints'].items() if row['status'] != 'HEALTHY']
     failed=(memory['status'].startswith('STOPPED') if memory else bool(unhealthy))
-    degraded=failed or bool(unhealthy) or (browser and browser['status'] in ('BLOCKED','DEGRADED','HOLD')) or (work and work['status'] in ('UNKNOWN','BLOCKED','FAILED')) or (kv_work and kv_work['status'] in ('UNKNOWN','BLOCKED','FAILED','RETIREMENT_UNKNOWN','RETIREMENT_FAILED'))
+    degraded=memory_unavailable or failed or bool(unhealthy) or (browser and browser['status'] in ('BLOCKED','DEGRADED','HOLD')) or (work and work['status'] in ('UNKNOWN','BLOCKED','FAILED')) or (kv_work and kv_work['status'] in ('UNKNOWN','BLOCKED','FAILED','RETIREMENT_UNKNOWN','RETIREMENT_FAILED'))
     if unhealthy:
         if memory:decision['monitoring_unhealthy']=unhealthy
         else:decision = {'action': 'HOLD', 'reason': 'Unhealthy dependencies', 'endpoints': unhealthy}
-    elif not failed and value.get('routing', {}).get('servers'):
+    elif not memory_unavailable and not failed and value.get('routing', {}).get('servers'):
         try:
             plan = route_plan(value)
             decision = {'action': 'PLAN', 'plan': plan}

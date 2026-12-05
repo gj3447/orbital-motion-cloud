@@ -4,6 +4,7 @@ Only existing registered targets or explicitly selected native managed jobs are
 eligible. Observed decreases are not causal proof. Never changes memory limits,
 swap policy, native admission thresholds, or another project's reservations.
 """
+from contextlib import contextmanager
 import fcntl
 import json
 import math
@@ -26,6 +27,17 @@ def require(ok,message):
     if not ok:raise ValueError(message)
 
 
+def validate_record(state):
+    require(isinstance(state, dict) and state.get('schema') == 'omc-memory-feedback/1',
+            'Unknown memory feedback state')
+    status = state.get('status')
+    require(isinstance(status, str) and status in TERMINAL | {'READY', 'OBSERVED', 'APPLYING'},
+            'Unknown memory feedback status')
+    for key in ('actions', 'requested_bytes'):
+        require(type(state.get(key)) is int and state[key] >= 0, 'Invalid feedback counter: ' + key)
+    return status
+
+
 def inspect_state(config, *, at=None):
     """Read the registered feedback record without starting or resetting a loop."""
     from . import ops
@@ -46,13 +58,7 @@ def inspect_state(config, *, at=None):
         require(isinstance(path, str), 'Feedback state path must be a string')
         result['state_path'] = path
         state = ops.read(path)
-        require(isinstance(state, dict) and state.get('schema') == 'omc-memory-feedback/1',
-                'Unknown memory feedback state')
-        status = state.get('status')
-        require(isinstance(status, str) and status in TERMINAL | {'READY', 'OBSERVED', 'APPLYING'},
-                'Unknown memory feedback status')
-        for key in ('actions', 'requested_bytes'):
-            require(type(state.get(key)) is int and state[key] >= 0, 'Invalid feedback counter: ' + key)
+        status = validate_record(state)
         policy_sha = ops.digest({'policy': policy, 'targets': config.get('memory_targets', {})})
         result.update(record_status=status, actions=state['actions'], requested_bytes=state['requested_bytes'],
                       decision=state.get('decision'), pending_intent=bool(state.get('intent')) or status == 'APPLYING',
@@ -335,6 +341,21 @@ def review_completed_target(config,state_path,expected_sha256,*,apply=False,
                 'actions':state['actions'],'requested_bytes':state['requested_bytes'],'state_changed':apply}
 
 
+@contextmanager
+def feedback_lock(path):
+    # Its presence distinguishes a new session from a missing prior ledger.
+    lock_path = path.with_suffix('.lock')
+    try:
+        mutex = lock_path.open('x')
+        first_use = True
+    except FileExistsError:
+        mutex = lock_path.open('a')
+        first_use = False
+    with mutex:
+        fcntl.flock(mutex, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        yield first_use
+
+
 def step(config,state_path,*,apply=False,guard_reader=native_guard,observer=observe_target,actuator=None,at=None,deadline=None):
     from . import ops
     policy=config.get('memory_loop',{})
@@ -342,10 +363,20 @@ def step(config,state_path,*,apply=False,guard_reader=native_guard,observer=obse
     validate(policy);fixed_time=at;at=time.time() if at is None else at
     require(type(at) in (int,float) and math.isfinite(at),'Finite observation time required')
     path=Path(state_path);path.parent.mkdir(parents=True,exist_ok=True)
-    with ops.memory_coordinator(apply),path.with_suffix('.lock').open('a') as mutex:
-        fcntl.flock(mutex,fcntl.LOCK_EX|fcntl.LOCK_NB)
-        state=ops.read(path) if path.exists() else {'schema':'omc-memory-feedback/1','status':'READY','actions':0,'requested_bytes':0,'no_progress':0,'history':[],'session_id':uuid.uuid4().hex}
-        require(state.get('schema')=='omc-memory-feedback/1','Unknown memory feedback state')
+    with ops.memory_coordinator(apply), feedback_lock(path) as first_use:
+        try:
+            if first_use and not path.exists():
+                state = {'schema':'omc-memory-feedback/1','status':'READY','actions':0,'requested_bytes':0,
+                         'no_progress':0,'history':[],'session_id':uuid.uuid4().hex}
+            else:
+                state = ops.read(path)
+                status = validate_record(state)
+                if status in TERMINAL:
+                    require(isinstance(state.get('decision'), dict) and
+                            isinstance(state['decision'].get('action'), str), 'Missing terminal memory decision')
+        except (OSError, ValueError, TypeError) as error:
+            return {'status':'UNAVAILABLE','decision':{'action':'HOLD','reason':'MEMORY_FEEDBACK_STATE_UNAVAILABLE'},
+                    'detail':str(error)[:240]}
         policy_sha=ops.digest({'policy':policy,'targets':config.get('memory_targets',{})})
         if state.get('status')=='APPLYING':state.update(status='STOPPED_UNCERTAIN',decision={'action':'HOLD','reason':'Prior reclaim result unknown; reconcile before another request'})
         if state.get('config_digest',policy_sha)!=policy_sha:state.update(status='STOPPED_POLICY_CHANGE',decision={'action':'HOLD','reason':'Memory policy changed; start a reviewed new state'})

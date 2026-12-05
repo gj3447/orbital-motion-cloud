@@ -93,6 +93,27 @@ class MemoryFeedbackTests(unittest.TestCase):
         with patch.object(ops,'inspect',return_value=snapshot),patch('scripts.ops_memory_loop.step',return_value={'status':'OBSERVED','decision':{'action':'HOLD','reason':'ADMISSION_MEMORY_HEALTHY'}}):
             result=ops.loop_step(self.cfg,{},self.root/'routing.json',apply=True)
         self.assertEqual(result['decision']['action'],'MEMORY_HOLD')
+    def test_corrupt_feedback_remains_held_while_inspection_continues(self):
+        self.policy['state_path'] = str(self.state)
+        self.state.write_bytes(bytes(19803))
+        snapshot = {'observed_at_epoch':1000, 'endpoints':{}}
+        state = {}
+        with patch.object(ops, 'inspect', return_value=snapshot) as inspect, patch.object(ops, 'reclaim') as reclaim:
+            for _ in range(4):
+                state = ops.loop_step(self.cfg, state, self.root/'routing.json', apply=True)
+                self.assertEqual(state['status'], 'DEGRADED')
+                self.assertEqual(state['memory_feedback']['status'], 'UNAVAILABLE')
+            self.assertEqual(inspect.call_count, 4)
+            reclaim.assert_not_called()
+        self.assertEqual(self.state.read_bytes(), bytes(19803))
+
+    def test_vanished_feedback_does_not_reset_an_existing_session(self):
+        self.run_step()
+        self.state.unlink()
+        self.assertEqual(self.run_step(at=1040)['status'], 'UNAVAILABLE')
+        self.assertFalse(self.state.exists())
+        self.assertEqual(len(self.calls), 1)
+
     def test_invalid_nan_policy_rejected(self):
         self.policy['max_memory_psi_percent']=float('nan')
         with self.assertRaises(ValueError):m.validate(self.policy)
