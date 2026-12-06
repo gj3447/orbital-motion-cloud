@@ -1,0 +1,11 @@
+[Unit]
+Description=Observe pressure and return unused registered CT root blocks
+
+[Timer]
+OnBootSec=15min
+OnUnitActiveSec=6h
+AccuracySec=1min
+Unit=omc-pool-root-discard.service
+
+[Install]
+WantedBy=timers.target

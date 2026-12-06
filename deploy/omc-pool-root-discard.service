@@ -1,0 +1,13 @@
+[Unit]
+Description=OMC physical pool pressure check and registered CT root discard
+After=pve-cluster.service
+
+[Service]
+Type=oneshot
+ExecStart=/usr/bin/python3 -B /usr/local/lib/omc/pool-root-discard.py --policy /etc/omc/pool-root-discard.json
+UMask=0077
+Nice=10
+IOSchedulingClass=idle
+MemoryMax=192M
+TasksMax=48
+TimeoutStartSec=5min
