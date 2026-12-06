@@ -108,6 +108,12 @@ def main():
             lines.append(f'    if [ -z "${{{k}-}}" ] || [ "${{{k}-}}" = {old} ]; then export {k}={new}; fi')
         lines+=['fi','return 0','']
         atomic(script,'\n'.join(lines).encode(),0o600)
+        bash_env=home/'.config/omc/agent-bash-env.sh'
+        binding=b'# OMC managed guarded Bash startup\n'+('. '+shlex.quote(str(script))+' || exit 75\n').encode()
+        require(not bash_env.is_symlink() and (not bash_env.exists() or bash_env.read_bytes()==binding),
+                'Existing Bash environment hook belongs to another owner')
+        atomic(bash_env,binding,0o600)
+        result['nonlogin_bash_env']=str(bash_env)
         entry=f'. {shlex.quote(str(script))} || exit 75 # OMC agent temp\n'.encode()
         # Bash can skip .profile when a higher-priority login file exists.
         login=next((home/n for n in ('.bash_profile','.bash_login','.profile') if (home/n).exists()),home/'.profile')
