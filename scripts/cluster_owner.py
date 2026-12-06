@@ -112,6 +112,24 @@ def verify(n, value):
     require(value.get('host_uid')==n['uid'],'Cluster host identity')
 
 
+def query_failure(result):
+    from .program_launch import AdmissionBlocked
+    # Only the enrolled runner's fixed refusal vocabulary may cross this boundary on stdout.
+    if 0 < len(result.stdout) <= 4096:
+        try:
+            reply = json.loads(result.stdout)
+        except (ValueError, RecursionError):
+            reply = None
+        if (isinstance(reply, dict) and reply.get('status') == 'REJECTED' and
+                reply.get('reason') == 'Interpreter changed'):
+            return AdmissionBlocked('Cluster query failed: Interpreter changed', {
+                'resource': 'EXECUTOR_IDENTITY', 'code': 'INTERPRETER_CHANGED',
+                'next_action': 'VERIFY_PACKAGE_AND_REENROLL_OWNER', 'observation_verified': False,
+            })
+    detail = result.stderr[-300:].decode(errors='replace').strip()
+    return ValueError('Cluster query failed: ' + (detail or 'exit ' + str(result.returncode)))
+
+
 def query(n, action='status', key=None, *, timeout=None, archive_sha256=None, guard=None, approval=None):
     from .program_launch import require
     args=['--key',key] if key else []
@@ -133,7 +151,9 @@ def query(n, action='status', key=None, *, timeout=None, archive_sha256=None, gu
         args=['--sha256',archive_sha256]
     r=subprocess.run(command(n,action,*args),input=b'',capture_output=True,
                      timeout=timeout or (180 if action in {'maintain','compact'} else 30))
-    require(r.returncode==0 and len(r.stdout)<=20*1024**2,'Cluster query failed: '+r.stderr.decode(errors='replace')[-300:])
+    if r.returncode:
+        raise query_failure(r)
+    require(len(r.stdout) <= 20*1024**2, 'Cluster query response exceeds limit')
     value=json.loads(r.stdout);verify(n,value.get('current_owner',value));return value
 
 
@@ -358,6 +378,7 @@ def observation(n):
                 value['rollout_guard_version'] == 1 and isinstance(rollout_scope, str) and
                 re.fullmatch('[0-9a-f]{64}', rollout_scope), 'Invalid guarded rollout scope')
     return {**disk,'physical_pool_uuid':value.get('physical_pool_uuid'),'at':value['observed_at_epoch'],'ttl':30,'available_bytes':value['available_bytes'],
+            'bounded_tmp_sha256':value.get('bounded_tmp_sha256'),
             'writer_mount_verified': (type(value.get('writer_mount_binding_version')) is int and
                 value['writer_mount_binding_version'] == 1 and (value.get('storage_binding') or {}).get('state') == 'VERIFIED'),
             'owner_reserve_bytes':value['limits']['reserve_bytes'],'owner_room_bytes':value['room_bytes'],
@@ -393,6 +414,11 @@ def prepare_request(n,p,profile,key,memory,data,directory, *, rollout_scope_sha2
              'policy_sha256':n['policy_sha256'],'runner_sha256':n['runner_sha256']}
     if n.get('disk_request_version')==1:
         request['disk_bytes']=min(p['max_disk_bytes'],n['max_run_bytes'])
+    if p.get('write_policy') == 'BOUNDED_TEMPORARY' or profile.get('require_write_budget'):
+        from . import bounded_tmp
+        require('disk_bytes' in request and task != 'feedback-browser', 'Native bounded temporary output contract required')
+        request['write_budget'] = {**bounded_tmp.limits(request['disk_bytes'],memory,p.get('max_write_inodes')),
+                                   'helper_sha256':bounded_tmp.fingerprint()}
     if rollout_scope_sha256 is not None:
         request['rollout_scope_sha256'] = rollout_scope_sha256
     binding=owner_receipt.bind(n,request,request['input_sha256'],'cluster-job')

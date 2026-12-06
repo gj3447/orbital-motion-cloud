@@ -1,0 +1,12 @@
+[Unit]
+Description=Verify and tier one closed HSWM scratch tree under CT307 pool pressure
+ConditionPathIsMountPoint=/srv/omc-cold
+
+[Service]
+Type=oneshot
+ExecStart=/usr/bin/python3 -B %h/.local/state/omc/resource-source/deploy/relocate_cold_tree.py --cycle --apply
+CPUQuota=90%
+MemoryMax=512M
+Nice=12
+IOSchedulingClass=idle
+TimeoutStartSec=90min

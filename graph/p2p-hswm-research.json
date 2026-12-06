@@ -123,8 +123,12 @@
         },
         {
           "path": "scripts/p2p_transfer.py",
-          "sha256": "45993bf80cbbc12b89a54b0ef7dbb16b4c11e2403421a1df7cee52d3a07e8881",
-          "bytes": 9389
+          "sha256": "e3b4fc7d3faed9b45903d139c6b06879d242b739374e32a9eb6e74734f6225a6",
+          "bytes": 9632,
+          "previousPin": {
+            "sha256": "45993bf80cbbc12b89a54b0ef7dbb16b4c11e2403421a1df7cee52d3a07e8881",
+            "bytes": 9389
+          }
         },
         {
           "path": "scripts/continuous_tool_graph.mjs",
@@ -157,7 +161,7 @@
         }
       ],
       "bindingScope": "CURRENT_IMPLEMENTATION; HISTORICAL_EXECUTION_NOT_REPRODUCED",
-      "bindingUpdatedAt": "2026-10-27T15:05:59.322Z"
+      "bindingUpdatedAt": "2026-12-06T12:30:32Z"
     },
     {
       "uid": "omcr:p2ph:s:observation",
@@ -970,5 +974,5 @@
       ]
     }
   ],
-  "updatedAt": "2026-10-27T15:05:59.322Z"
+  "updatedAt": "2026-12-06T12:30:32Z"
 }

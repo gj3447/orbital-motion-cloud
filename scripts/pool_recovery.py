@@ -11,6 +11,7 @@ import uuid
 from decimal import Decimal
 
 from . import cluster_owner, launch_pool
+from .resource_judgment import verdict
 from .placement import atomic, require
 
 PINS = ('host_uid', 'policy_sha256', 'runner_sha256', 'python_sha256')
@@ -65,10 +66,12 @@ def decision(old, view, target, policy, pin):
     if old and old['phase'] != 'TARGET_REACHED':
         if old['policy'] != pin:
             return 'OWNER_REVIEW'
-        if view['used_bytes_estimate'] <= target:
-            return 'TARGET_REACHED'
-        if old['size_bytes'] != view['capacity_bytes']:
-            return 'CAPACITY_CHANGED'
+        progress = verdict('recovery', {
+            'above_target': view['used_bytes_estimate'] > target,
+            'same_capacity': old['size_bytes'] == view['capacity_bytes'],
+        })
+        if progress != 'CHECK_PROGRESS':
+            return progress
         if old['phase'] == 'AWAITING_SAMPLE' and view['used_bytes_estimate'] >= old['before_bytes']:
             return 'NO_PROGRESS'
         if (old['phase']=='NO_CANDIDATE' and old['rounds'] < policy['max_rounds'] and

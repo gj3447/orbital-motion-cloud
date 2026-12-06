@@ -1,0 +1,86 @@
+import copy
+import json
+from pathlib import Path
+import tempfile
+import unittest
+from unittest.mock import patch
+
+from deploy import archive_eval_cache, relocate_cold_tree, renew_eval_python
+from scripts import acceptance_recovery as recovery, program_launch as launch
+
+
+class RecoveryTests(unittest.TestCase):
+    def test_only_profiles_using_registered_interpreter_rotate(self):
+        node={'python':'/usr/bin/python3','python_sha256':'a','policy_sha256':'old'}
+        catalog={'nodes':{renew_eval_python.NODE:node},'programs':{}}
+        for name,exe in [('ci','/usr/bin/python3'),('peer','other')]:
+            catalog['programs'][name]={'profiles':{renew_eval_python.NODE:{'argv':[exe],'executable_sha256':'a'}}}
+        previous=copy.deepcopy(catalog)
+        with patch.object(launch,'validate',side_effect=lambda value:value):
+            new=renew_eval_python.rebind(catalog,node,'b','new')
+            self.assertEqual(new['programs']['ci']['profiles'][renew_eval_python.NODE]['executable_sha256'],'b')
+            self.assertEqual(new['programs']['peer'],previous['programs']['peer'])
+            self.assertEqual(catalog,previous)
+            catalog['programs']['ci']['profiles'][renew_eval_python.NODE]['executable_sha256']='independent'
+            with self.assertRaisesRegex(ValueError,'independent'):
+                renew_eval_python.rebind(catalog,node,'b','new')
+
+    def test_prior_run_and_ticket_reject_repair_before_hitting_owner(self):
+        for existing,pinned in [(True,False),(False,True)]:
+            with self.assertRaisesRegex(ValueError,'fresh unticketed'):
+                recovery.prepare(launch.DEFAULT,name='hoh-ci-acceptance',on='inspect-eval-01',
+                                 input_path=Path('unused'),existing=existing,pinned=pinned)
+
+    def test_metadata_match_does_not_establish_verified_bytes(self):
+        import os
+        with tempfile.TemporaryDirectory() as folder:
+            root=Path(folder)
+            for name,raw in [('a',b'one'),('b',b'two')]:
+                tree=root/name
+                tree.mkdir()
+                entry=tree/'f'
+                entry.write_bytes(raw)
+                os.utime(entry,ns=(123456789,123456789))
+                os.utime(tree,ns=(123456789,123456789))
+            self.assertEqual(relocate_cold_tree.inventory(root/'a',content=False),
+                             relocate_cold_tree.inventory(root/'b',content=False))
+            self.assertNotEqual(relocate_cold_tree.inventory(root/'a',content=True),
+                                relocate_cold_tree.inventory(root/'b',content=True))
+            os.link(root/'a/f',root/'external')
+            with self.assertRaisesRegex(ValueError,'linked'):
+                relocate_cold_tree.inventory(root/'a',content=True)
+
+    def test_automatic_recovery_is_owned_and_never_replaces_a_ready_alternate(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root=Path(temp); catalog=root/'catalog.json'
+            with patch.object(launch,'DEFAULT',catalog):
+                self.assertFalse(recovery.enrolled(catalog,'hoh-ci-acceptance',None,False,False))
+                launch.atomic(root/'hoh-admission-recovery.json',recovery.ENROLLMENT)
+                self.assertTrue(recovery.enrolled(catalog,'hoh-ci-acceptance',None,False,False))
+                self.assertFalse(recovery.enrolled(catalog,'hoh-ci-acceptance',None,True,False))
+                self.assertFalse(recovery.enrolled(catalog,'hoh-ci-acceptance','other',False,False))
+        for result,expected in [
+            ({'selected':'other','candidates':[]},False),
+            ({'selected':'inspect-eval-01','candidates':[{'node':'inspect-eval-01','observation':{'retained_storage':{'status':'FITS'}}}]},False),
+            ({'selected':'inspect-eval-01','candidates':[{'node':'inspect-eval-01','observation':{'retained_storage':{'status':'NEEDS_OWNER_MEASUREMENT'}}}]},True),
+            ({'selected':None,'candidates':[{'node':'inspect-eval-01','reason':'MEMORY_RESERVE'}]},False),
+            ({'selected':None,'candidates':[{'node':'inspect-eval-01','owner_admission':{'code':'INTERPRETER_CHANGED'}}]},True)
+        ]:
+            with patch.object(launch,'plan',return_value=result):
+                self.assertEqual(recovery.candidate({},None,'auto',None),expected)
+
+    def test_cold_cycle_requires_observed_disk_pressure(self):
+        from scripts import launch_pool
+        catalog={'nodes':{'pve':{'observed_pool':{'pool_uuid':'bound'}}}}
+        with patch.object(launch,'load',return_value=catalog), patch.object(launch,'validate',return_value=catalog), \
+             patch.object(launch_pool,'status',return_value={'pools':{'bound':{'reason':None}}}), \
+             patch.object(relocate_cold_tree,'mount_binding') as mount:
+            self.assertEqual(relocate_cold_tree.cycle(None,True)['status'],'NO_DATA_PRESSURE')
+            mount.assert_not_called()
+
+    def test_remote_scripts_compile(self):
+        for source in [renew_eval_python.UPDATE,archive_eval_cache.REMOTE]:
+            compile(source,'registered_owner','exec')
+
+
+if __name__=='__main__':unittest.main()
