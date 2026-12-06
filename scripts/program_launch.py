@@ -35,12 +35,14 @@ from .placement import atomic, canonical, load, require
 from .execution_observation import observe
 from . import launch_pool
 
+from .resource_state import location as resource_state
+
 ROOT = Path(__file__).resolve().parents[1]
-DEFAULT = ROOT / '.local/launch/catalog.json'
+DEFAULT = resource_state(ROOT)/'launch/catalog.json'
 GIB = 1024**3
 SCRATCH_TMPFS_MAX_BYTES = 64 * 1024**2
 MAX_TIMING_RUNS = 32
-CHU_TIMING_AREA = ROOT / '.local' / 'chu-ci'
+CHU_TIMING_AREA = resource_state(ROOT) / 'chu-ci'
 DISPATCH_TIMING_SCHEMA = 'omc-launch-dispatch-timing/1'
 RUN_TICKET_SCHEMA = 'omc-launch-ticket/1'
 MAX_PLAN_BYTES = 1024**2
@@ -231,8 +233,13 @@ def validate(c):
         require(n['authority'] in {'Dimension Walker', 'METAHUMO'}, 'Node authority')
         require(n['adapter'] in {'scratch', 'ailab-batch', 'windows-job', 'cluster-job', 'systemd-edge', 'connect-only'}, 'Unknown owner adapter')
         require(isinstance(n['source_ref'], str) and n['source_ref'], 'Node source required')
-        if 'physical_pool' in n:
-            pool = n['physical_pool']
+        if 'observed_pool' in n:
+            require(n['adapter']=='connect-only' and 'physical_pool' not in n,'Observation cannot grant a writer route')
+        if 'archive_watch_policy' in n:
+            require('observed_pool' in n,'Archive watcher needs its observed physical pool')
+            absolute(n['archive_watch_policy'])
+        if 'physical_pool' in n or 'observed_pool' in n:
+            pool = n.get('physical_pool') or n['observed_pool']
             launch_pool.check_binding(pool)
             uid = pool['pool_uuid']
             require(pools.setdefault(uid, pool) == pool and
@@ -1926,10 +1933,11 @@ def main(argv=None):
     for name in ('list', 'graph', 'check', 'pool-status'):
         cmd = sub.add_parser(name)
         if name == 'graph': cmd.add_argument('--run', help='Inspect the exact private binding of a direct invocation')
-    register_pool = sub.add_parser('pool-register', help='Bind installed writers on one physical pool to the same capacity ledger')
+    register_pool = sub.add_parser('pool-register', aliases=['pool-observe'], help='Bind installed writers on one physical pool to the same capacity ledger')
     register_pool.add_argument('--node', action='append', required=True)
     register_pool.add_argument('--pool-uuid', required=True)
     register_pool.add_argument('--observation', required=True)
+    register_pool.add_argument('--archive-watch-policy', help='Existing HOH archive watcher for an observation-only pool')
     register_pool.add_argument('--ledger-directory', required=True)
     register_pool.add_argument('--data-ceiling-percent', type=float, required=True)
     register_pool.add_argument('--metadata-ceiling-percent', type=float, required=True)
@@ -2070,18 +2078,24 @@ def main(argv=None):
         elif a.action == 'graph':
             path = state/token(a.run)/'invocation.json' if a.run else a.catalog
             value = graph(validate(load(path)), path)
-        elif a.action == 'pool-register':
+        elif a.action in ('pool-register','pool-observe'):
+            observing = a.action == 'pool-observe'
+            field = 'observed_pool' if observing else 'physical_pool'
+            require(observing or not a.archive_watch_policy,'Archive observer requires pool-observe')
             pool = {key:getattr(a,key) for key in ('pool_uuid','observation','ledger_directory','data_ceiling_percent',
                                                    'metadata_ceiling_percent','max_age_seconds')}
             with a.catalog.with_suffix('.lock').open('a') as lock:
                 fcntl.flock(lock, fcntl.LOCK_EX)
                 updated = validate(load(a.catalog))
                 for name in a.node:
-                    require(name in updated['nodes'] and updated['nodes'][name]['adapter'] != 'connect-only',
-                            'Registered execution owner required')
+                    require(name in updated['nodes'] and (updated['nodes'][name]['adapter']=='connect-only') == observing,
+                            'Node role differs from pool registration')
                     n = updated['nodes'][name]
-                    require(n.get('physical_pool',pool) == pool, 'Existing physical pool registration differs')
-                    n['physical_pool'] = pool
+                    require(n.get(field,pool) == pool, 'Existing physical pool registration differs')
+                    n[field] = pool
+                    if a.archive_watch_policy:
+                        launch_pool.archive_observation(pool,a.archive_watch_policy)
+                        n['archive_watch_policy']=a.archive_watch_policy
                 validate(updated)
                 launch_pool.initialize(pool)
                 launch_pool.preview(pool, 1)  # Accept a full pool, never a stale or foreign sample.

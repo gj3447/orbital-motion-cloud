@@ -72,3 +72,11 @@ omc launch --catalog /srv/omc/catalog.json pool-status
 ```
 
 `NO_CANDIDATE`는 맡긴 범위에 회수 대상이 없다는 뜻이다. 남은 회차 예산이 있고 5분 뒤 신선한 물리 표본이 들어오면 네이티브 소유자의 성공 작업 목록이 달라졌는지 읽기 전용으로 확인한다. 이 목록 변화는 재검사를 시작할 근거이며 새 대상도 원본·결과를 다시 검증한다. `NO_PROGRESS`는 최신 물리 표본에서 감소를 확인하지 못한 상태다. 무진전·예산 소진에서는 반복 정리를 멈추고 풀 부족분을 계속 표시한다. 응답이 유실되면 원래 작업 ID의 소유자 결과만 조회한다. 메타데이터 압박은 별도 점검 대상이다. 입장 제한의 유일한 원인이 신규 요청의 예상 쓰기나 기존 예약이면 기존 파일을 정리하지 않는다.
+
+## 기존 에이전트 설치에 반영하기
+
+수정 중인 개발 체크아웃을 건드리지 않고 배포할 때는 같은 저장소의 CD 형제 위치에 배포 전용 linked worktree를 만든다. 원격 main에 게시된 깨끗한 판본에서 `python3 deploy/activate_resource_release.py`로 대상과 원장을 확인하고 `--apply`로 전환한다. 기존 카탈로그·워크플로 상태·조정 잠금의 위치를 Git 공통 디렉터리와 원래 상태 디렉터리 inode에 결속한다. 설치된 사용자 CLI의 run/launch/ops/nodes/rollout과 기존 감독기만 전환하고, 이전 launcher와 unit은 되돌림용으로 보관한다. 진행 중인 native work/KV 요청이 있으면 설치가 보류된다.
+
+실제 쓰기 경로가 에이전트 기본 임시 폴더라면 운영자가 물리 backing과 상한을 확인한 별도 POSIX 볼륨 및 사용자 전용 0700 디렉터리를 먼저 준비한다. `deploy/configure_agent_tmp.py install --help`의 mount·fsid·용량·기존 경로 인자로 등록한다. 등록기는 기존 Bash 시작 파일에 관리 행을 추가한다. `systemd` 하위 명령은 서비스의 다음 기동에 쓸 환경과 마운트 사전 검사를 출력한다. `--bridge-running-python`을 지정하면 기존 Orca/Codex 환경에 속한 새 사용자-site Python 프로세스에서도 해당 임시 경로를 검증하고 고정한다. 별도 managed TMPDIR은 보존한다. 사용자 site를 끈 Python, 명시적인 경로, 이미 열린 파일은 이 브리지의 적용 범위 밖이다. 이 방식은 기존 대화·PTY의 강제 종료를 요구하지 않는다.
+
+`omc launch pool-observe`는 connect-only 저장소 호스트의 실측을 등록하는 경로다. 새 writer 또는 회수 권한을 부여하지 않는다. 실행 노드를 등록할 때와 동일한 pool·관측·예비량 인자에 `--archive-watch-policy`를 지정하면 이미 보관 작업을 수행하는 HOH watcher의 동일 풀·최근 작업 ID/상태와 원본 할당 회수량을 `pool-status` 및 `ops inspect`에서 함께 조회한다. 원본 할당 회수와 동시 쓰기를 포함한 물리 풀 순감소를 따로 확인한다.

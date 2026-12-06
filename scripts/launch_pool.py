@@ -196,10 +196,29 @@ def stage_capacity(binding, size, stage_id):
             'pool_uuid':binding['pool_uuid'], 'bytes':size, 'id':key}})
 
 
+def archive_observation(binding, policy_path):
+    path = Path(policy_path)
+    require(path.resolve()==path and path.is_absolute(), 'Archive policy redirected')
+    policy = json.loads(read_regular(path, 65536))
+    require(policy['schema']=='hoh/storage-watch@1' and policy['pool_uuid']==binding['pool_uuid'] and
+            policy['pool_observation']==binding['observation'],'Archive observation is for a different pool')
+    state = json.loads(read_regular(path.with_name('watch-state.json'), 65536))
+    require(state['effective_pool_thresholds']['pool_uuid']==binding['pool_uuid'],'Archive state pool identity differs')
+    last = state.get('last_result') or {}
+    stamp = state.get('observed_at_epoch')
+    require(type(stamp) in (float,int) and 0 <= time.time()-stamp, 'Invalid archive observation time')
+    recent = time.time()-stamp <= 1800  # Two scheduled 15-minute observations.
+    return {'status':state['status'] if recent else 'STALE','reported_status':state['status'],
+            'observed_at':stamp,'operation':state.get('operation_id'),
+            'last_completed_id':last.get('id'),'last_phase':last.get('phase'),
+            'last_source_allocated_bytes_retired':last.get('source_allocated_bytes_retired'),
+            'dispatcher':'EXISTING_ARCHIVE_OWNER'}
+
+
 def status(catalog):
     pools = {}
     for name, node in catalog['nodes'].items():
-        binding = node.get('physical_pool')
+        binding = node.get('physical_pool') or node.get('observed_pool')
         if binding is None:
             continue
         uid = binding['pool_uuid']
@@ -235,6 +254,15 @@ def status(catalog):
             except (OSError, ValueError, KeyError, TypeError) as error:
                 view = {'status':'UNAVAILABLE', 'reason':str(error)[:200]}
             pools[uid] = {**view, 'nodes':[]}
-        pools[uid]['nodes'].append(name)
+        if 'observed_pool' in node:
+            pools[uid].setdefault('observers',[]).append(name)
+            if node.get('archive_watch_policy'):
+                try:
+                    owner = archive_observation(binding,node['archive_watch_policy'])
+                except (OSError,ValueError,KeyError,TypeError) as error:
+                    owner = {'status':'UNAVAILABLE','reason':str(error)[:160]}
+                pools[uid].setdefault('archive_owners',{})[name] = owner
+        else:
+            pools[uid]['nodes'].append(name)
     return {'pools':pools, 'status':('UNREGISTERED' if not pools else
             'DEGRADED' if any(p['status'] != 'OBSERVED' for p in pools.values()) else 'OBSERVED')}

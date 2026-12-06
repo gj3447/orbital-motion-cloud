@@ -28,8 +28,10 @@ import urllib.request
 from .ops_catalog import TOOLS, catalog
 from . import rebalance_observation, pool_recovery
 
+from .resource_state import location as resource_state
+
 ROOT = Path(__file__).resolve().parents[1]
-DEFAULT_INSTALL = ROOT/'.local/ops/install.json'
+DEFAULT_INSTALL = resource_state(ROOT)/'ops/install.json'
 LIMIT = 2 * 1024**2
 MEMORY_COORDINATOR_HELD=contextvars.ContextVar('omc_memory_coordinator_held',default=False)
 
@@ -64,7 +66,7 @@ def memory_coordinator(active=True):
     """One mutating memory coordinator per owner checkout, across state paths."""
     if not active or MEMORY_COORDINATOR_HELD.get():
         yield;return
-    path=ROOT/'.local/ops/memory-coordinator.lock';path.parent.mkdir(parents=True,exist_ok=True)
+    path=resource_state(ROOT)/'ops/memory-coordinator.lock';path.parent.mkdir(parents=True,exist_ok=True)
     with path.open('a') as mutex:
         fcntl.flock(mutex,fcntl.LOCK_EX|fcntl.LOCK_NB)
         token=MEMORY_COORDINATOR_HELD.set(True)
@@ -554,7 +556,7 @@ def reclaim(value, workload, amount):
     # One actuator writer per target, including manual CLI calls and loops
     # with different state paths. Native identity/floor checks still run inside.
     key=digest({k:target.get(k) for k in ('cgroup','boot_id','inode')})
-    directory=ROOT/'.local/ops/reclaim-locks';directory.mkdir(parents=True,exist_ok=True)
+    directory=resource_state(ROOT)/'ops/reclaim-locks';directory.mkdir(parents=True,exist_ok=True)
     with memory_coordinator(),(directory/(key+'.lock')).open('a') as mutex:
         fcntl.flock(mutex,fcntl.LOCK_EX|fcntl.LOCK_NB)
         return _reclaim(value,workload,amount)
