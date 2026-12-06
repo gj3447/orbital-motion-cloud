@@ -1,0 +1,31 @@
+# HOH 수용 검사와 CT307 SSD 회수
+
+## 배포 수용 검사
+
+`omc trinity diagnose hoh-ci-acceptance`로 후보의 실행기 신원, 보관 예산, 물리 풀 상태를 확인한다. 평가 VM의 루트 여유량과 CI 소유자의 `max_retained_bytes`는 별도 한도다. 소스 업로드 뒤에는 작업에 필요한 증가량까지 포함해 입장을 다시 검사한다.
+
+설치된 기본 카탈로그 옆의 비공개 등록 파일 `hoh-admission-recovery.json`이 이 평가 VM을 지정하면 일반 `omc launch run`도 새 수용 요청에서 필요한 복구를 수행한다. 다른 노드가 먼저 배정되거나 기존 실행 ID·고정 티켓을 사용하는 경우 원래 요청을 따른다. 명시적으로 복구를 요청할 때는 다음 명령을 사용한다. `INPUT_JSON`에는 실제 stage 영수증의 `archive_sha256`와 HOH의 원래 `revision`이 들어간다.
+
+```sh
+omc launch run hoh-ci-acceptance --on inspect-eval-01 --recover-admission \
+  --input "$INPUT_JSON" --id "$NEW_RUN_ID"
+```
+
+이 경로는 같은 평가 VM에 다음 순서를 적용한다.
+
+1. 등록된 실행기가 `INTERPRETER_CHANGED`를 반환하면 Ubuntu 보안 저장소의 서명, 발행 시각, 패키지 색인 SHA-256, 설치된 버전의 배포 패키지, 패키지 안의 Python 바이트를 대조한다. 실행기·작업기·기존 정책이 일치하고 미종료 작업이 없을 때 소유자 잠금 안에서 Python 핀만 갱신한다. 이전 카탈로그와 정책을 보관하고 새 소유자의 응답을 읽은 뒤 카탈로그를 공개한다.
+2. 네이티브 소유자의 계산 함수로 전체 보관량을 측정한다. 새 요청의 여유가 부족하면 완료된 브라우저 설치의 APT 자료와 배포 번들로 재생성할 수 있는 런타임 캐시를 CT307 전용 HDD에 gzip tar로 보관한다. HDD에서 다시 읽은 SHA-256과 원격 원본에서 다시 만든 tar의 SHA-256이 일치할 때만 해당 캐시를 회수한다. 각 회수 뒤 실측 여유가 요청량을 만족하면 멈춘다.
+3. 기존 OMC 실행 경로가 원본 revision·입력 해시와 실제 실행 예산을 다시 확인하고 결과를 기록한다. 기존 실행 ID, 고정 계획표, 다른 카탈로그와 다른 노드에는 이 복구 옵션을 사용할 수 없다. 운영 서비스의 전환은 HOH 소유자의 별도 절차를 따른다.
+
+보관 영수증과 복원 가능한 tar는 `/srv/omc-cold/recovery-1000/eval-ci-cache/`에 있다. 영수증의 SHA-256은 gzip을 풀어 얻은 tar 전체의 해시다. `gzip -dc ARCHIVE.tar.gz | sha256sum`으로 대조할 수 있다. 과거 CI 요청과 성공·실패 영수증은 원래 실행 위치에 남는다.
+
+## CT307의 기존 임시 데이터
+
+CT307의 전용 ext4 볼륨은 PVE의 `data20tb-backup`에 있다. `relocate_cold_tree.py`는 PVE 등록과 게스트의 실제 loop backing file을 모두 확인한다. 이전할 경로는 `/var/tmp/orca` 아래의 닫힌 HSWM 임시 트리 한 개로 지정한다.
+
+```sh
+python3 deploy/relocate_cold_tree.py "$CLOSED_TREE"
+python3 deploy/relocate_cold_tree.py "$CLOSED_TREE" --apply
+```
+
+파일 수·크기·최근 쓰기·열린 파일·메모리 매핑을 검사한 뒤 대상을 복사한다. 파일별 SHA-256, 소유자·모드·시각, ACL·확장 속성을 비교하고 원래 경로를 원자적으로 전환한다. 이전 inode와 새 데이터 확인이 끝나면 SSD 사본을 회수한다. 중단 시 같은 경로로 같은 명령을 실행해 영수증에서 이어간다. 영수증의 `RELOCATED`와 `omc launch pool-status`의 새 표본을 함께 확인한다. 원본 바이트 합계와 물리 풀 감소량은 각각 기록한다.

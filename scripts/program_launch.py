@@ -2028,6 +2028,8 @@ def main(argv=None):
             cmd.add_argument('--wait-seconds', type=int, default=0)
             cmd.add_argument('--from-plan', type=Path, metavar='FILE',
                              help='Use the run ticket from a saved READY launch plan')
+            cmd.add_argument('--recover-admission', action='store_true',
+                             help='Repair signed interpreter and verified cache pressure before a new targeted HOH acceptance')
             cmd.add_argument('--recover-preworker', action='store_true',
                              help='Use the exact owner-ledger permit to retry one pre-worker scratch refusal')
     compare = sub.add_parser('compare-plan', help='Observe eligible independent physical hosts for one registered program')
@@ -2256,6 +2258,19 @@ def main(argv=None):
             ticket = load_plan_ticket(saved_plan) if saved_plan is not None else None
             key = a.id or uuid.uuid4().hex
             print('OMC run: ' + key, file=sys.stderr, flush=True)
+            if a.action=='run' and a.name=='hoh-ci-acceptance':
+                from . import acceptance_recovery
+                existing=(state/token(key)).exists()
+                explicit=getattr(a, 'recover_admission', False)
+                automatic=(a.input is not None and acceptance_recovery.enrolled(
+                    a.catalog,a.name,a.on,existing,ticket is not None) and
+                    acceptance_recovery.candidate(c,a.memory,a.prefer,a.on))
+                if explicit or automatic:
+                    require(a.input is not None, 'Staged input required for owner recovery')
+                    c=acceptance_recovery.prepare(a.catalog,name=a.name,on=a.on or 'inspect-eval-01',
+                                                  input_path=a.input,existing=existing,pinned=ticket is not None)
+            elif getattr(a,'recover_admission',False):
+                raise ValueError('Recovery requires the registered HOH acceptance program')
             if a.action == 'exec':
                 # This immutable request binding is the source consumed by run/show
                 # and graph inspection. It is private, bounded, and never published.

@@ -1,0 +1,189 @@
+"""Relocate one enrolled, closed CT307 tree onto its private HDD mount."""
+import argparse
+import ctypes
+import fcntl
+import hashlib
+import json
+import os
+from pathlib import Path
+import re
+import shutil
+import stat
+import subprocess
+import sys
+import time
+
+ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT))
+from scripts.placement import atomic, require
+def audit_open(paths):
+    sys.path.insert(0, str(ROOT.parent/'ORCA_SETTING/scripts'))
+    try:
+        from storage_relocation import audit_open as owner_audit
+    finally:
+        sys.path.pop(0)
+    return owner_audit(paths)
+
+COLD = Path('/srv/omc-cold')
+MOUNT = 'mp8: data20tb-backup:307/vm-307-disk-0.raw,mp=/srv/omc-cold,backup=1,size=80G'
+TERMINAL = 'RELOCATED'
+LIMIT = 16 * 1024**3
+
+
+def mount_binding():
+    conf = subprocess.check_output(['ssh','-o','BatchMode=yes','-o','StrictHostKeyChecking=yes','proxmox',
+                                    'pct config 307 --current 1'], text=True, timeout=15).splitlines()
+    require(MOUNT in conf and 'hostname: dev-01' in conf, 'Unexpected CT307 mount registration')
+    require(COLD.is_mount() and COLD.stat().st_dev != Path('/').stat().st_dev, 'HDD mount unavailable')
+    dev = os.stat(COLD).st_dev
+    backing = Path('/sys/dev/block')/f'{os.major(dev)}:{os.minor(dev)}'/'loop/backing_file'
+    require(backing.read_text().strip() == '/mnt/pve/data20tb-backup/images/307/vm-307-disk-0.raw',
+            'Actual mounted image differs')
+    parent = COLD/'recovery-1000'
+    require(parent.resolve() == parent and parent.stat().st_uid == os.getuid() == 1000 and
+            stat.S_IMODE(parent.stat().st_mode) == 0o700, 'Private destination required')
+    return parent
+
+
+def inventory(root, *, content):
+    digest = hashlib.sha256()
+    total = count = 0
+    root_stat = root.lstat()
+    pending = [root]
+    while pending:
+        path = pending.pop()
+        st = path.lstat()
+        rel = path.relative_to(root).as_posix()
+        require(st.st_dev == root_stat.st_dev and st.st_uid == os.getuid() and
+                (stat.S_ISDIR(st.st_mode) or (stat.S_ISREG(st.st_mode) and st.st_nlink == 1)),
+                'Foreign, linked or special entry')
+        item = [rel, st.st_uid, st.st_gid, st.st_mode, st.st_mtime_ns]
+        if stat.S_ISDIR(st.st_mode):
+            pending.extend(sorted(path.iterdir(), reverse=True))
+        else:
+            total += st.st_size
+            count += 1
+            require(total <= LIMIT and count <= 100000, 'Tree budget exceeded')
+            item.append(st.st_size)
+            if content:
+                with path.open('rb') as stream:
+                    actual = os.fstat(stream.fileno())
+                    require((st.st_dev, st.st_ino) == (actual.st_dev, actual.st_ino), 'File changed during open')
+                    item.append(hashlib.file_digest(stream, 'sha256').hexdigest())
+                after = path.stat()
+                require(st.st_ctime_ns == after.st_ctime_ns and st.st_ino == after.st_ino, 'File changed during read')
+        digest.update(json.dumps(item, ensure_ascii=True).encode()+b'\n')
+    return {'sha256':digest.hexdigest(), 'bytes':total, 'files':count}
+
+
+def exchange(left, right):
+    fn=ctypes.CDLL(None,use_errno=True).renameat2
+    if fn(-100,os.fsencode(left),-100,os.fsencode(right),2):
+        raise OSError(ctypes.get_errno(), 'Atomic exchange failed')
+
+
+def fsync_dir(path):
+    fd=os.open(path, os.O_DIRECTORY)
+    try: os.fsync(fd)
+    finally: os.close(fd)
+
+
+def scratch_scope(path):
+    require(path.parent == Path('/var/tmp/orca') and re.fullmatch(r'tmp[a-zA-Z0-9_]{8}',path.name),
+            'Expected one legacy temp tree')
+    entries = list(path.iterdir())
+    require(entries and len(entries) <= 50000, 'Unknown scratch layout')
+    newest = path.lstat().st_mtime
+    for sub in entries:
+        require(sub.is_dir() and not sub.is_symlink() and re.fullmatch(r'tmp[a-zA-Z0-9_]{8}',sub.name),
+                'Unknown HSWM scratch directory')
+        files = list(sub.iterdir())
+        require({f.name for f in files} <= {'s.sqlite', 's.sqlite.lock'} and
+                all(f.is_file() and not f.is_symlink() for f in files), 'Unknown scratch file')
+        newest = max(newest, sub.stat().st_mtime, *(f.stat().st_mtime for f in files))
+    require(time.time()-newest >= 86400, 'Scratch tree is recent')
+
+
+def relocate(source, apply):
+    require(source.parent == Path('/var/tmp/orca') and re.fullmatch(r'tmp[a-zA-Z0-9_]{8}',source.name)
+            and source.parent.resolve() == source.parent, 'Unexpected source path')
+    dest_root = mount_binding()
+    key=hashlib.sha256(os.fsencode(source)).hexdigest()
+    area=dest_root/key
+    if not apply and not source.is_symlink():
+        require(source.resolve()==source and source.stat().st_dev == Path('/').stat().st_dev,
+                'Source is not on the CT root')
+        scratch_scope(source)
+        sample=inventory(source,content=False)
+        require(shutil.disk_usage(dest_root).free >= sample['bytes'] + 4*1024**3, 'Destination reserve')
+        audit_open([source])
+        return {'status':'ELIGIBLE','source':str(source),**sample}
+    if apply: area.mkdir(exist_ok=True,mode=0o700)
+    require(area.resolve() == area and area.is_dir(), 'Indirect or missing destination')
+    target=area/'payload'
+    receipt=area/'receipt.json'
+    parked=source.parent/('.omc-cold-'+key)
+    with (area/'lock').open('a') as lock:
+        fcntl.flock(lock,fcntl.LOCK_EX|fcntl.LOCK_NB)
+        if source.is_symlink():
+            require(source.readlink() == target and receipt.is_file(), 'Unrecognized source redirect')
+            record=json.loads(receipt.read_bytes())
+            require(record['source'] == str(source) and record['destination'] == str(target),
+                    'Receipt routes differ')
+            if record['status']==TERMINAL:
+                require(target.is_dir() and not parked.exists(), 'Completed relocation differs')
+                return record
+            require(apply and record['status'] in ('VERIFIED','RETIRING'), 'Interrupted transfer needs reconciliation')
+        else:
+            require(source.resolve()==source and source.stat().st_dev == Path('/').stat().st_dev,
+                    'Source is not on the CT root')
+            scratch_scope(source)
+            before=inventory(source,content=False)
+            require(shutil.disk_usage(area).free >= before['bytes'] + 4*1024**3, 'Destination reserve')
+            audit_open([source])
+            require((not parked.exists() and not parked.is_symlink()) or
+                    (parked.is_symlink() and parked.readlink()==target), 'Existing quarantine differs')
+            target.mkdir(exist_ok=True, mode=0o700)
+            require(target.resolve()==target and target.stat().st_dev==area.stat().st_dev, 'Indirect payload')
+            subprocess.run(['rsync','-aAXSx','--bwlimit=49152','--',str(source)+'/',str(target)+'/'],check=True)
+            # Compare contents, mode, owner, names and timestamps; rsync also checks ACL/xattr differences.
+            verified=inventory(source,content=True)
+            require(verified==inventory(target,content=True),'Destination content differs')
+            changes=subprocess.check_output(['rsync','-aAXxni','--delete','--',str(source)+'/',str(target)+'/'])
+            require(not changes and before==inventory(source,content=False),'Source or metadata changed')
+            audit_open([source])
+            subprocess.run(['sync','-f',str(target)],check=True)
+            identity=source.stat()
+            record={'schema':'omc-cold-tree/1','status':'VERIFIED','source':str(source),'destination':str(target),
+                    'source_inode':identity.st_ino,'source_dev':identity.st_dev,'verified':verified,
+                    'metadata':before,'verified_at':time.time()}
+            atomic(receipt,record)
+            if not parked.is_symlink(): parked.symlink_to(target,target_is_directory=True)
+            exchange(parked,source)
+            fsync_dir(source.parent)
+        if parked.exists():
+            st=parked.lstat()
+            require(stat.S_ISDIR(st.st_mode) and st.st_dev==record['source_dev'] and st.st_ino==record['source_inode'],
+                    'Quarantine identity changed')
+            audit_open([parked])
+            require(inventory(target,content=True) == record['verified'], 'Published data differs')
+            if record['status']=='VERIFIED':
+                require(inventory(parked,content=True)==record['verified'] and
+                        inventory(target,content=False)==record['metadata'],'Post-switch evidence changed')
+                record['status']='RETIRING'
+                atomic(receipt,record)
+            shutil.rmtree(parked)
+            fsync_dir(source.parent)
+        else:
+            require(record['status']=='RETIRING','Unaccounted source tree')
+        record.update(status=TERMINAL,finished_at=time.time())
+        atomic(receipt,record)
+        return record
+
+
+if __name__=='__main__':
+    parser=argparse.ArgumentParser(description=__doc__)
+    parser.add_argument('source',type=Path)
+    parser.add_argument('--apply',action='store_true')
+    args=parser.parse_args()
+    print(json.dumps(relocate(args.source,args.apply)),flush=True)
