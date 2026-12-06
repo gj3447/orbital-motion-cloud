@@ -1,0 +1,357 @@
+{
+  "@context": {
+    "e": "urn:omc:hoh-entry:",
+    "rdf": "http://www.w3.org/1999/02/22-rdf-syntax-ns#",
+    "rdfs": "http://www.w3.org/2000/01/rdf-schema#",
+    "prov": "http://www.w3.org/ns/prov#",
+    "xsd": "http://www.w3.org/2001/XMLSchema#",
+    "label": "rdfs:label",
+    "autoRole": {
+      "@id": "e:autoRole",
+      "@type": "@id"
+    },
+    "needs": {
+      "@id": "e:needs",
+      "@type": "@id"
+    },
+    "owner": {
+      "@id": "e:owner",
+      "@type": "@id"
+    },
+    "source": {
+      "@id": "prov:wasDerivedFrom",
+      "@type": "@id"
+    },
+    "scope": {
+      "@id": "e:scope",
+      "@type": "@id"
+    },
+    "rule": {
+      "@id": "e:rule",
+      "@type": "@id"
+    },
+    "evidence": {
+      "@id": "e:evidence",
+      "@type": "@id"
+    },
+    "about": {
+      "@id": "e:about",
+      "@type": "@id"
+    },
+    "state": {
+      "@id": "e:state",
+      "@type": "@id"
+    },
+    "member": {
+      "@id": "prov:hadMember",
+      "@type": "@id"
+    },
+    "appliesRole": {
+      "@id": "e:appliesRole",
+      "@type": "@id"
+    },
+    "grantsNativeDispatch": {
+      "@id": "e:grantsNativeDispatch",
+      "@type": "xsd:boolean"
+    },
+    "startsBrowserWork": {
+      "@id": "e:startsBrowserWork",
+      "@type": "xsd:boolean"
+    },
+    "current": {
+      "@id": "e:current",
+      "@type": "xsd:boolean"
+    },
+    "observedAt": {
+      "@id": "prov:generatedAtTime",
+      "@type": "xsd:dateTime"
+    },
+    "asOf": {
+      "@id": "e:asOf",
+      "@type": "xsd:dateTime"
+    },
+    "expiresAt": {
+      "@id": "e:expiresAt",
+      "@type": "xsd:dateTime"
+    },
+    "lastSeenAt": {
+      "@id": "e:lastSeenAt",
+      "@type": "xsd:dateTime"
+    },
+    "ttlSeconds": {
+      "@id": "e:ttlSeconds",
+      "@type": "xsd:integer"
+    },
+    "authority": "e:authority",
+    "path": "e:path",
+    "sha256": "e:sha256",
+    "domain": {
+      "@id": "rdfs:domain",
+      "@type": "@id"
+    },
+    "range": {
+      "@id": "rdfs:range",
+      "@type": "@id"
+    },
+    "subClassOf": {
+      "@id": "rdfs:subClassOf",
+      "@type": "@id"
+    },
+    "sh": "http://www.w3.org/ns/shacl#"
+  },
+  "@graph": [
+    {
+      "@id": "e:ordinary-use",
+      "@type": "e:EntryRule",
+      "label": "HOH를 사용하는 브라우저 세션을 입운구의 접속 노드로 읽는다",
+      "owner": "urn:omc:development-plan:role:omc",
+      "autoRole": "e:browser-session",
+      "source": [
+        "e:user-request",
+        "e:hoh-session-source",
+        "e:hoh-bootstrap"
+      ],
+      "scope": "e:authenticated-principal",
+      "ttlSeconds": 60,
+      "grantsNativeDispatch": false,
+      "startsBrowserWork": false,
+      "authority": "SECONDARY_AI"
+    },
+    {
+      "@id": "e:browser-session",
+      "@type": "e:Role",
+      "label": "일반 HOH 이용",
+      "needs": "e:hoh-session-source",
+      "owner": "urn:omc:development-plan:role:hoh"
+    },
+    {
+      "@id": "e:browser-audit",
+      "@type": "e:Role",
+      "label": "공개 자료 브라우저 검증 작업",
+      "needs": [
+        "e:contribution-consent",
+        "e:owner-lease"
+      ],
+      "owner": "urn:omc:development-plan:role:omc"
+    },
+    {
+      "@id": "e:native-profile",
+      "@type": "e:Role",
+      "label": "특정 장비의 검증된 네이티브 작업 프로필",
+      "needs": [
+        "e:owner-profile-acceptance",
+        "e:session-device-binding"
+      ],
+      "owner": "urn:omc:development-plan:role:omc"
+    },
+    {
+      "@id": "e:contribution-consent",
+      "@type": "e:EvidenceRequirement",
+      "label": "브라우저 기여 정책에 대한 명시적 동의",
+      "source": "e:contribution-implementation"
+    },
+    {
+      "@id": "e:owner-lease",
+      "@type": "e:EvidenceRequirement",
+      "label": "OMC 소유자가 발행한 유효한 브라우저 작업 임대",
+      "source": "e:contribution-implementation"
+    },
+    {
+      "@id": "e:owner-profile-acceptance",
+      "@type": "e:EvidenceRequirement",
+      "label": "해당 UID·판본·프로필의 소유자 수용 근거와 현재 입장 검사",
+      "source": "e:native-implementation"
+    },
+    {
+      "@id": "e:session-device-binding",
+      "@type": "e:EvidenceRequirement",
+      "label": "세션과 물리 장비를 결속하는 별도 소유자 증거. 일반 이용에서 미관측"
+    },
+    {
+      "@id": "e:hoh-session-source",
+      "@type": [
+        "e:EvidenceRequirement",
+        "prov:Entity"
+      ],
+      "label": "HOH가 인증한 현재 주체의 유효 세션 목록",
+      "path": "https://metahumotonic.com/api/program-feed/v1/auth/sessions",
+      "owner": "urn:omc:development-plan:role:hoh",
+      "source": [
+        "https://github.com/gj3447/HOH/blob/cb68bd63841e1badce3b50315e8cfc7c3c952215/backend/ts/src/programFeed/Store.ts#L336",
+        "https://github.com/gj3447/HOH/blob/cb68bd63841e1badce3b50315e8cfc7c3c952215/backend/ts/src/server/ProgramFeedHandlers.ts#L754"
+      ],
+      "authority": "SOURCE_DOCUMENT"
+    },
+    {
+      "@id": "e:hoh-bootstrap",
+      "@type": "prov:Entity",
+      "label": "일반 HOH 진입에서 기존 세션을 인증하거나 새 세션을 발행한다",
+      "source": [
+        "https://github.com/gj3447/HOH/blob/cb68bd63841e1badce3b50315e8cfc7c3c952215/adapters/program-feed.js#L74",
+        "https://github.com/gj3447/HOH/blob/cb68bd63841e1badce3b50315e8cfc7c3c952215/backend/ts/src/server/ProgramFeedHandlers.ts#L665"
+      ],
+      "authority": "SOURCE_DOCUMENT"
+    },
+    {
+      "@id": "e:contribution-implementation",
+      "@type": "prov:Entity",
+      "source": "https://github.com/gj3447/orbital-motion-cloud/blob/8d2271733c47a8a26be07424cd7eafd791eb314b/scripts/browser_contribution.py#L90",
+      "authority": "SOURCE_DOCUMENT"
+    },
+    {
+      "@id": "e:native-implementation",
+      "@type": "prov:Entity",
+      "source": "https://github.com/gj3447/orbital-motion-cloud/blob/8d2271733c47a8a26be07424cd7eafd791eb314b/scripts/node_acceptance.py",
+      "authority": "SOURCE_DOCUMENT"
+    },
+    {
+      "@id": "e:user-request",
+      "@type": "prov:Entity",
+      "path": "records/2026-12-06/hoh-entry/user-verbatim.txt",
+      "sha256": "c02382dc745d57f702e624a83f4922f41c35794c628bdd657d92f30fbec8d1c8",
+      "authority": "USER_PRIMARY"
+    },
+    {
+      "@id": "e:EntryRule",
+      "@type": "rdfs:Class",
+      "subClassOf": "prov:Plan"
+    },
+    {
+      "@id": "e:Role",
+      "@type": "rdfs:Class",
+      "subClassOf": "prov:Role"
+    },
+    {
+      "@id": "e:EvidenceRequirement",
+      "@type": "rdfs:Class",
+      "subClassOf": "prov:Entity"
+    },
+    {
+      "@id": "e:BrowserSessionNode",
+      "@type": "rdfs:Class",
+      "subClassOf": "prov:Entity"
+    },
+    {
+      "@id": "e:Snapshot",
+      "@type": "rdfs:Class",
+      "subClassOf": "prov:Collection"
+    },
+    {
+      "@id": "e:SessionEvidence",
+      "@type": "rdfs:Class",
+      "subClassOf": "prov:Entity"
+    },
+    {
+      "@id": "e:autoRole",
+      "@type": "rdf:Property",
+      "domain": "e:EntryRule",
+      "range": "e:Role"
+    },
+    {
+      "@id": "e:needs",
+      "@type": "rdf:Property",
+      "domain": "e:Role",
+      "range": "e:EvidenceRequirement"
+    },
+    {
+      "@id": "e:about",
+      "@type": "rdf:Property",
+      "domain": "e:SessionEvidence",
+      "range": "e:BrowserSessionNode"
+    },
+    {
+      "@id": "e:evidence",
+      "@type": "rdf:Property",
+      "domain": "e:Snapshot",
+      "range": "e:SessionEvidence"
+    },
+    {
+      "@id": "e:rule",
+      "@type": "rdf:Property",
+      "domain": "e:Snapshot",
+      "range": "e:EntryRule"
+    },
+    {
+      "@id": "e:appliesRole",
+      "@type": "rdf:Property",
+      "domain": "e:BrowserSessionNode",
+      "range": "e:Role"
+    },
+    {
+      "@id": "https://github.com/gj3447/HOH/blob/cb68bd63841e1badce3b50315e8cfc7c3c952215/adapters/program-feed.js#L74",
+      "@type": "prov:Entity",
+      "sha256": "1c0d03cd91e90f624e5a257fd96b527b093b19149767920720f49a376cf9fcbd",
+      "authority": "SOURCE_DOCUMENT"
+    },
+    {
+      "@id": "https://github.com/gj3447/HOH/blob/cb68bd63841e1badce3b50315e8cfc7c3c952215/backend/ts/src/programFeed/Store.ts#L336",
+      "@type": "prov:Entity",
+      "sha256": "88773fd0a7d13591f7e499411c31768a3e2ca1ab0927ab87af6344bd86d81e10",
+      "authority": "SOURCE_DOCUMENT"
+    },
+    {
+      "@id": "https://github.com/gj3447/HOH/blob/cb68bd63841e1badce3b50315e8cfc7c3c952215/backend/ts/src/server/ProgramFeedHandlers.ts#L665",
+      "@type": "prov:Entity",
+      "sha256": "2f949879d319c923ea94ace956d1c8a4ef93093e6202ef2cd26027b3eff2f4e6",
+      "authority": "SOURCE_DOCUMENT"
+    },
+    {
+      "@id": "https://github.com/gj3447/HOH/blob/cb68bd63841e1badce3b50315e8cfc7c3c952215/backend/ts/src/server/ProgramFeedHandlers.ts#L754",
+      "@type": "prov:Entity",
+      "sha256": "2f949879d319c923ea94ace956d1c8a4ef93093e6202ef2cd26027b3eff2f4e6",
+      "authority": "SOURCE_DOCUMENT"
+    },
+    {
+      "@id": "https://github.com/gj3447/orbital-motion-cloud/blob/8d2271733c47a8a26be07424cd7eafd791eb314b/scripts/browser_contribution.py#L90",
+      "@type": "prov:Entity",
+      "sha256": "ed3730ebe6d48d2fbd40b104b0153deb6b49c5269ab17b64e12a37c11c99cf8f",
+      "authority": "SOURCE_DOCUMENT"
+    },
+    {
+      "@id": "https://github.com/gj3447/orbital-motion-cloud/blob/8d2271733c47a8a26be07424cd7eafd791eb314b/scripts/node_acceptance.py",
+      "@type": "prov:Entity",
+      "sha256": "cc3df9e1d81ec99fe8616dcae96d87702ed08fcec05ff2633d6d128a26ff8d72",
+      "authority": "SOURCE_DOCUMENT"
+    },
+    {
+      "@id": "e:question:automatic-role",
+      "@type": "sh:SPARQLSelectExecutable",
+      "label": "보통의 HOH 이용으로 생기는 역할은 무엇인가?",
+      "sh:select": "PREFIX e: <urn:omc:hoh-entry:> PREFIX prov: <http://www.w3.org/ns/prov#> SELECT ?id WHERE { e:ordinary-use e:autoRole ?id }",
+      "source": "e:ordinary-use",
+      "authority": "SECONDARY_AI"
+    },
+    {
+      "@id": "e:question:current-browser",
+      "@type": "sh:SPARQLSelectExecutable",
+      "label": "현재 인증한 브라우저 세션의 OMC 노드는 어느 것인가?",
+      "sh:select": "PREFIX e: <urn:omc:hoh-entry:> PREFIX prov: <http://www.w3.org/ns/prov#> SELECT ?id WHERE { ?s a e:Snapshot ; e:evidence ?w ; prov:hadMember ?id . ?w e:current true ; e:about ?id }",
+      "source": "e:ordinary-use",
+      "authority": "SECONDARY_AI"
+    },
+    {
+      "@id": "e:question:browser-work-requires",
+      "@type": "sh:SPARQLSelectExecutable",
+      "label": "브라우저 계산 기여에는 어떤 별도 증거가 필요한가?",
+      "sh:select": "PREFIX e: <urn:omc:hoh-entry:> PREFIX prov: <http://www.w3.org/ns/prov#> SELECT ?id WHERE { e:browser-audit e:needs ?id }",
+      "source": "e:ordinary-use",
+      "authority": "SECONDARY_AI"
+    },
+    {
+      "@id": "e:question:native-work-requires",
+      "@type": "sh:SPARQLSelectExecutable",
+      "label": "이 세션을 특정 장비의 네이티브 작업 프로필과 연결하려면 어떤 증거가 필요한가?",
+      "sh:select": "PREFIX e: <urn:omc:hoh-entry:> PREFIX prov: <http://www.w3.org/ns/prov#> SELECT ?id WHERE { e:native-profile e:needs ?id }",
+      "source": "e:ordinary-use",
+      "authority": "SECONDARY_AI"
+    },
+    {
+      "@id": "e:question:entry-grants-native",
+      "@type": "sh:SPARQLSelectExecutable",
+      "label": "일반 이용 자체가 네이티브 실행 권한을 발급하는가?",
+      "sh:select": "PREFIX e: <urn:omc:hoh-entry:> PREFIX prov: <http://www.w3.org/ns/prov#> SELECT ?id WHERE { ?id a e:EntryRule ; e:grantsNativeDispatch true }",
+      "source": "e:ordinary-use",
+      "authority": "SECONDARY_AI"
+    }
+  ]
+}

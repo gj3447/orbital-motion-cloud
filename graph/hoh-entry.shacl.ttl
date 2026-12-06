@@ -1,0 +1,69 @@
+@prefix e: <urn:omc:hoh-entry:> .
+@prefix sh: <http://www.w3.org/ns/shacl#> .
+@prefix rdf: <http://www.w3.org/1999/02/22-rdf-syntax-ns#> .
+@prefix prov: <http://www.w3.org/ns/prov#> .
+@prefix xsd: <http://www.w3.org/2001/XMLSchema#> .
+
+e:EntryRuleShape a sh:NodeShape ; sh:targetNode e:ordinary-use ;
+  sh:property [ sh:path rdf:type ; sh:hasValue e:EntryRule ] ;
+  sh:property [ sh:path e:autoRole ; sh:hasValue e:browser-session ; sh:maxCount 1 ] ;
+  sh:property [ sh:path e:scope ; sh:hasValue e:authenticated-principal ; sh:maxCount 1 ] ;
+  sh:property [ sh:path e:startsBrowserWork ; sh:hasValue false ; sh:maxCount 1 ] ;
+  sh:property [ sh:path e:grantsNativeDispatch ; sh:hasValue false ; sh:maxCount 1 ] ;
+  sh:property [ sh:path e:ttlSeconds ; sh:minCount 1 ; sh:maxCount 1 ; sh:datatype xsd:integer ;
+                sh:hasValue 60 ] ;
+  sh:property [ sh:path prov:wasDerivedFrom ; sh:hasValue e:user-request ] .
+
+e:BrowserRoleShape a sh:NodeShape ; sh:targetNode e:browser-session ;
+  sh:property [ sh:path e:needs ; sh:hasValue e:hoh-session-source ; sh:maxCount 1 ] .
+e:AuditRoleShape a sh:NodeShape ; sh:targetNode e:browser-audit ;
+  sh:property [ sh:path e:needs ; sh:hasValue e:contribution-consent ] ;
+  sh:property [ sh:path e:needs ; sh:hasValue e:owner-lease ; sh:maxCount 2 ] .
+e:NativeRoleShape a sh:NodeShape ; sh:targetNode e:native-profile ;
+  sh:property [ sh:path e:needs ; sh:hasValue e:session-device-binding ] ;
+  sh:property [ sh:path e:needs ; sh:hasValue e:owner-profile-acceptance ; sh:maxCount 2 ] .
+
+e:SnapshotShape a sh:NodeShape ; sh:targetClass e:Snapshot ; sh:closed true ;
+  sh:property [ sh:path rdf:type ; sh:hasValue e:Snapshot ; sh:maxCount 1 ] ;
+  sh:property [ sh:path e:rule ; sh:hasValue e:ordinary-use ; sh:maxCount 1 ] ;
+  sh:property [ sh:path prov:wasDerivedFrom ; sh:hasValue e:hoh-session-source ; sh:maxCount 1 ] ;
+  sh:property [ sh:path e:scope ; sh:in (e:authenticated-read e:unverified-replay) ; sh:minCount 1 ; sh:maxCount 1 ] ;
+  sh:property [ sh:path e:state ; sh:in (e:fresh e:stale) ; sh:minCount 1 ; sh:maxCount 1 ] ;
+  sh:property [ sh:path prov:generatedAtTime ; sh:datatype xsd:dateTime ; sh:minCount 1 ; sh:maxCount 1 ; sh:lessThanOrEquals e:asOf ] ;
+  sh:property [ sh:path e:asOf ; sh:datatype xsd:dateTime ; sh:minCount 1 ; sh:maxCount 1 ] ;
+  sh:property [ sh:path prov:hadMember ; sh:class e:BrowserSessionNode ] ;
+  sh:property [ sh:path e:evidence ; sh:class e:SessionEvidence ] ;
+  sh:sparql [ sh:message "Freshness must match the entry rule's 60 second observation window" ;
+    sh:select """SELECT $this WHERE { $this <http://www.w3.org/ns/prov#generatedAtTime> ?start ;
+      <urn:omc:hoh-entry:asOf> ?at ; <urn:omc:hoh-entry:state> ?state .
+      BIND (?start + "PT60S"^^<http://www.w3.org/2001/XMLSchema#dayTimeDuration> AS ?end)
+      FILTER ((?at >= ?end && ?state = <urn:omc:hoh-entry:fresh>) ||
+              (?at < ?end && ?state = <urn:omc:hoh-entry:stale>)) }""" ] ;
+  sh:sparql [ sh:message "Conflicting session witnesses within one owner response" ;
+    sh:select """SELECT $this WHERE { $this <urn:omc:hoh-entry:evidence> ?a, ?b .
+      ?a <urn:omc:hoh-entry:about> ?first ; <urn:omc:hoh-entry:current> ?c1 .
+      ?b <urn:omc:hoh-entry:about> ?second ; <urn:omc:hoh-entry:current> ?c2 .
+      FILTER (?a != ?b && (?first = ?second || (?c1 && ?c2))) }""" ] ;
+  sh:sparql [ sh:message "Stale snapshots cannot assert participants" ;
+    sh:select """SELECT $this WHERE { $this <urn:omc:hoh-entry:state> <urn:omc:hoh-entry:stale> ;
+      <http://www.w3.org/ns/prov#hadMember> ?node }""" ] ;
+  sh:sparql [ sh:message "Each member needs evidence in this snapshot" ;
+    sh:select """SELECT $this WHERE { $this <http://www.w3.org/ns/prov#hadMember> ?node .
+      FILTER NOT EXISTS { $this <urn:omc:hoh-entry:evidence> ?w . ?w <urn:omc:hoh-entry:about> ?node } }""" ] ;
+  sh:sparql [ sh:message "Evidence must describe a member valid at the requested instant" ;
+    sh:select """SELECT $this WHERE { $this <urn:omc:hoh-entry:evidence> ?w ; <urn:omc:hoh-entry:asOf> ?at .
+      ?w <urn:omc:hoh-entry:about> ?node ; <urn:omc:hoh-entry:expiresAt> ?end .
+      FILTER (?end <= ?at || NOT EXISTS { $this <http://www.w3.org/ns/prov#hadMember> ?node }) }""" ] .
+
+e:BrowserNodeShape a sh:NodeShape ; sh:targetClass e:BrowserSessionNode ; sh:closed true ;
+  sh:property [ sh:path [ sh:inversePath <http://www.w3.org/2002/07/owl#sameAs> ] ; sh:maxCount 0 ] ;
+  sh:property [ sh:path rdf:type ; sh:hasValue e:BrowserSessionNode ; sh:maxCount 1 ] ;
+  sh:property [ sh:path e:appliesRole ; sh:hasValue e:browser-session ; sh:maxCount 1 ] .
+
+e:EvidenceShape a sh:NodeShape ; sh:targetClass e:SessionEvidence ; sh:closed true ;
+  sh:property [ sh:path rdf:type ; sh:hasValue e:SessionEvidence ; sh:maxCount 1 ] ;
+  sh:property [ sh:path e:about ; sh:class e:BrowserSessionNode ; sh:minCount 1 ; sh:maxCount 1 ] ;
+  sh:property [ sh:path prov:wasDerivedFrom ; sh:hasValue e:hoh-session-source ; sh:maxCount 1 ] ;
+  sh:property [ sh:path e:current ; sh:datatype xsd:boolean ; sh:minCount 1 ; sh:maxCount 1 ] ;
+  sh:property [ sh:path e:expiresAt ; sh:datatype xsd:dateTime ; sh:minCount 1 ; sh:maxCount 1 ] ;
+  sh:property [ sh:path e:lastSeenAt ; sh:datatype xsd:dateTime ; sh:maxCount 1 ; sh:lessThanOrEquals e:expiresAt ] .
