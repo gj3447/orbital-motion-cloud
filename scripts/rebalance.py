@@ -15,6 +15,7 @@ from pathlib import Path
 import time
 
 try:
+    from .resource_judgment import verdict
     from .placement import Refused, require, digest, load, atomic
     from . import rebalance_learning as learning
     from . import network_transfer
@@ -24,6 +25,7 @@ try:
     from . import rebalance_canonical as canonical_readset
     from . import rebalance_finalize as feedback_state
 except ImportError:
+    from resource_judgment import verdict
     from placement import Refused, require, digest, load, atomic
     import rebalance_learning as learning
     import network_transfer
@@ -43,7 +45,7 @@ def implementation_digest():
     return digest({name: hashlib.sha256((directory / name).read_bytes()).hexdigest()
                    for name in ('rebalance.py', 'rebalance_learning.py', 'placement.py', 'network_transfer.py',
                                 'rebalance_memory.py', 'rebalance_network.py', 'rebalance_hswm.py',
-                                'rebalance_canonical.py')})
+                                'rebalance_canonical.py', 'resource_judgment.py', '../programs/resource-verdicts.json')})
 
 
 def number(value, name, minimum=0, maximum=10**18):
@@ -639,7 +641,10 @@ def make_plan(registry, state, observations, history=None, proposal=None, now=No
     gain = baseline['objective_ms'] - best['objective_ms']
     required = max(registry['policy']['min_gain_ms'], baseline['objective_ms'] * registry['policy']['min_gain_fraction'])
     repair = baseline_invalid and registry['policy'].get('allow_slo_repair') is True and not best['policy_violations']
-    ready = bool(best['moves']) and ((gain > 0 and gain >= required) or repair)
+    ready = verdict('placement', {
+        'has_moves': bool(best['moves']),
+        'gain_or_repair': (gain > 0 and gain >= required) or repair,
+    }) == 'READY'
     if not ready:
         best, assignment = baseline, copy.deepcopy(state['placements'])
     expires = min(o['observed_at_epoch'] + o['ttl_seconds'] for uid, o in observations.items() if uid in hosts)

@@ -112,6 +112,24 @@ def verify(n, value):
     require(value.get('host_uid')==n['uid'],'Cluster host identity')
 
 
+def query_failure(result):
+    from .program_launch import AdmissionBlocked
+    # Only the enrolled runner's fixed refusal vocabulary may cross this boundary on stdout.
+    if 0 < len(result.stdout) <= 4096:
+        try:
+            reply = json.loads(result.stdout)
+        except (ValueError, RecursionError):
+            reply = None
+        if (isinstance(reply, dict) and reply.get('status') == 'REJECTED' and
+                reply.get('reason') == 'Interpreter changed'):
+            return AdmissionBlocked('Cluster query failed: Interpreter changed', {
+                'resource': 'EXECUTOR_IDENTITY', 'code': 'INTERPRETER_CHANGED',
+                'next_action': 'VERIFY_PACKAGE_AND_REENROLL_OWNER', 'observation_verified': False,
+            })
+    detail = result.stderr[-300:].decode(errors='replace').strip()
+    return ValueError('Cluster query failed: ' + (detail or 'exit ' + str(result.returncode)))
+
+
 def query(n, action='status', key=None, *, timeout=None, archive_sha256=None, guard=None, approval=None):
     from .program_launch import require
     args=['--key',key] if key else []
@@ -133,7 +151,9 @@ def query(n, action='status', key=None, *, timeout=None, archive_sha256=None, gu
         args=['--sha256',archive_sha256]
     r=subprocess.run(command(n,action,*args),input=b'',capture_output=True,
                      timeout=timeout or (180 if action in {'maintain','compact'} else 30))
-    require(r.returncode==0 and len(r.stdout)<=20*1024**2,'Cluster query failed: '+r.stderr.decode(errors='replace')[-300:])
+    if r.returncode:
+        raise query_failure(r)
+    require(len(r.stdout) <= 20*1024**2, 'Cluster query response exceeds limit')
     value=json.loads(r.stdout);verify(n,value.get('current_owner',value));return value
 
 

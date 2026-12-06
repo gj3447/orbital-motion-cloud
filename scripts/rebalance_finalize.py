@@ -13,11 +13,13 @@ import re
 from pathlib import Path
 
 try:
+    from .resource_judgment import verdict
     from .placement import Refused, atomic, digest, load, require
     from . import rebalance_learning as learning
     from . import rebalance_memory as memory
     from .rebalance_runtime import locked
 except ImportError:
+    from resource_judgment import verdict
     from placement import Refused, atomic, digest, load, require
     import rebalance_learning as learning
     import rebalance_memory as memory
@@ -174,10 +176,12 @@ def finalize(feedback, plan, result):
                                     "duration_history_digest": duplicate[0]["duration_history_digest"],
                                     "memory_history_digest": duplicate[0]["memory_history_digest"]})
         return prior
-    require(plan.get("history_digest") == digest(prior["duration_history"]),
-            "feedback duration history changed")
-    require(plan.get("memory_history_digest") == digest(prior["memory_history"]),
-            "feedback memory history changed")
+    decision = verdict('hswm', {
+        'duration_matches': plan.get('history_digest') == digest(prior['duration_history']),
+        'memory_matches': plan.get('memory_history_digest') == digest(prior['memory_history']),
+    })
+    require(decision != 'DURATION_HISTORY_CHANGED', "feedback duration history changed")
+    require(decision == 'RECORD_OUTCOME', "feedback memory history changed")
     # Validate both complete transformations before returning a state that can
     # be written.  No caller can persist a duration-only update on memory error.
     next_duration = learning.record_result(prior["duration_history"], plan, result)

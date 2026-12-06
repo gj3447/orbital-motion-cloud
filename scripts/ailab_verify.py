@@ -11,6 +11,7 @@ import time
 import uuid
 
 from scripts.ailab_import import allowed_path, atomic, digest, now, read, safe_error
+from scripts.resource_judgment import verdict
 from scripts.ailab_assets import asset_plan
 from scripts.ailab_history import FULL_FSCK_TIMEOUT_SECONDS, history_command
 
@@ -57,7 +58,8 @@ def verify_retained_archive(path, sha256, size, *, tick=lambda: None, on_bytes=l
             pass
         if identity(os.fstat(raw.fileno())) != identity(before) or identity(path.stat()) != identity(before):
             raise ValueError('ARCHIVE_CHANGED_DURING_VERIFICATION')
-    if consumed != size or archive_hash.hexdigest() != sha256:
+    if verdict('import', {'size_matches': consumed == size,
+                          'digest_matches': archive_hash.hexdigest() == sha256}) != 'ACCEPT_ARCHIVE':
         raise ValueError('STORED_FILE_HASH_OR_SIZE_MISMATCH: '+str(path))
     return members
 

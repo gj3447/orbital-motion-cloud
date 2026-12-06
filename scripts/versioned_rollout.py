@@ -7,6 +7,7 @@ from pathlib import Path
 import subprocess
 import sys
 
+from .resource_judgment import verdict
 from . import cluster_owner
 from . import program_launch as launch
 
@@ -213,16 +214,12 @@ def review(current, root, name, key, node, *, previous_path=None, input_path=Non
         result['originalOwner'] = {'status': 'UNVERIFIED', 'reason': str(error)[:200]}
 
     if status == 'WAITING':
-        if result['record']['waitingEvidence'] == 'UNCONFIRMED_START_STATE':
-            result['nextAction'] = 'RECONCILE_SAME_ID_REQUIRED'
-        elif original.get('requestMatches') is not True:
-            result['nextAction'] = 'VERIFY_ORIGINAL_BINDING'
-        elif result['input']['status'] not in {'MATCH', 'NOT_REQUIRED'}:
-            result['nextAction'] = 'RECOVER_ORIGINAL_INPUT'
-        elif candidate.get('requestMatches') is not True:
-            result['nextAction'] = 'PRESERVE_ORIGINAL_ROUTE_OR_OBTAIN_OWNER_REPLAN'
-        else:
-            result['nextAction'] = 'RECHECK_ORIGINAL_ADMISSION'
+        result['nextAction'] = verdict('rollout', {
+            'start_confirmed_absent': result['record']['waitingEvidence'] != 'UNCONFIRMED_START_STATE',
+            'original_matches': original.get('requestMatches') is True,
+            'input_matches': result['input']['status'] in {'MATCH', 'NOT_REQUIRED'},
+            'candidate_matches': candidate.get('requestMatches') is True,
+        })
 
     if probe_owner:
         owner = result['originalOwner']

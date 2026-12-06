@@ -10,6 +10,7 @@ from pathlib import Path
 
 from . import cluster_owner, launch_pool, owner_receipt, program_launch as launch, windows_owner
 from .memory_tier import read_regular
+from .resource_judgment import verdict
 from .placement import require
 
 
@@ -19,7 +20,8 @@ def proposed_catalog(active, candidate, name, program, authority):
             'A pinned native owner in the declared authority is required')
     old = active['nodes'].get(name)
     if old is not None and old != node:
-        require(old['adapter'] == 'connect-only' and old['authority'] == authority and old['uid'] == node['uid'],
+        require(verdict('nodes', {'discovery_only': old['adapter'] == 'connect-only',
+                                  'same_owner': old['authority'] == authority and old['uid'] == node['uid']}) == 'ENROLL',
                 'Existing executable owner or identity cannot be replaced by enrollment')
     enrolled = copy.deepcopy(active)
     enrolled['nodes'][name] = node

@@ -31,6 +31,7 @@ from urllib.parse import quote, urlsplit
 import uuid
 from contextlib import contextmanager
 
+from .resource_judgment import verdict
 from .placement import atomic, canonical, load, require
 from .execution_observation import observe
 from . import launch_pool
@@ -711,9 +712,13 @@ def eligibility(n, p, o, memory, now):
     owner_pool = o.get('physical_pool_uuid')
     if owner_pool is not None and owner_pool != n.get('physical_pool',{}).get('pool_uuid'):
         return 'PHYSICAL_POOL_BINDING_REQUIRED'
-    if memory > n['max_job_bytes']: return 'OWNER_JOB_CAP'
-    if memory + max(n['reserve_bytes'], o.get('owner_reserve_bytes', 0)) > o['available_bytes']: return 'MEMORY_RESERVE'
-    if memory > o['owner_room_bytes']: return 'OWNER_BATCH_HEADROOM'
+    admission = verdict('launch', {
+        'job_fits': memory <= n['max_job_bytes'],
+        'reserve_fits': memory + max(n['reserve_bytes'], reserve) <= o['available_bytes'],
+        'batch_fits': memory <= o['owner_room_bytes'],
+    })
+    if admission != 'READY':
+        return admission
     if 'owner_disk_room_bytes' in o:
         for field in ('owner_disk_room_bytes','owner_max_disk_bytes'):
             require(type(o.get(field)) is int and 0<=o[field]<(1<<63),'Invalid owner disk capacity: '+field)

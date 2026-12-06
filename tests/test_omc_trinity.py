@@ -1,6 +1,7 @@
 import copy
 import itertools
 import json
+import subprocess
 from pathlib import Path
 import tempfile
 import unittest
@@ -48,6 +49,43 @@ class TrinityResponsibilitiesTests(unittest.TestCase):
             judgment.verdict('disk', {'metadata_room':True})
         with self.assertRaises(ValueError):
             judgment.verdict('routing', {'capacity':1,'enabled':True})
+
+    def test_domains_bind_their_own_live_decision_function(self):
+        model = trinity.load()
+        trinity.verify_decision_bindings(model)
+        area = next(a for a in trinity.areas(model) if a['controllerGroup'] == 'tools')
+        area['decisionPart'] = next(p['id'] for p in area['parts'] if p['symbol'] == 'validatePlan')
+        with self.assertRaisesRegex(ValueError, 'Decision implementation has no domain call'):
+            trinity.verify_decision_bindings(model)
+
+    def test_owner_refusal_survives_planning_without_granting_admission(self):
+        from scripts import cluster_owner, program_launch
+        error = subprocess.CompletedProcess([], 2, b'{"status":"REJECTED","reason":"Interpreter changed"}', b'')
+        node = {'ssh': ['local'], 'python': '/usr/bin/python3', 'runner': '/runner', 'config': '/config'}
+        with patch.object(cluster_owner, 'command', return_value=['local']), patch.object(
+                subprocess, 'run', return_value=error), self.assertRaises(program_launch.AdmissionBlocked) as exc:
+            cluster_owner.query(node)
+        self.assertEqual(exc.exception.diagnostic['code'], 'INTERPRETER_CHANGED')
+        self.assertIs(exc.exception.diagnostic['observation_verified'], False)
+        for body in (b'{', b'{"status":"READY","reason":"Interpreter changed"}',
+                     b'{"status":"REJECTED","reason":"private log"}', b'x' * 4097):
+            error.stdout = body
+            self.assertEqual(str(cluster_owner.query_failure(error)), 'Cluster query failed: exit 2')
+
+    def test_unbound_pressure_is_not_attributed_to_a_waiting_worker(self):
+        from scripts import launch_pool, program_launch
+        registry = {'programs': {'ci': {'max_disk_bytes': 400}}, 'nodes': {'worker': {}}}
+        plan = {'status': 'WAITING', 'selected': None, 'memory_bytes': 100,
+                'candidates': [{'node': 'worker', 'eligible': False, 'reason': 'OWNER_BUSY'}]}
+        pools = {'pools': {'pve': {'nodes': [], 'observers': ['observer'], 'status': 'PRESSURE'}}}
+        with patch.object(program_launch, 'load', return_value=registry), patch.object(
+                program_launch, 'validate', return_value=registry), patch.object(
+                program_launch, 'plan', return_value=plan), patch.object(launch_pool, 'status', return_value=pools):
+            result = trinity.diagnose_program('ci', None)
+        self.assertFalse(result['reservation_created'])
+        self.assertIsNone(result['candidates'][0]['registered_writer_pool'])
+        self.assertEqual(result['candidates'][0]['reason'], 'OWNER_BUSY')
+        self.assertEqual(result['pool_status'], pools)
 
     def test_drifted_program_refused_at_load(self):
         with tempfile.TemporaryDirectory() as directory:
