@@ -315,8 +315,8 @@
       "artifactKind": "CODE",
       "storedBy": "omc:architecture:owner:mhc",
       "path": "tools/pilot_ledger.py",
-      "sha256": "96006f81d4e078963caf4cd435cb7b2839c5837f04638df39a07f152a1250074",
-      "bytes": 20035
+      "sha256": "6389cddc1a7af971bc4fc3aa302529450d8208b96db6b3723726ffc439b40670",
+      "bytes": 20402
     },
     {
       "id": "omc:architecture:source:provenance",
@@ -2027,8 +2027,8 @@
       "artifactKind": "CODE",
       "storedBy": "omc:architecture:owner:mhc",
       "path": "tools/omc_bridge.py",
-      "sha256": "8cb0e6109d25074786a2f9d08006b1d4a77f299aa72040137feafb2af3405d70",
-      "bytes": 22845
+      "sha256": "c3bd292b67d4d8e9629d1cb767792285d4cf387ec96e47052b24e5234fd22eb7",
+      "bytes": 28791
     },
     {
       "id": "omc:architecture:source:mhc-bridge-observation",
