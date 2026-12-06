@@ -191,7 +191,7 @@ def step(catalog, pool_uid, policy, *, apply=False, deadline=None, query=cluster
         return receipt(operation,call('recover-storage',key=operation,guard=guard))
 
 
-def tick(config, previous, *, apply, deadline):
+def tick(config, previous, *, apply, deadline, memory_feedback_unavailable=False):
     from . import program_launch
     try:
         rows = policies(config)
@@ -204,6 +204,11 @@ def tick(config, previous, *, apply, deadline):
     uid = names[(names.index(last)+1) % len(names)] if last in names else names[0]
     try:
         catalog = program_launch.validate(program_launch.load(Path(config.get('launch_catalog',program_launch.DEFAULT))))
+        if memory_feedback_unavailable and 'max_memory_full_avg10' not in rows[uid]:
+            preview = step(catalog,uid,rows[uid],apply=False,deadline=deadline)
+            if preview['status'] in {'NORMAL', 'TARGET_REACHED'}:
+                return preview
+            return {**preview, 'owner_decision': preview['status'], 'status': 'HOLD_MEMORY_GUARD_REQUIRED'}
         return step(catalog,uid,rows[uid],apply=apply,deadline=deadline)
     except ERRORS as error:
         return {'status':'UNAVAILABLE','pool_uuid':uid,'reason':str(error)[:240]}

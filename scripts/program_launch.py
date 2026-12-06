@@ -280,6 +280,9 @@ def validate(c):
             require(0 < len(p['profiles']) <= 64, 'Program profiles required')
             for host, profile in p['profiles'].items():
                 require(host in c['nodes'] and c['nodes'][host]['adapter'] != 'connect-only', 'No executable owner on node')
+                if 'require_writer_mount' in profile:
+                    require(profile['require_writer_mount'] is True and c['nodes'][host]['adapter'] == 'cluster-job'
+                            and 'physical_pool' in c['nodes'][host], 'Verified writer mount needs a registered cluster pool')
                 argv = profile['argv']
                 require(isinstance(argv, list) and 0 < len(argv) <= 128 and
                         all(isinstance(a, str) and '\x00' not in a and len(a) <= 8192 for a in argv), 'Registered argv required')
@@ -810,6 +813,9 @@ def plan(c, name, memory=None, on=None, prefer='auto', probe=observation, pinner
         try:
             o = copy.deepcopy(probe(n))
             reason = eligibility(n, p, o, memory, time.time())
+            if profile.get('require_writer_mount') and (o.get('writer_mount_verified') is not True or
+                    o.get('physical_pool_uuid') != n['physical_pool']['pool_uuid']):
+                reason = reason or 'WRITER_MOUNT_NOT_VERIFIED'
             if 'physical_pool' in n:
                 pool = launch_pool.preview(n['physical_pool'], pool_growth(n, p, profile, o))
                 o['physical_pool'] = pool

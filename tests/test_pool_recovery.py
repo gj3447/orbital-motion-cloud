@@ -208,6 +208,27 @@ class RecoveryTests(unittest.TestCase):
         return work
 
     def test_supervisor_to_native_cli_cleans_one_and_preserves_receipts(self):
+        self.supervisor_recovery(memory_unavailable=False)
+
+    def test_posix_writer_must_prove_registered_tmp_mount_on_each_new_plan(self):
+        self.newer(65)
+        self.catalog['programs']['hash']['profiles']['native'] = {
+            'argv':[self.node['python'], self.node['runner'], '--task', 'python'],
+            'cwd':self.node['state_root'], 'executable_sha256':'a'*64, 'require_writer_mount':True}
+        program_launch.validate(self.catalog)
+        observation = {**probe(self.node), 'physical_pool_uuid':'physical-a','owner_default_disk_bytes':128*1024**2}
+        def plan():
+            return program_launch.plan(self.catalog,'hash',on='native',probe=lambda n:observation,pinner=lambda *a:'a'*64)
+        self.assertEqual(plan()['candidates'][0]['reason'],'WRITER_MOUNT_NOT_VERIFIED')
+        observation['writer_mount_verified'] = True
+        self.assertEqual(plan()['status'],'READY')
+        observation['physical_pool_uuid'] = 'other'
+        self.assertEqual(plan()['status'],'WAITING')
+
+    def test_damaged_memory_ledger_allows_independently_guarded_disk_recovery(self):
+        self.supervisor_recovery(memory_unavailable=True)
+
+    def supervisor_recovery(self, memory_unavailable):
         if cluster_job.memory_available() < self.owner['reserve_bytes']+128*cluster_job.MIB:
             self.skipTest('Native recovery memory floor')
         first = self.make_workspace('a','SUCCEEDED')
@@ -219,11 +240,24 @@ class RecoveryTests(unittest.TestCase):
                   'pool_recoveries':{'physical-a':self.policy}}
         state = {}
         self.assertEqual(ops.controller_ready(config)['status'],'CONFIGURED')
+        if memory_unavailable:
+            config['memory_loop'] = {'enabled':True}
+            self.enterContext(patch('scripts.ops_memory_loop.step',
+                return_value={'status':'UNAVAILABLE','decision':{'action':'HOLD'}}))
         def local(node,action,*args):
             return [node['python'],'-B',node['runner'],'--config',node['config'],action,*args]
         with patch.object(cluster_owner,'command',side_effect=local), \
                 patch.object(ops,'inspect',return_value={'observed_at_epoch':time.time(),'endpoints':{}}):
+            if memory_unavailable:
+                held = ops.loop_step(config,state,self.root/'routing',apply=True)
+                self.assertEqual(held['pool_recovery']['status'],'HOLD_MEMORY_GUARD_REQUIRED')
+                config['pool_recoveries']['physical-a']['max_memory_full_avg10'] = 100
+                preview = ops.loop_step(config,state,self.root/'routing',apply=False)
+                self.assertEqual(preview['pool_recovery']['status'],'REQUEST_RECOVERY')
+                self.assertTrue((first/'source').is_dir())
             state = ops.loop_step(config,state,self.root/'routing',apply=True)
+            if memory_unavailable:
+                self.assertEqual(state['memory_feedback']['status'],'UNAVAILABLE')
             self.assertEqual(state['pool_recovery']['status'],'AWAITING_SAMPLE',state['pool_recovery'])
             self.assertFalse((first/'source').exists())
             self.assertTrue((second/'source').is_dir())

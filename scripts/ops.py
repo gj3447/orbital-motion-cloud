@@ -285,6 +285,10 @@ def loop_step(value, state, routing_state, *, apply=False, deadline=None):
         from . import ops_memory_observation
         candidate=ops_memory_observation.current(value)
         if not candidate['loaded']:apply=False
+    # Preserve dry-run and implementation-drift holds for every component.
+    # A damaged reclaim ledger is local to the RAM actuator. Disk recovery
+    # has its own durable operation and rechecks live RAM on the native owner.
+    pool_apply = apply
     if value.get('memory_loop',{}).get('enabled') is True:
         # Kernel recovery must not depend on the availability of a UI or
         # monitoring endpoint that resource pressure itself may have disrupted.
@@ -318,7 +322,8 @@ def loop_step(value, state, routing_state, *, apply=False, deadline=None):
         except (OSError,ValueError,KeyError,TypeError,subprocess.SubprocessError) as error:
             kv_work={'status':'BLOCKED','reason':str(error)[:600],'execution_performed':False}
         decision={'action':'KV_'+kv_work['status'],'artifact_work':decision}
-    recovery = pool_recovery.tick(value, state.get('pool_recovery'), apply=apply, deadline=deadline)
+    recovery = pool_recovery.tick(value, state.get('pool_recovery'), apply=pool_apply, deadline=deadline,
+                                  memory_feedback_unavailable=memory_unavailable)
     snapshot = inspect(value)
     if work_enabled:
         supervision=ops_memory_observation.observe(value,state.get('memory_supervision'),identity=candidate)

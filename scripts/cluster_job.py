@@ -224,6 +224,7 @@ def storage_paths(p):
     paths={'root':p['root'],'work_root':p.get('work_root',p['root']+'/runs'),
            'cache_root':p.get('cache_root',p['root']+'/cache')}
     if p.get('backing_path'):paths['backing_path']=p['backing_path']
+    if p.get('tmp_root'):paths['tmp_root']=p['tmp_root']
     return paths
 
 
@@ -333,6 +334,7 @@ def status(p, requested_disk=None):
     # Other admitted jobs may still grow to their declared caps after this sample.
     room = max(0, min(p['aggregate_memory_bytes'], available-p['reserve_bytes'])-reserved)
     return {'schema': 'omc-cluster-status/1', 'stage_accepts_expected_bytes': True, 'disk_request_version':1,
+            'writer_mount_binding_version':1,
             'retained_refresh_version': RETAINED_REFRESH_VERSION,
             'storage_recovery_version':1 if p.get('maintain_successful_ci') is True and p.get('physical_pool_uuid') else 0,
             'max_run_bytes':p['max_run_bytes'], 'physical_pool_uuid':p.get('physical_pool_uuid'),
@@ -1208,6 +1210,10 @@ def worker(p, directory):
     env['HOME']=p['home']
     env['PATH']=str(Path(p['tools']['node']).parent)+':'+str(Path(p['tools']['uv']).parent)+':/usr/bin:/bin:/usr/sbin:/sbin'
     tmp.mkdir()
+    if p.get('storage_binding'):
+        role = 'tmp_root' if p.get('tmp_root') else 'work_root'
+        expected = p['storage_binding']['volumes'][role]['identity']
+        require(volume_observation(tmp)['identity'] == expected, 'Worker temporary volume changed')
     os.execve(p['python'],[p['python'],str(program),task],env)
 
 

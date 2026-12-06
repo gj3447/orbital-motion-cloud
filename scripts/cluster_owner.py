@@ -358,6 +358,8 @@ def observation(n):
                 value['rollout_guard_version'] == 1 and isinstance(rollout_scope, str) and
                 re.fullmatch('[0-9a-f]{64}', rollout_scope), 'Invalid guarded rollout scope')
     return {**disk,'physical_pool_uuid':value.get('physical_pool_uuid'),'at':value['observed_at_epoch'],'ttl':30,'available_bytes':value['available_bytes'],
+            'writer_mount_verified': (type(value.get('writer_mount_binding_version')) is int and
+                value['writer_mount_binding_version'] == 1 and (value.get('storage_binding') or {}).get('state') == 'VERIFIED'),
             'owner_reserve_bytes':value['limits']['reserve_bytes'],'owner_room_bytes':value['room_bytes'],
             'owner_state':value['enforcement'],'reservation':False,
             'owner_identity':{k:value[k] for k in ('host_uid','policy_sha256','runner_sha256','python_sha256')},
