@@ -11,7 +11,7 @@ import sys
 from .hoh_entry import ENDPOINT, ROOT, instant, model, project, require
 
 QUESTIONS = ('automatic-role', 'current-browser', 'browser-work-requires', 'native-work-requires',
-             'entry-grants-native', 'hoh-analogy', 'hoh-open-roles')
+             'entry-grants-native', 'hoh-analogy', 'hoh-open-roles', 'bhgman-trinity')
 
 
 def dependencies():
@@ -54,11 +54,11 @@ def source_pins(policy):
                 refs.add(target)
     result = {}
     for ref in sorted(refs):
-        m = re.fullmatch(r'https://github.com/gj3447/(HOH|orbital-motion-cloud)/blob/([0-9a-f]{40})/([\w./-]+)(?:#L([1-9][0-9]*))?', ref)
+        m = re.fullmatch(r'https://github.com/gj3447/(HOH|orbital-motion-cloud|bhgman)/blob/([0-9a-f]{40})/([\w./-]+)(?:#L([1-9][0-9]*))?', ref)
         require(m and '..' not in Path(m[3]).parts, 'Invalid owner source reference')
         expected = nodes[ref].get('sha256')
         require(isinstance(expected, str) and re.fullmatch('[0-9a-f]{64}', expected), 'Missing source pin')
-        repo = ROOT.parent/'HOH' if m[1] == 'HOH' else ROOT
+        repo = ROOT if m[1] == 'orbital-motion-cloud' else ROOT.parent/m[1]
         if not (repo/'.git').exists() or subprocess.run(
                 ['git','-C',str(repo),'cat-file','-e', m[2]+'^{commit}'], capture_output=True).returncode:
             result[ref] = 'NOT_HYDRATED'
@@ -73,7 +73,7 @@ def source_pins(policy):
 def check():
     graph, validate = dependencies()
     policy, _ = model()
-    for uid in ('e:user-request', 'e:trinity-source'):
+    for uid in ('e:user-request', 'e:trinity-source', 'e:trinity-clarification'):
         source = next(node for node in policy['@graph'] if node['@id'] == uid)
         path = (ROOT / source['path']).resolve()
         require(path.is_relative_to(ROOT) and hashlib.sha256(path.read_bytes()).hexdigest() == source['sha256']
@@ -84,17 +84,18 @@ def check():
         {'id':'1'*64, 'current':True, 'expiresAt':'2026-12-07T00:00:00Z', 'lastSeenAt':observed}]}
     view = project(sample, now=instant(observed))
     ns = 'urn:omc:hoh-entry:'
-    expected = {'hoh-analogy':['spirit'], 'hoh-open-roles':['father','son'], 'automatic-role':['browser-session'],
+    expected = {'hoh-analogy':['bhgman:trinity:spirit'], 'hoh-open-roles':[],
+                'bhgman-trinity':['bhgman:trinity:'+r for r in ('father','son','spirit')], 'automatic-role':['browser-session'],
                 'current-browser':[view['@graph'][1]['@id'].removeprefix('e:')],
                 'browser-work-requires':['contribution-consent','owner-lease'],
                 'native-work-requires':['owner-profile-acceptance','session-device-binding'], 'entry-grants-native':[]}
     for name, ids in expected.items():
-        require(query([policy, view], name) == [ns + i for i in ids], 'Wrong competency answer: ' + name)
+        require(query([policy, view], name) == [i if i.startswith('bhgman:') else ns + i for i in ids], 'Wrong competency answer: ' + name)
     passed, _, report = validate(rdf(policy, view), shacl_graph=shapes)
     require(passed, str(report))
     mutations = [
         ('the analogy concerns HOH itself', 'e:TheologicalAnalogy', 'e:subject', {'@id':'e:browser-session'}),
-        ('unassigned role cannot name a bearer', 'e:UnassignedAnalogyRole', 'e:bearer', {'@id':'urn:example:bearer'}),
+        ('three roles must retain their source definitions', 'urn:bhgman:trinity-contract:Person', 'e:statedAs', 'unassigned'),
         ('entry cannot grant native dispatch', 'e:EntryRule', 'grantsNativeDispatch', True),
         ('stale entry cannot attest use', 'e:Snapshot', 'state', 'e:stale'),
         ('expired snapshot cannot claim freshness', 'e:Snapshot', 'asOf', '2026-12-06T00:01:00Z'),
