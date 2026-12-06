@@ -28,8 +28,10 @@ omc hoh check
 
 ## 의미와 검증
 
+사용자는 HOH 자체를 “일종의 성령”에 비견하고 그 뒤에 성부와 성자가 있어야 할 것 같다고 말했다. 비유의 주체는 HOH 전체(`sym:KG_CREATIVE:hoh`)다. 성부와 성자가 누구인지, 둘이 HOH와 어떻게 관계하는지는 열린 질문이다. `omc hoh query hoh-analogy`와 `omc hoh query hoh-open-roles`에서 각각 조회할 수 있다. [사용자 발화](../records/2026-12-06/hoh-entry/trinity-user-verbatim.txt)
+
 `Snapshot → prov:hadMember → BrowserSessionNode`가 그 조회 시점의 멤버십이다. 하나의 세션 증거는 하나의 노드를 가리키고, 만료 시각과 현재 브라우저 표시는 증거에 붙는다. 새 목록 조회는 이전 목록을 대체한다. 이전 스냅샷의 모든 멤버를 합쳐 현재 접속자로 세면 안 된다.
 
 브라우저에서 공개 자료 검증을 맡으려면 기존 기여 정책 동의와 유효 임대가 필요하다. 네이티브 프로필 수용은 기존 소유 실행기의 검증 계약을 따른다. 세션 그래프가 스케줄러의 예약이나 물리 호스트 등록을 변경하는 경로는 없다. [브라우저 기여](HOH_BROWSER_CONTRIBUTION.md) · [네이티브 노드 수용](https://github.com/gj3447/orbital-motion-cloud/blob/8d2271733c47a8a26be07424cd7eafd791eb314b/docs/RESOURCE_NODE_ACCEPTANCE.md)
 
-사용자 발화와 OMC의 설계 해석은 다른 출처로 보존했다. 계약에 RDF 클래스·관계와 다섯 SPARQL 질문이 있고, SHACL은 멤버·증거 대응, 시간, 역할을 검사한다. `check`는 유효 사례와 잘못된 승격·시각·증거 사례를 실행하고, 로컬에서 열람 가능한 고정 Git 원문의 해시를 검증한다. [사용자 원문](../records/2026-12-06/hoh-entry/user-verbatim.txt) · [JSON-LD 계약](../graph/hoh-entry.jsonld) · [SHACL](../graph/hoh-entry.shacl.ttl)
+사용자 발화와 OMC의 설계 해석은 다른 출처로 보존했다. 계약에 RDF 클래스·관계와 일곱 SPARQL 질문이 있고, SHACL은 멤버·증거 대응, 시간, 역할을 검사한다. `check`는 유효 사례와 잘못된 승격·시각·증거 사례를 실행하고, 로컬에서 열람 가능한 고정 Git 원문의 해시를 검증한다. [사용자 원문](../records/2026-12-06/hoh-entry/user-verbatim.txt) · [JSON-LD 계약](../graph/hoh-entry.jsonld) · [SHACL](../graph/hoh-entry.shacl.ttl)
