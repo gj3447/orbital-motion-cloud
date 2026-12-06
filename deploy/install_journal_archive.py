@@ -11,7 +11,7 @@ import tempfile
 from journal_archive_cycle import read_policy
 
 ROOT=Path(__file__).resolve().parents[1]
-NAMES=('journal_archive_cycle.py','journal_archive_owner.py')
+NAMES=('journal_archive_cycle.py','journal_archive_owner.py','pool_placement_evidence.py')
 UNIT='omc-journal-archive'
 MARK='# Managed by OMC install_journal_archive.py'
 

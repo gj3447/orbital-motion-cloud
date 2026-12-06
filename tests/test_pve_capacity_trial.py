@@ -1,9 +1,18 @@
 import copy
 import unittest
 from deploy import pve_capacity_trial as drill
+from deploy import pool_placement_evidence as evidence
 
 
 class RestoreTrialTests(unittest.TestCase):
+    def test_native_vg_extents_and_reclaim_gap_use_different_denominators(self):
+        view=evidence.capacity(100_000,90,80,100,400,3)
+        self.assertEqual(view['native_step_bytes'],3000)
+        self.assertEqual(view['vg_free_bytes'],400)
+        self.assertEqual(view['reclaim_bytes_to_target'],10010)
+        self.assertEqual(view['added_bytes_to_target'],12600)
+        with self.assertRaises(ValueError):evidence.capacity(0,90,80,100,400,3)
+
     def setUp(self):
         self.p={'source':100,'trial':99100,'trial_name':'isolated','slot':'scsi0','tag':'owner-trial',
                 'description':'owner isolated trial','target':'hdd','source_name':'source','source_volume':'fast:vm-100-disk-0',

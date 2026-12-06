@@ -249,6 +249,25 @@ def fingerprint(p):
     return hashlib.sha256(json.dumps(p,sort_keys=True,separators=(',',':')).encode()).hexdigest()
 
 
+def observe_alternatives(policy_file,p):
+    locator=policy_file.with_name('placement-owner.json')
+    if not locator.exists():return
+    # A failed disk trial cannot prevent verified journal recovery.
+    result={'schema':'omc-placement-alternatives/1','pool_uuid':p['pool_uuid'],'observed_at':time.time()}
+    try:
+        st=locator.lstat()
+        need(locator.resolve()==locator and stat.S_ISREG(st.st_mode) and st.st_uid==os.getuid()
+             and not st.st_mode&0o077 and st.st_size<=4096,'Unsafe placement owner')
+        binding=json.loads(locator.read_bytes())
+        need(binding['pool_uuid']==p['pool_uuid'] and re.fullmatch('[0-9a-f]{64}',binding['sha256']) and
+             re.fullmatch('/etc/omc/capacity-trial-[0-9]+\\.json',binding['policy']),'Invalid placement owner binding')
+        script=(HERE/'pool_placement_evidence.py').read_text()
+        result=json.loads(call(cmd(p['pve'],['/usr/bin/python3','-ISB','-c',script,json.dumps(binding)]),timeout=24))
+    except (OSError,ValueError,KeyError,subprocess.SubprocessError) as error:
+        result['status']='UNAVAILABLE';result['reason']=str(error)[:200]
+    write(policy_file.with_name('placement-status.json'),result)
+
+
 def main():
     parser=argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--policy',type=Path,required=True);parser.add_argument('--apply',action='store_true')
@@ -257,6 +276,7 @@ def main():
     with args.policy.with_name('cycle.lock').open('a') as lock:
         fcntl.flock(lock,fcntl.LOCK_EX|fcntl.LOCK_NB)
         state=json.loads(path.read_bytes()) if path.exists() else {}
+        if args.apply:observe_alternatives(args.policy,p)
         old_probe=(str(state.get('failure','')).rstrip().endswith('ValueError: Journal writer has not sealed this segment')
                    and state.get('intent') and not state['intent'].get('verified'))
         if state.get('failure') and not old_probe and state.get('retry_after',0)>time.time():

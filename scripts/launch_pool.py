@@ -281,12 +281,19 @@ def journal_owner(binding, policy_path, expected=None):
     elif state.get('failure'):mode='BACKOFF'
     elif state.get('intent'):mode='INTENT_PENDING'
     else:mode=last.get('status','WAITING_OWNER')
-    return digest,{'status':mode,'state_at':stamp,'last_round_status':last.get('status'),
+    view={'status':mode,'state_at':stamp,'last_round_status':last.get('status'),
                    'last_round_source_bytes':effect.get('source_allocated_bytes_retired'),
                    'last_round_pool_before':(effect.get('before') or {}).get('percent'),
                    'last_round_pool_after':(effect.get('after') or {}).get('percent'),
                    'accounted_since':state.get('accounted_since'),'confirmed_source_bytes':state.get('confirmed_source_bytes'),
                    'held_files':len(state.get('held_files',{}))}
+    alternatives=path.with_name('placement-status.json')
+    if alternatives.exists():
+        evidence=json.loads(read_regular(alternatives,32768))
+        if (evidence.get('schema')=='omc-placement-alternatives/1' and evidence.get('pool_uuid')==binding['pool_uuid']
+                and 0<=time.time()-evidence['observed_at']<=1800):
+            view['placement_alternatives']=evidence
+    return digest,view
 
 
 def register_journal_owner(binding,path,apply):
