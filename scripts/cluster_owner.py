@@ -117,7 +117,7 @@ def query(n, action='status', key=None, *, timeout=None, archive_sha256=None, gu
     args=['--key',key] if key else []
     census = action in {'census-retained', 'show-retained-census'}
     require(census == (approval is not None), 'Census action requires its exact approval')
-    if action in {'cancel', 'refresh-retained'} or census:
+    if action in {'cancel', 'refresh-retained', 'recover-storage'} or census:
         require(guard is not None, 'Cancellation requires the original execution guard' if action == 'cancel'
                 else 'Retained refresh requires the enrolled owner guard')
         serialized=json.dumps(guard,sort_keys=True,separators=(',',':'),allow_nan=False)

@@ -26,7 +26,7 @@ import urllib.parse
 import urllib.request
 
 from .ops_catalog import TOOLS, catalog
-from . import rebalance_observation
+from . import rebalance_observation, pool_recovery
 
 ROOT = Path(__file__).resolve().parents[1]
 DEFAULT_INSTALL = ROOT/'.local/ops/install.json'
@@ -169,6 +169,7 @@ def controller_ready(value):
     require(type(policy.get('enabled')) is bool, 'Explicit routing enabled policy required')
     require(isinstance(policy.get('servers'), list), 'Routing servers must be a list')
     require(not policy['enabled'] or policy['servers'],'Enabled routing requires registered replicas')
+    recovery_enabled = bool(pool_recovery.policies(value))
     browser_enabled=value.get('browser_memory',{}).get('enabled') is True
     if browser_enabled:
         from .ops_browser_memory import policy as browser_policy
@@ -185,6 +186,7 @@ def controller_ready(value):
         validate(value['memory_loop'])
         return {'status':'CONFIGURED','memory_feedback':True,'routing_replicas':len(policy['servers'])}
     if not policy['enabled']:
+        if recovery_enabled:return {'status':'CONFIGURED','pool_recovery':True}
         if browser_enabled:return {'status':'CONFIGURED','browser_memory':True}
         return {'status': 'NOT_CONFIGURED', 'reason': 'Model routing is disabled; passive health monitoring remains active'}
     require(policy['servers'], 'Enabled routing requires registered replicas')
@@ -316,13 +318,15 @@ def loop_step(value, state, routing_state, *, apply=False, deadline=None):
         except (OSError,ValueError,KeyError,TypeError,subprocess.SubprocessError) as error:
             kv_work={'status':'BLOCKED','reason':str(error)[:600],'execution_performed':False}
         decision={'action':'KV_'+kv_work['status'],'artifact_work':decision}
+    recovery = pool_recovery.tick(value, state.get('pool_recovery'), apply=apply, deadline=deadline)
     snapshot = inspect(value)
     if work_enabled:
         supervision=ops_memory_observation.observe(value,state.get('memory_supervision'),identity=candidate)
     unhealthy = [name for name, row in snapshot['endpoints'].items() if row['status'] != 'HEALTHY']
     failed=(memory['status'].startswith('STOPPED') if memory else bool(unhealthy))
     pool_pressure = snapshot.get('physical_pools', {}).get('status') in {'DEGRADED','UNAVAILABLE'}
-    degraded=pool_pressure or memory_unavailable or failed or bool(unhealthy) or (browser and browser['status'] in ('BLOCKED','DEGRADED','HOLD')) or (work and work['status'] in ('UNKNOWN','BLOCKED','FAILED')) or (kv_work and kv_work['status'] in ('UNKNOWN','BLOCKED','FAILED','RETIREMENT_UNKNOWN','RETIREMENT_FAILED'))
+    recovery_blocked = bool(recovery and recovery['status'] not in {'NORMAL','TARGET_REACHED'})
+    degraded=pool_pressure or recovery_blocked or memory_unavailable or failed or bool(unhealthy) or (browser and browser['status'] in ('BLOCKED','DEGRADED','HOLD')) or (work and work['status'] in ('UNKNOWN','BLOCKED','FAILED')) or (kv_work and kv_work['status'] in ('UNKNOWN','BLOCKED','FAILED','RETIREMENT_UNKNOWN','RETIREMENT_FAILED'))
     if unhealthy:
         if memory:decision['monitoring_unhealthy']=unhealthy
         else:decision = {'action': 'HOLD', 'reason': 'Unhealthy dependencies', 'endpoints': unhealthy}
@@ -348,16 +352,18 @@ def loop_step(value, state, routing_state, *, apply=False, deadline=None):
     summary = {'observed_at_epoch': snapshot['observed_at_epoch'], 'action': decision['action'],
                'unhealthy_endpoints': unhealthy, 'consecutive_failures': failures,
                'import_progress':import_progress(snapshot.get('imports',{}))}
+    if recovery:
+        summary['pool_recovery'] = recovery
     # A stopped kernel actuator stays stopped. The separately registered work
     # supervisor can keep observing/reconciling under each native owner; it
     # does not reset reclaim budgets or turn stale UI health into admission.
-    return {'schema': 'omc-ops-loop/1', 'status': 'STOPPED_CONSECUTIVE_FAILURES' if failures >= 3 and not (work_enabled or browser_enabled) else ('DEGRADED' if degraded or failed or unhealthy else 'OBSERVED'),
+    return {'schema': 'omc-ops-loop/1', 'status': 'STOPPED_CONSECUTIVE_FAILURES' if failures >= 3 and not (work_enabled or browser_enabled or recovery) else ('DEGRADED' if degraded or failed or unhealthy else 'OBSERVED'),
             'config_digest': digest(value), 'consecutive_failures': failures,
             'latest': snapshot, 'decision': decision, 'memory_feedback':memory,
             'memory_work':work,
             'kv_work':kv_work,
             'browser_memory':browser,
-            'memory_supervision':supervision,
+            'memory_supervision':supervision, 'pool_recovery':recovery,
             'import_progress':summary['import_progress'],
             'history': (state.get('history', [])+[summary])[-64:]}
 
@@ -697,7 +703,7 @@ def main(argv=None):
                         write(path, result)
                         emit({'schema': 'omc-ops-loop-tick/1', 'status': result['status'], 'summary': result['history'][-1],
                               'decision': result['decision']['action'], 'state': str(path)})
-                        if result['status'] == 'STOPPED_CONSECUTIVE_FAILURES' or (not (work_enabled or browser_enabled) and (result.get('memory_feedback') or {}).get('status','').startswith('STOPPED')): return 2
+                        if result['status'] == 'STOPPED_CONSECUTIVE_FAILURES' or (not (work_enabled or browser_enabled or result.get('pool_recovery')) and (result.get('memory_feedback') or {}).get('status','').startswith('STOPPED')): return 2
                         if index+1 < args.steps: time.sleep(max(0,min(args.interval,deadline-time.monotonic())))
                 return 0
             else:

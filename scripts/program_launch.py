@@ -722,14 +722,39 @@ def pool_growth(node, program, profile, observed):
     return requested
 
 
+def request_pressure(node, program, observation, memory):
+    """Largest fraction of observed, admissible RAM or disk room consumed by this request."""
+    def share(need, room):
+        require(type(need) is int and type(room) is int and 0 < need <= room < 1 << 63,
+                'Invalid eligible request headroom')
+        return need / room
+    reserve = max(node['reserve_bytes'], observation.get('owner_reserve_bytes', 0))
+    ram_room = min(observation['owner_room_bytes'], observation['available_bytes']-reserve)
+    shares = {'memory':share(memory, ram_room)}  # Called only after eligibility.
+    pool = observation.get('physical_pool')
+    if pool:
+        shares['physical_pool'] = share(pool['requested_bytes'],pool['available_growth_bytes'])
+    disk = observation.get('workspace_disk')
+    if disk:
+        shares['workspace'] = share(disk['requested_bytes'],disk['available_bytes']-disk['reserve_bytes'])
+    if 'owner_disk_room_bytes' in observation:
+        growth = min(program['max_disk_bytes'], observation['owner_max_disk_bytes'])
+        shares['owner_disk'] = share(growth,observation['owner_disk_room_bytes'])
+    limiting = max(shares, key=shares.get)
+    return {'limiting_resource':limiting,'largest_request_share':shares[limiting],
+            'disk_room_observed':len(shares) > 1}
+
+
 def candidate_rank(c, row, prefer='auto'):
     node = c['nodes'][row['node']]
     if prefer == 'auto':
         # Portable programs already enrolled on the personal worker offload
         # there first. A busy/changed owner fails eligibility, then falls back.
         order={'windows-job':0,'cluster-job':0,'scratch':1,'systemd-edge':2,'ailab-batch':3}
-        return (node['authority'] != 'Dimension Walker', order[node['adapter']],
-                -row['observation']['available_bytes'], row['node'])
+        pressure = row.get('request_pressure', {})
+        known = pressure.get('disk_room_observed') is True
+        return (node['authority'] != 'Dimension Walker', order[node['adapter']], not known,
+                pressure['largest_request_share'] if known else 0, -row['observation']['available_bytes'], row['node'])
     return (row['node'] != prefer, -row['observation']['available_bytes'], row['node'])
 
 
@@ -793,6 +818,7 @@ def plan(c, name, memory=None, on=None, prefer='auto', probe=observation, pinner
             if reason: row['reason'] = reason
             else:
                 require(pinner(n, profile['argv'], profile['cwd']) == profile['executable_sha256'], 'Installed executable changed; re-register profile')
+                row['request_pressure'] = request_pressure(n, p, o, memory)
                 row['eligible'] = True
         except (OSError, ValueError, KeyError, TypeError, subprocess.SubprocessError) as e:
             row['reason'] = str(e)

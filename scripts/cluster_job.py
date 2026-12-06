@@ -58,6 +58,15 @@ def validate_source_scope(authority,host,scope=None):
     require(isinstance(scope['decision_ref'],str) and 1<=len(scope['decision_ref'])<=512,'Source scope needs its owner decision reference')
 
 
+def recovery_projects(p):
+    projects = p.get('storage_recovery_projects', [])
+    require(isinstance(projects,list) and len(projects) <= 64 and
+            all(isinstance(v,str) and re.fullmatch(r'[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+',v) for v in projects),
+            'Invalid storage recovery projects')
+    require(not projects or p['authority']=='Dimension Walker', 'Additional recovery projects require a DW owner')
+    return projects
+
+
 def validate_dgx_policy(p):
     validate_source_scope(p['authority'],p['host_uid'],p.get('source_scope'))
     require(p['root']=='/var/lib/omc-hoh-ci' and p['user']=='omc-hoh-ci','Dedicated DGX CI account and root required')
@@ -113,6 +122,7 @@ def config(path):
     p = json.loads(Path(path).read_text())
     require(p['schema'] == 'omc-cluster-owner/1' and p['enabled'], 'Owner disabled')
     validate_source_scope(p['authority'],p['host_uid'],p.get('source_scope'))
+    recovery_projects(p)
     require(p['host_uid'] in {'host:windows-metahumo-wsl', 'host:mac-operator', 'host:macbook',
                             'host:inspect-eval-01','host:dgx'}, 'Owner scope')
     if p['host_uid']=='host:dgx':
@@ -324,6 +334,7 @@ def status(p, requested_disk=None):
     room = max(0, min(p['aggregate_memory_bytes'], available-p['reserve_bytes'])-reserved)
     return {'schema': 'omc-cluster-status/1', 'stage_accepts_expected_bytes': True, 'disk_request_version':1,
             'retained_refresh_version': RETAINED_REFRESH_VERSION,
+            'storage_recovery_version':1 if p.get('maintain_successful_ci') is True and p.get('physical_pool_uuid') else 0,
             'max_run_bytes':p['max_run_bytes'], 'physical_pool_uuid':p.get('physical_pool_uuid'),
             **({'ledger_scope_schema':'omc-cluster-ledger-scope/1', 'ledger_scope_sha256':scope, 'rollout_guard_version':1,
                 'rollout_scope_sha256':rollout_scope(p, scope)}
@@ -886,6 +897,75 @@ def show_retained_census(p, expected, approval):
     return read_census_record(p, approval)
 
 
+def check_mounts_below(target):
+    """Do not cross a mounted filesystem when retiring a completed workspace."""
+    if sys.platform == 'linux':
+        for line in Path('/proc/self/mountinfo').read_text().splitlines():
+            mount = Path(re.sub(r'\\([0-7]{3})', lambda m: chr(int(m[1],8)), line.split()[4]))
+            require(mount != target and target not in mount.parents, 'Mounted path in workspace')
+    else:
+        for folder, _, _ in os.walk(target):
+            require(not os.path.ismount(folder), 'Mounted path in workspace')
+
+
+def retire_verified_workspace(p, file, row, work_root, before_retire=None, deadline=None):
+    """Return retired logical bytes only after verifying the retained source and CI result."""
+    name = row['key']
+    result_file=file.parent/'task-result.json'
+    if before_retire is not None and result_file.is_file():
+        task,_ = read_accounting_record(result_file,MIB)
+    else:
+        task=json.loads(result_file.read_text()) if result_file.is_file() else {}
+    custom = (before_retire is not None and task.get('schema')=='omc-ci-result/1' and
+              task.get('repository') in recovery_projects(p))
+    if not ((custom or (task.get('schema') in CI_RESULT_SCHEMAS and task.get('repository') in DGX_CI_PROJECTS))
+            and task.get('state')=='success'
+            and task.get('group')==row['task'] and task.get('revision')==row['revision']
+            and task.get('archiveSha256')==row['archive_sha256'] and task.get('steps')
+            and all(s.get('status')=='passed' and s.get('exitCode')==0 for s in task['steps'])):
+        return None
+    require(all((file.parent/part).is_file() for part in ('request.json','stdout','stderr')),
+            'Execution evidence must remain readable')
+    archive=archive_path(p,row['archive_sha256'])
+    require(archive.is_file() and not archive.is_symlink() and archive_identity(archive)[0]==row['archive_sha256'],
+            'Verified source archive required before scratch retirement')
+    if custom:
+        request,_ = read_accounting_record(file.parent/'request.json',MIB)
+        require(all(request.get(k)==row[k] for k in ('key','task','revision','archive_sha256')),
+                'Recovery request binding differs')
+        metadata = None
+        with tarfile.open(archive,'r|*') as stream:
+            for member in stream:
+                if member.name == 'cluster-input.json':
+                    require(metadata is None and member.isfile() and member.size <= 8192, 'Invalid source metadata')
+                    metadata = json.load(stream.extractfile(member))
+        require(isinstance(metadata,dict) and metadata.get('repository')==task['repository'] and
+                metadata.get('revision')==row['revision'], 'Recovery source metadata differs')
+    workspace=work_root/name
+    require(not workspace.is_symlink() and workspace.resolve()==workspace, 'Workspace binding changed')
+    targets=[workspace/part for part in ('source','tmp')]
+    require(all(not target.is_symlink() for target in targets), 'Scratch binding changed')
+    present = [target for target in targets if target.exists()]
+    released = 0
+    for target in present:
+        require(target.is_dir() and not os.path.ismount(target), 'Unexpected scratch object')
+        if before_retire is None:
+            released += tree_bytes(target)
+        else:
+            check_mounts_below(target)
+            size,_ = bounded_tree_bytes(target,deadline=deadline,entry_limit=RETAINED_REFRESH_MAX_ENTRIES)
+            released += size
+    if before_retire is not None:
+        if not present:
+            return None
+        before_retire()
+    for target in present:
+        shutil.rmtree(target)
+    row.update(workspace_retired_at=time.time(),workspace_logical_bytes=released)
+    save(file, row)
+    return released
+
+
 def maintenance(p):
     require_storage(p)
     """Retire reproducible CI scratch: verified successes, and failures the same
@@ -911,30 +991,10 @@ def maintenance(p):
             if row['status']!='SUCCEEDED' or row['task'] not in REGENERABLE_TASKS:
                 answer['preserved'].append(name);continue
             if row.get('workspace_retired_at'):continue
-            result_file=file.parent/'task-result.json'
-            task=json.loads(result_file.read_text()) if result_file.is_file() else {}
-            if not (task.get('schema') in CI_RESULT_SCHEMAS and task.get('state')=='success'
-                    and task.get('repository') in DGX_CI_PROJECTS
-                    and task.get('group')==row['task'] and task.get('revision')==row['revision']
-                    and task.get('archiveSha256')==row['archive_sha256'] and task.get('steps')
-                    and all(s.get('status')=='passed' and s.get('exitCode')==0 for s in task['steps'])):
+            released = retire_verified_workspace(p, file, row, work_root)
+            if released is None:
                 answer['preserved'].append(name);continue
-            require(all((file.parent/part).is_file() for part in ('request.json','stdout','stderr')),
-                    'Execution evidence must remain readable')
-            archive=archive_path(p,row['archive_sha256'])
-            require(archive.is_file() and not archive.is_symlink() and archive_identity(archive)[0]==row['archive_sha256'],
-                    'Verified source archive required before scratch retirement')
-            workspace=work_root/name
-            require(not workspace.is_symlink() and workspace.resolve()==workspace, 'Workspace binding changed')
-            targets=[workspace/part for part in ('source','tmp')]
-            require(all(not target.is_symlink() for target in targets), 'Scratch binding changed')
-            released=0
-            for target in targets:
-                if target.exists():
-                    require(target.is_dir() and not os.path.ismount(target), 'Unexpected scratch object')
-                    released+=tree_bytes(target);shutil.rmtree(target)
-            row.update(workspace_retired_at=time.time(),workspace_logical_bytes=released)
-            save(file,row);answer['cleaned'].append(name);answer['scratch_logical_bytes']+=released
+            answer['cleaned'].append(name);answer['scratch_logical_bytes']+=released
         retire_superseded_failures(p,rows,work_root,answer)
         # Retain the latest two successful revisions per repository, all active,
         # failed, unverified, unknown and recently staged packages. Reproducible
@@ -961,6 +1021,114 @@ def maintenance(p):
                 if row['archive_sha256']==digest_:
                     row['input_cache_retired_at']=time.time();save(file,row)
     return answer
+
+
+def recovery_memory_ready(p, max_stall):
+    if memory_available() < p['reserve_bytes'] + 128*MIB:
+        return False
+    if max_stall is None:
+        return True
+    require(type(max_stall) in (int,float) and 0 <= max_stall <= 100, 'Invalid memory stall threshold')
+    try:
+        lines = Path('/proc/pressure/memory').read_text().splitlines()
+        full, = [line for line in lines if line.startswith('full ')]
+        pressure = float(dict(field.split('=') for field in full.split()[1:])['avg10'])
+    except (OSError,KeyError,ValueError):
+        return False
+    return 0 <= pressure <= max_stall
+
+
+def recovery_records(root, deadline):
+    runs = root/'runs'
+    require(runs.resolve()==runs and runs.is_dir(), 'Recovery runs location changed')
+    remaining = RETAINED_REFRESH_MAX_RECORD_BYTES
+    records = []
+    for index, directory in enumerate(runs.iterdir()):
+        require(index < RETAINED_REFRESH_MAX_RUN_RECORDS and time.monotonic()<deadline, 'Recovery scan budget')
+        file = directory/'run.json'
+        require(directory.is_dir() and file.resolve()==file, 'Indirect recovery run record')
+        row, size = read_accounting_record(file, min(remaining,MIB))
+        remaining -= size
+        require(directory.name == key(row['key']), 'Run directory identity differs')
+        records.append((file,row))
+    return sorted(records, key=lambda item:item[1]['key'])
+
+
+def recovery_generation(records):
+    # Only signals a change worth rechecking. The archive and result are
+    # independently verified again before any bytes can be retired.
+    return digest([(r['key'],r['revision'],r['archive_sha256']) for _,r in records
+                   if r['status']=='SUCCEEDED' and r['task'] in REGENERABLE_TASKS
+                   and not r.get('workspace_retired_at')])
+
+
+def storage_recovery(p, operation, guard=None):
+    """One verified completed workspace per call. A lookup can never start maintenance."""
+    require(isinstance(operation, str) and re.fullmatch('[0-9a-f]{32}',operation), 'Invalid recovery ID')
+    root = Path(p['root'])
+    receipt = root/'storage-recovery.json'
+    def latest():
+        if not receipt.exists():
+            return {}
+        require(receipt.is_file() and not receipt.is_symlink() and receipt.stat().st_size <= 8192,
+                'Invalid recovery receipt')
+        value = json.loads(receipt.read_bytes())
+        require(isinstance(value,dict) and value.get('status') in
+                {'INTENT','CLEANED','NO_CANDIDATE','DEFERRED'}, 'Unreadable recovery receipt')
+        return value
+    previous = latest()
+    if guard is None:
+        if previous.get('operation') != operation:
+            return {'status':'UNKNOWN','operation':operation}
+        if previous['status']=='NO_CANDIDATE':
+            rows = recovery_records(root,time.monotonic()+RETAINED_REFRESH_MAX_SECONDS)
+            return {**previous,'candidate_set_changed':recovery_generation(rows) != previous['generation']}
+        return previous
+    require_storage(p)
+    with Lock(root/'owner.lock'), Lock(root/'stage.lock'):
+        previous = latest()
+        current = identity(p)
+        pins = ('host_uid','python_sha256','runner_sha256','policy_sha256')
+        require(p.get('maintain_successful_ci') is True and p.get('physical_pool_uuid')
+                and guard.get('pool_uuid') == p['physical_pool_uuid']
+                and all(guard.get(k) == current[k] for k in pins)
+                and sha(p['_path']) == p['policy_sha256'], 'Storage recovery owner binding differs')
+        require(set(guard) == {*pins,'pool_uuid','expires','max_memory_full_avg10'}, 'Recovery guard contract')
+        if previous.get('operation') == operation:
+            return previous
+        require(previous.get('status') != 'INTENT', 'Prior storage recovery needs reconciliation')
+        base = {'operation':operation, 'pool_uuid':p['physical_pool_uuid']}
+        def record(status, **fields):
+            value = {**base, 'status':status, **fields}
+            save(receipt,value)
+            fd = os.open(root, os.O_RDONLY | os.O_DIRECTORY)
+            try: os.fsync(fd)
+            finally: os.close(fd)
+            return value
+        def permitted():
+            return (0 < guard['expires'] - time.time() <= 300
+                    and recovery_memory_ready(p, guard['max_memory_full_avg10']))
+        if not permitted():
+            return record('DEFERRED')
+        deadline = time.monotonic() + min(RETAINED_REFRESH_MAX_SECONDS, guard['expires']-time.time())
+        rows = recovery_records(root,deadline)
+        if any(row['status'] not in TERMINAL for _,row in rows):
+            return record('DEFERRED')
+        work_root = Path(p.get('work_root',str(root/'runs')))
+        require(root.resolve()==root and work_root.resolve()==work_root, 'Workspace root changed')
+        def before_retire():
+            require(time.monotonic() < deadline and permitted() and sha(p['_path']) == p['policy_sha256'], 'Recovery admission expired')
+            record('INTENT')
+            (root/'storage-accounting.json').unlink(missing_ok=True)
+        for file,row in rows:
+            if time.monotonic() >= deadline:
+                return record('DEFERRED')
+            if row['status']!='SUCCEEDED' or row['task'] not in REGENERABLE_TASKS or row.get('workspace_retired_at'):
+                continue
+            released = retire_verified_workspace(p, file, row, work_root, before_retire, deadline)
+            if released is not None:
+                return record('CLEANED',logical_bytes=released)
+        return record('NO_CANDIDATE',generation=recovery_generation(rows))
 
 
 def retire_superseded_failures(p, rows, work_root, answer):
@@ -1343,7 +1511,7 @@ def cancel(p,run_key,expected):
 
 def main():
     ap=argparse.ArgumentParser(description=__doc__);ap.add_argument('--config',required=True)
-    ap.add_argument('action',choices=['status','stage','run','show','cancel','worker','maintain','compact','repair-empty-stage','refresh-retained']);ap.add_argument('--sha256');ap.add_argument('--key');ap.add_argument('--expected-bytes',type=int)
+    ap.add_argument('action',choices=['status','stage','run','show','cancel','worker','maintain','compact','repair-empty-stage','refresh-retained','recover-storage','storage-recovery-result']);ap.add_argument('--sha256');ap.add_argument('--key');ap.add_argument('--expected-bytes',type=int)
     ap.add_argument('--expected',help='Exact owner/input/request binding for cancellation')
     a=ap.parse_args()
     try:
@@ -1352,6 +1520,12 @@ def main():
         elif a.action=='refresh-retained':
             require(isinstance(a.expected,str) and len(a.expected)<=2048,'Retained refresh guard required')
             value={**identity(p),**refresh_retained(p,json.loads(a.expected))}
+        elif a.action in ('recover-storage','storage-recovery-result'):
+            guard = None
+            if a.action == 'recover-storage':
+                require(isinstance(a.expected,str) and len(a.expected)<=2048, 'Expected recovery guard')
+                guard=json.loads(a.expected)
+            value={**identity(p),**storage_recovery(p,a.key,guard)}
         elif a.action=='maintain': value={**identity(p),**maintenance(p)}
         elif a.action=='compact': value={**identity(p),**compact_archive(p,a.sha256)}
         elif a.action=='repair-empty-stage': value={**identity(p),**repair_empty_stage(p,a.sha256)}

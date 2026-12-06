@@ -35,3 +35,40 @@ omc launch --catalog /srv/omc/catalog.json plan example-job
 `pool-status`에는 목표까지 부족한 바이트, 아직 실행 중이거나 결과 미확정인 예약 수, 새 표본을 기다리는 완료 건, 연결된 노드와 다음 조치가 나온다. `ops inspect`와 감독기도 같은 정보를 읽는다. 별도 카탈로그를 쓰는 설치에서는 ops 설정의 `launch_catalog`에 경로를 지정한다. 등록이 없으면 `UNREGISTERED`, 관측 실패는 `UNAVAILABLE`이다. 다른 프로그램이 OMC 밖에서 쓰는 공간과 게스트에서 관측할 수 없는 backing은 저장소 제공자의 예비량·쿼터·신선한 관측으로 관리한다.
 
 배정기 변경은 갱신된 OMC에서 적용된다. 체크섬으로 고정된 원격 POSIX·Windows 실행기의 실행 시점 강화는 기존 소유 배포 절차로 해당 실행기 판본을 갱신한 뒤 적용된다. 기존 실행의 판본과 영수증은 보존한다.
+
+## 여유가 있는 경로 선택
+
+자동 배정은 권한·실행기 우선순위와 기존 입장 검사를 먼저 적용한다. 같은 우선순위에서 비교할 수 있는 후보가 여럿이면, 이번 요청이 가용 RAM과 디스크 각각의 몇 %를 차지하는지 계산한다. 그중 가장 큰 비율이 작은 후보를 우선한다. 예를 들어 RAM은 충분해도 요청 한 건이 작업 디스크의 남은 예산 전부를 차지한다면 다른 여유 있는 경로를 고를 수 있다. 계획의 `request_pressure`에 제약 자원과 비율이 나온다. 디스크 여유가 미관측인 후보는 같은 우선순위의 두 자원 관측 후보 다음에 검토한다. 명시적 `--on`, `--prefer`, 기존의 별도 실측 시간 선택은 각자의 계약을 따른다. Kubernetes의 필터·점수 분리에서 비교 절차를 가져왔다. 요청 대비 가장 좁은 여유를 비교하는 계산은 OMC 정책이다. [Kubernetes Scheduler Configuration](https://kubernetes.io/docs/reference/scheduling/config/#scheduling-plugins)
+
+## 이미 찬 풀의 회복
+
+`ops loop`는 새 작업이 모두 대기 중이어도 등록된 소유자에게 검증된 작업공간 한 건의 회수를 요청할 수 있다. 높은 사용률에서 회수를 시작하고 더 낮은 목표까지 여유를 확보하는 방식은 Kubernetes의 이미지 수명 관리와 최소 회수량 설계를 참고했다. 임시파일이 지워진 직후에는 원장이 `AWAITING_SAMPLE`을 유지한다. 동일한 물리 풀에서 완료 시각보다 새로운 표본을 받아야 다음 회차 또는 목표 도달을 판단한다. `logical_bytes`는 소유자가 정리한 파일 길이의 합이며 `net_used_decrease_bytes`는 동시 쓰기를 포함한 풀 사용량의 관측 차이다. [Kubernetes Garbage Collection](https://kubernetes.io/docs/concepts/architecture/garbage-collection/#container-image-lifecycle) · [Kubernetes Minimum eviction reclaim](https://kubernetes.io/docs/concepts/scheduling-eviction/node-pressure-eviction/#minimum-eviction-reclaim)
+
+아래는 단독 감독기의 설정 예시다. 기존 ops 설정을 쓰는 설치에서는 기존 기능을 보존하고 풀 회수 필드를 추가한다. 예시의 풀은 이미 `pool-register`에서 등록했고 입장 상한은 80%다. `launch_catalog`는 해당 설치의 실제 카탈로그를 가리킨다. 한 풀에는 회수 담당자 한 곳을 지정하며 여러 이용자·감독기는 해당 풀의 잠금과 작업 ID를 공유한다.
+
+```json
+{
+  "schema": "omc-ops-config/1",
+  "routing": {"enabled": false, "servers": []},
+  "launch_catalog": "/srv/omc/catalog.json",
+  "pool_recoveries": {
+    "pool-a": {
+      "node": "worker-a",
+      "target_percent": 75,
+      "max_rounds": 4,
+      "max_memory_full_avg10": 5
+    }
+  }
+}
+```
+
+- 담당 POSIX 실행기는 같은 `physical_pool_uuid`, `maintain_successful_ci: true`, `storage_recovery_version: 1`과 카탈로그에 고정된 판본을 보고해야 한다. 소유자의 `work_root`가 그 풀에 실제로 있어야 한다. 작업·결과가 미확정이거나 가용 RAM이 소유자가 정한 예비량에 128 MiB를 더한 값보다 적으면 회수를 미룬다. `max_memory_full_avg10`은 선택 사항이다. 설정한 경우 Linux에서 메모리 때문에 유휴 상태가 아닌 작업 전체가 동시에 정체된 최근 10초 평균 백분율을 확인한다. 관측할 수 없으면 회수를 미룬다. 디스크 회수 때문에 메모리 정체가 더 심해지는 경우를 피하기 위한 검사다. [Linux Pressure Stall Information](https://docs.kernel.org/accounting/psi.html#pressure-interface)
+- 내장 어댑터는 기존 재생성 가능 CI 작업의 성공 증거와 보관된 입력 아카이브의 SHA-256을 재검사한다. 한 번에 성공한 작업 하나의 `source`와 `tmp`만 정리하고 아카이브·요청·로그·결과를 보존한다. 다른 개인 프로젝트도 DW 소유자가 POSIX 실행기 설치 시 `--recovery-project OWNER/REPO`로 등록할 수 있다. 이 경우 기존 재생성 가능 작업 종류, `omc-ci-result/1` 성공 결과의 저장소·판본·그룹·입력 해시·성공 단계, 요청 기록, 아카이브 안의 `cluster-input.json`의 저장소·판본까지 일치해야 한다. 회사의 소스 허용 범위는 회사 소유자가 관리한다.
+- 기존 감독기의 기본 조회로는 후보 판단만 확인한다. `--apply`를 사용하는 등록 감독기에서만 실제 회수가 시작된다. 아래는 독립 시험용 ops 구성에서 한 회차의 판단을 조회하는 명령이다. 정상 운영에서는 기존 감독기가 이 설정을 소비한다. systemd 사용자 환경에서 저장소 회수만 등록한 설치도 `python3 deploy/configure_ops_stack.py --controller-only --controller-config /srv/omc/ops.json --start`로 같은 감독기와 타이머를 설치할 수 있다. 설정과 같은 디렉터리의 `controller.json`이 감독 상태다.
+
+```sh
+omc ops loop --config /srv/omc/ops.json --state /srv/omc/preview.json --steps 1 --interval 30
+omc launch --catalog /srv/omc/catalog.json pool-status
+```
+
+`NO_CANDIDATE`는 맡긴 범위에 회수 대상이 없다는 뜻이다. 남은 회차 예산이 있고 5분 뒤 신선한 물리 표본이 들어오면 네이티브 소유자의 성공 작업 목록이 달라졌는지 읽기 전용으로 확인한다. 이 목록 변화는 재검사를 시작할 근거이며 새 대상도 원본·결과를 다시 검증한다. `NO_PROGRESS`는 최신 물리 표본에서 감소를 확인하지 못한 상태다. 무진전·예산 소진에서는 반복 정리를 멈추고 풀 부족분을 계속 표시한다. 응답이 유실되면 원래 작업 ID의 소유자 결과만 조회한다. 메타데이터 압박은 별도 점검 대상이다. 입장 제한의 유일한 원인이 신규 요청의 예상 쓰기나 기존 예약이면 기존 파일을 정리하지 않는다.

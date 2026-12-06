@@ -33,16 +33,21 @@ def systemd_word(value):
     return '"'+str(value).replace('\\', '\\\\').replace('"', '\\"').replace('%', '%%').replace('$', '$$')+'"'
 
 
-def configure_work_controller(start=False):
+def configure_work_controller(start=False, configuration=None):
     """Renew bounded observations, retaining workflow and actuator budgets."""
-    local=ROOT/'.local/ops';configuration=local/'config.json';policy=read(configuration)
-    require(policy.get('memory_work',{}).get('enabled') is True,'Register memory work before enabling its supervisor')
-    controller_ready(policy)
+    configuration = (configuration or ROOT/'.local/ops/config.json').resolve()
+    local = configuration.parent
+    policy = read(configuration)
+    memory_work = policy.get('memory_work',{}).get('enabled') is True
+    require(memory_work or policy.get('pool_recoveries'), 'Register memory work or physical pool recovery')
+    require(controller_ready(policy)['status']=='CONFIGURED','Operations controller is not ready')
+    require(configuration != local/'controller.json','Controller state must be separate from its configuration')
     units=Path.home()/'.config/systemd/user'
-    condition=[sys.executable,str(ROOT/'cli.py'),'ops','memory','work-ready','--config',str(configuration)]
+    condition=[sys.executable,str(ROOT/'cli.py'),'ops',*(['memory','work-ready'] if memory_work else ['controller-ready']),
+               '--config',str(configuration)]
     command=[sys.executable,str(ROOT/'cli.py'),'ops','loop','--config',str(configuration),
              '--state',str(local/'controller.json'),'--steps','120','--interval','30','--apply']
-    text='[Unit]\nDescription=OMC bounded operations and native memory work supervision\nStartLimitIntervalSec=300\nStartLimitBurst=3\n\n[Service]\nType=exec\n'
+    text='[Unit]\nDescription=OMC bounded operations and registered resource recovery\nStartLimitIntervalSec=300\nStartLimitBurst=3\n\n[Service]\nType=exec\n'
     text+='WorkingDirectory='+str(ROOT)+'\nExecCondition='+' '.join(systemd_word(x) for x in condition)+'\n'
     text+='ExecStart='+' '.join(systemd_word(x) for x in command)+'\n'
     text+='CPUQuota=25%\nMemoryMax=128M\nMemorySwapMax=0\nTasksMax=96\nRestart=no\nTimeoutStopSec=20\nRuntimeMaxSec=3600\nNoNewPrivileges=yes\nUMask=0077\nStandardOutput=journal\nStandardError=journal\nLogRateLimitIntervalSec=30s\nLogRateLimitBurst=100\n'
@@ -63,12 +68,14 @@ def main(argv=None):
     p.add_argument('--volatile-data', action='store_true', help='Use bounded tmpfs data; history is lost on logout/reboot')
     p.add_argument('--vllm-target', action='append', help='Existing registered loopback API tunnel, e.g. 127.0.0.1:18800')
     p.add_argument('--start', action='store_true', help='Start available components for this user')
-    p.add_argument('--controller-only',action='store_true',help='Configure only the registered memory-work supervisor and its bounded-round timer')
+    p.add_argument('--controller-only',action='store_true',help='Configure the registered resource supervisor and its bounded-round timer')
+    p.add_argument('--controller-config', type=Path, help='Existing ops policy for --controller-only')
     p.add_argument('--service-mode', choices=('bounded', 'persistent'),
                    help='Persist passive services at login; controller stays bounded. Omitted: preserve current mode.')
     args = p.parse_args(argv)
+    require(args.controller_only or args.controller_config is None, '--controller-config requires --controller-only')
     if args.controller_only:
-        print(json.dumps(configure_work_controller(args.start)),flush=True);return 0
+        print(json.dumps(configure_work_controller(args.start, args.controller_config)),flush=True);return 0
     installation = read(args.install_state)
     local = ROOT/'.local/ops'; local.mkdir(parents=True, exist_ok=True)
     local.chmod(0o700)

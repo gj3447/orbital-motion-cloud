@@ -63,11 +63,15 @@ def observation(n):
         require(len(devices)==1,'GPU identity unavailable'); d=devices[0]
         require(d['total_bytes']-d['used_bytes']>=gpu['allocator_bytes']+gpu['reserve_bytes'],'GPU_MEMORY_RESERVE')
         require(d['utilization_percent']<=20,'GPU_BUSY')
+    space = (raw['disk_free_bytes'],2*1024**3)
+    if growth and system['free_bytes']-system['reserve_bytes'] < space[0]-space[1]:
+        space = (system['free_bytes'],system['reserve_bytes'])
     return {'at':raw['observed_at_epoch'],'ttl':30,'available_bytes':raw['resources']['available_bytes'],
             'owner_reserve_bytes':raw['limits']['reserve_bytes'],
             'owner_room_bytes':raw['limits']['max_memory_bytes'],'owner_state':'WINDOWS_JOB_OBJECT',
             'reservation':False,'cpu_percent':raw['resources']['cpu_percent'],
             'system_disk':system,
+            'workspace_disk':{'requested_bytes':WORKSPACE_GROWTH_BYTES,'available_bytes':space[0],'reserve_bytes':space[1]},
             'tasks':raw['tasks'],'owner_identity':{k:raw[k] for k in
                        ('host_uid','policy_sha256','runner_sha256','python_sha256')}}
 

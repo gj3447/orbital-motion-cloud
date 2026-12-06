@@ -126,6 +126,7 @@ def assess(binding, requested, state):
     elif len(claims) >= MAX_CLAIMS:
         reason = 'POOL_ACCOUNTING_FULL'
     return {'pool_uuid':binding['pool_uuid'], 'observed_at':at, 'requested_bytes':requested,
+            'capacity_bytes':size, 'used_bytes_estimate':used,
             'committed_bytes':reserved, 'available_growth_bytes':available,
             'active_or_uncertain':sum(c.get('finished_at') is None for c in claims.values()),
             'awaiting_new_sample':sum(c.get('finished_at') is not None for c in claims.values()),
@@ -204,12 +205,33 @@ def status(catalog):
         uid = binding['pool_uuid']
         if uid not in pools:
             try:
-                view = preview(binding, 0)
+                state = read_claims(binding)
+                view = assess(binding, 0, state)
+                if 'recovery' in state:
+                    from .pool_recovery import validate_episode
+                    validate_episode(state['recovery'])
+                    view['recovery'] = dict(state['recovery'])
+                    view['recovery'].pop('policy')
                 view['status'] = 'PRESSURE' if view['reason'] else 'OBSERVED'
                 if view['reason']:
                     view['next_action'] = ('POOL_OWNER_RECLAIM_OR_ADD_CAPACITY' if view['reclaim_to_ceiling_bytes']
                                            else 'INSPECT_POOL_METADATA' if view['reason'] == 'POOL_METADATA_PRESSURE'
                                            else 'RECONCILE_POOL_COMMITMENTS')
+                recovery = view.get('recovery')
+                if recovery and recovery['phase'] != 'TARGET_REACHED':
+                    view['status'] = ('RECOVERY_HELD' if recovery['phase'] in
+                                      {'NO_PROGRESS','CAPACITY_CHANGED','BUDGET_REACHED','NO_CANDIDATE'}
+                                      else 'RECOVERY_PENDING')
+                    view['next_action'] = {
+                        'INTENT':'CHECK_SAME_OWNER_OPERATION',
+                        'AWAITING_SAMPLE':'WAIT_FOR_FRESH_PHYSICAL_SAMPLE',
+                        'NO_CANDIDATE':'CHECK_FOR_NEW_ELIGIBLE_WORK',
+                        'DEFERRED':'WAIT_FOR_OWNER_HEADROOM',
+                        'NEW_CANDIDATE':'RECHECK_OWNER_ADMISSION',
+                        'NO_PROGRESS':'REVIEW_PHYSICAL_RECLAIM',
+                        'BUDGET_REACHED':'REVIEW_RECOVERY_BUDGET',
+                        'CAPACITY_CHANGED':'REVIEW_POOL_CAPACITY_CHANGE',
+                    }[recovery['phase']]
             except (OSError, ValueError, KeyError, TypeError) as error:
                 view = {'status':'UNAVAILABLE', 'reason':str(error)[:200]}
             pools[uid] = {**view, 'nodes':[]}
