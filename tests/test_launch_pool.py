@@ -60,6 +60,35 @@ class PoolAdmissionTests(unittest.TestCase):
         self.assertEqual(health['status'], 'DEGRADED')
         self.assertGreater(health['pools']['fixture-pool']['reclaim_to_ceiling_bytes'], 5*launch.GIB)
 
+    def test_rebalancer_joins_live_budget_without_resetting_sample_or_making_claims(self):
+        import subprocess
+        import sys
+        root = Path(__file__).resolve().parents[1]
+        observations = {'observer': {'host_uid': 'observer', 'cpu': {'available_millicores': 900}}}
+        inputs = {'catalog': self.catalog, 'registry': {'disk_pools': {'fixture-pool': 'observer'}},
+                  'observations': observations}
+        cli = [sys.executable, '-B', str(root/'cli.py'), 'rebalance', 'observe-disks']
+        for key, value in inputs.items():
+            path = self.root/key
+            launch.atomic(path, value)
+            cli.extend(['--'+key, str(path)])
+        target = self.root/'joined.json'
+        subprocess.run([*cli, '--out', str(target)], capture_output=True, check=True)
+        joined = json.loads(target.read_bytes())['observer']
+        sample = joined['disk_pools']['fixture-pool']
+        self.assertEqual(sample['observed_at_epoch'], self.at)
+        self.assertEqual(sample['available_growth_bytes'], launch_pool.preview(self.binding, 0)['available_growth_bytes'])
+        self.assertEqual(joined['cpu'], observations['observer']['cpu'])
+        self.assertEqual(json.loads((self.root/'observations').read_bytes()), observations)
+        self.assertEqual(launch_pool.read_claims(self.binding)['claims'], {})
+        self.sample(metadata_percent=95)
+        collision = subprocess.run([*cli, '--out', str(target)], capture_output=True)
+        self.assertNotEqual(collision.returncode, 0)
+        self.assertEqual(json.loads(target.read_bytes())['observer']['disk_pools']['fixture-pool'], sample)
+        target = self.root/'pressured.json'
+        subprocess.run([*cli, '--out', str(target)], capture_output=True, check=True)
+        self.assertEqual(json.loads(target.read_bytes())['observer']['disk_pools']['fixture-pool']['available_growth_bytes'], 0)
+
     def test_two_catalogs_compete_at_dispatch_even_if_both_plans_were_ready(self):
         barrier = threading.Barrier(2)
         dispatched = []
