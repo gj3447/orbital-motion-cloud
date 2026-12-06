@@ -9,6 +9,7 @@ import copy
 import math
 import statistics
 
+from .resource_judgment import verdict
 from .execution_contract import COST_COMPONENTS, digest, require
 
 LEGACY_SCHEMA = "omc-resource-selection/1"
@@ -192,10 +193,12 @@ def select(policy, offers, contexts, samples, *, requester, cap, now, decision_v
         profile_hash = digest(profile)
         timing_hash = timing_profile_digest(profile)
         # Reuse comparable whole-operation residuals, never add a total to execute.
-        comparable = [sample for sample in relevant if sample["offer"] == name and
-                      (sample["profile_digest"] == profile_hash or
-                       (decision_version == 2 and sample.get("timing_profile_digest") == timing_hash)) and
-                      sample["outcome"] == "VERIFIED_SUCCESS" and sample["elapsed_ms"] is not None]
+        comparable = [sample for sample in relevant if verdict('market', {
+            'same_offer': sample['offer'] == name,
+            'matching_profile': sample['profile_digest'] == profile_hash or
+                                (decision_version == 2 and sample.get('timing_profile_digest') == timing_hash),
+            'measured_success': sample['outcome'] == 'VERIFIED_SUCCESS' and sample['elapsed_ms'] is not None,
+        }) == 'REUSE_RESIDUAL']
         residual = (int(statistics.median(sample["elapsed_ms"] - sample["baseline_total_ms"]
                                          for sample in comparable)) if comparable else 0)
         predicted = None if baseline is None else max(0, baseline + residual)

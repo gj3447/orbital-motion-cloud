@@ -31,6 +31,7 @@ from urllib.parse import quote, urlsplit
 import uuid
 from contextlib import contextmanager
 
+from .resource_judgment import verdict
 from .placement import atomic, canonical, load, require
 from .execution_observation import observe
 from . import launch_pool
@@ -218,7 +219,7 @@ def admission_diagnostic(admission, *, label, ram_bytes, storage_profile):
 
 
 def validate(c):
-    require(c.get('schema') == 'omc-program-catalog/1', 'Catalog schema')
+    require(c.get('schema') in ('omc-program-catalog/1','omc-program-catalog/2'), 'Catalog schema')
     require(c.get('authority') == 'OWNER_LOCAL_CONFIGURATION', 'Catalog authority')
     require(set(c) == {'schema', 'authority', 'nodes', 'programs', 'source_refs'}, 'Catalog fields')
     require(c['source_refs'] and all(isinstance(x, str) and x for x in c['source_refs']), 'Source references required')
@@ -278,6 +279,11 @@ def validate(c):
         require(p['kind'] in {'batch', 'http', 'tcp'}, 'Program kind')
         require(p.get('source_ref'), 'Program source required')
         if p['kind'] == 'batch':
+            if 'write_policy' in p:
+                require(p['write_policy'] == 'BOUNDED_TEMPORARY', 'Unknown payload write policy')
+            if 'max_write_inodes' in p:
+                require(p.get('write_policy') == 'BOUNDED_TEMPORARY' and type(p['max_write_inodes']) is int
+                        and 2 <= p['max_write_inodes'] <= 1048576, 'Invalid payload inode budget')
             require(p.get('invocation_cwd', 'exact') in {'exact', 'independent'}, 'Invocation working directory contract')
             require(type(p['memory_bytes']) is int and 128*1024**2 <= p['memory_bytes'] <= 128*GIB, 'Memory request bound')
             require(type(p['timeout_seconds']) is int and 1 <= p['timeout_seconds'] <= 86400, 'Runtime bound')
@@ -290,6 +296,8 @@ def validate(c):
                 if 'require_writer_mount' in profile:
                     require(profile['require_writer_mount'] is True and c['nodes'][host]['adapter'] == 'cluster-job'
                             and 'physical_pool' in c['nodes'][host], 'Verified writer mount needs a registered cluster pool')
+                if 'require_write_budget' in profile:
+                    require(profile['require_write_budget'] is True, 'Invalid native payload budget requirement')
                 argv = profile['argv']
                 require(isinstance(argv, list) and 0 < len(argv) <= 128 and
                         all(isinstance(a, str) and '\x00' not in a and len(a) <= 8192 for a in argv), 'Registered argv required')
@@ -440,7 +448,7 @@ def pin(n, argv, cwd):
 
 
 def prepare_invocation(c, argv, cwd, *, memory=GIB, timeout=120, disk=64*1024**2,
-                       output=1024**2, input_present=False, replicas=(), pinner=pin):
+                       output=1024**2, input_present=False, replicas=(), pinner=pin, max_write_inodes=None):
     """Reuse an exact owner profile, or bind a new local invocation immediately.
 
     A remote replica is an explicit installed-command/cwd declaration. It never
@@ -470,9 +478,11 @@ def prepare_invocation(c, argv, cwd, *, memory=GIB, timeout=120, disk=64*1024**2
         program = {'kind': 'batch', 'memory_bytes': memory, 'timeout_seconds': timeout,
                    'max_output_bytes': output, 'max_disk_bytes': disk,
                    'stdin': 'workload-data' if input_present else 'none',
-                   'source_ref': 'cli:omc-launch-exec', 'profiles': {host: {
+                   'source_ref': 'cli:omc-launch-exec', 'write_policy':'BOUNDED_TEMPORARY', 'profiles': {host: {
                        'argv': argv, 'cwd': cwd, 'executable_sha256': pinner(c['nodes'][host], argv, cwd)}}}
         derived['programs'][name] = program
+    if max_write_inodes is not None:
+        program.update(write_policy='BOUNDED_TEMPORARY', max_write_inodes=max_write_inodes)
     for declaration in replicas:
         node, sep, remote_cwd = declaration.partition('=')
         require(sep and node in c['nodes'] and node != host, 'Replica must be NODE=/installed/working/directory')
@@ -484,8 +494,10 @@ def prepare_invocation(c, argv, cwd, *, memory=GIB, timeout=120, disk=64*1024**2
                 not (re.match(r'(python|node|ruby|perl|php)', interpreter) and
                      any(x in {'-c', '-e', '-p', '--eval', '--print'} or x.startswith('--eval=') for x in argv[1:])),
                 'Remote replicas must execute installed programs; inline source is not transferred')
-        program['profiles'][node] = {'argv': argv, 'cwd': remote_cwd,
+        program['profiles'][node] = {'argv': argv, 'cwd': remote_cwd, 'require_write_budget':True,
                                     'executable_sha256': pinner(c['nodes'][node], argv, remote_cwd)}
+    if program.get('write_policy') or any(prof.get('require_write_budget') for prof in program['profiles'].values()):
+        derived['schema']='omc-program-catalog/2'
     validate(derived)
     return derived, name
 
@@ -700,9 +712,13 @@ def eligibility(n, p, o, memory, now):
     owner_pool = o.get('physical_pool_uuid')
     if owner_pool is not None and owner_pool != n.get('physical_pool',{}).get('pool_uuid'):
         return 'PHYSICAL_POOL_BINDING_REQUIRED'
-    if memory > n['max_job_bytes']: return 'OWNER_JOB_CAP'
-    if memory + max(n['reserve_bytes'], o.get('owner_reserve_bytes', 0)) > o['available_bytes']: return 'MEMORY_RESERVE'
-    if memory > o['owner_room_bytes']: return 'OWNER_BATCH_HEADROOM'
+    admission = verdict('launch', {
+        'job_fits': memory <= n['max_job_bytes'],
+        'reserve_fits': memory + max(n['reserve_bytes'], reserve) <= o['available_bytes'],
+        'batch_fits': memory <= o['owner_room_bytes'],
+    })
+    if admission != 'READY':
+        return admission
     if 'owner_disk_room_bytes' in o:
         for field in ('owner_disk_room_bytes','owner_max_disk_bytes'):
             require(type(o.get(field)) is int and 0<=o[field]<(1<<63),'Invalid owner disk capacity: '+field)
@@ -820,6 +836,20 @@ def plan(c, name, memory=None, on=None, prefer='auto', probe=observation, pinner
         try:
             o = copy.deepcopy(probe(n))
             reason = eligibility(n, p, o, memory, time.time())
+            if not reason and (p.get('write_policy') == 'BOUNDED_TEMPORARY' or profile.get('require_write_budget')):
+                from . import bounded_tmp
+                if n['adapter'] == 'scratch':
+                    budget = bounded_tmp.limits(p['max_disk_bytes'], memory, p.get('max_write_inodes'))
+                    bounded_tmp.probe()
+                    o['payload_write_limit'] = {'method':'PRIVATE_TMPFS', **budget}
+                elif (n['adapter'] == 'cluster-job' and n.get('disk_request_version') == 1
+                      and o.get('bounded_tmp_sha256') == bounded_tmp.fingerprint() and profile['argv'][-1] != 'feedback-browser'):
+                    budget = bounded_tmp.limits(min(p['max_disk_bytes'],n['max_run_bytes']),memory,p.get('max_write_inodes'))
+                    o['payload_write_limit'] = {'method':'NATIVE_PRIVATE_TMPFS', **budget}
+                elif n['adapter'] == 'windows-job' and profile['argv'][-1] in {'sha256-stdin','gzip-stdin','python-version'}:
+                    o['payload_write_limit'] = {'method':'NATIVE_STDIO_ONLY','bytes':0,'inodes':0}
+                else:
+                    reason = 'NATIVE_WRITE_LIMIT_UNVERIFIED'
             if profile.get('require_writer_mount') and (o.get('writer_mount_verified') is not True or
                     o.get('physical_pool_uuid') != n['physical_pool']['pool_uuid']):
                 reason = reason or 'WRITER_MOUNT_NOT_VERIFIED'
@@ -860,6 +890,10 @@ def command(n, p, profile, key, memory, input_snapshot=None, input_sha256=None, 
     if n['adapter'] == 'scratch':
         storage = ['--storage-profile', profile['storage_profile']] if profile.get('storage_profile') else []
         target = list(profile['argv'])
+        if p.get('write_policy') == 'BOUNDED_TEMPORARY' or profile.get('require_write_budget'):
+            from . import bounded_tmp
+            target = bounded_tmp.command(target, bounded_tmp.limits(
+                p['max_disk_bytes'], memory, p.get('max_write_inodes')))
         timeout = p['timeout_seconds'] if recovery_timeout is None else recovery_timeout
         require(type(timeout) is int and 1 <= timeout <= p['timeout_seconds'],
                 'Scratch recovery timeout differs from the registered limit')
@@ -1933,6 +1967,17 @@ def main(argv=None):
     for name in ('list', 'graph', 'check', 'pool-status'):
         cmd = sub.add_parser(name)
         if name == 'graph': cmd.add_argument('--run', help='Inspect the exact private binding of a direct invocation')
+    bound = sub.add_parser('bound-writes', help='Require a kernel-limited temporary workspace or a native stdio-only payload')
+    bound.add_argument('name', nargs='+', help='Existing batch program')
+    bound.add_argument('--max-write-inodes', type=int)
+    bound.add_argument('--apply', action='store_true')
+    margin = sub.add_parser('pool-margin',help='Reserve unaccounted writer growth during the recovery response interval')
+    margin.add_argument('--pool-uuid', required=True)
+    margin.add_argument('--unmanaged-bytes', required=True, type=int)
+    margin.add_argument('--window-seconds', required=True, type=int)
+    margin.add_argument('--response-seconds', required=True, type=int)
+    margin.add_argument('--source', required=True)
+    margin.add_argument('--apply', action='store_true')
     register_pool = sub.add_parser('pool-register', aliases=['pool-observe'], help='Bind installed writers on one physical pool to the same capacity ledger')
     register_pool.add_argument('--node', action='append', required=True)
     register_pool.add_argument('--pool-uuid', required=True)
@@ -1956,6 +2001,8 @@ def main(argv=None):
     direct.add_argument('--memory', type=size, default=4*GIB)
     direct.add_argument('--timeout', type=int, default=7200)
     direct.add_argument('--disk', type=size, default=8*GIB)
+    direct.add_argument('--max-write-inodes', type=int,
+                        help='Require kernel-limited temporary writes or a native stdio-only task')
     direct.add_argument('--output-limit', type=size, default=8*1024**2)
     direct.add_argument('--replica', action='append', default=[], metavar='NODE=CWD')
     direct.add_argument('--on'); direct.add_argument('--prefer', default='auto')
@@ -2025,7 +2072,8 @@ def main(argv=None):
         if a.action == 'exec':
             original = copy.deepcopy(c)
             c, a.name = prepare_invocation(c, registered_argv, a.cwd, memory=a.memory, timeout=a.timeout,
-                disk=a.disk, output=a.output_limit, input_present=bool(a.input), replicas=a.replica)
+                disk=a.disk, output=a.output_limit, input_present=bool(a.input), replicas=a.replica,
+                max_write_inodes=a.max_write_inodes)
             if a.replica and not a.dry_run:
                 # An explicitly declared installed replica becomes reusable by
                 # the same exact invocation. Keep one existing binding catalog.
@@ -2056,7 +2104,7 @@ def main(argv=None):
                 require(c['nodes'][a.node] == n, 'Node registration changed during executable check')
                 p = c['programs'].setdefault(a.name, {'kind': 'batch', 'memory_bytes': a.memory,
                     'timeout_seconds': a.timeout, 'max_output_bytes': 1024**2, 'max_disk_bytes': a.disk,
-                    'stdin': a.stdin, 'source_ref': a.source_ref, 'profiles': {}})
+                    'stdin': a.stdin, 'source_ref': a.source_ref, 'write_policy':'BOUNDED_TEMPORARY', 'profiles': {}})
                 require(p['kind'] == 'batch' and p['stdin'] == a.stdin and p['memory_bytes'] == a.memory
                         and p['timeout_seconds'] == a.timeout and p['max_disk_bytes'] == a.disk,
                         'Existing program contract differs')
@@ -2069,7 +2117,9 @@ def main(argv=None):
                             'Scratch tmpfs must be positive and at most 64 MiB')
                     require(a.disk > a.scratch_tmpfs_bytes, 'Scratch tmpfs leaves no native disk budget')
                     require(a.scratch_tmpfs_bytes <= a.memory, 'Scratch tmpfs exceeds registered workload RAM')
+                c['schema']='omc-program-catalog/2'
                 p['profiles'][a.node] = {'argv': argv, 'cwd': a.cwd, 'executable_sha256': executable,
+                                          'require_write_budget': True,
                                           **({'storage_profile': a.storage_profile} if a.storage_profile else {}),
                                           **({'scratch_tmpfs_bytes': a.scratch_tmpfs_bytes}
                                              if a.scratch_tmpfs_bytes is not None else {})}
@@ -2101,6 +2151,27 @@ def main(argv=None):
                 launch_pool.preview(pool, 1)  # Accept a full pool, never a stale or foreign sample.
                 atomic(a.catalog, updated)
             value = {'status':'REGISTERED','pool_uuid':pool['pool_uuid'],'nodes':a.node}
+        elif a.action == 'pool-margin':
+            pools=[n.get('physical_pool') or n.get('observed_pool') for n in c['nodes'].values()]
+            pool=next((p for p in pools if p and p['pool_uuid']==a.pool_uuid),None)
+            require(pool is not None,'Unregistered physical pool')
+            value=launch_pool.set_background(pool,{'unmanaged_bytes':a.unmanaged_bytes,'window_seconds':a.window_seconds,
+                                                   'response_seconds':a.response_seconds,'source':a.source},a.apply)
+        elif a.action == 'bound-writes':
+            with a.catalog.with_suffix('.lock').open('a') as lock:
+                fcntl.flock(lock, fcntl.LOCK_EX)
+                c = validate(load(a.catalog))
+                c['schema']='omc-program-catalog/2'
+                for name in a.name:
+                    require(name in c['programs'] and c['programs'][name]['kind'] == 'batch', 'Expected a registered batch program')
+                    program = c['programs'][name]
+                    program['write_policy'] = 'BOUNDED_TEMPORARY'
+                    if a.max_write_inodes is not None:
+                        program['max_write_inodes'] = a.max_write_inodes
+                validate(c)
+                if a.apply:
+                    atomic(a.catalog, c)
+                value = {'status':'APPLIED' if a.apply else 'PREVIEW','programs':a.name,'catalog_sha256':digest(c)}
         elif a.action == 'pool-status': value = launch_pool.status(c)
         elif a.action == 'check': value = {'status': 'VALID', 'programs': len(c['programs']), 'nodes': len(c['nodes']), 'catalog_sha256': digest(c)}
         elif a.action == 'catalog-snapshot':

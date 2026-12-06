@@ -13,6 +13,7 @@ import json
 from pathlib import Path
 import re
 
+from .resource_judgment import verdict
 from .graph_checks import local_path, require, source_bytes
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -39,13 +40,13 @@ def _source_raw(root, source):
 
 
 def _expected_source_authority(path):
-    if path == "왜 입운구 아키텍쳐인가.txt" or path.startswith("sources/SYMPOSIUM/") or \
-            path.startswith("records/2026-10-10/mind-omc-perspectives/mind/"):
-        return "SOURCE_DOCUMENT"
-    if re.fullmatch(r"records/[^/]+/[^/]+/(?:user(?:-[a-z-]+)*|premise-verbatim)\.txt", path):
-        return "USER_PRIMARY"
-    if path.startswith("docs/") or re.fullmatch(r"records/[^/]+/[^/]+/README\.md", path):
-        return "SECONDARY_AI"
+    decision = verdict('knowledge', {
+        'source_document': path == "왜 입운구 아키텍쳐인가.txt" or path.startswith(("sources/SYMPOSIUM/", "records/2026-10-10/mind-omc-perspectives/mind/")),
+        'user_record': re.fullmatch(r"records/[^/]+/[^/]+/(?:user(?:-[a-z-]+)*|premise-verbatim)\.txt", path) is not None,
+        'interpretation': path.startswith("docs/") or re.fullmatch(r"records/[^/]+/[^/]+/README\.md", path) is not None,
+    })
+    if decision != 'UNKNOWN':
+        return decision
     raise ValueError("Unsupported source classification path: " + path)
 
 

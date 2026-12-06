@@ -10,6 +10,7 @@ from pathlib import Path
 
 from . import cluster_owner, launch_pool, owner_receipt, program_launch as launch, windows_owner
 from .memory_tier import read_regular
+from .resource_judgment import verdict
 from .placement import require
 
 
@@ -19,14 +20,17 @@ def proposed_catalog(active, candidate, name, program, authority):
             'A pinned native owner in the declared authority is required')
     old = active['nodes'].get(name)
     if old is not None and old != node:
-        require(old['adapter'] == 'connect-only' and old['authority'] == authority and old['uid'] == node['uid'],
+        require(verdict('nodes', {'discovery_only': old['adapter'] == 'connect-only',
+                                  'same_owner': old['authority'] == authority and old['uid'] == node['uid']}) == 'ENROLL',
                 'Existing executable owner or identity cannot be replaced by enrollment')
     enrolled = copy.deepcopy(active)
     enrolled['nodes'][name] = node
     profile = candidate['programs'][program]['profiles'][name]
     if node['adapter'] == 'cluster-job':
-        require(node.get('physical_pool') and profile.get('require_writer_mount') is True,
-                'POSIX enrollment needs a physical pool and a verified writer mount')
+        enrolled['schema']='omc-program-catalog/2'
+        require(node.get('physical_pool') and profile.get('require_writer_mount') is True
+                and profile.get('require_write_budget') is True,
+                'POSIX enrollment needs a physical pool, verified writer mount and enforced temporary budget')
     else:
         require(profile['argv'][-1] in {'sha256-stdin', 'gzip-stdin', 'python-version'},
                 'Windows enrollment supports bounded hash, gzip and version canaries')
@@ -46,7 +50,9 @@ def stage(catalog_path, candidate_path, name, program, authority, node_file, pro
     node = json.loads(read_regular(node_file, 65536))
     profile = json.loads(read_regular(profile_file, 65536))
     if node['adapter'] == 'cluster-job':
+        candidate['schema']='omc-program-catalog/2'
         profile['require_writer_mount'] = True
+        profile['require_write_budget'] = True
     candidate['nodes'][name] = node
     candidate['programs'][program]['profiles'][name] = profile
     proposed_catalog(active, candidate, name, program, authority)
@@ -119,6 +125,11 @@ def accept(catalog_path, candidate_path, node_name, program, authority, run_id, 
                 'Live Windows process release unconfirmed')
         output = base64.b64decode(live['stdout_base64'], validate=True)
     else:
+        from . import bounded_tmp
+        prog = candidate['programs'][program]
+        budget = bounded_tmp.limits(min(prog['max_disk_bytes'],node['max_run_bytes']),request['memory'],prog.get('max_write_inodes'))
+        require(live.get('write_budget') == {**budget,'helper_sha256':bounded_tmp.fingerprint()},
+                'Native canary did not confirm the selected payload write limits')
         output = live['stdout'].encode()
     require(len(output) <= limit and launch.sha(output) == output_hash, 'Live canary output differs')
     plan = launch.plan(candidate, program, on=node_name, memory=request['memory'])

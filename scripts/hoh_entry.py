@@ -10,6 +10,11 @@ import stat
 import subprocess
 import sys
 
+if __package__:
+    from .resource_judgment import verdict
+else:
+    from resource_judgment import verdict
+
 ROOT = Path(__file__).resolve().parents[1]
 MODEL = ROOT / 'graph/hoh-entry.jsonld'
 ENDPOINT = 'https://metahumotonic.com/api/program-feed/v1/auth/sessions'
@@ -80,7 +85,7 @@ def project(envelope, *, now=None, live=False):
                 'state':'e:fresh' if fresh else 'e:stale', 'member':[], 'evidence':[]}
     graph = [snapshot]
     for key, (expires, seen, current) in sorted(sessions.items()):
-        if not fresh or expires <= now:
+        if verdict('hoh', {'fresh': fresh, 'unexpired': expires > now}) != 'INCLUDE_SESSION':
             continue
         # The public HOH session ID is scoped to the issuing installation. Never
         # reuse a credential, account identity, fingerprint or native host UID.

@@ -12,7 +12,7 @@ from pathlib import Path
 import subprocess
 import tempfile
 import unittest
-from contextlib import ExitStack
+from contextlib import ExitStack, nullcontext
 from unittest.mock import patch
 
 from scripts import cluster_job as cj, cluster_owner as co, program_launch as launch, windows_owner as wo
@@ -139,7 +139,7 @@ class ReceiptAndTerminationAudit(unittest.TestCase):
             stack.enter_context(patch.object(cj,'archive_path',return_value=archive))
             stack.enter_context(patch.object(cj,'source_metadata'))
             stack.enter_context(patch.object(cj,'status',return_value={'active':0,'room_bytes':G,
-                'available_bytes':8*G,'admission_blockers':[],'enforcement':'SYSTEMD_CGROUP'}))
+                'available_bytes':8*G,'reserved_bytes':0,'admission_blockers':[],'enforcement':'SYSTEMD_CGROUP'}))
             stack.enter_context(patch.object(cj,'retained_bytes',return_value=0))
             stack.enter_context(patch.object(cj,'kernel_memory_peak',return_value=None))
             stack.enter_context(patch.object(cj,'boot_id',return_value='0'*8+'-0000-0000-0000-000000000000'))
@@ -151,7 +151,7 @@ class ReceiptAndTerminationAudit(unittest.TestCase):
                 'Description':'OMC request '+cj.digest(request)}))
             stack.enter_context(patch.object(cj,'systemd_cgroup_empty',return_value=False))
             stack.enter_context(patch.object(cj.time,'monotonic',side_effect=[0,100,101,102]))
-            stack.enter_context(patch.object(cj.subprocess,'Popen',return_value=client))
+            stack.enter_context(patch.object(cj,'captured_process',return_value=nullcontext((client, []))))
             stop=stack.enter_context(patch.object(cj.subprocess,'run',return_value=subprocess.CompletedProcess([],1,b'',b'stop refused')))
             kill=stack.enter_context(patch.object(cj.os,'killpg'))
             result=cj.run(p,request)

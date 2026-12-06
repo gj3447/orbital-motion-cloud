@@ -276,6 +276,7 @@ def loop_step(value, state, routing_state, *, apply=False, deadline=None):
     decision = {'action': 'OBSERVE_ONLY', 'reason': 'No eligible enabled model replicas registered'}
     memory = None
     memory_unavailable = False
+    independent = None
     browser_enabled=value.get('browser_memory',{}).get('enabled') is True
     browser=None
     work_enabled=value.get('memory_work',{}).get('enabled') is True
@@ -300,7 +301,10 @@ def loop_step(value, state, routing_state, *, apply=False, deadline=None):
         memory=step(value,memory_path,apply=apply,deadline=deadline)
         memory_unavailable = memory['status'] == 'UNAVAILABLE'
         if memory_unavailable:
-            apply = False
+            if apply and (work_enabled or browser_enabled or value.get('routing',{}).get('enabled')):
+                from .ops_memory_loop import separate_owner_admission
+                independent=separate_owner_admission(value,memory_path)
+            apply=bool(independent and independent['status']=='INDEPENDENT_OWNERS_READY')
         decision={'action':'MEMORY_'+memory['decision']['action'],'reason':memory['decision'].get('reason')}
     if browser_enabled:
         from .ops_browser_memory import step as browser_step
@@ -338,7 +342,7 @@ def loop_step(value, state, routing_state, *, apply=False, deadline=None):
     if unhealthy:
         if memory:decision['monitoring_unhealthy']=unhealthy
         else:decision = {'action': 'HOLD', 'reason': 'Unhealthy dependencies', 'endpoints': unhealthy}
-    elif not memory_unavailable and not failed and value.get('routing', {}).get('servers'):
+    elif (not memory_unavailable or apply) and not failed and value.get('routing', {}).get('servers'):
         try:
             plan = route_plan(value)
             decision = {'action': 'PLAN', 'plan': plan}
@@ -370,7 +374,7 @@ def loop_step(value, state, routing_state, *, apply=False, deadline=None):
     # does not reset reclaim budgets or turn stale UI health into admission.
     return {'schema': 'omc-ops-loop/1', 'status': 'STOPPED_CONSECUTIVE_FAILURES' if failures >= 3 and not (work_enabled or browser_enabled or recovery) else ('DEGRADED' if degraded or failed or unhealthy else 'OBSERVED'),
             'config_digest': digest(value), 'consecutive_failures': failures,
-            'latest': snapshot, 'decision': decision, 'memory_feedback':memory,
+            'latest': snapshot, 'decision': decision, 'memory_feedback':memory,'independent_memory_owners':independent,
             'memory_work':work,
             'kv_work':kv_work,
             'browser_memory':browser,

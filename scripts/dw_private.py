@@ -8,6 +8,7 @@ import re
 import subprocess
 import sys
 
+from .resource_judgment import verdict
 from .dw_protocol import call, sealed, read_sealed, digest, require, cgroup
 from .rebalance_corpus import read_bytes
 
@@ -25,8 +26,11 @@ def verify_receipt(job):
     public=Path('/etc/omc/dw-authority.pub')
     require(public.stat().st_uid==0 and public.stat().st_mode&0o022==0 and not public.is_symlink(),'Root-pinned public identity required')
     raw=read_bytes(public,limit=4096);receipt=job['receipt']
-    require(receipt['public_key_sha256']==digest(raw) and receipt['body']['job_id']==job['id']
-            and receipt['body']['state']==job['state'] and receipt['body']['request_digest']==job['request_digest'], 'Receipt scope mismatch')
+    require(verdict('private', {
+        'identity_matches': receipt['public_key_sha256'] == digest(raw),
+        'job_matches': receipt['body']['job_id'] == job['id'] and receipt['body']['state'] == job['state']
+                       and receipt['body']['request_digest'] == job['request_digest'],
+    }) == 'CHECK_SIGNATURE', 'Receipt scope mismatch')
     from .dw_protocol import canonical
     fds=[sealed(raw),sealed(canonical(receipt['body'])),sealed(base64.b64decode(receipt['signature'],validate=True))]
     try:

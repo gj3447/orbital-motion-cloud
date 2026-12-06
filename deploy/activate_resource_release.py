@@ -1,7 +1,9 @@
 #!/usr/bin/env python3
 """Activate a published linked OMC release for resource commands using the original private ledgers."""
 import argparse
+import fcntl
 import json
+import os
 from pathlib import Path
 import shlex
 import shutil
@@ -28,6 +30,16 @@ def main():
     parser=argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--apply',action='store_true')
     args=parser.parse_args()
+    backups=Path.home()/'.local/state/omc'
+    if args.apply:
+        backups.mkdir(parents=True,exist_ok=True,mode=0o700)
+        with (backups/'resource-release.lock').open('a') as lock:
+            fcntl.flock(lock,fcntl.LOCK_EX|fcntl.LOCK_NB)
+            return activate(args,backups)
+    return activate(args,backups)
+
+
+def activate(args,backups):
     common=Path(command('git','-C',str(ROOT),'rev-parse','--path-format=absolute','--git-common-dir'))
     primary=common.parent
     check(common.name=='.git' and primary!=ROOT and primary.parent==ROOT.parent,'Expected sibling linked release')
@@ -65,9 +77,13 @@ def main():
     # A damaged feedback file stays held. It is never replaced during an upgrade.
     was_active=command('systemctl','--user','show',service,'-p','ActiveState','--value')
     check(was_active in ('active','failed','inactive'),'Controller transition in progress')
-    backups=Path.home()/'.local/state/omc'
-    backups.mkdir(parents=True,exist_ok=True,mode=0o700)
+    pointer=backups/'resource-source'
+    check(not os.path.lexists(pointer) or pointer.is_symlink(), 'Unrecognized resource source pointer')
     backup=Path(tempfile.mkdtemp(prefix='resource-release-'+pin[:12]+'-',dir=backups))
+    if pointer.is_symlink():
+        (backup/'previous-resource-source').symlink_to(pointer.readlink(),target_is_directory=True)
+    prepared=backup/'next-resource-source'
+    prepared.symlink_to(ROOT,target_is_directory=True)
     for path in files:shutil.copy2(path,backup/path.name)
     env=shlex.quote(str(Path.home()/'.config/omc/agent-temp.sh'))
     text='#!/bin/sh\n'+marker+'\n[ ! -r '+env+' ] || . '+env+' || exit 75\ncase "${1-}" in\n'
@@ -80,7 +96,8 @@ def main():
         subprocess.run(['systemctl','--user','restart',service],check=True,timeout=40)
         check(command('systemctl','--user','is-active',service)=='active','Resource service failed to start')
         check(json.loads(command(str(launcher),'launch','check'))['status']=='VALID','Installed CLI check failed')
-        print(json.dumps({'status':'ACTIVE','release':pin,'rollback_files':str(backup)}))
+        # Native consumers import the same verified source and original ledgers as the CLI.
+        os.replace(prepared,pointer)
     except BaseException:
         for path in files:
             original=backup/path.name
@@ -88,6 +105,7 @@ def main():
         subprocess.run(['systemctl','--user','daemon-reload'],check=True)
         subprocess.run(['systemctl','--user','restart' if was_active=='active' else 'stop',service],check=True)
         raise
+    print(json.dumps({'status':'ACTIVE','release':pin,'source':str(pointer),'rollback_files':str(backup)}))
 
 
 if __name__=='__main__':main()

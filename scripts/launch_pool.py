@@ -43,8 +43,10 @@ def ledger(binding):
 
 def read_claims(binding):
     value = json.loads(read_regular(ledger(binding), 1024**2))
-    require(isinstance(value, dict) and value.get('schema') == 'omc-physical-pool-claims/1'
+    require(isinstance(value, dict) and value.get('schema') in ('omc-physical-pool-claims/1','omc-physical-pool-claims/2')
             and value.get('pool_uuid') == binding['pool_uuid'], 'Physical pool ledger identity differs')
+    if value['schema'] == 'omc-physical-pool-claims/2':
+        background_bytes(value.get('background_growth'))
     require(value.get('policy') == binding, 'Physical pool ledger policy differs')
     last = value.get('last_sample')
     require(last is None or isinstance(last, list) and len(last) == 4 and
@@ -104,6 +106,37 @@ def observe_pool(binding):
     return sample
 
 
+def background_bytes(policy):
+    require(isinstance(policy,dict) and set(policy)=={'unmanaged_bytes','window_seconds','response_seconds','source'},
+            'Invalid unmanaged growth policy')
+    require(type(policy['unmanaged_bytes']) is int and 0 <= policy['unmanaged_bytes'] < LIMIT
+            and all(type(policy[k]) is int and 1 <= policy[k] <= 86400*7 for k in ('window_seconds','response_seconds'))
+            and isinstance(policy['source'],str) and 0 < len(policy['source'].strip()) <= 512,
+            'Provide measured unmanaged bytes, observation interval, response time and source')
+    n = (policy['unmanaged_bytes']*policy['response_seconds']+policy['window_seconds']-1)//policy['window_seconds']
+    require(n < LIMIT,'Unmanaged growth reserve exceeds byte range')
+    return n
+
+
+def set_background(binding, policy, apply):
+    with locked(binding):
+        state = read_claims(binding)
+        assess(binding,0,state)
+        older = state.get('background_growth')
+        margin = background_bytes(policy)
+        require(not state['claims'] or older is None or margin >= background_bytes(older),
+                'Cannot reduce background protection with outstanding claims')
+        require(state['schema']=='omc-physical-pool-claims/2' or not state['claims'],
+                'Settle prior writer claims before upgrading their pool ledger')
+        state['schema']='omc-physical-pool-claims/2'
+        state['background_growth'] = policy
+        view = assess(binding, 0, state)
+        if apply:
+            atomic(ledger(binding),state)
+        return {'status':'APPLIED' if apply else 'PREVIEW','pool_uuid':binding['pool_uuid'],
+                'background_reserve_bytes':margin,'available_growth_bytes':view['available_growth_bytes']}
+
+
 def assess(binding, requested, state, *, explain=False):
     sample = observe_pool(binding)
     require(type(requested) is int and 0 <= requested < LIMIT, 'Invalid physical pool byte count')
@@ -119,9 +152,10 @@ def assess(binding, requested, state, *, explain=False):
         if claims[key].get('finished_at') is not None and claims[key]['finished_at'] < at:
             del claims[key]
     reserved = sum(c['bytes'] for c in claims.values())
-    judgment, facts = resource_judgment.pool_headroom(binding, sample, requested, reserved, len(claims), MAX_CLAIMS)
+    background = background_bytes(state['background_growth']) if 'background_growth' in state else 0
+    judgment, facts = resource_judgment.pool_headroom(binding, sample, requested, reserved, len(claims), MAX_CLAIMS, background)
     result = {'pool_uuid':binding['pool_uuid'], 'observed_at':at, 'requested_bytes':requested,
-              'capacity_bytes':size, 'committed_bytes':reserved, **judgment,
+              'capacity_bytes':size, 'committed_bytes':reserved, 'background_reserve_bytes':background, **judgment,
               'active_or_uncertain':sum(c.get('finished_at') is None for c in claims.values()),
               'awaiting_new_sample':sum(c.get('finished_at') is not None for c in claims.values())}
     if explain:
@@ -205,11 +239,26 @@ def archive_observation(binding, policy_path):
     stamp = state.get('observed_at_epoch')
     require(type(stamp) in (float,int) and 0 <= time.time()-stamp, 'Invalid archive observation time')
     recent = time.time()-stamp <= 1800  # Two scheduled 15-minute observations.
-    return {'status':state['status'] if recent else 'STALE','reported_status':state['status'],
+    result = {'status':state['status'] if recent else 'STALE','reported_status':state['status'],
             'observed_at':stamp,'operation':state.get('operation_id'),
             'last_completed_id':last.get('id'),'last_phase':last.get('phase'),
             'last_source_allocated_bytes_retired':last.get('source_allocated_bytes_retired'),
             'dispatcher':'EXISTING_ARCHIVE_OWNER'}
+    # A later wait or a new running operation can retain the previous receipt.
+    # Only a completed cycle pairs its input inventory with that cycle's output.
+    if recent and state['status'] == 'COMPLETE' and not result['operation'] and last.get('phase') == 'COMPLETE':
+        inventory = state.get('input_fingerprint') or {}
+        eligible = inventory.get('candidate_allocated_bytes')
+        retired = result['last_source_allocated_bytes_retired']
+        started, finished = state.get('started_at_epoch'), state.get('finished_at_epoch')
+        if (all(type(x) is int and 0 <= x < LIMIT for x in (eligible, retired))
+                and retired <= eligible and isinstance(last.get('id'),str)
+                and re.fullmatch('[0-9a-f]{32}',last['id'])
+                and all(type(x) in (int,float) for x in (started,finished))
+                and 0 < stamp <= started <= finished <= time.time()):
+            result['remaining_snapshot_allocated_bytes'] = eligible - retired
+            result['finished_at'] = finished
+    return result
 
 
 def status(catalog):
@@ -230,8 +279,10 @@ def status(catalog):
                     view['recovery'].pop('policy')
                 view['status'] = 'PRESSURE' if view['reason'] else 'OBSERVED'
                 if view['reason']:
-                    view['next_action'] = ('POOL_OWNER_RECLAIM_OR_ADD_CAPACITY' if view['reclaim_to_ceiling_bytes']
-                                           else 'INSPECT_POOL_METADATA' if view['reason'] == 'POOL_METADATA_PRESSURE'
+                    view['next_action'] = ('INSPECT_POOL_METADATA' if view['reason'] == 'POOL_METADATA_PRESSURE'
+                                           else 'RECONCILE_POOL_COMMITMENTS' if view['reason'] == 'POOL_ACCOUNTING_FULL'
+                                           else 'POOL_OWNER_RECLAIM_OR_ADD_CAPACITY' if view['reclaim_to_ceiling_bytes']
+                                           else 'PRESERVE_UNMANAGED_GROWTH_RESERVE' if view['background_reserve_bytes']
                                            else 'RECONCILE_POOL_COMMITMENTS')
                 recovery = view.get('recovery')
                 if recovery and recovery['phase'] != 'TARGET_REACHED':
@@ -256,10 +307,28 @@ def status(catalog):
             if node.get('archive_watch_policy'):
                 try:
                     owner = archive_observation(binding,node['archive_watch_policy'])
+                    pool = pools[uid]
+                    remaining = owner.get('remaining_snapshot_allocated_bytes')
+                    if (remaining is not None and pool.get('reason') == 'POOL_DISK_HEADROOM'
+                            and pool.get('observed_at',0) > owner['finished_at']):
+                        # Source allocation is an optimistic scenario, never an admission credit.
+                        gap = max(0, pool['reclaim_to_ceiling_bytes'] - remaining)
+                        owner['gap_if_snapshot_fully_reclaimed_bytes'] = gap
+                        if gap:
+                            owner['capacity_action'] = 'PLACE_NEW_WRITES_ELSEWHERE_AND_FIND_ADDITIONAL_CAPACITY'
                 except (OSError,ValueError,KeyError,TypeError) as error:
                     owner = {'status':'UNAVAILABLE','reason':str(error)[:160]}
                 pools[uid].setdefault('archive_owners',{})[name] = owner
         else:
             pools[uid]['nodes'].append(name)
+    for pool in pools.values():
+        owners = list(pool.get('archive_owners', {}).values())
+        if (pool['status'] == 'PRESSURE' and pool.get('reason') == 'POOL_DISK_HEADROOM'
+                and len(owners) == 1 and not pool.get('recovery')):
+            only = owners[0]
+            if only.get('capacity_action'):
+                pool['next_action'] = only['capacity_action']
+            elif only.get('status') == 'NO_ELIGIBLE_DATA':
+                pool['next_action'] = 'NO_ELIGIBLE_ARCHIVE_DATA_FIND_ADDITIONAL_CAPACITY'
     return {'pools':pools, 'status':('UNREGISTERED' if not pools else
             'DEGRADED' if any(p['status'] != 'OBSERVED' for p in pools.values()) else 'OBSERVED')}

@@ -84,6 +84,26 @@ def review_disk(node_name, requested, catalog):
                     'native_source_sha256':native['native_source_sha256']}}
 
 
+def diagnose_program(name, catalog, node=None):
+    """Use the normal planner and report physical pool evidence under its registered scope."""
+    from . import launch_pool, program_launch
+    registry = program_launch.validate(program_launch.load(catalog or program_launch.DEFAULT))
+    plan = program_launch.plan(registry, name, on=node)
+    pools = launch_pool.status(registry)
+    candidates = []
+    for row in plan['candidates']:
+        owner = registry['nodes'][row['node']]
+        pool = owner.get('physical_pool') or {}
+        candidates.append({
+            'node': row['node'], 'eligible': row['eligible'], 'reason': row.get('reason'),
+            'owner_admission': row.get('owner_admission'), 'registered_writer_pool': pool.get('pool_uuid'),
+        })
+    return {'program': name, 'status': plan['status'], 'selected': plan['selected'],
+            'requested_memory_bytes': plan['memory_bytes'],
+            'requested_disk_bytes': registry['programs'][name].get('max_disk_bytes'),
+            'candidates': candidates, 'pool_status': pools, 'reservation_created': False}
+
+
 def verify_symbols(model):
     """Resolve source anchors without importing executors or calling any registered tool."""
     parsed, ids = {}, set()
@@ -109,6 +129,25 @@ def verify_symbols(model):
                     names = set(re.findall(r'^(?:export )?(?:async )?function (\w+)\(',path.read_text(),re.M))
                 parsed[path] = names
             require(part['symbol'] in parsed[path], 'Missing implementation: '+part['path']+'#'+part['symbol'])
+
+
+def verify_decision_bindings(model):
+    """Require each area to bind a Son symbol that consumes its own controller group."""
+    for area in areas(model):
+        domain = area.get('controllerGroup')
+        require(domain in judgment.INPUTS and area['id'] == NS + domain and
+                area.get('program') == 'omc:program:resource-verdicts', 'Missing area program')
+        bound = [p for p in area['parts'] if p['id'] == area.get('decisionPart') and p['role'] == PERSON+'son']
+        require(len(bound) == 1, 'Missing decision implementation: ' + domain)
+        part = bound[0]
+        path = ROOT/part['path']
+        require(path.suffix == '.py', 'Decision implementation has no domain call: ' + domain)
+        tree = ast.parse(path.read_bytes())
+        function = next((f for f in tree.body if isinstance(f, ast.FunctionDef) and f.name == part['symbol']), None)
+        require(function is not None and any(isinstance(call, ast.Call) and
+                isinstance(call.func, ast.Name) and call.func.id == 'verdict' and call.args and
+                isinstance(call.args[0], ast.Constant) and call.args[0].value == domain
+                for call in ast.walk(function)), 'Decision implementation has no domain call: ' + domain)
 
 
 def public_commands():
@@ -179,7 +218,8 @@ def check(model):
         blob = subprocess.run(['git','-C',str(owner),'show',ref[1]+':CONSTITUTION.md'], capture_output=True, check=True).stdout
         require(hashlib.sha256(blob).hexdigest() == source['sha256'], 'Constitution bytes differ')
         owner_status = 'PINNED_BYTES_MATCH'
-    groups = [a['controllerGroup'] for a in areas(model) if 'program' in a]
+    verify_decision_bindings(model)
+    groups = [a['controllerGroup'] for a in areas(model)]
     require(sorted(groups) == sorted(judgment.INPUTS), 'Domain program does not cover the registered areas')
     bindings = data.query('''SELECT ?g WHERE {
         ?area <omc:trinity:controllerGroup> ?g ; <omc:trinity:program> ?p .
@@ -194,7 +234,7 @@ def check(model):
             count += 1
     return {'ok':True, 'shacl':True, 'areas':len(areas(model)), 'parts':sum(len(a['parts']) for a in areas(model)),
             'commands':sorted(registered), 'constitution':owner_status,
-            'native_input_vectors':count, 'program_sha256':native['program_sha256'],
+            'bound_decision_areas':len(groups), 'native_input_vectors':count, 'program_sha256':native['program_sha256'],
             'scope':'CLASSIFICATION_SYMBOLS_AND_LOCAL_HSWM_RULE_EXECUTION'}
 
 
@@ -212,10 +252,16 @@ def main(argv=None):
     review.add_argument('--node', required=True)
     review.add_argument('--bytes', type=int, required=True)
     review.add_argument('--catalog', type=Path)
+    diagnose = sub.add_parser('diagnose', help='Check batch admission alongside independently registered physical pools')
+    diagnose.add_argument('program')
+    diagnose.add_argument('--node')
+    diagnose.add_argument('--catalog', type=Path)
     args = parser.parse_args(argv)
     try:
         model = load()
-        if args.action == 'review':
+        if args.action == 'diagnose':
+            result = diagnose_program(args.program, args.catalog, args.node)
+        elif args.action == 'review':
             result = review_disk(args.node, args.bytes, args.catalog)
         elif args.action == 'check':
             result = check(model)

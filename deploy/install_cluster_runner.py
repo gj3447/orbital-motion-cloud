@@ -3,7 +3,7 @@
 The new runner is an immutable release. The owner's current runner must be an earlier
 committed revision of the same file, so no owner-specific patch is lost. With --tmp-root
 the job TMPDIR moves to a separately mounted disk that is owned by the job account and
-private to it. Only runner and tmp_root change in the policy.
+private to it. The policy pins the runner's workspace helper and preserves other owner settings.
 """
 import argparse
 import base64
@@ -37,14 +37,18 @@ with (root/'owner.lock').open('a') as lock,(root/'stage.lock').open('a') as stag
  assert all(json.loads(f.read_text())['status'] in ('SUCCEEDED','FAILED','CANCELLED') for f in (root/'runs').glob('*/run.json')),'Owner has unsettled runs'
  assert hashlib.sha256(pathlib.Path(p['runner']).read_bytes()).hexdigest()==r['expected_runner'],'Runner changed'
  data=base64.b64decode(r['runner']);assert hashlib.sha256(data).hexdigest()==r['runner_sha256'];compile(data,'cluster_job.py','exec')
- release=root/'runtime'/('tmp-'+r['runner_sha256']);release.mkdir(exist_ok=True);target=release/'cluster_job.py'
+ helper=base64.b64decode(r['bounded_tmp']);assert hashlib.sha256(helper).hexdigest()==r['bounded_tmp_sha256'];compile(helper,'bounded_tmp.py','exec')
+ release=root/'runtime'/('tmp-'+r['runner_sha256']+'-'+r['bounded_tmp_sha256'][:16]);release.mkdir(exist_ok=True);target=release/'cluster_job.py'
+ helper_path=release/'bounded_tmp.py'
+ if helper_path.exists():assert helper_path.read_bytes()==helper,'Immutable workspace helper changed'
+ else:helper_path.write_bytes(helper);helper_path.chmod(0o644)
  if target.exists():assert target.read_bytes()==data,'Immutable runner changed'
  else:target.write_bytes(data);target.chmod(0o644)
  backup=root/('owner.before-tmp-'+r['expected_policy']+'.json')
  if not backup.exists():backup.write_bytes(before);backup.chmod(0o600)
- old=dict(p);p['runner']=str(target)
+ old=dict(p);p['runner']=str(target);p['bounded_tmp_sha256']=r['bounded_tmp_sha256']
  if tmp is not None:p['tmp_root']=str(tmp)
- assert all(p[k]==v for k,v in old.items() if k not in ('runner','tmp_root')),'Only runner and tmp_root may change'
+ assert all(p[k]==v for k,v in old.items() if k not in ('runner','tmp_root','bounded_tmp_sha256')),'Unrelated owner setting changed'
  temporary=path.with_suffix('.tmp-writing');temporary.write_text(json.dumps(p,sort_keys=True));temporary.chmod(0o644);temporary.replace(path)
  print(json.dumps({'runner':str(target),'runner_sha256':r['runner_sha256'],'tmp_root':p.get('tmp_root'),'backup':str(backup),
   'policy_sha256':hashlib.sha256(path.read_bytes()).hexdigest(),'changed_fields':sorted(k for k in set(old)|set(p) if old.get(k)!=p.get(k))}))
@@ -143,6 +147,8 @@ def main():
     if not a.apply:print(json.dumps({'status':'PLAN','node':a.node,'tmp_root':a.tmp_root,'runner_sha256':new_sha,'previous_runner_sha256':node['runner_sha256']}));return
     request={'config':node['config'],'host_uid':node['uid'],'expected_policy':node['policy_sha256'],'expected_runner':node['runner_sha256'],
              'runner':base64.b64encode(raw).decode(),'runner_sha256':new_sha,'tmp_root':a.tmp_root,'installer':INSTALL}
+    helper=(ROOT/'scripts/bounded_tmp.py').read_bytes()
+    request.update(bounded_tmp=base64.b64encode(helper).decode(),bounded_tmp_sha256=hashlib.sha256(helper).hexdigest())
     loader='import io,json,sys;r=json.load(sys.stdin);sys.stdin=io.StringIO(json.dumps(r));exec(r["installer"])'
     with launch.DEFAULT.with_suffix('.lock').open('a') as lock:
         fcntl.flock(lock,fcntl.LOCK_EX);launch.require(launch.load(launch.DEFAULT)==catalog,'Catalog changed before install')

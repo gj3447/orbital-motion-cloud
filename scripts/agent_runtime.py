@@ -34,12 +34,14 @@ from starlette.routing import Route
 
 from .agent_store import (admission, canonical, digest, identifier, locked, read,
                           receipt, require, verify_receipt, write)
+from .resource_judgment import verdict
 from .agent_checkpoint import FileSaver
 
 ROOT = Path(__file__).resolve().parents[1]
 DEFAULT_CONFIG = ROOT / '.local/agents/config.json'
 IMPLEMENTATION = {name: hashlib.sha256((ROOT/name).read_bytes()).hexdigest() for name in
     ['scripts/agent_runtime.py','scripts/agent_store.py','scripts/agent_checkpoint.py',
+     'scripts/resource_judgment.py','programs/resource-verdicts.json',
      'scripts/ops.py','scripts/ops_catalog.py','cli.py','deploy/agent-requirements.lock']}
 OPS = {'inspect': ['inspect'], 'catalog': ['catalog'],
        'memory-status': ['memory', 'status'], 'query-up': ['query']}
@@ -126,8 +128,11 @@ async def observation(c, operation):
 
 def review_input(observed):
     verify_receipt(observed)
-    require(observed['agent'] == 'omca:agent:observer', 'Review needs observer evidence')
-    require(0 <= time.time() - observed['result']['observed_at_epoch'] <= 90, 'Observation is stale or from the future; start a new run')
+    observer = observed['agent'] == 'omca:agent:observer'
+    decision = verdict('agents', {'observer': observer,
+                                  'fresh': observer and 0 <= time.time() - observed['result']['observed_at_epoch'] <= 90})
+    require(decision != 'WRONG_SOURCE', 'Review needs observer evidence')
+    require(decision == 'REVIEW', 'Observation is stale or from the future; start a new run')
     data = observed['result']['output']
     if isinstance(data,list): data={'prometheus_results':data}
     require(isinstance(data,dict),'Expected structured CLI output')
