@@ -327,8 +327,8 @@
       "artifactKind": "CODE",
       "storedBy": "omc:architecture:owner:the_great_flow",
       "path": "scripts/research_workflow.py",
-      "sha256": "06b0c6a7b8bfd6b306b86baa2857710b46f057000e4ef9549d1b3c1aa2d31bbe",
-      "bytes": 48629
+      "sha256": "3308ba81fe5b707cd1312f0aebaec833160745f641fa54087b04cea57b166fa0",
+      "bytes": 50694
     },
     {
       "id": "omc:architecture:source:tools",
