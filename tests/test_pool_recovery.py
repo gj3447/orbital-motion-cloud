@@ -1,6 +1,8 @@
 import hashlib
 import io
 import tarfile
+import threading
+from concurrent.futures import ThreadPoolExecutor
 import json
 from pathlib import Path
 import subprocess
@@ -151,6 +153,26 @@ class RecoveryTests(unittest.TestCase):
         self.assertIn(str(self.root/'controller.json'),unit)
         self.assertNotIn('"work-ready"',unit)
 
+    def test_concurrent_supervisors_do_not_duplicate_or_block_pool_observation(self):
+        entered = threading.Event()
+        proceed = threading.Event()
+        def slow(node,action,**args):
+            if action == 'recover-storage':
+                entered.set()
+                if not proceed.wait(3):
+                    self.fail('test owner timeout')
+            return self.query(node,action,**args)
+        with ThreadPoolExecutor(max_workers=1) as executor:
+            first = executor.submit(self.step,True,slow)
+            try:
+                self.assertTrue(entered.wait(2))
+                self.assertEqual(self.step()['status'],'RECOVERY_BUSY')
+                self.assertEqual(launch_pool.preview(self.binding,0)['reason'],'POOL_DISK_HEADROOM')
+            finally:
+                proceed.set()
+            self.assertEqual(first.result(timeout=2)['status'],'AWAITING_SAMPLE')
+        self.assertEqual(len(self.hits),1)
+
     def test_changed_identity_and_stale_samples_block_cleanup(self):
         self.sample(90,epoch=self.at-130)
         with self.assertRaisesRegex(ValueError,'stale'):
@@ -168,8 +190,13 @@ class RecoveryTests(unittest.TestCase):
         record.mkdir()
         (work/'source').mkdir(parents=True)
         content=b'bounded fixture'
-        digest=hashlib.sha256(content).hexdigest()
-        (root/'packages'/(digest+'.tar')).write_bytes(content)
+        package = io.BytesIO()
+        with tarfile.open(fileobj=package,mode='w') as archive:
+            entry = tarfile.TarInfo('generated')
+            entry.size = len(content)
+            archive.addfile(entry,io.BytesIO(content))
+        digest=hashlib.sha256(package.getvalue()).hexdigest()
+        (root/'packages'/(digest+'.tar')).write_bytes(package.getvalue())
         (work/'source'/'generated').write_bytes(content)
         row=dict(key=key,task='python',status=status,revision='a'*40,archive_sha256=digest,finished_at_epoch=self.at)
         (record/'run.json').write_text(json.dumps(row))
@@ -271,11 +298,16 @@ class RecoveryTests(unittest.TestCase):
 
     def test_auto_placement_compares_the_tightest_budget_and_preserves_explicit_choice(self):
         c=catalog()
+        del c['nodes']['dev-01']
         del c['programs']['hash']['profiles']['dev-01']
         for alias in ('dtd','delltower'):
-            c['nodes'][alias]['authority']='Dimension Walker'
-            c['nodes'][alias]['max_job_bytes']=8*GIB
-            c['nodes'][alias]['reserve_bytes']=2*GIB
+            n = {**self.node,'uid':'host:'+alias}
+            del n['physical_pool']
+            n.update(max_job_bytes=8*GIB, reserve_bytes=2*GIB)
+            c['nodes'][alias] = n
+            c['programs']['hash']['profiles'][alias].update(
+                argv=[n['python'],n['runner'],'--task','python'],cwd=n['state_root'])
+        program_launch.validate(c)
         def capacity(n):
             tight=n['uid']==c['nodes']['dtd']['uid']
             return {**probe(n),'available_bytes':(40 if tight else 20)*GIB,'owner_room_bytes':8*GIB,
