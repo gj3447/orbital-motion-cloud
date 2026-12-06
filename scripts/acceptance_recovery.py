@@ -28,7 +28,9 @@ def enrolled(catalog_path, name, on, existing, pinned):
 def candidate(catalog, memory, prefer, on):
     plan=launch.plan(catalog,ENROLLMENT['program'],memory=memory,on=on,prefer=prefer)
     if plan['selected'] is not None:
-        return plan['selected']==ENROLLMENT['node']
+        if plan['selected'] != ENROLLMENT['node']:return False
+        selected=next(row for row in plan['candidates'] if row['node']==plan['selected'])
+        return selected.get('observation',{}).get('retained_storage',{}).get('status')=='NEEDS_OWNER_MEASUREMENT'
     for row in plan['candidates']:
         if row['node']!=ENROLLMENT['node']:continue
         diagnostic=row.get('owner_admission',{})

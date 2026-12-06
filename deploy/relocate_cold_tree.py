@@ -8,6 +8,7 @@ import os
 from pathlib import Path
 import re
 import shutil
+import sqlite3
 import stat
 import subprocess
 import sys
@@ -94,14 +95,19 @@ def scratch_scope(path):
     entries = list(path.iterdir())
     require(entries and len(entries) <= 50000, 'Unknown scratch layout')
     newest = path.lstat().st_mtime
+    witness = None
     for sub in entries:
         require(sub.is_dir() and not sub.is_symlink() and re.fullmatch(r'tmp[a-zA-Z0-9_]{8}',sub.name),
                 'Unknown HSWM scratch directory')
         files = list(sub.iterdir())
         require({f.name for f in files} <= {'s.sqlite', 's.sqlite.lock'} and
                 all(f.is_file() and not f.is_symlink() for f in files), 'Unknown scratch file')
+        if witness is None and (sub/'s.sqlite').is_file(): witness=sub/'s.sqlite'
         newest = max(newest, sub.stat().st_mtime, *(f.stat().st_mtime for f in files))
-    require(time.time()-newest >= 86400, 'Scratch tree is recent')
+    require(time.time()-newest >= 86400 and witness is not None, 'Scratch tree is recent or empty')
+    with sqlite3.connect(witness.as_uri()+'?mode=ro&immutable=1',uri=True) as db:
+        tables={r[0] for r in db.execute("SELECT name FROM sqlite_master WHERE type='table' LIMIT 32")}
+    require({'adaptive_atoms','adaptive_events','adaptive_heads','adaptive_graphs'} <= tables, 'Unknown HSWM scratch witness')
 
 
 def relocate(source, apply):
@@ -133,7 +139,8 @@ def relocate(source, apply):
             if record['status']==TERMINAL:
                 require(target.is_dir() and not parked.exists(), 'Completed relocation differs')
                 return record
-            require(apply and record['status'] in ('VERIFIED','RETIRING'), 'Interrupted transfer needs reconciliation')
+            require(record['status'] in ('VERIFIED','RETIRING'), 'Unknown transfer receipt')
+            if not apply:return record
         else:
             require(source.resolve()==source and source.stat().st_dev == Path('/').stat().st_dev,
                     'Source is not on the CT root')
@@ -181,9 +188,42 @@ def relocate(source, apply):
         return record
 
 
+def cycle(catalog_path, apply):
+    from scripts import program_launch, launch_pool
+    catalog=program_launch.validate(program_launch.load(catalog_path))
+    pools=launch_pool.status(catalog)['pools']
+    registered=catalog['nodes']['pve']['observed_pool']['pool_uuid']
+    sample=pools[registered]
+    if sample.get('reason')!='POOL_DISK_HEADROOM':
+        return {'status':'NO_DATA_PRESSURE','pool':registered}
+    parent=Path('/var/tmp/orca')
+    require(parent.resolve()==parent and parent.stat().st_uid==os.getuid(),'Unexpected legacy temp owner')
+    candidates=[]
+    for path in parent.iterdir():
+        if re.fullmatch(r'tmp[a-zA-Z0-9_]{8}',path.name):
+            info=path.lstat()
+            if stat.S_ISDIR(info.st_mode) and info.st_nlink>2 and time.time()-info.st_mtime>=86400:
+                candidates.append((info.st_nlink,path))
+    # Resume source retirement first. Completed redirects need no new read of the payload.
+    for receipt in mount_binding().glob('*/receipt.json'):
+        record=json.loads(receipt.read_bytes())
+        if record.get('schema')=='omc-cold-tree/1' and record['status']!='RELOCATED':
+            return relocate(Path(record['source']),apply)
+    for _,path in sorted(candidates,reverse=True)[:16]:
+        try: scratch_scope(path)
+        except (ValueError,sqlite3.Error): continue
+        if inventory(path,content=False)['bytes'] >= 16*1024**2:
+            return relocate(path,apply)
+    return {'status':'NO_ELIGIBLE_DATA','pool':registered,'candidates_examined':min(16,len(candidates))}
+
+
 if __name__=='__main__':
+    from scripts.program_launch import DEFAULT
     parser=argparse.ArgumentParser(description=__doc__)
-    parser.add_argument('source',type=Path)
+    group=parser.add_mutually_exclusive_group(required=True)
+    group.add_argument('source',type=Path,nargs='?')
+    group.add_argument('--cycle',action='store_true')
+    parser.add_argument('--catalog',type=Path,default=DEFAULT)
     parser.add_argument('--apply',action='store_true')
     args=parser.parse_args()
-    print(json.dumps(relocate(args.source,args.apply)),flush=True)
+    print(json.dumps(cycle(args.catalog,args.apply) if args.cycle else relocate(args.source,args.apply)),flush=True)

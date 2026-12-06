@@ -1,0 +1,10 @@
+[Unit]
+Description=Recheck enrolled CT307 cold scratch after the previous recovery cycle
+
+[Timer]
+OnBootSec=20min
+OnUnitInactiveSec=30min
+RandomizedDelaySec=120s
+
+[Install]
+WantedBy=timers.target

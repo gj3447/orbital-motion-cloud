@@ -29,3 +29,6 @@ python3 deploy/relocate_cold_tree.py "$CLOSED_TREE" --apply
 ```
 
 파일 수·크기·최근 쓰기·열린 파일·메모리 매핑을 검사한 뒤 대상을 복사한다. 파일별 SHA-256, 소유자·모드·시각, ACL·확장 속성을 비교하고 원래 경로를 원자적으로 전환한다. 이전 inode와 새 데이터 확인이 끝나면 SSD 사본을 회수한다. 중단 시 같은 경로로 같은 명령을 실행해 영수증에서 이어간다. 영수증의 `RELOCATED`와 `omc launch pool-status`의 새 표본을 함께 확인한다. 원본 바이트 합계와 물리 풀 감소량은 각각 기록한다.
+
+
+등록한 `omc-cold-tree-recovery.timer`는 이전 회차 종료 후 30분 간격으로 물리 풀 압력을 확인한다. 회차당 한 개의 닫힌 HSWM 작업만 처리하며, 중단된 영수증을 먼저 확인한다. 대상을 찾지 못하면 `NO_ELIGIBLE_DATA`로 종료한다. `systemctl --user list-timers omc-cold-tree-recovery.timer`로 다음 확인 시각을 볼 수 있다.

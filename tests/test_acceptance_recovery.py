@@ -61,11 +61,22 @@ class RecoveryTests(unittest.TestCase):
                 self.assertFalse(recovery.enrolled(catalog,'hoh-ci-acceptance','other',False,False))
         for result,expected in [
             ({'selected':'other','candidates':[]},False),
+            ({'selected':'inspect-eval-01','candidates':[{'node':'inspect-eval-01','observation':{'retained_storage':{'status':'FITS'}}}]},False),
+            ({'selected':'inspect-eval-01','candidates':[{'node':'inspect-eval-01','observation':{'retained_storage':{'status':'NEEDS_OWNER_MEASUREMENT'}}}]},True),
             ({'selected':None,'candidates':[{'node':'inspect-eval-01','reason':'MEMORY_RESERVE'}]},False),
             ({'selected':None,'candidates':[{'node':'inspect-eval-01','owner_admission':{'code':'INTERPRETER_CHANGED'}}]},True)
         ]:
             with patch.object(launch,'plan',return_value=result):
                 self.assertEqual(recovery.candidate({},None,'auto',None),expected)
+
+    def test_cold_cycle_requires_observed_disk_pressure(self):
+        from scripts import launch_pool
+        catalog={'nodes':{'pve':{'observed_pool':{'pool_uuid':'bound'}}}}
+        with patch.object(launch,'load',return_value=catalog), patch.object(launch,'validate',return_value=catalog), \
+             patch.object(launch_pool,'status',return_value={'pools':{'bound':{'reason':None}}}), \
+             patch.object(relocate_cold_tree,'mount_binding') as mount:
+            self.assertEqual(relocate_cold_tree.cycle(None,True)['status'],'NO_DATA_PRESSURE')
+            mount.assert_not_called()
 
     def test_remote_scripts_compile(self):
         for source in [renew_eval_python.UPDATE,archive_eval_cache.REMOTE]:
