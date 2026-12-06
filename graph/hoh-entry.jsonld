@@ -363,38 +363,57 @@
     {
       "@id": "e:hoh-trinity",
       "@type": "e:TheologicalAnalogy",
-      "label": "HOH 자체의 성령 비유와 그 뒤의 성부·성자 구상",
+      "label": "비행기맨의 삼위일체에서 HOH 자체를 성령에 비견한 구상",
       "e:subject": {
         "@id": "sym:KG_CREATIVE:hoh"
       },
       "e:likenedTo": {
-        "@id": "e:spirit"
+        "@id": "bhgman:trinity:spirit"
       },
       "e:proposedBehind": [
         {
-          "@id": "e:father"
+          "@id": "bhgman:trinity:father"
         },
         {
-          "@id": "e:son"
+          "@id": "bhgman:trinity:son"
         }
       ],
-      "source": "e:trinity-source",
+      "source": [
+        "e:trinity-source",
+        "e:trinity-clarification",
+        "https://github.com/gj3447/bhgman/blob/81ab19aaf1f935e7c81d3d0d91786309d5473319/CONSTITUTION.md"
+      ],
       "authority": "SECONDARY_AI"
     },
     {
-      "@id": "e:spirit",
-      "@type": "e:AnalogyRole",
-      "label": "성령"
+      "@id": "bhgman:trinity:spirit",
+      "@type": "urn:bhgman:trinity-contract:Person",
+      "label": "성령",
+      "e:statedAs": "mcp cli 도구들",
+      "source": [
+        "https://github.com/gj3447/bhgman/blob/81ab19aaf1f935e7c81d3d0d91786309d5473319/provenance/20261203-trinity-user.txt",
+        "https://github.com/gj3447/bhgman/blob/81ab19aaf1f935e7c81d3d0d91786309d5473319/graph/trinity-domain.ttl"
+      ]
     },
     {
-      "@id": "e:father",
-      "@type": "e:UnassignedAnalogyRole",
-      "label": "성부"
+      "@id": "bhgman:trinity:father",
+      "@type": "urn:bhgman:trinity-contract:Person",
+      "label": "성부",
+      "e:statedAs": "agent 아키텍쳐",
+      "source": [
+        "https://github.com/gj3447/bhgman/blob/81ab19aaf1f935e7c81d3d0d91786309d5473319/provenance/20261203-trinity-user.txt",
+        "https://github.com/gj3447/bhgman/blob/81ab19aaf1f935e7c81d3d0d91786309d5473319/graph/trinity-domain.ttl"
+      ]
     },
     {
-      "@id": "e:son",
-      "@type": "e:UnassignedAnalogyRole",
-      "label": "성자"
+      "@id": "bhgman:trinity:son",
+      "@type": "urn:bhgman:trinity-contract:Person",
+      "label": "성자",
+      "e:statedAs": "hswm 프로그래밍",
+      "source": [
+        "https://github.com/gj3447/bhgman/blob/81ab19aaf1f935e7c81d3d0d91786309d5473319/provenance/20261203-trinity-user.txt",
+        "https://github.com/gj3447/bhgman/blob/81ab19aaf1f935e7c81d3d0d91786309d5473319/graph/trinity-domain.ttl"
+      ]
     },
     {
       "@id": "e:question:hoh-analogy",
@@ -407,8 +426,41 @@
     {
       "@id": "e:question:hoh-open-roles",
       "@type": "sh:SPARQLSelectExecutable",
-      "label": "사용자가 HOH 뒤에 제안했고 아직 담당자가 정해지지 않은 자리는?",
-      "sh:select": "PREFIX e: <urn:omc:hoh-entry:> SELECT ?id WHERE { e:hoh-trinity e:proposedBehind ?id . ?id a e:UnassignedAnalogyRole }",
+      "label": "HOH 뒤에 제안된 두 위격 중 비행기맨 헌법에 정의되지 않은 것은 무엇인가?",
+      "sh:select": "PREFIX e: <urn:omc:hoh-entry:> SELECT ?id WHERE { e:hoh-trinity e:proposedBehind ?id . FILTER NOT EXISTS { ?id a <urn:bhgman:trinity-contract:Person> ; e:statedAs ?definition } }",
+      "source": "e:hoh-trinity",
+      "authority": "SECONDARY_AI"
+    },
+    {
+      "@id": "https://github.com/gj3447/bhgman/blob/81ab19aaf1f935e7c81d3d0d91786309d5473319/CONSTITUTION.md",
+      "@type": "prov:Entity",
+      "sha256": "adba441ad1e3804881f093d309cd93ddbc479ed7a9d7b124f28f49addae182c4",
+      "authority": "SECONDARY_AI"
+    },
+    {
+      "@id": "https://github.com/gj3447/bhgman/blob/81ab19aaf1f935e7c81d3d0d91786309d5473319/provenance/20261203-trinity-user.txt",
+      "@type": "prov:Entity",
+      "sha256": "1cc8768ff5678386babb969f2b8cfdfb464040b689e02cc87eb06aa752f20768",
+      "authority": "USER_PRIMARY"
+    },
+    {
+      "@id": "https://github.com/gj3447/bhgman/blob/81ab19aaf1f935e7c81d3d0d91786309d5473319/graph/trinity-domain.ttl",
+      "@type": "prov:Entity",
+      "sha256": "f19ca5623a8dcd7e78c3cbefe5854bf5e8eaa420a0922e99f810c5dd7889695d",
+      "authority": "SECONDARY_AI"
+    },
+    {
+      "@id": "e:trinity-clarification",
+      "@type": "prov:Entity",
+      "authority": "USER_PRIMARY",
+      "path": "records/2026-12-06/hoh-entry/trinity-clarification.txt",
+      "sha256": "311d5381b2a74d4455bfac078ad8a0b84a8b24fa9fde405bfa1c9a64775b29fa"
+    },
+    {
+      "@id": "e:question:bhgman-trinity",
+      "@type": "sh:SPARQLSelectExecutable",
+      "label": "HOH 구상에 적용한 비행기맨의 세 위격은 무엇인가?",
+      "sh:select": "PREFIX e: <urn:omc:hoh-entry:> SELECT ?id WHERE { e:hoh-trinity (e:likenedTo|e:proposedBehind) ?id . ?id a <urn:bhgman:trinity-contract:Person> }",
       "source": "e:hoh-trinity",
       "authority": "SECONDARY_AI"
     }

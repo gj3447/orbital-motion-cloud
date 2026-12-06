@@ -9,15 +9,12 @@ e:TrinityShape a sh:NodeShape ; sh:targetNode e:hoh-trinity ; sh:closed true ;
   sh:property [ sh:path rdf:type ; sh:hasValue e:TheologicalAnalogy ; sh:maxCount 1 ] ;
   sh:property [ sh:path rdfs:label ; sh:maxCount 1 ] ;
   sh:property [ sh:path e:authority ; sh:hasValue "SECONDARY_AI" ; sh:maxCount 1 ] ;
-  sh:property [ sh:path prov:wasDerivedFrom ; sh:hasValue e:trinity-source ; sh:maxCount 1 ] ;
+  sh:property [ sh:path prov:wasDerivedFrom ; sh:hasValue e:trinity-source ] ;
   sh:property [ sh:path e:subject ; sh:hasValue <sym:KG_CREATIVE:hoh> ; sh:maxCount 1 ] ;
-  sh:property [ sh:path e:likenedTo ; sh:hasValue e:spirit ; sh:class e:AnalogyRole ; sh:maxCount 1 ] ;
-  sh:property [ sh:path e:proposedBehind ; sh:hasValue e:father ] ;
-  sh:property [ sh:path e:proposedBehind ; sh:hasValue e:son ; sh:class e:UnassignedAnalogyRole ; sh:maxCount 2 ] .
-
-e:OpenRoleShape a sh:NodeShape ; sh:targetClass e:UnassignedAnalogyRole ; sh:closed true ;
-  sh:property [ sh:path rdf:type ; sh:hasValue e:UnassignedAnalogyRole ; sh:maxCount 1 ] ;
-  sh:property [ sh:path rdfs:label ; sh:minCount 1 ; sh:maxCount 1 ] .
+  sh:property [ sh:path prov:wasDerivedFrom ; sh:hasValue e:trinity-clarification ] ;
+  sh:property [ sh:path e:likenedTo ; sh:hasValue <bhgman:trinity:spirit> ; sh:maxCount 1 ] ;
+  sh:property [ sh:path e:proposedBehind ; sh:hasValue <bhgman:trinity:father> ] ;
+  sh:property [ sh:path e:proposedBehind ; sh:hasValue <bhgman:trinity:son> ; sh:maxCount 2 ] .
 
 e:EntryRuleShape a sh:NodeShape ; sh:targetNode e:ordinary-use ;
   sh:property [ sh:path rdf:type ; sh:hasValue e:EntryRule ] ;
@@ -82,3 +79,12 @@ e:EvidenceShape a sh:NodeShape ; sh:targetClass e:SessionEvidence ; sh:closed tr
   sh:property [ sh:path e:current ; sh:datatype xsd:boolean ; sh:minCount 1 ; sh:maxCount 1 ] ;
   sh:property [ sh:path e:expiresAt ; sh:datatype xsd:dateTime ; sh:minCount 1 ; sh:maxCount 1 ] ;
   sh:property [ sh:path e:lastSeenAt ; sh:datatype xsd:dateTime ; sh:maxCount 1 ; sh:lessThanOrEquals e:expiresAt ] .
+
+e:FatherDefinitionShape a sh:NodeShape ; sh:targetNode <bhgman:trinity:father> ; sh:class <urn:bhgman:trinity-contract:Person> ;
+  sh:property [ sh:path e:statedAs ; sh:hasValue "agent 아키텍쳐" ; sh:maxCount 1 ] .
+
+e:SonDefinitionShape a sh:NodeShape ; sh:targetNode <bhgman:trinity:son> ; sh:class <urn:bhgman:trinity-contract:Person> ;
+  sh:property [ sh:path e:statedAs ; sh:hasValue "hswm 프로그래밍" ; sh:maxCount 1 ] .
+
+e:SpiritDefinitionShape a sh:NodeShape ; sh:targetNode <bhgman:trinity:spirit> ; sh:class <urn:bhgman:trinity-contract:Person> ;
+  sh:property [ sh:path e:statedAs ; sh:hasValue "mcp cli 도구들" ; sh:maxCount 1 ] .
