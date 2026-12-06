@@ -31,6 +31,23 @@ class RecoveryTests(unittest.TestCase):
                 recovery.prepare(launch.DEFAULT,name='hoh-ci-acceptance',on='inspect-eval-01',
                                  input_path=Path('unused'),existing=existing,pinned=pinned)
 
+    def test_native_count_controls_whether_a_staged_request_needs_archiving(self):
+        name='hoh-ci-acceptance';node='inspect-eval-01'
+        catalog={'nodes':{node:{}},'programs':{name:{'max_disk_bytes':4}}}
+        request={'revision':'a'*40,'archive_sha256':'b'*64}
+        with tempfile.TemporaryDirectory() as tmp:
+            path=Path(tmp)/'catalog.json';inp=Path(tmp)/'input.json'
+            launch.atomic(path,catalog);launch.atomic(inp,request)
+            for used,expected_calls in ((5,0),(7,1)):
+                responses=[json.dumps({'limit':10,'retained':used}).encode(),
+                           json.dumps({'verified':True,**request}).encode()]
+                with patch.object(launch,'DEFAULT',path), patch.object(launch,'validate',side_effect=lambda v:v), \
+                     patch.object(recovery.cluster_owner,'query'), patch.object(archive_eval_cache,'remote',return_value=[]), \
+                     patch.object(recovery.subprocess,'check_output',side_effect=responses), \
+                     patch.object(archive_eval_cache,'archive',return_value={'status':'CAPACITY_AVAILABLE'}) as archive:
+                    self.assertEqual(recovery.prepare(path,name=name,on=node,input_path=inp,existing=False,pinned=False),catalog)
+                    self.assertEqual(archive.call_count,expected_calls)
+
     def test_metadata_match_does_not_establish_verified_bytes(self):
         import os
         with tempfile.TemporaryDirectory() as folder:
