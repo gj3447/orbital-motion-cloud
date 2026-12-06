@@ -291,8 +291,8 @@
       "artifactKind": "CODE",
       "storedBy": "omc:architecture:owner:omc",
       "path": "scripts/p2p_transfer.py",
-      "sha256": "45993bf80cbbc12b89a54b0ef7dbb16b4c11e2403421a1df7cee52d3a07e8881",
-      "bytes": 9389
+      "sha256": "e3b4fc7d3faed9b45903d139c6b06879d242b739374e32a9eb6e74734f6225a6",
+      "bytes": 9632
     },
     {
       "id": "omc:architecture:source:verification",
@@ -2184,8 +2184,8 @@
       "artifactKind": "CODE",
       "storedBy": "omc:architecture:owner:omc",
       "path": "scripts/resource_selection.py",
-      "sha256": "9a53485a991cadfca440a7e0de411f7b95374100fac73a3e0c30c84384c973cf",
-      "bytes": 13272
+      "sha256": "d129f3880b7f069c4ca57534d5c4b26579ccaca0e3ec6c50aa143c19a66651a1",
+      "bytes": 13410
     },
     {
       "id": "omc:architecture:source:dw-authority",

@@ -59,6 +59,8 @@ def snapshot(state):
             if path.is_symlink() or '__pycache__' in path.parts:continue
             files['repo/'+str(path.relative_to(ROOT))]=path.read_bytes()
     files['ORCA_SETTING/scripts/storage_guard.py']=(ROOT.parent/'ORCA_SETTING/scripts/storage_guard.py').read_bytes()
+    for name in ('programs/resource-verdicts.json', 'graph/omc-trinity.jsonld'):
+        files['repo/' + name] = (ROOT/name).read_bytes()
     files['repo/tests/fixtures/resource-selection-v1.json']=(ROOT/'tests/fixtures/resource-selection-v1.json').read_bytes()
     files['acceptance-worker.py']=WORKER.encode()
     launch.require(sum(map(len,files.values()))<=16*1024**2,'Bounded source snapshot')

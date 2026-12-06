@@ -20,6 +20,7 @@ ROOT = Path(__file__).resolve().parents[1]
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 from scripts import program_launch
+from scripts.resource_judgment import verdict
 from scripts.comparison_routes import physical_host_uid
 
 
@@ -148,7 +149,8 @@ def route(trial, runs_root, catalog_state):
         row.update(status="PHYSICAL_OBSERVATION_UNAVAILABLE")
         return row
     row.update(observedAtEpoch=observation["at"], ttlSeconds=observation["ttl"])
-    if not observation["at"] <= started <= observation["at"] + observation["ttl"]:
+    if verdict('tools', {'after_observation': started >= observation['at'],
+                         'within_ttl': started <= observation['at'] + observation['ttl']}) != 'VERIFIED':
         row.update(status="PHYSICAL_OBSERVATION_STALE")
         return row
     row.update(status="VERIFIED", physicalHostUid=physical)

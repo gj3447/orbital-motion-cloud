@@ -7,15 +7,50 @@ import json
 import math
 from pathlib import Path
 
-from .placement import require
+if __package__:
+    from .placement import require
+else:
+    from placement import require
 
 PROGRAM = Path(__file__).resolve().parents[1] / 'programs/resource-verdicts.json'
-INPUTS = {'disk': ('metadata_room', 'growth_room', 'claim_slot'),
-          'memory': ('memory_shortfall', 'other_blocker'),
-          'routing': ('capacity', 'enabled')}
-OUTCOMES = {'disk': {'READY', 'POOL_METADATA_PRESSURE', 'POOL_DISK_HEADROOM', 'POOL_ACCOUNTING_FULL'},
-            'memory': {'CHECK_REGISTERED_CACHE', 'ADMISSION_MEMORY_HEALTHY', 'OTHER_RESOURCE_PRESSURE'},
-            'routing': {'READY', 'OBSERVE_ONLY', 'HOLD_SATURATED'}}
+INPUTS = {
+    'disk': ('metadata_room', 'growth_room', 'claim_slot'),
+    'memory': ('memory_shortfall', 'other_blocker'),
+    'routing': ('capacity', 'enabled'),
+    'launch': ('job_fits', 'reserve_fits', 'batch_fits'),
+    'recovery': ('above_target', 'same_capacity'),
+    'placement': ('has_moves', 'gain_or_repair'),
+    'nodes': ('discovery_only', 'same_owner'),
+    'agents': ('observer', 'fresh'),
+    'hswm': ('duration_matches', 'memory_matches'),
+    'p2p': ('length_matches', 'hash_matches'),
+    'private': ('identity_matches', 'job_matches'),
+    'hoh': ('fresh', 'unexpired'),
+    'rollout': ('start_confirmed_absent', 'original_matches', 'input_matches', 'candidate_matches'),
+    'import': ('size_matches', 'digest_matches'),
+    'market': ('same_offer', 'matching_profile', 'measured_success'),
+    'knowledge': ('source_document', 'user_record', 'interpretation'),
+    'tools': ('after_observation', 'within_ttl'),
+}
+OUTCOMES = {
+    'disk': {'READY', 'POOL_METADATA_PRESSURE', 'POOL_DISK_HEADROOM', 'POOL_ACCOUNTING_FULL'},
+    'memory': {'CHECK_REGISTERED_CACHE', 'ADMISSION_MEMORY_HEALTHY', 'OTHER_RESOURCE_PRESSURE'},
+    'routing': {'READY', 'OBSERVE_ONLY', 'HOLD_SATURATED'},
+    'launch': {'OWNER_JOB_CAP', 'MEMORY_RESERVE', 'OWNER_BATCH_HEADROOM', 'READY'},
+    'recovery': {'TARGET_REACHED', 'CAPACITY_CHANGED', 'CHECK_PROGRESS'},
+    'placement': {'NO_MOVES', 'INSUFFICIENT_GAIN', 'READY'},
+    'nodes': {'EXECUTOR_ALREADY_ENROLLED', 'IDENTITY_CHANGED', 'ENROLL'},
+    'agents': {'WRONG_SOURCE', 'STALE', 'REVIEW'},
+    'hswm': {'DURATION_HISTORY_CHANGED', 'MEMORY_HISTORY_CHANGED', 'RECORD_OUTCOME'},
+    'p2p': {'LENGTH_MISMATCH', 'DIGEST_MISMATCH', 'VERIFIED'},
+    'private': {'KEY_MISMATCH', 'JOB_MISMATCH', 'CHECK_SIGNATURE'},
+    'hoh': {'STALE', 'EXPIRED', 'INCLUDE_SESSION'},
+    'rollout': {'RECONCILE_SAME_ID_REQUIRED', 'VERIFY_ORIGINAL_BINDING', 'RECOVER_ORIGINAL_INPUT', 'PRESERVE_ORIGINAL_ROUTE_OR_OBTAIN_OWNER_REPLAN', 'RECHECK_ORIGINAL_ADMISSION'},
+    'import': {'SIZE_MISMATCH', 'DIGEST_MISMATCH', 'ACCEPT_ARCHIVE'},
+    'market': {'OTHER_OFFER', 'OTHER_PROFILE', 'NO_TIMING', 'REUSE_RESIDUAL'},
+    'knowledge': {'SOURCE_DOCUMENT', 'USER_PRIMARY', 'SECONDARY_AI', 'UNKNOWN'},
+    'tools': {'START_BEFORE_SAMPLE', 'SAMPLE_EXPIRED', 'VERIFIED'},
+}
 
 
 def compile_decisions(program):

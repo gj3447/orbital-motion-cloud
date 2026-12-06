@@ -15,11 +15,13 @@ import subprocess
 import tempfile
 
 try:
+    from .resource_judgment import verdict
     from .placement import Refused, canonical, digest, require
     from .rebalance_corpus import MAX_BYTES, read_bytes
     from .rebalance_workload_evidence import validate_bundle
     from . import rebalance_workload
 except ImportError:
+    from resource_judgment import verdict
     from placement import Refused, canonical, digest, require
     from rebalance_corpus import MAX_BYTES, read_bytes
     from rebalance_workload_evidence import validate_bundle
@@ -35,7 +37,10 @@ def pin(sha256, size):
 
 def verify(raw, sha256, size):
     pin(sha256, size)
-    require(len(raw) == size and hashlib.sha256(raw).hexdigest() == sha256, 'Received blob pin mismatch')
+    length_matches = len(raw) == size
+    require(verdict('p2p', {'length_matches': length_matches,
+                            'hash_matches': length_matches and hashlib.sha256(raw).hexdigest() == sha256}) == 'VERIFIED',
+            'Received blob pin mismatch')
 
 
 def destination(path):
