@@ -206,6 +206,7 @@ class DevelopmentPlanTests(unittest.TestCase):
                     p.NS+"resolution-step:d01-d05-stage-cap-correction",
                     p.NS+"resolution-step:d02-fresh-capacity-readback",
                     p.NS+"resolution-step:d02-parallel-closeout",
+                    p.NS+"resolution-step:d04-worker-pin",
                     p.NS+"resolution-step:d05-eval-ready"])
 
  def test_resume_probe_is_limited_to_the_registered_read_only_step_pairs(self):
