@@ -6,6 +6,8 @@
 
 저널 정책 옆에 소유자 전용 `placement-owner.json`을 등록하면 같은 타이머가 기존 LVM 자동 확장의 설정·여유 extent와 복구 시험의 판정을 다시 읽는다. 필드는 `pool_uuid`, Proxmox의 `/etc/omc/capacity-trial-<id>.json` 경로인 `policy`, 해당 파일의 `sha256`이다. `secondary_journal_owner.placement_alternatives`에서 실제로 옮겨야 하는 바이트와, 사용량이 그대로일 때 추가해야 하는 풀 용량을 각각 조회한다. 목적지가 서비스 검증에 실패하면 시험 VM만 정지한다. `--retire-trial`로 검증 기록과 원래 백업을 확인한 뒤 해당 시험 VM·디스크만 반납할 수 있다.
 
+같은 정책 디렉터리에 0600 `releases.json`이 있으면 설치기는 구판 CLI 소유자 확인도 30분 주기로 등록한다. `omc-native-release-archive/1`에서 풀 UUID, OMC·scratch 실행기, 기존 ORCA_SETTING checkout·tier 설정과 다섯 소유 스크립트의 결합 지문을 지정한다. 물리 압박과 미사용 판본이 함께 확인될 때만 기존 `proxmox-scratch` 예약을 받아 `storage_runtime_releases.py --run`을 실행한다. 기존 소유자가 버전 응답, 암호화 백업, 복원, 경로 교환을 검증한다. 입력이 없으면 예약이 생기지 않으며 응답 유실은 원래 이전 영수증으로 대사한다.
+
 대용량 VM의 디스크 배치를 변경하기 전에는 `deploy/pve_capacity_trial.py`가 Proxmox에서 원본 VM·LV·풀과 독립 NFS 목적지를 확인하고 최근 VMA를 별도 VMID에 복구할 수 있다. 기본 부팅·HA를 끈 복원 의도를 먼저 저장하고 그 의도의 native UPID만 조회한다. 완료된 복구본의 디스크 소유권을 확인하고 NIC를 제거한 후 게스트 에이전트로만 접근한다. 등록한 서비스와 로컬 HTTP 요청, 게스트 루트 SQLite FULL-sync 쓰기와 재개방을 운영 게스트와 비교한다. 비교 결과가 두 번 일치하거나 최대 세 번에 도달하면 복구본을 종료한다. `QUALIFIED`는 이 비교의 결과다. 서비스 외부 의존성, 원래 SSD로의 되돌리기 용량·시간과 실제 전환의 위임은 별도 조건이다. 원본 볼륨을 바꾸거나 제거하는 명령은 복구 시험에 포함하지 않는다.
 
 같은 감독기의 메모리 회수 기록을 읽을 수 없으면 기존 요청과 누계는 보류한다. 등록된 레거시 기록이 현재 게스트의 init보다 오래됐고 체크포인트가 없으며, 방금 읽은 네이티브 입장 예비량이 충분하고 현재 회수 대상이 하나도 없을 때 별도 예산을 가진 브라우저·작업·KV 소유자는 자신의 원장과 입장 검사를 거쳐 다시 동작한다. `independent_memory_owners`에서 판단 근거를 조회한다. 체크포인트를 사용하는 회차는 커서에 고정된 SHA-256을 만족하는 사본으로 진행할 수 있다.
