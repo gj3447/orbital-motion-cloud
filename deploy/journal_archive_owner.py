@@ -17,6 +17,10 @@ NAME = re.compile(r'(?:system|user-[0-9]+)@[0-9a-f]{32}-[0-9a-f]{16}-[0-9a-f]{16
 MAX_FILE = 256*MIB
 
 
+class UnsealedJournal(ValueError):
+    pass
+
+
 def need(ok, why):
     if not ok:
         raise ValueError(why)
@@ -65,7 +69,8 @@ def opened(request):
         raw=subprocess.check_output(['journalctl','--no-pager','--header','--file=/proc/self/fd/'+str(fd)],
                                     pass_fds=(fd,),env={**os.environ,'LC_ALL':'C'},text=True,timeout=15)
         fields=dict(line.strip().split(': ',1) for line in raw.splitlines() if ': ' in line.strip())
-        need(fields.get('State')=='ARCHIVED' and fields.get('Machine ID')==request['machine'],'Journal writer has not sealed this segment')
+        if fields.get('State')!='ARCHIVED' or fields.get('Machine ID')!=request['machine']:
+            raise UnsealedJournal('Journal writer has not sealed this local segment')
         yield path,stream
         # All source checks before retirement are inside the same open descriptor.
 
@@ -202,7 +207,11 @@ def main():
     need(os.geteuid()==0,'Native journal owner required')
     action,request=sys.argv[1],json.loads(sys.argv[2])
     need(action in ('store','readback','inventory','stat','verify','stream','retire'),'Unknown archive action')
-    value=store(request) if action=='store' else readback(request) if action=='readback' else source(request,action)
+    try:
+        value=store(request) if action=='store' else readback(request) if action=='readback' else source(request,action)
+    except UnsealedJournal:
+        if action!='verify':raise
+        value={'status':'SOURCE_NOT_SEALED'}
     if value is not None:print(json.dumps(value))
 
 

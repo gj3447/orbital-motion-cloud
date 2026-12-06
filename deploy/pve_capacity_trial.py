@@ -137,8 +137,22 @@ def stop_trial(p,state,root):
     need(state.get('boot_intent') and p['trial'] not in (p['source'],p['storage_guest']),'Missing trial boot ownership')
     conf=native_conf(p,p['trial']);check_hardware(p,conf,trial=True)
     need(not any(re.fullmatch('net[0-9]+',k) for k in conf),'Trial connectivity changed')
+    need(conf['digest']==state.get('isolated_config_digest'),'Trial configuration changed after isolation')
+    if any(r.startswith('OWNER_EVIDENCE_LOST:') for r in state.get('reasons',[])):
+        state['reasons']=sorted(set(state['reasons'])|{r for sample in state.get('comparisons',[]) for r in sample['reasons']})
     if run('qm','status',p['trial'])=='status: running':
-        run('qm','shutdown',p['trial'],'--timeout','90',timeout=110)
+        attempts=state.get('shutdown_attempts',0)
+        need(attempts<3,'Isolated trial termination needs native task reconciliation')
+        state['shutdown_attempts']=attempts+1
+        write(root/'qualification.json',state)
+        if attempts==0:
+            run('qm','shutdown',p['trial'],'--timeout','60',timeout=85)
+        else:
+            # This disposable machine has no NIC, a dedicated VMID, a verified
+            # restore and a durable boot intent. Never stop the source VM.
+            state['reasons']=sorted(set(state['reasons'])|{'REPLICA_SHUTDOWN_TIMEOUT'})
+            write(root/'qualification.json',state)
+            run('qm','stop',p['trial'],'--timeout','45',timeout=75)
     need(run('qm','status',p['trial'])=='status: stopped','Trial not stopped')
     state.update(phase='NOT_QUALIFIED' if state['reasons'] else 'QUALIFIED',finished=time.time())
     write(root/'qualification.json',state)
@@ -146,6 +160,8 @@ def stop_trial(p,state,root):
 
 
 def cycle(p,root,state,apply):
+    if state.get('disposal',{}).get('phase')=='REMOVED':
+        return {'phase':state['phase'],'trial':'REMOVED','reasons':state['reasons']}
     if state.get('phase') in ('NOT_QUALIFIED','QUALIFIED','STOPPED_UNCERTAIN'):
         return {k:state.get(k) for k in ('phase','reasons','upid')}
     if state.get('phase')=='STOP_INTENT' and apply:return stop_trial(p,state,root)
@@ -217,8 +233,55 @@ def cycle(p,root,state,apply):
     return {'phase':state['phase'],'reasons':state['reasons']}
 
 
+def dispose(p,root,state,apply):
+    """Release only disks of this stopped, identified test guest after persisting its results."""
+    need(state.get('phase') in ('QUALIFIED','NOT_QUALIFIED') and state.get('boot_intent') and state.get('finished')
+         and p['trial'] not in (p['source'],p['storage_guest']),'No terminal disposable trial')
+    record=state.get('disposal',{})
+    if record.get('phase')=='REMOVED':return record
+    intent=json.loads((root/'restore-intent.json').read_bytes())
+    need(intent['trial']==p['trial'] and intent['source']==p['source'] and intent['destination']==p['target'],'Restore identity changed')
+    # Verify the original backup still exists on the same destination before releasing the replica.
+    check_target(p)
+    info=Path(run('pvesm','path',intent['backup'])).stat()
+    need([info.st_dev,info.st_ino,info.st_size,info.st_mtime_ns]==intent['backup_identity'],'Source backup changed')
+    exists=any(r.get('vmid')==p['trial'] for r in api('/cluster/resources','--type','vm'))
+    if exists:
+        conf=native_conf(p,p['trial'])
+        check_hardware(p,{**conf,'protection':1},trial=True)
+        need(not any(re.fullmatch('net[0-9]+',k) for k in conf) and not conf.get('lock') and
+             run('qm','status',p['trial'])=='status: stopped','Trial is not isolated and stopped')
+        need(not any(r.get('name')!='current' for r in api(f"/nodes/{p['node']}/qemu/{p['trial']}/snapshot")),
+             'An additional snapshot has an owner')
+        stable=hashlib.sha256(json.dumps({k:v for k,v in conf.items() if k not in ('digest','protection')},
+                                         sort_keys=True).encode()).hexdigest()
+        if not record:
+            need(conf['digest']==state['isolated_config_digest'] and int(conf.get('protection',0))==1,
+                 'Trial changed since the isolated boot')
+            volumes=[conf[k].split(',')[0] for k in (p['slot'],'ide2','efidisk0') if k in conf]
+            record={'phase':'RETIRE_INTENT','config':stable,'volumes':volumes}
+            if not apply:return {'phase':'DISPOSAL_READY','volumes':volumes}
+            state['disposal']=record;write(root/'qualification.json',state)
+        need(record['config']==stable,'Trial changed after disposal intent')
+        if not apply:return record
+        if int(conf.get('protection',0))==1:run('qm','set',p['trial'],'--protection','0','--digest',conf['digest'])
+        again=native_conf(p,p['trial'])
+        need(not int(again.get('protection',0)) and all(again.get(k)==v for k,v in conf.items() if k not in ('digest','protection'))
+             and set(again)-set(conf)<={'protection'},'Foreign configuration change before disposal')
+        run('qm','destroy',p['trial'],'--destroy-unreferenced-disks','0',timeout=120)
+    need(record.get('phase')=='RETIRE_INTENT' and
+         not any(r.get('vmid')==p['trial'] for r in api('/cluster/resources','--type','vm')),
+         'Trial disappearance cannot be attributed')
+    for volume in record['volumes']:
+        need(not os.path.lexists(run('pvesm','path',volume)),'Trial volume still exists')
+    if apply:
+        record.update(phase='REMOVED',at=time.time());write(root/'qualification.json',state)
+    return record
+
+
 def main():
     ap=argparse.ArgumentParser(description=__doc__);ap.add_argument('--policy',type=Path,required=True);ap.add_argument('--apply',action='store_true')
+    ap.add_argument('--retire-trial',action='store_true',help='Check or retire only the completed disposable replica')
     args=ap.parse_args();file=args.policy;st=file.lstat()
     need(os.geteuid()==0 and file.resolve()==file and stat.S_ISREG(st.st_mode) and st.st_uid==0 and not st.st_mode&0o077,'Root-private owner policy required')
     p=json.loads(file.read_bytes());root=Path(p['root'])
@@ -233,10 +296,13 @@ def main():
         need(state.get('policy',pin)==pin,'Policy changed during an existing trial')
         state['policy']=pin
         try:
-            result=cycle(p,root,state,args.apply)
+            result=dispose(p,root,state,args.apply) if args.retire_trial else cycle(p,root,state,args.apply)
         except (OSError,ValueError,KeyError,StopIteration,subprocess.SubprocessError) as error:
             if args.apply and state.get('boot_intent') and state.get('phase') not in ('QUALIFIED','NOT_QUALIFIED'):
-                state.update(phase='STOP_INTENT',reasons=['OWNER_EVIDENCE_LOST:'+type(error).__name__])
+                reasons=set(state.get('reasons',[]))
+                for sample in state.get('comparisons',[]):reasons.update(sample['reasons'])
+                reasons.add('OWNER_EVIDENCE_LOST:'+type(error).__name__)
+                state.update(phase='STOP_INTENT',reasons=sorted(reasons))
                 write(path,state)
             raise
         print(json.dumps(result))

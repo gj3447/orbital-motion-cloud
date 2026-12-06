@@ -71,3 +71,12 @@ class JournalTierTests(unittest.TestCase):
         self.assertTrue(owner.NAME.fullmatch(self.row['name']))
         for name in ('system.journal','../'+self.row['name'],self.row['name']+'~','user-1000.journal'):
             self.assertIsNone(owner.NAME.fullmatch(name))
+
+    def test_rotated_but_still_online_segment_is_preserved(self):
+        state={}
+        with patch.object(cycle,'archive_one',return_value={'status':'SOURCE_NOT_SEALED'}),patch.object(cycle,'finish') as finish:
+            result=cycle.cycle(self.p,state,self.path,True)
+            self.assertEqual(result['status'],'PRESERVED_INELIGIBLE_JOURNAL')
+            finish.assert_not_called()
+            self.assertIn('SOURCE_NOT_SEALED',state['held_files'].values())
+            self.assertEqual(cycle.cycle(self.p,state,self.path,True)['status'],'NO_ARCHIVED_SEGMENTS')
