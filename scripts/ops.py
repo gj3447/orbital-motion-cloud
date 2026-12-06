@@ -123,7 +123,7 @@ def discover(install=DEFAULT_INSTALL):
                         'inspect': 'Read endpoint health, import progress, persisted memory feedback and local scoped memory',
                         'query': 'Read Prometheus instant query as JSON',
                         'native': 'Explicit native CLI call; no shell interpolation, 120s bound',
-                        'route-plan': 'Read live queues/KV and HAProxy weights; no mutation',
+                        'route-plan': 'Read replica queues, model KV or registered service resource pressures and HAProxy weights',
                         'route-apply': 'Apply one registered plan after fresh checks; read back weights',
                         'cycle': 'Bounded observe/plan/apply loop for enabled routing only',
                         'loop': 'Observe registered services/imports; apply eligible routing or memory feedback; bounded failure stops',
@@ -320,6 +320,9 @@ def loop_step(value, state, routing_state, *, apply=False, deadline=None):
         try:
             plan = route_plan(value)
             decision = {'action': 'PLAN', 'plan': plan}
+            if plan['status'] == 'HOLD_SATURATED':
+                decision['action'] = 'HOLD_SATURATED'
+                degraded = True
             if apply and plan['status'] == 'READY':
                 require(deadline is None or time.monotonic()<deadline,'Operations loop deadline reached before routing effect')
                 previous = read(routing_state) if Path(routing_state).exists() else {}
@@ -379,6 +382,7 @@ def valid_identifier(text):
 
 def route_plan(value, *, now=None):
     now = time.time() if now is None else now
+    started = time.monotonic()
     policy = value['routing']; require(type(policy.get('enabled')) is bool, 'Explicit routing enabled policy required')
     ttl = policy.get('ttl_seconds', 30); delta = policy.get('max_weight_delta', 10)
     require(type(ttl) is int and 1 <= ttl <= 60, 'Routing TTL 1..60 seconds')
@@ -386,41 +390,72 @@ def route_plan(value, *, now=None):
     backend = policy['backend']; rows = policy['servers']
     require(valid_identifier(backend) and isinstance(rows, list) and 1 <= len(rows) <= 16, 'Registered backend/server bound')
     require(len({r['id'] for r in rows}) == len(rows), 'Duplicate servers')
-    require(isinstance(policy.get('model_revision'), str) and policy['model_revision'], 'Model/service revision required')
-    require(isinstance(policy.get('model_root'), str) and policy['model_root'], 'Registered model root required')
+    mode = policy.get('mode', 'model')
+    require(mode in ('model', 'resource'), 'Unknown routing mode')
+    if mode == 'resource':
+        resources = policy.get('resources')
+        require(isinstance(resources, list) and 1 <= len(resources) <= 8 and
+                all(valid_identifier(key) for key in resources) and len(set(resources)) == len(resources),
+                'Register one to eight distinct resource gauges')
+        for field in ('service_uid', 'service_revision'):
+            require(isinstance(policy.get(field), str) and 0 < len(policy[field]) <= 256,
+                    'Service identity and revision required')
+    else:
+        require(isinstance(policy.get('model_revision'), str) and policy['model_revision'], 'Model/service revision required')
+        require(isinstance(policy.get('model_root'), str) and policy['model_root'], 'Registered model root required')
     current = weights(policy['socket']); candidates = []
+    expiry = now + min(ttl, 15)
     for row in rows:
+        require(time.monotonic()-started < expiry-now, 'Routing observation window expired')
         name = row['id']; require(valid_identifier(name), 'Registered server ID')
-        require(row['model_revision'] == policy['model_revision'], 'Do not mix model revisions')
-        identities = url_read(row['identity_url']).get('data', [])
-        require(isinstance(identities, list) and 1 <= len(identities) <= 32, 'Bounded live model identity required')
-        roots = {model.get('root') or model.get('id') for model in identities}
-        require(roots == {policy['model_root']}, 'Live model root changed or ambiguous')
+        if mode == 'resource':
+            identity = url_read(row['identity_url'])
+            require(isinstance(identity, dict) and all(identity.get(key) == policy[key]
+                    for key in ('service_uid', 'service_revision')), 'Live service identity/revision changed')
+            gauges = row.get('pressure_queries')
+            require(isinstance(gauges, dict) and set(gauges) == set(resources),
+                    'All registered resource pressure gauges required')
+        else:
+            require(row['model_revision'] == policy['model_revision'], 'Do not mix model revisions')
+            identities = url_read(row['identity_url']).get('data', [])
+            require(isinstance(identities, list) and 1 <= len(identities) <= 32, 'Bounded live model identity required')
+            roots = {model.get('root') or model.get('id') for model in identities}
+            require(roots == {policy['model_root']}, 'Live model root changed or ambiguous')
+            gauges = {'kv': row['kv_query']}
         before = current[(backend, name)]
         require(before['status'].startswith('UP'), 'Backend down/draining; require operator health reconciliation')
         require(1 <= before['weight'] <= 100, 'Current weight outside registered 1..100 range')
         # Prometheus instant query timestamps reflect evaluation time; require a
         # separate source timestamp query, not only the value's vector timestamp.
-        for metric in ('queue', 'kv'):
-            selector = row[metric+'_query']
+        def sample(metric, selector):
+            nonlocal expiry
+            require(time.monotonic()-started < expiry-now, 'Routing observation window expired')
             require(isinstance(selector, str) and re.fullmatch(r'[A-Za-z_:][A-Za-z0-9_:]*(?:\{[^{}]*\})?', selector),
                     'Routing requires raw metric selectors so source timestamps remain meaningful')
             observed = scalar(query(value['prometheus'], f'timestamp({selector})', at=now), now, ttl)
-            require(0 <= now-observed <= ttl, f'{metric} source observation expired')
-        queue = scalar(query(value['prometheus'], row['queue_query'], at=now), now, ttl)
-        kv = scalar(query(value['prometheus'], row['kv_query'], at=now), now, ttl)
-        require(kv <= 1, 'KV fraction must be 0..1')
+            require(0 <= now-observed < ttl, f'{metric} source observation expired')
+            expiry = min(expiry, observed + ttl)
+            return scalar(query(value['prometheus'], selector, at=now), now, ttl)
+
+        queue = sample('queue', row['queue_query'])
+        pressure = {key: sample(key, selector) for key, selector in gauges.items()}
+        require(all(fraction <= 1 for fraction in pressure.values()), 'Resource pressure fraction must be 0..1')
         capacity = row.get('capacity_weight', 1.0)
         require(type(capacity) in (int, float) and math.isfinite(capacity) and 0 < capacity <= 1000, 'Capacity weight bound')
-        score = capacity * max(0.01, 1-kv)/(1+queue)
-        candidates.append({'id': name, 'before': before['weight'], 'queue': queue, 'kv': kv, 'score': score})
+        room = 1 - max(pressure.values())
+        score = capacity * (room if mode == 'resource' else max(0.01, room)) / (1 + queue)
+        evidence = {'pressure': pressure} if mode == 'resource' else {'kv': pressure['kv']}
+        candidates.append({'id': name, 'before': before['weight'], 'queue': queue, **evidence, 'score': score})
+    require(time.monotonic()-started < expiry-now, 'Routing observation window expired')
     peak = max(r['score'] for r in candidates)
     for row in candidates:
-        target = max(1, min(100, round(100*row['score']/peak)))
+        target = max(1, min(100, round(100*row['score']/peak))) if peak else row['before']
         row['weight'] = max(1, min(100, max(row['before']-delta, min(row['before']+delta, target))))
+    status = 'READY' if policy['enabled'] else 'OBSERVE_ONLY'
     return {'schema': 'omc-route-plan/1', 'config_digest': digest(value), 'created_at_epoch': now,
-            'expires_at_epoch': now+min(ttl, 15), 'backend': backend, 'servers': candidates,
-            'status': 'READY' if policy['enabled'] else 'OBSERVE_ONLY'}
+            'expires_at_epoch': expiry, 'backend': backend, 'servers': candidates,
+            'status': 'HOLD_SATURATED' if not peak else status}
+
 
 
 def route_apply(value, plan, state_path):
@@ -437,7 +472,8 @@ def route_apply(value, plan, state_path):
         require(type(cooldown) is int and 5 <= cooldown <= 3600, 'Cooldown 5..3600 seconds')
         require(time.time()-state.get('completed_at_epoch', 0) >= cooldown, 'Routing cooldown')
         fresh = route_plan(value)
-        require(fresh['status'] == 'READY', 'Routing not ready')
+        require(plan.get('status') == fresh['status'] == 'READY', 'Routing not ready')
+        require(time.time() <= min(plan['expires_at_epoch'], fresh['expires_at_epoch']), 'Routing samples expired during recheck')
         expected = [(r['id'], r['before'], r['weight']) for r in plan['servers']]
         actual = [(r['id'], r['before'], r['weight']) for r in fresh['servers']]
         require(expected == actual, 'Backend/telemetry changed; prepare another plan')
@@ -695,7 +731,7 @@ def main(argv=None):
                 require(args.steps*args.interval <= 3600, 'Cycle wall budget at most one hour')
                 for index in range(args.steps):
                     result = route_plan(value)
-                    if args.apply: result = route_apply(value, result, args.state)
+                    if args.apply and result['status'] != 'HOLD_SATURATED': result = route_apply(value, result, args.state)
                     emit(result)
                     if index+1 < args.steps: time.sleep(args.interval)
                 return 0

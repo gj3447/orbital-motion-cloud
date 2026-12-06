@@ -203,6 +203,9 @@ def owner_request(plan, operation, fence, phase, move, adapter):
     }
     metrics = plan.get("metrics", {})
     require(isinstance(metrics, dict), "Invalid plan metrics")
+    disk = metrics.get("disk", {}).get("requirements", {}).get(move["workload_uid"])
+    if disk is not None:
+        request["disk_requirement"] = copy.deepcopy(disk)
     predictions = metrics.get("memory_predictions", {})
     require(isinstance(predictions, dict), "Invalid memory predictions")
     prediction = predictions.get(move["workload_uid"])
@@ -244,6 +247,18 @@ def validate_owner_receipt(request, answer):
                 "plan_digest": request["plan_digest"], "adapter_uid": request["adapter_uid"],
                 "workload_uid": request["workload_uid"], "target": request["target"], "status": "OK"}
     require(isinstance(answer, dict) and all(answer.get(key) == value for key, value in expected.items()), "Owner adapter receipt mismatch")
+    disk = request.get("disk_requirement")
+    if disk is not None and request["phase"] == "observe":
+        require(type(answer.get("disk_reservation_protocol")) is int and answer["disk_reservation_protocol"] == 1,
+                "Owner does not support disk-bound placement")
+    if disk is not None and request["phase"] == "reserve":
+        claim = answer.get("disk_reservation")
+        require(isinstance(claim, dict) and claim.get("pool_uid") == disk["pool_uid"] and
+                type(claim.get("growth_bytes")) is int and claim["growth_bytes"] >= disk["growth_bytes"] and
+                isinstance(claim.get("reservation_id"), str) and bool(claim["reservation_id"]),
+                "Missing or insufficient owner disk reservation")
+        require(claim.get("source_writes_fenced") is True,
+                "Owner did not fence the source writer before destination staging")
     if request["phase"] == "rollback":
         require(answer.get("state") in {"ROLLED_BACK", "CANCELLED", "FAILED", "TIMED_OUT"} and
                 answer.get("reservation_active") is False, "Owner rollback lacks terminal reservation release proof")
@@ -640,6 +655,13 @@ def apply(registry, state_path, plan, fresh_observations, config, operation, rec
                                     canonical_readset, state["semantic_context"])
                 if phase == "reserve":
                     verify_memory_reservation(owner_request(plan, operation, fence, phase, move, adapter), receipt)
+                if phase == "verify" and move["workload_uid"] in plan["metrics"].get("disk", {}).get("requirements", {}):
+                    claim = receipts[PHASES.index("reserve")]["disk_reservation"]
+                    actual = receipt.get("disk_write_verification")
+                    require(isinstance(actual, dict) and actual.get("verified") is True and
+                            actual.get("pool_uid") == claim["pool_uid"] and
+                            actual.get("reservation_id") == claim["reservation_id"],
+                            "Owner did not verify actual writer on reserved disk pool")
                 receipts.append(receipt)
         except (Refused, subprocess.TimeoutExpired):
             # Once a commit request has been issued, outcome is ambiguous until

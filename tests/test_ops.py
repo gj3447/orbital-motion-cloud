@@ -37,6 +37,18 @@ def telemetry(_base, expression, **_kwargs):
     return vector(0.1 if '"a"' in expression else 0.8)
 
 
+def resource_configuration():
+    value = configuration()
+    policy = value['routing']
+    del policy['model_revision'], policy['model_root']
+    policy.update(mode='resource', service_uid='service:render', service_revision='build-7',
+                  resources=['disk', 'ram', 'cpu'])
+    for row in policy['servers']:
+        del row['model_revision'], row['kv_query']
+        row['pressure_queries'] = {key: f'{key}{{server="{row["id"]}"}}' for key in policy['resources']}
+    return value
+
+
 class RoutingTests(unittest.TestCase):
     def setUp(self):
         self.value = configuration()
@@ -51,6 +63,34 @@ class RoutingTests(unittest.TestCase):
     def test_busy_replica_gets_bounded_lower_weight(self):
         plan = ops.route_plan(self.value)
         self.assertEqual([r['weight'] for r in plan['servers']], [100, 90])
+
+    def test_resource_bottleneck_nullifies_idle_queue_advantage(self):
+        value = resource_configuration()
+        identity = {'service_uid': 'service:render', 'service_revision': 'build-7'}
+        def sample(_base, expr, **kwargs):
+            if expr.startswith('timestamp('):
+                return vector(NOW-28)
+            return vector(1 if expr == 'disk{server="a"}' else 0)
+        with patch.object(ops, 'query', side_effect=sample), patch.object(ops, 'url_read', return_value=identity):
+            plan = ops.route_plan(value)
+            self.assertEqual([r['weight'] for r in plan['servers']], [90, 100])
+            self.assertEqual(plan['expires_at_epoch'], NOW+2)
+            value['routing']['servers'][1]['pressure_queries'].pop('disk')
+            with self.assertRaisesRegex(ValueError, 'gauges required'):
+                ops.route_plan(value)
+
+    def test_all_saturated_and_wrong_service_revision_cannot_apply(self):
+        value = resource_configuration()
+        identity = {'service_uid': 'service:render', 'service_revision': 'build-7'}
+        with patch.object(ops, 'url_read', return_value=identity), patch.object(
+                ops, 'query', side_effect=lambda _, expr, **kw: vector(NOW-1 if expr.startswith('timestamp(') else 1)):
+            plan = ops.route_plan(value)
+            self.assertEqual(plan['status'], 'HOLD_SATURATED')
+            with self.assertRaisesRegex(ValueError, 'not ready'):
+                ops.route_apply(value, plan, self.state)
+            identity['service_revision'] = 'other'
+            with self.assertRaisesRegex(ValueError, 'revision changed'):
+                ops.route_plan(value)
 
     def test_disabled_policy_is_observation_only(self):
         self.value['routing']['enabled'] = False
@@ -215,6 +255,12 @@ class LoopTests(unittest.TestCase):
 
 class NativeRoutingIntegrationTests(unittest.TestCase):
     def test_real_http_queries_and_haproxy_weight_readback(self):
+        self.exercise_proxy(resource_mode=False)
+
+    def test_service_pressure_through_real_proxy(self):
+        self.exercise_proxy(resource_mode=True)
+
+    def exercise_proxy(self, resource_mode):
         if ops.installation()['tools'].get('haproxy', {}).get('status') != 'BINARIES_READY':
             self.skipTest('Optional integration requires the acquired HAProxy binary')
 
@@ -222,6 +268,7 @@ class NativeRoutingIntegrationTests(unittest.TestCase):
             def do_GET(self):
                 parts = urlsplit(self.path)
                 if parts.path == '/v1/models': body = {'data': [{'root': 'test/model', 'id': 'alias'}]}
+                elif parts.path == '/identity': body = {'service_uid': 'service:render', 'service_revision': 'build-7'}
                 elif parts.path == '/api/v1/query':
                     parameters = parse_qs(parts.query); expression = parameters['query'][0]
                     stamp = float(parameters['time'][0])
@@ -271,9 +318,11 @@ backend model
                     threading.Event().wait(0.05)
                 self.assertTrue(control.exists(), process.stderr.read(4096).decode(errors='replace')
                                 if process.poll() is not None else 'HAProxy did not expose its control socket')
-                value = configuration(); value['prometheus'] = f'http://127.0.0.1:{server.server_port}'
+                value = resource_configuration() if resource_mode else configuration()
+                value['prometheus'] = f'http://127.0.0.1:{server.server_port}'
                 value['routing']['socket'] = str(control)
-                for row in value['routing']['servers']: row['identity_url'] = value['prometheus']+'/v1/models'
+                for row in value['routing']['servers']:
+                    row['identity_url'] = value['prometheus']+('/identity' if resource_mode else '/v1/models')
                 plan = ops.route_plan(value)
                 self.assertEqual(plan['servers'][1]['weight'], 90)
                 result = ops.route_apply(value, plan, base/'routing.json')

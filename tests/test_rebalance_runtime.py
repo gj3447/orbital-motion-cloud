@@ -507,6 +507,53 @@ class RuntimeTests(unittest.TestCase):
         self.assertEqual(terminal["status"], "ROLLED_BACK")
         self.assertEqual(json.loads(self.state_path.read_text()), self.state)
 
+    def test_disk_move_requires_owner_lease_and_verified_write_before_commit(self):
+        disk = {"pool_uid": "pool:bulk", "growth_bytes": 8192}
+        self.plan["metrics"]["disk"] = {"requirements": {"work:canary": disk}}
+        self.plan["plan_digest"] = digest({k:v for k,v in self.plan.items() if k != "plan_digest"})
+        cases = [
+            ("legacy", ["observe"]),
+            ("short", ["observe", "reserve", "rollback"]),
+            ("unfenced", ["observe", "reserve", "rollback"]),
+            ("wrong-pool", ["observe", "reserve", "stage", "verify", "rollback"]),
+            ("wrong-lease", ["observe", "reserve", "stage", "verify", "rollback"]),
+            ("complete", list(runtime.PHASES)),
+        ]
+        for case, expected in cases:
+            calls = []
+            def owner(adapter, path, request):
+                phase = request["phase"]
+                self.assertEqual(request["disk_requirement"], disk)
+                calls.append(phase)
+                answer = {key: request[key] for key in ("operation", "fence", "phase", "idempotency_key",
+                                                        "plan_digest", "adapter_uid", "workload_uid", "target")}
+                answer.update(schema="omc-rebalance-owner-result/1", status="OK", **rollback_proof(request))
+                if phase == "observe" and case != "legacy":
+                    answer["disk_reservation_protocol"] = 1
+                if phase == "reserve":
+                    answer["disk_reservation"] = {**disk, "growth_bytes": 1 if case == "short" else 8192,
+                                                  "source_writes_fenced": case != "unfenced",
+                                                  "reservation_id": "lease:bulk"}
+                if phase == "verify":
+                    answer["disk_write_verification"] = {"verified": True,
+                        "pool_uid": "root" if case == "wrong-pool" else "pool:bulk",
+                        "reservation_id": "other" if case == "wrong-lease" else "lease:bulk"}
+                if phase == "commit":
+                    answer["measurements"] = [{"workload_uid": "work:canary", "duration_ms": 1, "verified": True}]
+                return answer
+            args = (self.registry, self.state_path, self.plan, self.observations, self.config, case)
+            kwargs = dict(now=1, validator=lambda *a, **kw: {}, history=self.history,
+                          replanner=lambda *a: None, clock=lambda: 1)
+            with self.subTest(case=case), patch.object(runtime, "call_owner", side_effect=owner):
+                if case == "complete":
+                    self.assertEqual(runtime.apply(*args, **kwargs)["status"], "COMPLETE")
+                    self.assertEqual(runtime.apply(*args, recover=True, **kwargs)["status"], "COMPLETE")
+                else:
+                    with self.assertRaises(runtime.Refused):
+                        runtime.apply(*args, **kwargs)
+                    self.assertEqual(json.loads(self.state_path.read_text()), self.state)
+                self.assertEqual(calls, expected)
+
     def test_configured_memory_requires_reserve_ack_before_stage_or_cas(self):
         identity={"workload_uid":"work:canary","workload_revision":"r1","profile_uid":"p1",
                   "runtime_identity":"runtime-1","hardware_identity":"sha256:"+"a"*64,
