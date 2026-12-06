@@ -181,6 +181,12 @@ def archive(catalog_path, apply, required_bytes=None):
     before=measured()
     if fits(before):
         return {'status':'CAPACITY_AVAILABLE',**before}
+    if apply:
+        from deploy import share_eval_browsers
+        shared=share_eval_browsers.execute(node,True)
+        if shared:
+            sample=measured()
+            if fits(sample):return {'status':'CAPACITY_AVAILABLE','shared':shared,'before':before,'after':sample}
     folder=mount_binding()/'eval-ci-cache'
     if apply: folder.mkdir(exist_ok=True,mode=0o700)
     launch.require(folder.resolve()==folder,'Indirect archive root')
