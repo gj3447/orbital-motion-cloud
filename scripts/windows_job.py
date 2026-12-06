@@ -25,6 +25,7 @@ import time
 
 MIB = 1024 ** 2
 TERMINATION_GRACE_SECONDS = 30
+WORKSPACE_GROWTH_BYTES = 64*MIB
 SYSTEM_DISK_RESERVE_BYTES = 2*1024**3
 TASKS = {'sha256-stdin', 'gzip-stdin', 'python-version', 'python-unittest-bundle'}
 GPU_TASKS = {'torch-inference-bundle', 'torch-training-bundle'}
@@ -95,7 +96,10 @@ def system_disk(p):
     reserve=p.get('system_disk_reserve_bytes',SYSTEM_DISK_RESERVE_BYTES)
     require(type(reserve) is int and reserve>=SYSTEM_DISK_RESERVE_BYTES,'System disk reserve policy')
     root=windows_system_root();free=shutil.disk_usage(root).free
-    return {'root':root,'free_bytes':free,'reserve_bytes':reserve,'eligible':free>=reserve}
+    shared = bool(p.get('state_root')) and os.stat(p['state_root']).st_dev == os.stat(root).st_dev
+    growth = WORKSPACE_GROWTH_BYTES if shared else 0
+    return {'root':root,'free_bytes':free,'reserve_bytes':reserve,'workspace_on_system_volume':shared,
+            'eligible':free>=reserve+growth}
 
 
 def resources():
@@ -518,8 +522,8 @@ def run(p, raw):
             require(r['memory_bytes']>=2*1024*MIB,'GPU task needs at least 2GiB host RAM')
             gpu_input(data); gpu_admission(p)
         require(resources()['available_bytes']>=p['reserve_bytes']+r['memory_bytes'],'MEMORY_RESERVE')
-        require(shutil.disk_usage(root).free>=2*1024*MIB,'DISK_RESERVE')
-        require(sum(x.stat().st_size for x in root.rglob('*') if x.is_file())+64*MIB<=p['max_state_bytes'],'STATE_CAP')
+        require(shutil.disk_usage(root).free>=2*1024*MIB+WORKSPACE_GROWTH_BYTES,'DISK_RESERVE')
+        require(sum(x.stat().st_size for x in root.rglob('*') if x.is_file())+WORKSPACE_GROWTH_BYTES<=p['max_state_bytes'],'STATE_CAP')
         directory.mkdir(); (directory/'input').write_bytes(data)
         value={'schema':'omc-windows-run/1',**identity(p),'key':r['key'],'task':r['task'],
                'request_sha256':request_sha,'input_sha256':digest(data),'status':'START_INTENT','at':time.time()}
@@ -527,7 +531,7 @@ def run(p, raw):
         try:
             python=p['gpu']['python'] if r['task'] in GPU_TASKS else sys.executable
             actual=job([python,str(Path(__file__).resolve()),'--worker',r['task'],'--config',p['_path']],directory,
-                       r['memory_bytes'],p['cpu_rate'],r['timeout_seconds'],r['output_limit'],64*MIB)
+                       r['memory_bytes'],p['cpu_rate'],r['timeout_seconds'],r['output_limit'],WORKSPACE_GROWTH_BYTES)
             value.update(actual,status='CANCELLED' if actual['reason']=='CANCELLED' else
                          ('SUCCEEDED' if actual['returncode']==0 and not actual['reason'] else 'FAILED'))
             if value['status']=='SUCCEEDED' and r['task'] in GPU_TASKS:

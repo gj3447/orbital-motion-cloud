@@ -126,6 +126,7 @@ def assess(binding, requested, state):
     elif len(claims) >= MAX_CLAIMS:
         reason = 'POOL_ACCOUNTING_FULL'
     return {'pool_uuid':binding['pool_uuid'], 'observed_at':at, 'requested_bytes':requested,
+            'capacity_bytes':size, 'used_bytes_estimate':used,
             'committed_bytes':reserved, 'available_growth_bytes':available,
             'active_or_uncertain':sum(c.get('finished_at') is None for c in claims.values()),
             'awaiting_new_sample':sum(c.get('finished_at') is not None for c in claims.values()),
@@ -195,24 +196,73 @@ def stage_capacity(binding, size, stage_id):
             'pool_uuid':binding['pool_uuid'], 'bytes':size, 'id':key}})
 
 
+def archive_observation(binding, policy_path):
+    path = Path(policy_path)
+    require(path.resolve()==path and path.is_absolute(), 'Archive policy redirected')
+    policy = json.loads(read_regular(path, 65536))
+    require(policy['schema']=='hoh/storage-watch@1' and policy['pool_uuid']==binding['pool_uuid'] and
+            policy['pool_observation']==binding['observation'],'Archive observation is for a different pool')
+    state = json.loads(read_regular(path.with_name('watch-state.json'), 65536))
+    require(state['effective_pool_thresholds']['pool_uuid']==binding['pool_uuid'],'Archive state pool identity differs')
+    last = state.get('last_result') or {}
+    stamp = state.get('observed_at_epoch')
+    require(type(stamp) in (float,int) and 0 <= time.time()-stamp, 'Invalid archive observation time')
+    recent = time.time()-stamp <= 1800  # Two scheduled 15-minute observations.
+    return {'status':state['status'] if recent else 'STALE','reported_status':state['status'],
+            'observed_at':stamp,'operation':state.get('operation_id'),
+            'last_completed_id':last.get('id'),'last_phase':last.get('phase'),
+            'last_source_allocated_bytes_retired':last.get('source_allocated_bytes_retired'),
+            'dispatcher':'EXISTING_ARCHIVE_OWNER'}
+
+
 def status(catalog):
     pools = {}
     for name, node in catalog['nodes'].items():
-        binding = node.get('physical_pool')
+        binding = node.get('physical_pool') or node.get('observed_pool')
         if binding is None:
             continue
         uid = binding['pool_uuid']
         if uid not in pools:
             try:
-                view = preview(binding, 0)
+                state = read_claims(binding)
+                view = assess(binding, 0, state)
+                if 'recovery' in state:
+                    from .pool_recovery import validate_episode
+                    validate_episode(state['recovery'])
+                    view['recovery'] = dict(state['recovery'])
+                    view['recovery'].pop('policy')
                 view['status'] = 'PRESSURE' if view['reason'] else 'OBSERVED'
                 if view['reason']:
                     view['next_action'] = ('POOL_OWNER_RECLAIM_OR_ADD_CAPACITY' if view['reclaim_to_ceiling_bytes']
                                            else 'INSPECT_POOL_METADATA' if view['reason'] == 'POOL_METADATA_PRESSURE'
                                            else 'RECONCILE_POOL_COMMITMENTS')
+                recovery = view.get('recovery')
+                if recovery and recovery['phase'] != 'TARGET_REACHED':
+                    view['status'] = ('RECOVERY_HELD' if recovery['phase'] in
+                                      {'NO_PROGRESS','CAPACITY_CHANGED','BUDGET_REACHED','NO_CANDIDATE'}
+                                      else 'RECOVERY_PENDING')
+                    view['next_action'] = {
+                        'INTENT':'CHECK_SAME_OWNER_OPERATION',
+                        'AWAITING_SAMPLE':'WAIT_FOR_FRESH_PHYSICAL_SAMPLE',
+                        'NO_CANDIDATE':'CHECK_FOR_NEW_ELIGIBLE_WORK',
+                        'DEFERRED':'WAIT_FOR_OWNER_HEADROOM',
+                        'NEW_CANDIDATE':'RECHECK_OWNER_ADMISSION',
+                        'NO_PROGRESS':'REVIEW_PHYSICAL_RECLAIM',
+                        'BUDGET_REACHED':'REVIEW_RECOVERY_BUDGET',
+                        'CAPACITY_CHANGED':'REVIEW_POOL_CAPACITY_CHANGE',
+                    }[recovery['phase']]
             except (OSError, ValueError, KeyError, TypeError) as error:
                 view = {'status':'UNAVAILABLE', 'reason':str(error)[:200]}
             pools[uid] = {**view, 'nodes':[]}
-        pools[uid]['nodes'].append(name)
+        if 'observed_pool' in node:
+            pools[uid].setdefault('observers',[]).append(name)
+            if node.get('archive_watch_policy'):
+                try:
+                    owner = archive_observation(binding,node['archive_watch_policy'])
+                except (OSError,ValueError,KeyError,TypeError) as error:
+                    owner = {'status':'UNAVAILABLE','reason':str(error)[:160]}
+                pools[uid].setdefault('archive_owners',{})[name] = owner
+        else:
+            pools[uid]['nodes'].append(name)
     return {'pools':pools, 'status':('UNREGISTERED' if not pools else
             'DEGRADED' if any(p['status'] != 'OBSERVED' for p in pools.values()) else 'OBSERVED')}

@@ -117,7 +117,7 @@ def query(n, action='status', key=None, *, timeout=None, archive_sha256=None, gu
     args=['--key',key] if key else []
     census = action in {'census-retained', 'show-retained-census'}
     require(census == (approval is not None), 'Census action requires its exact approval')
-    if action in {'cancel', 'refresh-retained'} or census:
+    if action in {'cancel', 'refresh-retained', 'recover-storage'} or census:
         require(guard is not None, 'Cancellation requires the original execution guard' if action == 'cancel'
                 else 'Retained refresh requires the enrolled owner guard')
         serialized=json.dumps(guard,sort_keys=True,separators=(',',':'),allow_nan=False)
@@ -331,12 +331,14 @@ def observation(n):
         # Capacity blockers are decided with this program's effective bound by
         # eligibility; identity/unknown observation blockers remain absolute.
         blockers=[b for b in blockers if b not in {'DISK_RESERVE','Workspace disk reserve',
-                    'Backing volume disk reserve','Retained owner storage budget'}]
+                    'Backing volume disk reserve','cache_root disk reserve','tmp_root disk reserve',
+                    'Retained owner storage budget'}]
         disk={'owner_disk_room_bytes':value['disk_capacity_bytes'],'owner_max_disk_bytes':value['max_run_bytes']}
         if retained['status'] == 'BLOCKED':
             raise AdmissionBlocked('Retained owner storage budget', {'retained_storage': retained})
         disk['retained_storage'] = retained
     elif 'launch_disk_bytes' in n:
+        disk['owner_default_disk_bytes'] = value.get('max_run_bytes')
         retained = {'schema': 'omc-retained-storage-preflight/1',
                     'status': 'NEEDS_OWNER_MEASUREMENT', 'requested_disk_bytes': None,
                     'next_action': 'OWNER_ADMISSION_RECHECK'}
@@ -355,7 +357,9 @@ def observation(n):
         require(ledger_scope is not None and type(value.get('rollout_guard_version')) is int and
                 value['rollout_guard_version'] == 1 and isinstance(rollout_scope, str) and
                 re.fullmatch('[0-9a-f]{64}', rollout_scope), 'Invalid guarded rollout scope')
-    return {**disk,'at':value['observed_at_epoch'],'ttl':30,'available_bytes':value['available_bytes'],
+    return {**disk,'physical_pool_uuid':value.get('physical_pool_uuid'),'at':value['observed_at_epoch'],'ttl':30,'available_bytes':value['available_bytes'],
+            'writer_mount_verified': (type(value.get('writer_mount_binding_version')) is int and
+                value['writer_mount_binding_version'] == 1 and (value.get('storage_binding') or {}).get('state') == 'VERIFIED'),
             'owner_reserve_bytes':value['limits']['reserve_bytes'],'owner_room_bytes':value['room_bytes'],
             'owner_state':value['enforcement'],'reservation':False,
             'owner_identity':{k:value[k] for k in ('host_uid','policy_sha256','runner_sha256','python_sha256')},
@@ -465,7 +469,12 @@ def reconcile(n,value,directory, *, persist_outputs=True):
 
 def stage_size_args(n, size):
     """Negotiate the installed CLI, including pre-capability status versions."""
-    if query(n).get('stage_accepts_expected_bytes'):
+    from .program_launch import require
+    observed = query(n)
+    pool_uid = observed.get('physical_pool_uuid')
+    require(pool_uid is None or pool_uid == n.get('physical_pool', {}).get('pool_uuid'),
+            'PHYSICAL_POOL_BINDING_REQUIRED')
+    if observed.get('stage_accepts_expected_bytes'):
         return ['--expected-bytes', str(size)]
     probe = subprocess.run(command(n, '--help'), input=b'', capture_output=True, timeout=30)
     if probe.returncode == 0 and len(probe.stdout) <= 16384 and b'--expected-bytes EXPECTED_BYTES' in probe.stdout:
@@ -487,6 +496,18 @@ def stage(n, emit, timeout=300):
         def flush(self):pass
     sink=HashSink();emit(sink);expected=sink.hash.hexdigest()
     size_args=stage_size_args(n,sink.bytes)
+    if 'physical_pool' in n:
+        from . import launch_pool
+        require(size_args, 'Shared pool staging requires owner-enforced expected bytes')
+        stage_id = hashlib.sha256(json.dumps([n['uid'], n['state_root'], expected],
+                                             separators=(',', ':')).encode()).hexdigest()
+        with launch_pool.stage_capacity(n['physical_pool'], sink.bytes, stage_id):
+            return _transfer_stage(n, emit, timeout, expected, size_args)
+    return _transfer_stage(n, emit, timeout, expected, size_args)
+
+
+def _transfer_stage(n, emit, timeout, expected, size_args):
+    from .program_launch import require
     process=subprocess.Popen(command(n,'stage','--sha256',expected,*size_args),stdin=subprocess.PIPE,stdout=subprocess.PIPE,stderr=subprocess.PIPE)
     timer=threading.Timer(timeout,process.kill);timer.start()
     try:

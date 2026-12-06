@@ -264,17 +264,42 @@ def refresh(catalog, state, apply=False):
 
 
 def main(argv=None):
+    argv = list(sys.argv[1:] if argv is None else argv)
+    if argv[:1] == ['probe-storage']:
+        from . import node_storage_probe
+        return node_storage_probe.main(argv[1:])
     ap=argparse.ArgumentParser(description=__doc__)
     ap.add_argument('--catalog',type=Path,default=launch.DEFAULT)
     ap.add_argument('--state',type=Path,default=DEFAULT_STATE)
     sub=ap.add_subparsers(dest='action',required=True)
+    sub.add_parser('probe-storage', add_help=False, help='Observe a local writer mount or test SQLite/WAL there')
     refresh_parser=sub.add_parser('refresh',help='Observe known owner inventories; optional additive connect-only bindings')
     refresh_parser.add_argument('--apply',action='store_true')
     sub.add_parser('status',help='Read latest node resources, capabilities and blockers; no network')
     sub.add_parser('graph',help='Project current bindings with separate timestamped observations')
+    stage = sub.add_parser('stage', help='Write one owner-approved candidate to a separate catalog')
+    accept = sub.add_parser('accept', help='Qualify one staged native profile against its targeted canary')
+    for action in (stage, accept):
+        action.add_argument('--candidate', type=Path, required=True)
+        action.add_argument('--node', required=True)
+        action.add_argument('--program', required=True)
+        action.add_argument('--authority', choices=['Dimension Walker','METAHUMO'], required=True)
+    stage.add_argument('--node-file', type=Path, required=True)
+    stage.add_argument('--profile-file', type=Path, required=True)
+    for field in ('run-id', 'input-sha256', 'expected-stdout-sha256'):
+        accept.add_argument('--'+field, required=True)
+    accept.add_argument('--apply', action='store_true')
     args=ap.parse_args(argv)
     try:
-        if args.action=='refresh':
+        if args.action=='stage':
+            from .node_acceptance import stage
+            value = stage(args.catalog, args.candidate, args.node, args.program, args.authority,
+                          args.node_file, args.profile_file)
+        elif args.action=='accept':
+            from .node_acceptance import accept
+            value = accept(args.catalog, args.candidate, args.node, args.program, args.authority,
+                           args.run_id, args.input_sha256, args.expected_stdout_sha256, args.apply)
+        elif args.action=='refresh':
             args.state.parent.mkdir(parents=True,exist_ok=True)
             with args.state.with_suffix('.lock').open('a') as lock:
                 fcntl.flock(lock,fcntl.LOCK_EX|fcntl.LOCK_NB)

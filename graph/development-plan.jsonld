@@ -2080,6 +2080,20 @@
    "attributedTo": "urn:omc:agent:codex"
   },
   {
+   "id": "urn:omc:development-plan:blocker:d01-canary-storage-admission",
+   "type": "Blocker",
+   "label": "dev-01 루트 디스크와 공유 thin pool의 저장소 입장 거절",
+   "authority": "SECONDARY_AI",
+   "blockerKind": "HARDWARE_CAPACITY",
+   "needsUserDecision": false,
+   "actor": "urn:omc:memory-plan:owner:omc",
+   "evidence": [
+    "urn:omc:development-plan:source:d01-canary-capacity-recovery-20261204"
+   ],
+   "detail": "bulk 작업도 루트 여유 8 GiB·inode 100,000개 이상과 공유 thin pool 데이터 사용률 98% 미만을 요구한다. 등록 제출은 루트 여유 조건에서 즉시 종료됐다.",
+   "attributedTo": "urn:omc:agent:codex"
+  },
+  {
    "id": "urn:omc:development-plan:blocker:memory-pressure",
    "type": "Blocker",
    "label": "반복 부하에서 dev-01 메모리 압박 재측정",
@@ -2367,6 +2381,24 @@
    "attributedTo": "urn:omc:agent:codex"
   },
   {
+   "id": "urn:omc:development-plan:diagnosis:d01-canary-storage-admission",
+   "type": "BlockerDiagnosis",
+   "label": "대기열 진입 전 저장소 거절의 실측",
+   "authority": "SECONDARY_AI",
+   "diagnoses": "urn:omc:development-plan:blocker:d01-canary-storage-admission",
+   "basisKind": "OBSERVED_GATE",
+   "timeScope": "AS_OF_RECORD",
+   "asOf": "2026-12-04",
+   "affectedOperation": "dev-01 16 MiB bulk 검증 작업의 예약과 실행",
+   "symptom": "등록 실행기에서 Root reserve exhausted, exit 125, 대기 이벤트와 영수증 0건이었다. TRIM 후속 관측에서 thin pool 데이터 사용률 99.50%와 루트 여유 1,487,138,816 bytes를 확인했다.",
+   "nextCheck": "소유자가 안전하게 파일 여유를 회복한 뒤 루트 및 thin pool을 각각 다시 읽고, 같은 프로젝트·CPU·RAM·16 MiB 저장 예산의 통합 입장 조회를 수행한다.",
+   "clearWhen": "루트 여유와 thin pool이 각각 기준을 통과하고 등록 저장소 미리보기가 READY다. 이후 검증 작업의 실행·정산은 독립 영수증으로 확인한다.",
+   "evidence": [
+    "urn:omc:development-plan:source:d01-canary-capacity-recovery-20261204"
+   ],
+   "attributedTo": "urn:omc:agent:codex"
+  },
+  {
    "id": "urn:omc:development-plan:diagnosis:memory-pressure",
    "type": "BlockerDiagnosis",
    "label": "dev-01 반복 부하 메모리 안정성의 증거 공백",
@@ -2612,7 +2644,7 @@
    "observes": "urn:omc:development-plan:d01",
    "progress": "PARTIAL",
    "observedOn": "2026-12-04",
-   "summary": "dev-01의 128 MiB 검증 작업은 등록 실행기에서 CPU 입장을 300초 기다린 뒤 명령 시작 없이 끝났다. 원래 bulk -01은 165.116255초의 저장 계측 거절로 남아 있다. 동일 ID 재개 기능은 준비됐고 실제 허가는 0건, tmpfs -02는 미발급이다.",
+   "summary": "00:45 UTC에는 CPU 입장 대기, 04:01에는 루트 디스크 보호선에서 같은 등록 작업이 거절됐다. CT307의 루트 TRIM 두 차례에서 각각 1,945,174,016 bytes와 4,161,011,712 bytes의 물리 블록 감소를 관측했다. 04:19 UTC에도 루트 가용 3.21 GiB와 thin pool 사용률 98.91%가 입장 기준에 미달했다. bulk -01은 원래 거절 상태이고 tmpfs -02는 미발급이다.",
    "evidence": [
     "urn:omc:development-plan:source:memory-plan-doc",
     "urn:omc:development-plan:source:obs-memory",
@@ -2629,11 +2661,13 @@
     "urn:omc:development-plan:source:d01-paired-bulk-inventory-timeout-20261203",
     "urn:omc:development-plan:source:d01-paired-preworker-retry-20261203",
     "urn:omc:development-plan:source:d01-registered-canary-readback-20261204",
-    "urn:omc:development-plan:source:d01-registered-canary-measurement-20261204"
+    "urn:omc:development-plan:source:d01-registered-canary-measurement-20261204",
+    "urn:omc:development-plan:source:d01-canary-capacity-recovery-20261204"
    ],
    "blockedBy": [
     "urn:omc:development-plan:blocker:d01-paired-native-inventory",
-    "urn:omc:development-plan:blocker:d01-storage-canary-cpu-admission"
+    "urn:omc:development-plan:blocker:d01-storage-canary-cpu-admission",
+    "urn:omc:development-plan:blocker:d01-canary-storage-admission"
    ],
    "verificationGaps": [],
    "historicalBlockers": [
@@ -3067,7 +3101,8 @@
    "forWork": "urn:omc:development-plan:d01",
    "addresses": [
     "urn:omc:development-plan:blocker:d01-paired-native-inventory",
-    "urn:omc:development-plan:blocker:d01-storage-canary-cpu-admission"
+    "urn:omc:development-plan:blocker:d01-storage-canary-cpu-admission",
+    "urn:omc:development-plan:blocker:d01-canary-storage-admission"
    ],
    "goalStep": "urn:omc:development-plan:resolution-step:d01-d05-paired-continuation",
    "evidence": [
@@ -3076,7 +3111,8 @@
     "urn:omc:development-plan:source:d01-paired-bulk-inventory-timeout-20261203",
     "urn:omc:development-plan:source:d01-d05-paired-placement-user-budget-20261203",
     "urn:omc:development-plan:source:d01-registered-canary-readback-20261204",
-    "urn:omc:development-plan:source:d01-registered-canary-measurement-20261204"
+    "urn:omc:development-plan:source:d01-registered-canary-measurement-20261204",
+    "urn:omc:development-plan:source:d01-canary-capacity-recovery-20261204"
    ],
    "attributedTo": "urn:omc:agent:codex"
   },
@@ -3525,7 +3561,8 @@
     "urn:omc:development-plan:source:d01-paired-bulk-inventory-timeout-20261203",
     "urn:omc:development-plan:source:d01-paired-preworker-retry-20261203",
     "urn:omc:development-plan:source:d01-registered-canary-readback-20261204",
-    "urn:omc:development-plan:source:d01-registered-canary-measurement-20261204"
+    "urn:omc:development-plan:source:d01-registered-canary-measurement-20261204",
+    "urn:omc:development-plan:source:d01-canary-capacity-recovery-20261204"
    ],
    "attributedTo": "urn:omc:agent:codex",
    "resumeProbe": "dev01-storage-canary-admission"
@@ -5572,6 +5609,18 @@
    "sha256": "0a7f8b418e1431eac71c411dfd22725906df80e90ffbfed4fe7174dd3f0acdaf",
    "bytes": 5196,
    "locator": "실행 판본·요청·입장 관측 시각·원래 영수증·봉인 입력·티켓·원시 로그 SHA-256"
+  },
+  {
+   "id": "urn:omc:development-plan:source:d01-canary-capacity-recovery-20261204",
+   "type": "SourceArtifact",
+   "label": "실제 root 거절·CT307 한정 TRIM·정책 수치·수정된 입장 조회",
+   "authority": "SECONDARY_AI",
+   "sourceKind": "OWNER_DOCUMENT",
+   "sourceStatus": "PINNED_BYTES",
+   "path": "records/2026-12-04/d01-placement-comparison/capacity-recovery.json",
+   "sha256": "fca11139c37d0d0eb603188ded1e2210b0f6a76e05710e3badcaa68c7b7767cc",
+   "bytes": 3909,
+   "locator": "2026-12-04 04시 등록 실행기와 pool 관측, 소형 작업 영수증 수"
   },
   {
    "id": "urn:omc:development-plan:source:d02-w08-owner-readback-20261203",

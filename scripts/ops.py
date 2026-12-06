@@ -26,10 +26,12 @@ import urllib.parse
 import urllib.request
 
 from .ops_catalog import TOOLS, catalog
-from . import rebalance_observation
+from . import rebalance_observation, pool_recovery
+
+from .resource_state import location as resource_state
 
 ROOT = Path(__file__).resolve().parents[1]
-DEFAULT_INSTALL = ROOT/'.local/ops/install.json'
+DEFAULT_INSTALL = resource_state(ROOT)/'ops/install.json'
 LIMIT = 2 * 1024**2
 MEMORY_COORDINATOR_HELD=contextvars.ContextVar('omc_memory_coordinator_held',default=False)
 
@@ -64,7 +66,7 @@ def memory_coordinator(active=True):
     """One mutating memory coordinator per owner checkout, across state paths."""
     if not active or MEMORY_COORDINATOR_HELD.get():
         yield;return
-    path=ROOT/'.local/ops/memory-coordinator.lock';path.parent.mkdir(parents=True,exist_ok=True)
+    path=resource_state(ROOT)/'ops/memory-coordinator.lock';path.parent.mkdir(parents=True,exist_ok=True)
     with path.open('a') as mutex:
         fcntl.flock(mutex,fcntl.LOCK_EX|fcntl.LOCK_NB)
         token=MEMORY_COORDINATOR_HELD.set(True)
@@ -169,6 +171,7 @@ def controller_ready(value):
     require(type(policy.get('enabled')) is bool, 'Explicit routing enabled policy required')
     require(isinstance(policy.get('servers'), list), 'Routing servers must be a list')
     require(not policy['enabled'] or policy['servers'],'Enabled routing requires registered replicas')
+    recovery_enabled = bool(pool_recovery.policies(value))
     browser_enabled=value.get('browser_memory',{}).get('enabled') is True
     if browser_enabled:
         from .ops_browser_memory import policy as browser_policy
@@ -185,6 +188,7 @@ def controller_ready(value):
         validate(value['memory_loop'])
         return {'status':'CONFIGURED','memory_feedback':True,'routing_replicas':len(policy['servers'])}
     if not policy['enabled']:
+        if recovery_enabled:return {'status':'CONFIGURED','pool_recovery':True}
         if browser_enabled:return {'status':'CONFIGURED','browser_memory':True}
         return {'status': 'NOT_CONFIGURED', 'reason': 'Model routing is disabled; passive health monitoring remains active'}
     require(policy['servers'], 'Enabled routing requires registered replicas')
@@ -232,7 +236,16 @@ def inspect(value):
             from .ops_kv_work import inspect as inspect_kv
             kv_work=inspect_kv(value,detail=False)
         except (OSError,ValueError,KeyError,TypeError) as error:kv_work={'configured':True,'status':'UNAVAILABLE','reason':str(error)[:240]}
-    return {'schema': 'omc-ops-inspect/1', 'observed_at_epoch': time.time(), 'endpoints': endpoints,'imports':imports,
+    from . import launch_pool, program_launch
+    catalog_path = Path(value.get('launch_catalog', program_launch.DEFAULT))
+    try:
+        if 'launch_catalog' not in value and not catalog_path.exists():
+            pool_health = {'status':'UNREGISTERED', 'pools':{}}
+        else:
+            pool_health = launch_pool.status(program_launch.validate(program_launch.load(catalog_path)))
+    except (OSError, ValueError, TypeError, KeyError) as error:
+        pool_health = {'status':'UNAVAILABLE', 'reason':str(error)[:240], 'pools':{}}
+    return {'schema': 'omc-ops-inspect/1', 'physical_pools':pool_health, 'observed_at_epoch': time.time(), 'endpoints': endpoints,'imports':imports,
             'import_progress': import_progress(imports), 'memory_feedback': inspect_state(value),
             'memory_work':work,
             'kv_work':kv_work,
@@ -274,6 +287,10 @@ def loop_step(value, state, routing_state, *, apply=False, deadline=None):
         from . import ops_memory_observation
         candidate=ops_memory_observation.current(value)
         if not candidate['loaded']:apply=False
+    # Preserve dry-run and implementation-drift holds for every component.
+    # A damaged reclaim ledger is local to the RAM actuator. Disk recovery
+    # has its own durable operation and rechecks live RAM on the native owner.
+    pool_apply = apply
     if value.get('memory_loop',{}).get('enabled') is True:
         # Kernel recovery must not depend on the availability of a UI or
         # monitoring endpoint that resource pressure itself may have disrupted.
@@ -307,12 +324,16 @@ def loop_step(value, state, routing_state, *, apply=False, deadline=None):
         except (OSError,ValueError,KeyError,TypeError,subprocess.SubprocessError) as error:
             kv_work={'status':'BLOCKED','reason':str(error)[:600],'execution_performed':False}
         decision={'action':'KV_'+kv_work['status'],'artifact_work':decision}
+    recovery = pool_recovery.tick(value, state.get('pool_recovery'), apply=pool_apply, deadline=deadline,
+                                  memory_feedback_unavailable=memory_unavailable)
     snapshot = inspect(value)
     if work_enabled:
         supervision=ops_memory_observation.observe(value,state.get('memory_supervision'),identity=candidate)
     unhealthy = [name for name, row in snapshot['endpoints'].items() if row['status'] != 'HEALTHY']
     failed=(memory['status'].startswith('STOPPED') if memory else bool(unhealthy))
-    degraded=memory_unavailable or failed or bool(unhealthy) or (browser and browser['status'] in ('BLOCKED','DEGRADED','HOLD')) or (work and work['status'] in ('UNKNOWN','BLOCKED','FAILED')) or (kv_work and kv_work['status'] in ('UNKNOWN','BLOCKED','FAILED','RETIREMENT_UNKNOWN','RETIREMENT_FAILED'))
+    pool_pressure = snapshot.get('physical_pools', {}).get('status') in {'DEGRADED','UNAVAILABLE'}
+    recovery_blocked = bool(recovery and recovery['status'] not in {'NORMAL','TARGET_REACHED'})
+    degraded=pool_pressure or recovery_blocked or memory_unavailable or failed or bool(unhealthy) or (browser and browser['status'] in ('BLOCKED','DEGRADED','HOLD')) or (work and work['status'] in ('UNKNOWN','BLOCKED','FAILED')) or (kv_work and kv_work['status'] in ('UNKNOWN','BLOCKED','FAILED','RETIREMENT_UNKNOWN','RETIREMENT_FAILED'))
     if unhealthy:
         if memory:decision['monitoring_unhealthy']=unhealthy
         else:decision = {'action': 'HOLD', 'reason': 'Unhealthy dependencies', 'endpoints': unhealthy}
@@ -341,16 +362,18 @@ def loop_step(value, state, routing_state, *, apply=False, deadline=None):
     summary = {'observed_at_epoch': snapshot['observed_at_epoch'], 'action': decision['action'],
                'unhealthy_endpoints': unhealthy, 'consecutive_failures': failures,
                'import_progress':import_progress(snapshot.get('imports',{}))}
+    if recovery:
+        summary['pool_recovery'] = recovery
     # A stopped kernel actuator stays stopped. The separately registered work
     # supervisor can keep observing/reconciling under each native owner; it
     # does not reset reclaim budgets or turn stale UI health into admission.
-    return {'schema': 'omc-ops-loop/1', 'status': 'STOPPED_CONSECUTIVE_FAILURES' if failures >= 3 and not (work_enabled or browser_enabled) else ('DEGRADED' if degraded or failed or unhealthy else 'OBSERVED'),
+    return {'schema': 'omc-ops-loop/1', 'status': 'STOPPED_CONSECUTIVE_FAILURES' if failures >= 3 and not (work_enabled or browser_enabled or recovery) else ('DEGRADED' if degraded or failed or unhealthy else 'OBSERVED'),
             'config_digest': digest(value), 'consecutive_failures': failures,
             'latest': snapshot, 'decision': decision, 'memory_feedback':memory,
             'memory_work':work,
             'kv_work':kv_work,
             'browser_memory':browser,
-            'memory_supervision':supervision,
+            'memory_supervision':supervision, 'pool_recovery':recovery,
             'import_progress':summary['import_progress'],
             'history': (state.get('history', [])+[summary])[-64:]}
 
@@ -533,7 +556,7 @@ def reclaim(value, workload, amount):
     # One actuator writer per target, including manual CLI calls and loops
     # with different state paths. Native identity/floor checks still run inside.
     key=digest({k:target.get(k) for k in ('cgroup','boot_id','inode')})
-    directory=ROOT/'.local/ops/reclaim-locks';directory.mkdir(parents=True,exist_ok=True)
+    directory=resource_state(ROOT)/'ops/reclaim-locks';directory.mkdir(parents=True,exist_ok=True)
     with memory_coordinator(),(directory/(key+'.lock')).open('a') as mutex:
         fcntl.flock(mutex,fcntl.LOCK_EX|fcntl.LOCK_NB)
         return _reclaim(value,workload,amount)
@@ -723,7 +746,7 @@ def main(argv=None):
                         write(path, result)
                         emit({'schema': 'omc-ops-loop-tick/1', 'status': result['status'], 'summary': result['history'][-1],
                               'decision': result['decision']['action'], 'state': str(path)})
-                        if result['status'] == 'STOPPED_CONSECUTIVE_FAILURES' or (not (work_enabled or browser_enabled) and (result.get('memory_feedback') or {}).get('status','').startswith('STOPPED')): return 2
+                        if result['status'] == 'STOPPED_CONSECUTIVE_FAILURES' or (not (work_enabled or browser_enabled or result.get('pool_recovery')) and (result.get('memory_feedback') or {}).get('status','').startswith('STOPPED')): return 2
                         if index+1 < args.steps: time.sleep(max(0,min(args.interval,deadline-time.monotonic())))
                 return 0
             else:

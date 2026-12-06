@@ -54,7 +54,11 @@ def observation(n):
     require(not busy.strip(),'EDGE_OWNER_BUSY')
     retained=query(n,['systemctl','list-units','--no-legend','--plain','--all','omcedge-job-*.service']).splitlines()
     require(len(retained)<64,'Edge native result retention full; retire confirmed runs')
-    return {'at':time.time(),'ttl':30,'available_bytes':mem['MemAvailable'],'owner_room_bytes':CAP,
+    disk = {}
+    if 'launch_disk_bytes' in n:
+        from .program_launch import workspace_headroom
+        disk['workspace_disk'] = workspace_headroom(n, '/var/lib/omc-edge', n['launch_disk_bytes'], query)
+    return {**disk,'at':time.time(),'ttl':30,'available_bytes':mem['MemAvailable'],'owner_room_bytes':CAP,
             'owner_reserve_bytes':p['reserve_bytes'],'reservation':False,
             'owner_state':'ROOT_SYSTEMD_CGROUP_V1','kernel_limits':{'ram_bytes':CAP,'ram_plus_swap_bytes':CAP,'cpu_cores':0.5,'tasks':32},
             'owner_identity':{'policy_sha256':n['policy_sha256'],'machine_id_sha256':p['machine_id_sha256']}}
@@ -87,7 +91,10 @@ def execute(n,p,profile,key,memory,data,directory):
     from .program_launch import require
     policy=grant(n); argv=profile['argv']
     require(argv in policy['commands'],'Edge command not enrolled')
-    observation(n)  # Fresh native budget and no active owned job before effect.
+    from .program_launch import eligibility
+    observed = observation({**n, 'launch_disk_bytes':p['max_disk_bytes']})
+    reason = eligibility(n, p, observed, memory, time.time())
+    require(reason is None, reason)
     name=unit(key)
     old=query(n,['systemctl','show',name,'--property=LoadState']).decode()
     require('LoadState=not-found' in old,'Edge run already exists; reconcile it')

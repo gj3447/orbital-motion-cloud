@@ -14,12 +14,13 @@ import sys
 import tempfile
 
 ROOT=Path(__file__).resolve().parents[1];sys.path.insert(0,str(ROOT))
+from scripts.resource_state import location as resource_state
 from deploy.install_resource_native import OWNER,install
 from deploy.install_kv_tier import atomic,contract,native,resource_kv
 
 def main():
     p=argparse.ArgumentParser(description=__doc__);p.add_argument('--apply',action='store_true');args=p.parse_args()
-    code=hashlib.sha256((ROOT/'.local/bin/aarch64/omc-resource-endpoint').read_bytes()).hexdigest()
+    code=hashlib.sha256((resource_state(ROOT)/'bin/aarch64/omc-resource-endpoint').read_bytes()).hexdigest()
     recipe={'host_uid':'host:dgx','profile_uid':'resource:profile:dgx-isolated-kv-v1',
             'uuid':'GPU-ffed5bca-3452-8e9e-03fb-b2a4d8f40bc5','physical_margin_bytes':resource_kv.MARGIN,
             'owner_memory_bytes':resource_kv.OWNER_MEMORY,'limits':resource_kv.LIMITS,

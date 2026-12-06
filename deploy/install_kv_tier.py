@@ -17,6 +17,7 @@ import tempfile
 
 ROOT=Path(__file__).resolve().parents[1]
 sys.path.insert(0,str(ROOT))
+from scripts.resource_state import location as resource_state
 from deploy.install_resource_native import Admin, OWNER
 from scripts import kv_tier_contract as contract
 from scripts import p2p_release as release
@@ -112,7 +113,7 @@ def registration(code):
             'entry_sha256':code,'native_entry':f'/usr/local/lib/omc/kv-entry/{code}/omc-kv-entry'}
 
 def install_entry(admin,entry_sha):
-    binary=ROOT/'.local/bin/aarch64/omc-kv-entry'
+    binary=resource_state(ROOT)/'bin/aarch64/omc-kv-entry'
     raw=release.read(binary,2<<20)
     contract.require(release.platform(raw)=='aarch64' and hashlib.sha256(raw).hexdigest()==entry_sha,'Static entry identity')
     keys=ROOT/'.cache/native-resource/dgx/keys'
@@ -133,12 +134,12 @@ def main():
     parser.add_argument('--operation-id',required=True)
     parser.add_argument('--apply',action='store_true')
     args=parser.parse_args()
-    code=hashlib.sha256((ROOT/'.local/bin/aarch64/omc-resource-endpoint').read_bytes()).hexdigest()
-    entry=hashlib.sha256((ROOT/'.local/bin/aarch64/omc-kv-entry').read_bytes()).hexdigest()
+    code=hashlib.sha256((resource_state(ROOT)/'bin/aarch64/omc-resource-endpoint').read_bytes()).hexdigest()
+    entry=hashlib.sha256((resource_state(ROOT)/'bin/aarch64/omc-kv-entry').read_bytes()).hexdigest()
     plans={mode:contract.plan(registration(entry),args.operation_id,mode) for mode in ('baseline','disk')}
     if not args.apply:
         print(json.dumps({'plans':plans,'models_started':False,'owner_reservation_required':True},indent=2));return
-    out=ROOT/'.local/ops/kv-tier'/args.operation_id
+    out=resource_state(ROOT)/'ops/kv-tier'/args.operation_id
     out.mkdir(parents=True,mode=0o700,exist_ok=True)
     receipt_path=out/'provision.json'
     receipt=json.loads(receipt_path.read_bytes()) if receipt_path.exists() else {'schema':'omc-kv-provision/1','operation_id':args.operation_id,'code_sha256':code,'entry_sha256':entry,'containers':{},'stage':'PREPARE'}

@@ -21,6 +21,8 @@ from . import kv_document_inputs as inputs
 from .rebalance_broker import owner_call,verify_shared_owner
 from deploy.install_kv_tier import immutable
 
+from .resource_state import location as resource_state
+
 ROOT=ops.ROOT;OWNER=inputs.OWNER;review=inputs.review
 import resource_kv as kv
 import resource_native as native
@@ -48,7 +50,7 @@ def policy(config):
     ops.require(isinstance(p,dict) and set(p)=={'enabled','state_root','state_identity','max_requests',
                 'wait_seconds','timeout_seconds'} and p['enabled'] is True,'KV work is not registered')
     root=tier.direct(p['state_root']);s=root.stat()
-    ops.require(root==ROOT/'.local/ops/kv-work' and s.st_uid==os.getuid() and not s.st_mode&0o077 and
+    ops.require(root==resource_state(ROOT)/'ops/kv-work' and s.st_uid==os.getuid() and not s.st_mode&0o077 and
                 [s.st_dev,s.st_ino]==p['state_identity'],'KV state directory identity changed')
     ops.require(type(p['max_requests']) is int and 1<=p['max_requests']<=16 and
                 type(p['wait_seconds']) is int and 0<=p['wait_seconds']<=3600 and
@@ -73,7 +75,7 @@ def initialize(config):
                 owner.get('automatic_dispatch',{}).get('enabled') is True and
                 owner['automatic_dispatch'].get('opt_in_required') is True and
                 review.TEMPLATE in owner['automatic_dispatch']['templates'],'Deploy the static native KV registry first')
-    root=ROOT/'.local/ops/kv-work'
+    root=resource_state(ROOT)/'ops/kv-work'
     if 'kv_work' in config:policy(config)
     else:root.mkdir(mode=0o700,exist_ok=False)
     with work.locked(root):
@@ -155,7 +157,7 @@ def prepare_child(path,*,retire=False):
     ops.require((row.get('phase')=='retire')==retire,'KV operation phase differs')
     request_name='retirement-request.json' if retire else 'request.json'
     handoff_name='retirement-handoff.json' if retire else 'handoff.json'
-    ops.require(path==ROOT/'.local/ops/kv-work'/row['id']/request_name,'KV request path differs')
+    ops.require(path==resource_state(ROOT)/'ops/kv-work'/row['id']/request_name,'KV request path differs')
     _,artifacts,lease=tier.managed_store();unit=Backend().show(row['unit'])
     ops.require(lease['label']==label(row) and str(lease['pid'])==unit.get('ExecMainPID') and
                 unit.get('Description')=='omc-kv-work:'+row['id']+':'+row['spec_sha256'] and
@@ -167,7 +169,7 @@ def prepare_child(path,*,retire=False):
     if retire:
         subprocess.run([sys.executable,str(ROOT/'deploy/retire_kv_operation.py'),'--operation-id',row['id'],'--apply'],
                        cwd=ROOT,check=True,timeout=s['timeout_seconds']-30)
-        result=work.private_json(ROOT/'.local/ops/kv-tier'/row['id']/'retirement.json')
+        result=work.private_json(resource_state(ROOT)/'ops/kv-tier'/row['id']/'retirement.json')
         ops.require(result['status']=='RETIRED' and result['private_storage_released'] is True and
                     result['operation_id']==row['id'] and result['registration_sha256']==s['registration_sha256'] and
                     pins()==s['source_pins'],'Retirement proof/source differs')
@@ -177,7 +179,7 @@ def prepare_child(path,*,retire=False):
     subprocess.run([sys.executable,str(ROOT/'deploy/install_kv_tier.py'),'--operation-id',row['id'],'--apply'],
                    cwd=ROOT,check=True,timeout=s['timeout_seconds']-30)
     ops.require(pins()==s['source_pins'],'Static implementation changed during preparation')
-    provision=work.private_json(ROOT/'.local/ops/kv-tier'/row['id']/'provision.json')
+    provision=work.private_json(resource_state(ROOT)/'ops/kv-tier'/row['id']/'provision.json')
     ops.require(provision['stage']=='PUBLISHED' and provision['code_sha256']==s['code_sha256'] and
                 provision['operation_id']==row['id'],'Prepared registry differs')
     tier.atomic(artifacts/'kv-preparation-result.json',review.encoded({'schema':'omc-kv-preparation-result/1',
