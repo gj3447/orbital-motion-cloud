@@ -63,6 +63,11 @@ def errors(data):
 
 
 def main():
+    if len(sys.argv) == 1 or sys.argv[1] in ("-h", "--help"):
+        print("HOH membership graph: cli.py hoh policy|live|project|query|check", file=sys.stderr)
+    if sys.argv[1:2] == ["hoh"]:
+        from scripts import hoh_entry
+        return hoh_entry.main(sys.argv[2:])
     if len(sys.argv) >= 2 and sys.argv[1] == "private":
         from scripts import dw_private
         try:
