@@ -166,10 +166,34 @@ class MemoryFeedbackTests(unittest.TestCase):
         anchor, mirror=m.memory_checkpoint.paths(self.cfg,self.state)
         slot,_=m.memory_checkpoint.cursor(anchor)
         (m.memory_checkpoint.other_slot(mirror) if slot else mirror).write_bytes(bytes(512))
+        recovered=self.run_step(at=1002)
+        self.assertEqual((recovered['session_id'],recovered['actions']),(first['session_id'],1))
+        slot,_=m.memory_checkpoint.cursor(anchor)
+        (m.memory_checkpoint.other_slot(mirror) if slot else mirror).write_bytes(bytes(512))
+        self.state.write_bytes(bytes(512))
         self.assertEqual(self.run_step(at=1050)['status'],'UNAVAILABLE')
         self.cfg['memory_feedback_replica']['fsid']+=1
         self.assertEqual(self.run_step(at=1060)['status'],'UNAVAILABLE')
         self.assertEqual(len(self.calls),1)
+
+    def test_damaged_legacy_epoch_can_only_isolate_fresh_independent_owners(self):
+        self.state.write_bytes(bytes(100)); self.state.chmod(0o600)
+        self.policy['state_path']=str(self.state)
+        t=self.state.stat().st_ctime
+        guard=lambda:{'owner':'gj3447/ORCA_SETTING/storage','observed_epoch':t+20,
+                      'resource_headroom':{'blockers':[],'available_memory_bytes':100,'limits':{'min_available_memory_bytes':20}}}
+        with patch.object(m.time,'time',return_value=t+25),patch.object(m,'eligible_targets',return_value={}) as targets:
+            def verify(start):
+                return m.separate_owner_admission(self.cfg,self.state,guard_reader=guard,init_reader=lambda:start)
+            self.assertEqual(verify(t-1)['status'],'HOLD')
+            self.assertEqual(verify(t+5)['status'],'INDEPENDENT_OWNERS_READY')
+            self.assertEqual(verify(t+5)['kernel_reclaim'],'HOLD_UNKNOWN_BUDGET')
+            targets.return_value={'other':{}}
+            self.assertEqual(verify(t+5)['status'],'HOLD')
+            targets.return_value={}
+            self.state.with_suffix('.json.checkpoint').touch()
+            self.assertEqual(verify(t+5)['status'],'HOLD')
+        self.assertEqual(self.state.read_bytes(),bytes(100))
 
     def test_invalid_nan_policy_rejected(self):
         self.policy['max_memory_psi_percent']=float('nan')

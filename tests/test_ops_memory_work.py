@@ -154,4 +154,22 @@ class WorkTests(unittest.TestCase):
         self.assertEqual(r['status'],'DEGRADED');self.assertEqual(r['memory_feedback'],stopped)
         self.assertEqual(r['memory_work']['status'],'IDLE')
 
+    def test_legacy_loss_never_rearms_reclaim_and_only_fenced_owners_receive_apply(self):
+        value={**self.config,'health':{},'memory_loop':{'enabled':True}}
+        missing={'status':'UNAVAILABLE','decision':{'action':'HOLD','reason':'MEMORY_FEEDBACK_STATE_UNAVAILABLE'}}
+        snapshot={'observed_at_epoch':1,'endpoints':{},'imports':{}}
+        for allowed in (False,True):
+            gate={'status':'INDEPENDENT_OWNERS_READY' if allowed else 'HOLD'}
+            with patch('scripts.ops_memory_loop.step',return_value=missing) as kernel,\
+                 patch('scripts.ops_memory_loop.separate_owner_admission',return_value=gate),\
+                 patch.object(ops,'inspect',return_value=snapshot),\
+                 patch.object(work,'step',return_value={'status':'IDLE'}) as native,\
+                 patch.object(monitor,'current',return_value={'digest':'test','loaded':True}),\
+                 patch.object(monitor,'observe',return_value={'status':'OBSERVING'}):
+                r=ops.loop_step(value,{},self.root/'routing.json',apply=True)
+                self.assertEqual(r['memory_feedback'],missing)
+                self.assertEqual(kernel.call_count,1)
+                self.assertEqual(r['independent_memory_owners'],gate)
+                self.assertEqual(native.call_args.kwargs['apply'],allowed)
+
 if __name__=='__main__':unittest.main()

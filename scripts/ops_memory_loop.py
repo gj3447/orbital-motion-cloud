@@ -118,6 +118,46 @@ def native_guard():
     return value
 
 
+def init_epoch():
+    # In an LXC, CLOCK_BOOTTIME can start at the host boot; PID 1 start ticks
+    # distinguish the lifetime of the guest owner from the host's uptime.
+    name=Path('/proc/1/comm').read_text().strip()
+    require(name in {'systemd','init'},'Cannot identify the native init lifetime')
+    boot=int(next(line.split()[1] for line in Path('/proc/stat').read_text().splitlines() if line.startswith('btime ')))
+    require(abs(time.time()-time.clock_gettime(time.CLOCK_BOOTTIME)-boot)<3,'Inconsistent native boot clocks')
+    ticks=int(Path('/proc/1/stat').read_text().rsplit(')',1)[1].split()[19])
+    return boot+ticks/os.sysconf('SC_CLK_TCK')
+
+
+def separate_owner_admission(config, path, *, guard_reader=None, init_reader=None):
+    """A pre-restart loss can hold kernel reclaim while separately budgeted owners resume."""
+    import stat
+    try:
+        path=Path(path)
+        require(str(path)==config['memory_loop'].get('state_path') and path.resolve()==path,
+                'Feedback state must be the registered direct path')
+        info=path.lstat()
+        require(stat.S_ISREG(info.st_mode) and info.st_uid==os.geteuid() and not info.st_mode&0o077,
+                'Unexpected feedback record owner')
+        anchor,replica=memory_checkpoint.paths(config,path)
+        require(not any(os.path.lexists(p) for p in (anchor,replica,memory_checkpoint.other_slot(replica))),
+                'Checkpointed effect history requires its own reconciliation')
+        started=(init_reader or init_epoch)()
+        require(0 < max(info.st_ctime,info.st_mtime)+2 < started <= time.time(),
+                'Current runtime may still own the prior effect')
+        guard=(guard_reader or native_guard)()
+        head=guard['resource_headroom']
+        require(guard['owner']=='gj3447/ORCA_SETTING/storage' and 0<=time.time()-guard['observed_epoch']<=30
+                and head['blockers']==[] and head['available_memory_bytes']>=head['limits']['min_available_memory_bytes'],
+                'Fresh healthy native admission required')
+        require(not eligible_targets(config,guard),'Current registered reclaim target overlaps')
+        return {'status':'INDEPENDENT_OWNERS_READY','kernel_reclaim':'HOLD_UNKNOWN_BUDGET',
+                'guest_init_epoch':started,'owner_observed_epoch':guard['observed_epoch'],
+                'available_memory_bytes':head['available_memory_bytes']}
+    except (OSError,ValueError,KeyError,IndexError,TypeError,StopIteration,subprocess.SubprocessError) as error:
+        return {'status':'HOLD','kernel_reclaim':'HOLD_UNKNOWN_BUDGET','reason':str(error)[:240]}
+
+
 def _pressure(raw):
     result={}
     for line in raw.splitlines():

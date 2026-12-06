@@ -2,6 +2,8 @@
 
 ## 보관 후보가 부족할 때의 닫힌 저널 회수
 
+같은 감독기의 메모리 회수 기록을 읽을 수 없으면 기존 요청과 누계는 보류한다. 등록된 레거시 기록이 현재 게스트의 init보다 오래됐고 체크포인트가 없으며, 방금 읽은 네이티브 입장 예비량이 충분하고 현재 회수 대상이 하나도 없을 때 별도 예산을 가진 브라우저·작업·KV 소유자는 자신의 원장과 입장 검사를 거쳐 다시 동작한다. `independent_memory_owners`에서 판단 근거를 조회한다. 체크포인트를 사용하는 회차는 커서에 고정된 SHA-256을 만족하는 사본으로 진행할 수 있다.
+
 `deploy/journal_archive_cycle.py --policy /절대/경로/policy.json`으로 미리 본 뒤 `deploy/install_journal_archive.py --policy /절대/경로/policy.json --apply`로 사용자 systemd 타이머를 설치한다. 기존 OMC 물리 풀 표본과 보관 소유자의 실측 부족량 또는 `NO_ELIGIBLE_DATA`를 시작 조건으로 사용한다. Proxmox에서 풀 UUID와 각 게스트 디스크의 현재 슬롯·LV UUID를 재확인한다. 게스트마다 등록한 machine-id와 루트 파일시스템의 장치·fsid를 비교해 다른 마운트의 로그를 건드리지 않는다.
 
 소유자 전용 0600 JSON 정책의 스키마는 `omc-journal-archive/1`이다. `pve`와 `nas`는 호스트 키를 검증하는 SSH 목적지, `omc`는 설치된 CLI 절대 경로다. `pool_uuid`, `target_percent`는 실제 풀과 상한을 지정한다. `guests`의 각 항목은 `id, kind, ssh, machine, root_source, root_fsid, slot, volume, volume_uuid`로 같은 게스트와 원본 디스크를 지정한다. CT는 기존 PVE 접속을, VM은 해당 게스트의 관리 접속을 쓴다. `stores`에는 NAS의 서로 다른 실제 마운트 두 개를 `mount, uuid`로 지정한다. `age`는 최소 보존 초, `batch, rate, reserve, archive_cap`은 각각 회차 바이트, 초당 전송 바이트, 각 목적지의 최소 여유 바이트, 게스트당 목적지별 최대 바이트다. `max_full_avg10`의 `io, memory`는 호스트 PSI 상한(%)이다.

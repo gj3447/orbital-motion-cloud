@@ -60,12 +60,16 @@ def read(config, path):
     slot, digest = cursor(anchor)
     # Validate the replica even if the primary parses. A stale, otherwise valid
     # primary must never authorize the same non-idempotent action a second time.
-    raw = read_regular(other_slot(mirror) if slot else mirror, LIMIT)
-    if hashlib.sha256(raw).hexdigest().encode() != digest:
-        raise ValueError('Memory feedback checkpoint has an uncommitted or damaged replica')
     if config.get('memory_feedback_replica') is None and not stat.S_ISREG(path.lstat().st_mode):
         raise ValueError('Local feedback path missing or redirected')
-    return json.loads(raw)
+    for candidate in (other_slot(mirror) if slot else mirror,path):
+        try:
+            raw=read_regular(candidate,LIMIT)
+        except (OSError,ValueError):
+            continue
+        if hashlib.sha256(raw).hexdigest().encode()==digest:
+            return json.loads(raw)
+    raise ValueError('Neither memory feedback copy matches the committed cursor')
 
 
 def write(config, path, value):
