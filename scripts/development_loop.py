@@ -20,6 +20,9 @@ def digest(value):
 
 
 def read_probe(check_id):
+    if check_id == "d04-feedback-worker":
+        from .development_d04_probe import observe
+        return observe()
     if check_id == "dev01-storage-canary-admission":
         from .development_canary_probe import observe
         return observe()
@@ -41,6 +44,11 @@ def read_probe(check_id):
 def signal(observation, *, include_retained_capacity=True):
     """Compare the decision and its bindings, ignoring sample clocks and incidental Git commits."""
     evidence = observation.get("evidence", {})
+    if observation["check"] == "d04-feedback-worker":
+        return (observation["check"], observation["status"], observation["reason"],
+                tuple(evidence.get(k) for k in ("run_id", "expected_worker_sha256", "hoh_worker_sha256",
+                                                "host_uid", "dispatch_mode", "policy_sha256",
+                                                "entrypoint_sha256", "worker_sha256")))
     routes = [(r["node"], r.get("host_uid"), r.get("physical_host_uid"), r.get("execution_binding_sha256"),
                r.get("eligible"), r.get("reason")) for r in evidence.get("routes", [])]
     if observation["check"] == "hoh-deadline-worker" and observation.get("scoped_campaign"):

@@ -41,8 +41,9 @@ class DevelopmentPlanTests(unittest.TestCase):
   self.assertEqual(work["historicalPaths"][0]["pathState"],"HISTORICAL")
   self.assertEqual(work["historicalPaths"][0]["exhausted"],[p.NS+"resolution-step:d02-census-readback"])
   d04=p.resolutions(self.model,"d04")["items"][0]["paths"][0]
-  for step in ("d04-user-budget","d04-worker-pin"):
-   self.assertIn(p.NS+"resolution-step:"+step,d04["waitingOn"])
+  self.assertNotIn(p.NS+"resolution-step:d04-user-budget",d04["waitingOn"])
+  self.assertIn(p.NS+"resolution-step:d04-worker-pin",d04["waitingOn"])
+  self.assertFalse(d04["goalVerified"])
   shared=set()
   for path in work["paths"]:
    positions={uid:i for i,uid in enumerate(path["steps"])}
@@ -205,6 +206,7 @@ class DevelopmentPlanTests(unittest.TestCase):
                     p.NS+"resolution-step:d01-d05-stage-cap-correction",
                     p.NS+"resolution-step:d02-fresh-capacity-readback",
                     p.NS+"resolution-step:d02-parallel-closeout",
+                    p.NS+"resolution-step:d04-worker-pin",
                     p.NS+"resolution-step:d05-eval-ready"])
 
  def test_resume_probe_is_limited_to_the_registered_read_only_step_pairs(self):
@@ -440,7 +442,7 @@ class DevelopmentPlanTests(unittest.TestCase):
    for n in self.model["@graph"]:
     for path in ([n["path"]] if "path" in n else [])+n.get("targetPaths",[]):
      target=root/"repo"/path;target.parent.mkdir(parents=True,exist_ok=True);shutil.copyfile(p.ROOT/path,target)
-   self.assertEqual(p.verify_sources(self.model,root/"repo")["pinned"],22)
+   self.assertEqual(p.verify_sources(self.model,root/"repo")["pinned"],24)
    (root/"repo"/source["path"]).write_text("입운구는 다른 것이다\n")
    with self.assertRaisesRegex(ValueError,"Source bytes changed"):p.verify_sources(self.model,root/"repo")
    shutil.copyfile(p.ROOT/source["path"],root/"repo"/source["path"]);(root/"repo/scripts/rebalance.py").unlink()

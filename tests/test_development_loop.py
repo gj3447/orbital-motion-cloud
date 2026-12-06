@@ -54,7 +54,10 @@ class DevelopmentLoopTests(unittest.TestCase):
         self.assertEqual([w["id"] for w in d04["workItems"]], [plan.NS + "d04"])
         self.assertEqual(d04["workItems"][0]["acceptance"]["state"], "NOT_EVALUATED")
         decisions = {row["id"]: row["nextAction"] for row in d04["frontier"]}
-        self.assertEqual(decisions[self.step + "d04-user-budget"], "USER_DECISION")
+        budget = self.step + "d04-user-budget"
+        self.assertNotIn(budget, decisions)
+        self.assertIn(budget, d04["verifiedPrerequisites"])
+        self.assertEqual(decisions[self.step + "d04-worker-pin"], "OWNER_EVIDENCE")
         readback = next(row for row in d04["deferred"] if row["id"] == self.step + "d04-settlement-readback")
         self.assertIn(self.step + "d04-admission", readback["unmet"])
         source = plan.NS + "source:signed-corpus-settlement-20261206"
@@ -67,6 +70,31 @@ class DevelopmentLoopTests(unittest.TestCase):
         self.assertEqual((capacity["readiness"], capacity["nextAction"], capacity["observation"]["reason"]),
                          ("WAITING_RESOURCE", "REVIEW_OBSERVATION", "FITS"))
         self.assertEqual(d02["workloadsSubmitted"], 0)
+
+    def test_d04_uses_selected_worker_not_entrypoint_and_cannot_submit(self):
+        from scripts import development_d04_probe as probe
+        receipt = {"host_uid": probe.HOST, "dispatch_mode": "FEEDBACK_EXTENSION",
+                   "entrypoint_sha256": probe.EXPECTED, "worker_sha256": "b"*64, "policy_sha256": "c"*64}
+        wrong = probe.classify(receipt, probe.EXPECTED)
+        self.assertEqual((wrong["status"], wrong["reason"]), ("WAITING", "WAITING_WORKER_REVISION"))
+        matched = probe.classify({**receipt, "worker_sha256": probe.EXPECTED}, probe.EXPECTED)
+        self.assertEqual(matched["status"], "MATCH")
+        self.assertEqual(probe.classify(receipt, "d"*64)["reason"], "HOH_CAMPAIGN_WORKER_CHANGED")
+        with self.assertRaises(ValueError):
+            probe.classify({**receipt, "host_uid": "host:other"}, probe.EXPECTED)
+        with self.assertRaises(ValueError):
+            probe.classify({**receipt, "policy_sha256": ""}, probe.EXPECTED)
+        reader = Mock(return_value=matched)
+        report = loop.assess(self.model, "d04", probe=True, reader=reader)
+        reader.assert_called_once_with("d04-feedback-worker")
+        worker = self.step + "d04-worker-pin"
+        self.assertEqual(report["reviewSteps"], [worker])
+        self.assertIn(worker, report["groups"]["WAITING_OWNER"])
+        self.assertIn(self.step + "d04-admission", report["groups"]["WAITING_DEPENDENCY"])
+        self.assertEqual(report["workloadsSubmitted"], 0)
+        other = probe.classify({**receipt, "worker_sha256": "e"*64}, probe.EXPECTED)
+        self.assertNotEqual(loop.signal({"check": "d04-feedback-worker", **wrong}),
+                            loop.signal({"check": "d04-feedback-worker", **other}))
 
     def test_match_is_only_a_review_and_checks_stay_in_scope(self):
         read = Mock(return_value={"status": "MATCH", "reason": "MEASURED"})
