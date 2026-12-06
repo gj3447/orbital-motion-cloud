@@ -61,7 +61,7 @@ class RecoveryTests(unittest.TestCase):
                 self.assertFalse(recovery.enrolled(catalog,'hoh-ci-acceptance','other',False,False))
         for result,expected in [
             ({'selected':'other','candidates':[]},False),
-            ({'selected':'inspect-eval-01','candidates':[{'node':'inspect-eval-01','observation':{'retained_storage':{'status':'FITS'}}}]},False),
+            ({'selected':'inspect-eval-01','candidates':[{'node':'inspect-eval-01','observation':{'retained_storage':{'status':'FITS'}}}]},True),
             ({'selected':'inspect-eval-01','candidates':[{'node':'inspect-eval-01','observation':{'retained_storage':{'status':'NEEDS_OWNER_MEASUREMENT'}}}]},True),
             ({'selected':None,'candidates':[{'node':'inspect-eval-01','reason':'MEMORY_RESERVE'}]},False),
             ({'selected':None,'candidates':[{'node':'inspect-eval-01','owner_admission':{'code':'INTERPRETER_CHANGED'}}]},True)

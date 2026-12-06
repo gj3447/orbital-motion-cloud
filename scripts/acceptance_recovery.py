@@ -28,9 +28,8 @@ def enrolled(catalog_path, name, on, existing, pinned):
 def candidate(catalog, memory, prefer, on):
     plan=launch.plan(catalog,ENROLLMENT['program'],memory=memory,on=on,prefer=prefer)
     if plan['selected'] is not None:
-        if plan['selected'] != ENROLLMENT['node']:return False
-        selected=next(row for row in plan['candidates'] if row['node']==plan['selected'])
-        return selected.get('observation',{}).get('retained_storage',{}).get('status')=='NEEDS_OWNER_MEASUREMENT'
+        # A still-fresh sample may precede the last job's persistent cache growth.
+        return plan['selected'] == ENROLLMENT['node']
     for row in plan['candidates']:
         if row['node']!=ENROLLMENT['node']:continue
         diagnostic=row.get('owner_admission',{})
@@ -56,6 +55,10 @@ def prepare(catalog_path, *, name, on, input_path, existing, pinned):
         if exc.diagnostic.get('code') != 'INTERPRETER_CHANGED':raise
         renew_eval_python.renew(catalog_path,True)
     node=launch.validate(launch.load(catalog_path))['nodes'][on]
+    current=launch.validate(launch.load(catalog_path))
+    measured=json.loads(subprocess.check_output(archive_eval_cache.remote(node,'measure'),timeout=270))
+    if measured['limit']-measured['retained'] >= current['programs'][name]['max_disk_bytes']:
+        return current
     staged=json.loads(subprocess.check_output(archive_eval_cache.remote(node,'staged',**request), timeout=300))
     launch.require(staged=={'verified':True,**request}, 'Staged input readback differs')
     result=archive_eval_cache.archive(catalog_path,True)
