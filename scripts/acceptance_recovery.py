@@ -1,5 +1,6 @@
 """Owner repair before a new, explicitly targeted HOH acceptance request is bound."""
-from pathlib import Path
+import json
+import subprocess
 import os
 import stat
 
@@ -52,6 +53,9 @@ def prepare(catalog_path, *, name, on, input_path, existing, pinned):
     except launch.AdmissionBlocked as exc:
         if exc.diagnostic.get('code') != 'INTERPRETER_CHANGED':raise
         renew_eval_python.renew(catalog_path,True)
+    node=launch.validate(launch.load(catalog_path))['nodes'][on]
+    staged=json.loads(subprocess.check_output(archive_eval_cache.remote(node,'staged',**request), timeout=300))
+    launch.require(staged=={'verified':True,**request}, 'Staged input readback differs')
     result=archive_eval_cache.archive(catalog_path,True)
     launch.require(result['status']=='CAPACITY_AVAILABLE','Verified cache recovery left insufficient room')
     return launch.validate(launch.load(catalog_path))

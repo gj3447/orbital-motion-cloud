@@ -50,7 +50,24 @@ with ExitStack() as stack:
     check(cache.resolve()==cache, 'Indirect cache')
     def allowed(name):
         return re.fullmatch(r'runtime-[0-9a-f]{20}|browser-[0-9.]+-axe-[0-9.]+/(apt|debs)',name)
-    if r['mode']=='measure':
+    if r['mode']=='staged':
+        import runpy,tarfile
+        native=runpy.run_path(p['runner'])
+        digest=r['archive_sha256']
+        check(re.fullmatch('[0-9a-f]{64}',digest),'Invalid stage digest')
+        path=native['archive_path'](p,digest)
+        check(path.is_file() and not path.is_symlink() and
+              native['archive_identity'](path,p['max_archive_bytes'])[0]==digest,'Staged input differs')
+        with tarfile.open(path,'r|*') as stream:
+            matches=[]
+            for member in stream:
+                if member.name=='hoh-acceptance.json':
+                    check(not matches and member.isfile() and member.size<=256*1024,'Invalid HOH descriptor')
+                    matches.append(json.load(stream.extractfile(member)))
+            check(len(matches)==1 and matches[0].get('schema')=='hoh/cluster-acceptance@1' and
+                  matches[0].get('applicationCommit')==r['revision'],'Application revision or schema differs')
+        print(json.dumps({'verified':True,'archive_sha256':digest,'revision':r['revision']}))
+    elif r['mode']=='measure':
         import runpy
         used=runpy.run_path(p['runner'])['retained_bytes'](p)
         print(json.dumps({'retained':used,'limit':p['max_retained_bytes']}))
