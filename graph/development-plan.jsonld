@@ -3749,13 +3749,14 @@
    ],
    "stepKind": "TECHNICAL",
    "stepState": "WAITING_OWNER",
-   "completion": "HOH가 지정한 정산 지원 작업기의 실제 설치 해시를 OMC owner와 MHC 계약이 같은 값으로 읽는다. WSL 정책 교체가 필요하면 기존 대기 ID 재개를 보존하는 D02 경로를 먼저 입증한다.",
+   "completion": "등록 인터프리터와 실제 WSL 파일이 일치하고, HOH가 고정한 정산 검증기와 설치 바이트를 OMC와 MHC가 같은 값으로 읽는다. 정책 전환은 D02의 원래 요청별 결속·재개 증거를 보존한다.",
    "evidence": [
     "urn:omc:development-plan:source:obs-d04-test-credit-20261126",
     "urn:omc:development-plan:source:route-worker-readback-20261129",
     "urn:omc:development-plan:source:d04-worker-pin-readback-20261129",
     "urn:omc:development-plan:source:d04-effective-feedback-dispatch-20261129",
-    "urn:omc:development-plan:source:d04-worker-readback-20261206"
+    "urn:omc:development-plan:source:d04-worker-readback-20261206",
+    "urn:omc:development-plan:source:d04-interpreter-recovery-20261206"
    ],
    "attributedTo": "urn:omc:agent:codex",
    "resumeProbe": "d04-feedback-worker"
@@ -5689,6 +5690,18 @@
    "sha256": "d247a73f93312bcaa3b42b09b2775b5e81283bf6c82abcef1a9aea2fb95dc77a",
    "bytes": 3571,
    "locator": "WSL 1회·1,200초·10 TEST_CREDIT. 작업기 불일치와 소유자 인터프리터 거절로 제출 0회."
+  },
+  {
+   "id": "urn:omc:development-plan:source:d04-interpreter-recovery-20261206",
+   "type": "SourceArtifact",
+   "label": "D04 WSL 등록·설치 Python의 Ubuntu 서명 패키지 대조와 전환 영향",
+   "authority": "SECONDARY_AI",
+   "sourceKind": "OWNER_DOCUMENT",
+   "sourceStatus": "PINNED_BYTES",
+   "path": "records/2026-12-06/d04-test-credit/interpreter-recovery.md",
+   "sha256": "f4ccdee67581015d3d67d46eb16b9badaf468aa18e840e5e726306bbf41b5aad",
+   "bytes": 4393,
+   "locator": "고정 회차의 작업기 선결 조건. 이전·현재 패키지 바이트 확보, 공유 원장 미종결 건과 인터프리터 결속 확인 대기."
   }
  ]
 }

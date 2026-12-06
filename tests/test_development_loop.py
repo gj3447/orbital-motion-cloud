@@ -74,6 +74,8 @@ class DevelopmentLoopTests(unittest.TestCase):
     def test_d04_uses_selected_worker_not_entrypoint_and_cannot_submit(self):
         from scripts import development_d04_probe as probe
         receipt = {"host_uid": probe.HOST, "dispatch_mode": "FEEDBACK_EXTENSION",
+                   "enrolled_policy_sha256": "c"*64,
+                   "expected_python_sha256": "a"*64, "observed_python_sha256": "a"*64,
                    "entrypoint_sha256": probe.EXPECTED, "worker_sha256": "b"*64, "policy_sha256": "c"*64}
         wrong = probe.classify(receipt, probe.EXPECTED)
         self.assertEqual((wrong["status"], wrong["reason"]), ("WAITING", "WAITING_WORKER_REVISION"))
@@ -95,6 +97,71 @@ class DevelopmentLoopTests(unittest.TestCase):
         other = probe.classify({**receipt, "worker_sha256": "e"*64}, probe.EXPECTED)
         self.assertNotEqual(loop.signal({"check": "d04-feedback-worker", **wrong}),
                             loop.signal({"check": "d04-feedback-worker", **other}))
+
+    def test_d04_drift_stops_before_worker_read_and_preserves_cursor_evidence(self):
+        from scripts import development_d04_probe as probe
+        node = {"uid": probe.HOST, "authority": "Dimension Walker", "adapter": "cluster-job",
+                "wsl_distribution": "OMC-CI", "python": "/usr/bin/python3", "ssh": ["enrolled-host"],
+                "python_sha256": "a"*64, "policy_sha256": "c"*64}
+        digest = Mock(return_value="b"*64)
+        worker = Mock(return_value={"host_uid": probe.HOST, "policy_sha256": "c"*64,
+                                    "dispatch_mode": "FEEDBACK_EXTENSION", "entrypoint_sha256": "e"*64,
+                                    "worker_sha256": probe.EXPECTED})
+        drift = probe.classify(probe.owner_identity(node, digest, worker), probe.EXPECTED)
+        worker.assert_not_called()
+        self.assertEqual((drift["status"], drift["reason"]), ("WAITING", "WAITING_INTERPRETER_REVISION"))
+        self.assertNotIn("worker_sha256", drift["evidence"])
+        self.assertNotIn("policy_sha256", drift["evidence"])
+        current = {"check": "d04-feedback-worker", **drift}
+        previous = copy.deepcopy(current)
+        del previous["evidence"]["enrolled_policy_sha256"]
+        del previous["evidence"]["observed_python_sha256"]
+        del previous["evidence"]["expected_python_sha256"]
+        self.assertEqual(len(loop.signal(previous)[-1]), 8)
+        self.assertNotEqual(loop.signal(current), loop.signal(previous))
+        changed = copy.deepcopy(current)
+        changed["evidence"]["observed_python_sha256"] = "d"*64
+        self.assertNotEqual(loop.signal(changed), loop.signal(current))
+        stable = probe.owner_identity(node, Mock(return_value=node["python_sha256"]), worker)
+        self.assertEqual(probe.classify(stable, probe.EXPECTED)["status"], "MATCH")
+        with self.assertRaisesRegex(ValueError, "changed during"):
+            probe.owner_identity(node, Mock(side_effect=["a"*64, "b"*64]), worker)
+        with self.assertRaisesRegex(ValueError, "Expected enrolled"):
+            probe.owner_identity({**node, "wsl_distribution": "another"}, digest, worker)
+
+    def test_d04_rollout_impact_tracks_request_identity_not_order_or_counts_alone(self):
+        from scripts import development_d04_probe as probe
+        impact = {"node": "windows-metahumo-wsl", "status": "PENDING_REQUESTS",
+                  "affected_waiting": ["one", "two"], "unsettled": ["three"], "already_mismatched": []}
+        old = probe.impact_summary(impact)
+        self.assertEqual(old, probe.impact_summary({**impact, "affected_waiting": ["two", "one"]}))
+        new = probe.impact_summary({**impact, "unsettled": ["four"]})
+        def evidence(summary):
+            return {"check": "d04-feedback-worker", "status": "WAITING", "reason": "WAITING_INTERPRETER_REVISION",
+                    "evidence": {"rollout_impact": summary}}
+        self.assertNotEqual(loop.signal(evidence(old)), loop.signal(evidence(new)))
+        with self.assertRaises(ValueError):
+            probe.impact_summary({**impact, "status": "CLEAR_AT_OBSERVATION"})
+        with self.assertRaises(ValueError):
+            probe.impact_summary({**impact, "unsettled": ["one"]})
+
+    def test_d04_hash_reader_uses_unprivileged_utility_and_exact_enrolled_path(self):
+        import base64
+        from unittest.mock import patch
+        from scripts import development_d04_probe as probe
+
+        digest = "a" * 64
+        with patch.object(probe.subprocess, "check_output",
+                          return_value=(digest + "  /usr/bin/python3\r\n").encode()) as run:
+            self.assertEqual(probe.interpreter_digest({"ssh": ["node"]}, ["ssh"]), digest)
+        argv = run.call_args.args[0]
+        self.assertEqual(argv[:2], ["ssh", "node"])
+        command = base64.b64decode(argv[-1].split()[-1]).decode("utf-16le")
+        self.assertIn("-u nobody --exec /usr/bin/sha256sum -- /usr/bin/python3;", command)
+        with patch.object(probe.subprocess, "check_output",
+                          return_value=(digest + "  /other/interpreter\n").encode()):
+            with self.assertRaisesRegex(ValueError, "Invalid enrolled interpreter"):
+                probe.interpreter_digest({"ssh": ["node"]}, ["ssh"])
 
     def test_match_is_only_a_review_and_checks_stay_in_scope(self):
         read = Mock(return_value={"status": "MATCH", "reason": "MEASURED"})
