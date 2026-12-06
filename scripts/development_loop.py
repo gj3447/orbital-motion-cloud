@@ -45,10 +45,15 @@ def signal(observation, *, include_retained_capacity=True):
     """Compare the decision and its bindings, ignoring sample clocks and incidental Git commits."""
     evidence = observation.get("evidence", {})
     if observation["check"] == "d04-feedback-worker":
+        fields = ("run_id", "expected_worker_sha256", "hoh_worker_sha256", "host_uid", "dispatch_mode",
+                  "policy_sha256", "entrypoint_sha256", "worker_sha256")
+        # Keep previously stored D04 cursors verifiable in their original field layout.
+        if "observed_python_sha256" in evidence or "expected_python_sha256" in evidence:
+            fields += ("enrolled_policy_sha256", "expected_python_sha256", "observed_python_sha256")
+        if "rollout_impact" in evidence:
+            fields += ("rollout_impact",)
         return (observation["check"], observation["status"], observation["reason"],
-                tuple(evidence.get(k) for k in ("run_id", "expected_worker_sha256", "hoh_worker_sha256",
-                                                "host_uid", "dispatch_mode", "policy_sha256",
-                                                "entrypoint_sha256", "worker_sha256")))
+                tuple(evidence.get(k) for k in fields))
     routes = [(r["node"], r.get("host_uid"), r.get("physical_host_uid"), r.get("execution_binding_sha256"),
                r.get("eligible"), r.get("reason")) for r in evidence.get("routes", [])]
     if observation["check"] == "hoh-deadline-worker" and observation.get("scoped_campaign"):
