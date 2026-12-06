@@ -209,12 +209,27 @@ def cycle(catalog_path, apply):
         record=json.loads(receipt.read_bytes())
         if record.get('schema')=='omc-cold-tree/1' and record['status']!='RELOCATED':
             return relocate(Path(record['source']),apply)
-    for _,path in sorted(candidates,reverse=True)[:16]:
+    area=mount_binding()
+    state_path=area/'scratch-scan.json'
+    cursor=json.loads(state_path.read_bytes()) if state_path.exists() else None
+    ordered=sorted(candidates,key=lambda row:(-row[0],row[1].name))
+    if cursor is not None:
+        key=cursor['sort_key']
+        require(isinstance(key,list) and len(key)==2 and type(key[0]) is int and isinstance(key[1],str),
+                'Unexpected scan cursor')
+        after=[r for r in ordered if (-r[0],r[1].name)>tuple(key)]
+        ordered=after+ordered[:len(ordered)-len(after)]
+    examined=0
+    for links,path in ordered[:16]:
+        examined+=1
+        if apply: atomic(state_path,{'sort_key':[-links,path.name]})
         try: scratch_scope(path)
         except (ValueError,sqlite3.Error): continue
         if inventory(path,content=False)['bytes'] >= 16*1024**2:
             return relocate(path,apply)
-    return {'status':'NO_ELIGIBLE_DATA','pool':registered,'candidates_examined':min(16,len(candidates))}
+    return {'status':'NO_ELIGIBLE_DATA_IN_SAMPLE' if len(candidates)>examined else 'NO_ELIGIBLE_DATA',
+            'pool':registered,'candidates_examined':examined,'candidates_total':len(candidates)}
+
 
 
 if __name__=='__main__':
