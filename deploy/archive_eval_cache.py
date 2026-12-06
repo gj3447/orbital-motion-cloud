@@ -49,7 +49,7 @@ with ExitStack() as stack:
               for f in (root/'runs').glob('*/run.json')),'Busy owner')
     check(cache.resolve()==cache, 'Indirect cache')
     def allowed(name):
-        return re.fullmatch(r'runtime-[0-9a-f]{20}|browser-[0-9.]+-axe-[0-9.]+/(apt|debs)',name)
+        return re.fullmatch(r'runtime-[0-9a-f]{20}|browser-[0-9.]+-axe-[0-9.]+/(apt|debs)|npm/_cacache',name)
     if r['mode']=='staged':
         import runpy,tarfile
         native=runpy.run_path(p['runner'])
@@ -76,7 +76,11 @@ with ExitStack() as stack:
         for p in cache.glob('browser-*-axe-*'):
             if not (p/'complete.json').is_file():continue
             choices.extend(q for q in (p/'apt',p/'debs') if q.is_dir() and q.resolve()==q)
-        print(json.dumps([str(p.relative_to(cache)) for p in sorted(choices,key=lambda p:p.stat().st_mtime)]))
+        downloads=cache/'npm/_cacache'
+        if (downloads.resolve()==downloads and (downloads/'content-v2').is_dir()
+                and (downloads/'index-v5').is_dir()):choices.append(downloads)
+        choices.sort(key=lambda p:(p.name.startswith('runtime-'),p.stat().st_mtime))
+        print(json.dumps([str(p.relative_to(cache)) for p in choices]))
     else:
         name=r['name']; path=cache/name
         check(allowed(name),'Unknown cache entry')
@@ -97,7 +101,9 @@ with ExitStack() as stack:
         if not replay:
             check(path.is_dir() and path.resolve()==path and path.stat().st_dev==cache.stat().st_dev,
                   'Cache binding differs')
-            if '/' in name: check((path.parent/'complete.json').is_file(),'Browser installation unfinished')
+            if name=='npm/_cacache':
+                check((path/'content-v2').is_dir() and (path/'index-v5').is_dir(),'Unknown npm download cache')
+            elif '/' in name: check((path.parent/'complete.json').is_file(),'Browser installation unfinished')
             else: check((path/'bundle.json').is_file(),'Missing sealed runtime manifest')
         argv=['tar','--sort=name','--format=pax','--pax-option=exthdr.name=%d/PaxHeaders/%f,delete=atime,delete=ctime',
               '--acls','--xattrs','--numeric-owner','--one-file-system','-C',str(cache),'-cf','-',name]
