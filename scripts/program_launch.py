@@ -1879,6 +1879,15 @@ def run(c, name, root, key, input_path=None, memory=None, on=None, prefer='auto'
                 if recovery is not None and executor is execute:
                     result = executor(argv, profile['cwd'], source_for_executor, output_directory,
                                       recovery_timeout, p['max_output_bytes'], absolute_deadline=recovery_deadline)
+                elif n['adapter']=='scratch' and executor is execute:
+                    # The local owner counts shared disk use before and after its
+                    # timed payload. Two complete 90s attempts in either phase
+                    # can outlast a short program. Keep its native --timeout.
+                    accounting_seconds=2*2*90
+                    value['scratch_accounting_allowance_seconds']=accounting_seconds
+                    transport_deadline=time.monotonic()+accounting_seconds+p['timeout_seconds']+30
+                    result=executor(argv,profile['cwd'],source_for_executor,output_directory,
+                                    p['timeout_seconds'],p['max_output_bytes'],absolute_deadline=transport_deadline)
                 else:
                     result = executor(argv, profile['cwd'] if n['adapter'] == 'scratch' else ROOT,
                                       source_for_executor,

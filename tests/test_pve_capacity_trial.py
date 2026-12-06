@@ -38,3 +38,14 @@ class RestoreTrialTests(unittest.TestCase):
             api.return_value=[{'node':'host','id':'99100','starttime':12,'status':'RUNNING','upid':'task-id'}]
             self.assertEqual(drill.cycle(self.p,Path('/unused'),{},True)['phase'],'RESTORING')
             run.assert_not_called()
+
+    def test_trial_cleanup_cannot_touch_the_source_or_inflight_guest(self):
+        from pathlib import Path
+        from unittest.mock import patch
+        state={'phase':'RESTORING','boot_intent':10,'finished':20}
+        with patch.object(drill,'run') as run:
+            with self.assertRaises(ValueError):drill.dispose(self.p,Path('/unused'),state,True)
+            state['phase']='NOT_QUALIFIED'
+            with self.assertRaises(ValueError):
+                drill.dispose({**self.p,'trial':100,'storage_guest':200},Path('/unused'),state,True)
+            run.assert_not_called()

@@ -17,6 +17,7 @@ MIB=1024**2
 HERE=Path(__file__).resolve().parent
 SSH=['ssh','-T','-o','BatchMode=yes','-o','StrictHostKeyChecking=yes','-o','ConnectTimeout=8',
      '-o','ServerAliveInterval=10','-o','ServerAliveCountMax=3']
+PRESERVE={'JOURNAL_INTEGRITY_FAILED','SOURCE_NOT_SEALED'}
 
 
 def need(ok,why):
@@ -118,7 +119,7 @@ def request(p,g,row=None):
 def archive_one(p,g,row):
     q=request(p,g,row)
     checked=json.loads(call(native(p,g,'verify',q),timeout=140))
-    if checked=={'status':'JOURNAL_INTEGRITY_FAILED'}:return checked
+    if checked.get('status') in PRESERVE:return checked
     need(checked=={'status':'VERIFIED'},'Invalid source verification')
     with subprocess.Popen(native(p,g,'stream',q),stdout=subprocess.PIPE,stderr=subprocess.PIPE) as src:
         try:
@@ -188,13 +189,13 @@ def cycle(p,state,path,apply):
                                  'result':'SOURCE_CHANGED_BEFORE_COPY'});write(path,state)
                     return {'status':'RESCAN_SOURCE','guest':g['id']}
                 receipt=archive_one(p,g,intent['file'])
-                if receipt['status']=='JOURNAL_INTEGRITY_FAILED':
+                if receipt['status'] in PRESERVE:
                     held=state.setdefault('held_files',{})
                     need(len(held)<512,'Too many journal integrity failures')
                     held[fingerprint([g['machine'],intent['file']])]=receipt['status']
                     state.update(intent=None);write(path,state)
                     if selected is not None and scanned<32:continue
-                    return {'status':'PRESERVED_DAMAGED_JOURNAL','guest':g['id'],'file':intent['file']['name']}
+                    return {'status':'PRESERVED_INELIGIBLE_JOURNAL','guest':g['id'],'file':intent['file']['name']}
                 intent['verified']=receipt;write(path,state)
             if physical(p,g)['percent']<=target:
                 return {'status':'TARGET_REACHED_OR_PRESSURE_CLEARED','before':before}
@@ -203,6 +204,10 @@ def cycle(p,state,path,apply):
             result=finish(p,g,intent,replaying)
             need(result['status'] in ('RETIRED','ALREADY_ABSENT'),'Source retirement not confirmed')
             retired+=result.get('allocated',0);processed+=intent['file']['id'][2];count+=1
+            if result['status']=='RETIRED':
+                state.setdefault('accounted_since',time.time())
+                state['confirmed_files']=state.get('confirmed_files',0)+1
+                state['confirmed_source_bytes']=state.get('confirmed_source_bytes',0)+result['allocated']
             state.update(intent=None,last_file={'guest':g['id'],'name':intent['file']['name'],
                          'sha256':receipt['sha256'],'result':result['status']})
             write(path,state)
@@ -232,7 +237,7 @@ def cycle(p,state,path,apply):
             call(cmd(p['pve'],['pct','fstrim',str(g['id']),'--ignore-mountpoints','1']),timeout=180)
         else:
             call(cmd(g['ssh'],['sudo','-n','fstrim','/']),timeout=180)
-    if count==0:return {'status':'PRESERVED_DAMAGED_JOURNAL','guest':g['id']}
+    if count==0:return {'status':'PRESERVED_INELIGIBLE_JOURNAL','guest':g['id']}
     after=physical(p,g)
     need(before['size']==after['size'],'Pool capacity changed during measurement')
     return {'status':'MEASURED' if after['percent']<before['percent'] else 'NO_NET_DECREASE',
@@ -252,7 +257,9 @@ def main():
     with args.policy.with_name('cycle.lock').open('a') as lock:
         fcntl.flock(lock,fcntl.LOCK_EX|fcntl.LOCK_NB)
         state=json.loads(path.read_bytes()) if path.exists() else {}
-        if state.get('failure') and state.get('retry_after',0)>time.time():
+        old_probe=(str(state.get('failure','')).rstrip().endswith('ValueError: Journal writer has not sealed this segment')
+                   and state.get('intent') and not state['intent'].get('verified'))
+        if state.get('failure') and not old_probe and state.get('retry_after',0)>time.time():
             print(json.dumps({'status':'BACKOFF','reason':state['failure']}));return
         try:
             result=cycle(p,state,path,args.apply)
@@ -262,6 +269,7 @@ def main():
                 state['retry_after']=time.time()+1800;write(path,state)
             raise
         if args.apply and result['status'] not in ('COOLDOWN','WAITING_PRIMARY_OWNER'):
+            if result.get('files'):state['last_effect']=result
             state.update(last=result,failure=None,retry_after=0,next_check=time.time()+
                          (1800 if result['status'] in ('NO_NET_DECREASE','NO_ARCHIVED_SEGMENTS') else 0))
             write(path,state)
