@@ -1,0 +1,24 @@
+@prefix o: <omc:trinity:> .
+@prefix t: <urn:bhgman:trinity-contract:> .
+@prefix rdfs: <http://www.w3.org/2000/01/rdf-schema#> .
+@prefix sh: <http://www.w3.org/ns/shacl#> .
+@prefix xsd: <http://www.w3.org/2001/XMLSchema#> .
+
+o:AreaShape a sh:NodeShape ; sh:targetClass o:Area ;
+  sh:property [ sh:path rdfs:label ; sh:minCount 1 ; sh:maxCount 1 ] ;
+  sh:property [ sh:path o:question ; sh:minCount 1 ; sh:maxCount 1 ] ;
+  sh:property [ sh:path o:commands ; sh:minCount 1 ; sh:datatype xsd:string ] ;
+  sh:property [ sh:path o:parts ; sh:class o:Part ] ;
+  sh:property [ sh:path (o:parts o:role) ; sh:hasValue <bhgman:trinity:father> ] ;
+  sh:property [ sh:path (o:parts o:role) ; sh:hasValue <bhgman:trinity:son> ] ;
+  sh:property [ sh:path (o:parts o:role) ; sh:hasValue <bhgman:trinity:spirit> ] .
+
+o:PartShape a sh:NodeShape ; sh:targetClass o:Part ;
+  sh:property [ sh:path o:role ; sh:minCount 1 ; sh:maxCount 1 ; sh:class t:Person ;
+                sh:in (<bhgman:trinity:father> <bhgman:trinity:son> <bhgman:trinity:spirit>) ] ;
+  sh:property [ sh:path o:path ; sh:minCount 1 ; sh:maxCount 1 ; sh:datatype xsd:string ] ;
+  sh:property [ sh:path o:symbol ; sh:minCount 1 ; sh:maxCount 1 ; sh:datatype xsd:string ] .
+
+o:ProgramShape a sh:NodeShape ; sh:targetNode <omc:program:resource-verdicts> ; sh:class t:DomainKnowledge ;
+  sh:property [ sh:path t:ownedBy ; sh:hasValue <bhgman:trinity:son> ; sh:maxCount 1 ] ;
+  sh:property [ sh:path o:sha256 ; sh:minCount 1 ; sh:maxCount 1 ; sh:pattern "^[0-9a-f]{64}$" ] .

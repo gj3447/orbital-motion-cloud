@@ -14,7 +14,7 @@ from . import ops_memory_work as work
 
 ROOT=work.ROOT
 OWNER=ROOT.parent/'METAHUMOTONIC_DASHBOARD'
-EXTRA=('scripts/ops_memory_observation.py','scripts/ops_memory_loop.py','scripts/ops_browser_memory.py','scripts/kv_tier_contract.py',
+EXTRA=('scripts/resource_judgment.py','programs/resource-verdicts.json','scripts/ops_memory_observation.py','scripts/ops_memory_loop.py','scripts/ops_browser_memory.py','scripts/kv_tier_contract.py',
        'scripts/kv_document_inputs.py','scripts/ops_kv_work.py','scripts/memory_consumer.py',
        'deploy/install_kv_tier.py','deploy/configure_ops_stack.py',
        'deploy/install_resource_native.py','deploy/configure_kv_registry.py','deploy/retire_kv_operation.py','native/kv_server_entry.c')

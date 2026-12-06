@@ -14,6 +14,7 @@ import sys
 ROOT = Path(__file__).resolve().parents[1]
 PYTHON = sys.executable
 CHECKS = {
+    "graph/omc-trinity.jsonld": [PYTHON, "cli.py", "trinity", "check"],
     "graph/hoh-entry.jsonld": [PYTHON, "cli.py", "hoh", "check"],
     "graph/ailab-import.shacl.ttl": [PYTHON, "cli.py", "import", "graph", "schema"],
     "graph/agent-runtime-contract.json": ["node", "scripts/agent_runtime_graph.mjs", "check"],
@@ -40,6 +41,7 @@ CHECKS = {
 }
 # Each auxiliary artifact is consumed by the listed model's owner validator.
 AUXILIARY = {
+    "graph/omc-trinity.shacl.ttl": "graph/omc-trinity.jsonld",
     "graph/hoh-entry.shacl.ttl": "graph/hoh-entry.jsonld",
     "graph/agent-runtime.shacl.ttl": "graph/agent-runtime-contract.json",
     "graph/agent-cloud-research.shacl.ttl": "graph/agent-cloud-research.json",

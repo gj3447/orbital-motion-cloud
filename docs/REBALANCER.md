@@ -1,5 +1,7 @@
 # OMC 리밸런서
 
+비행기맨 헌법에 따라 배치·판정·도구의 구현 위치를 찾을 때는 [OMC 삼위일체 개발 분류](OMC_TRINITY.md)와 `omc trinity show placement`를 사용한다.
+
 2026-10-16 · SECONDARY_AI · [사용자 원문](../records/2026-10-16/rebalancer-priority/user-verbatim.txt)을
 바탕으로 한 설계와 현재 구현 범위. 원문과 이 문서의 해석을 분리한다.
 

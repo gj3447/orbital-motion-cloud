@@ -63,8 +63,11 @@ def errors(data):
 
 
 def main():
+    if sys.argv[1:2] == ["trinity"]:
+        from scripts import omc_trinity
+        return omc_trinity.main(sys.argv[2:])
     if len(sys.argv) == 1 or sys.argv[1] in ("-h", "--help"):
-        print("HOH membership graph: cli.py hoh policy|live|project|query|check", file=sys.stderr)
+        print("OMC roles: cli.py trinity list|show|work|locate|review|graph|check\nHOH membership graph: cli.py hoh policy|live|project|query|check", file=sys.stderr)
     if sys.argv[1:2] == ["hoh"]:
         from scripts import hoh_entry
         return hoh_entry.main(sys.argv[2:])

@@ -5,6 +5,7 @@ eligible. Observed decreases are not causal proof. Never changes memory limits,
 swap policy, native admission thresholds, or another project's reservations.
 """
 from contextlib import contextmanager
+from . import resource_judgment
 import fcntl
 import json
 import math
@@ -182,26 +183,7 @@ def eligible_targets(config,guard):
 
 def choose(policy,guard,targets,observations,*,at=None):
     at=time.time() if at is None else at
-    head=guard['resource_headroom'];deficit=head['limits']['min_available_memory_bytes']-head['available_memory_bytes']
-    if 'memory-reserve' not in head.get('blockers',[]) or deficit<=0:return {'action':'HOLD','reason':'ADMISSION_MEMORY_HEALTHY'}
-    if any(x!='memory-reserve' for x in head.get('blockers',[])):return {'action':'HOLD','reason':'OTHER_RESOURCE_PRESSURE'}
-    candidates=[]
-    for name,target in targets.items():
-        o=observations[name]
-        require(type(o.get('observed_at_epoch')) in (int,float) and 0<=at-o['observed_at_epoch']<=30,'Stale target observation')
-        if target.get('allow_reclaim') is not True or not o['writable']:continue
-        if o['memory_psi']['some']['avg10']>policy['max_memory_psi_percent'] or o['io_psi']['some']['avg10']>policy['max_io_psi_percent']:continue
-        cold=o['clean_cold_estimate_bytes']
-        floor=max(target['protected_bytes'],o['current_bytes']-cold)
-        pressure=max(o['memory_psi']['some']['avg10']/max(policy['max_memory_psi_percent'],0.000001),
-                     o['io_psi']['some']['avg10']/max(policy['max_io_psi_percent'],0.000001))
-        amount=int(min(target['max_reclaim_bytes'],256*MIB,deficit,max(0,o['current_bytes']-floor))*max(0,1-pressure))
-        priority=target.get('reclaim_priority',0)
-        require(type(priority) is int and -100<=priority<=100,'Invalid reclaim priority')
-        if amount>=policy['min_effect_bytes']:candidates.append((priority,cold,name,amount,floor))
-    if not candidates:return {'action':'HOLD','reason':'NO_ELIGIBLE_REGISTERED_CACHE'}
-    _,_,name,amount,floor=max(candidates)
-    return {'action':'RECLAIM','workload':name,'bytes':amount,'protected_bytes':floor,'reason':'NATIVE_MEMORY_ADMISSION_BLOCKED'}
+    return resource_judgment.choose_memory(policy, guard, targets, observations, at)
 
 
 def reconsider_availability(config,state,*,apply,guard_reader,observer,at=None):

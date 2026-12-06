@@ -1,0 +1,156 @@
+{
+  "@context": {
+    "id": "@id",
+    "type": "@type",
+    "o": "omc:trinity:",
+    "t": "urn:bhgman:trinity-contract:",
+    "prov": "http://www.w3.org/ns/prov#",
+    "rdfs": "http://www.w3.org/2000/01/rdf-schema#",
+    "label": "rdfs:label",
+    "@vocab": "omc:trinity:",
+    "workItem": {"@id":"o:workItem","@type":"@id"},
+    "role": {
+      "@id": "o:role",
+      "@type": "@id"
+    },
+    "source": {
+      "@id": "prov:wasDerivedFrom",
+      "@type": "@id"
+    },
+    "program": {
+      "@id": "o:program",
+      "@type": "@id"
+    }
+  },
+  "@graph": [
+    {"id":"omc:trinity:catalog","type":"Classification","label":"비행기맨 헌법에 따른 입체운행구름 운영 책임 분류","authority":"SECONDARY_AI","source":["omc:trinity:request","https://github.com/gj3447/bhgman/blob/81ab19aaf1f935e7c81d3d0d91786309d5473319/CONSTITUTION.md#article-1"],"scope":"OMC의 주요 운영 책임과 공개 CLI 진입점. 각 저장소의 실행 소유권은 원래 계약에 있다."},
+    {"id":"omc:trinity:request","type":"prov:Entity","path":"records/2026-12-06/omc-trinity/user-verbatim.txt","sha256":"a198dcb1cc4da03750a95bcd011d24c3e90c38477989ebe9c0185d7c752638f8","authority":"USER_PRIMARY"},
+    {"id":"https://github.com/gj3447/bhgman/blob/81ab19aaf1f935e7c81d3d0d91786309d5473319/CONSTITUTION.md#article-1","type":"prov:Entity","authority":"SECONDARY_AI","sha256":"adba441ad1e3804881f093d309cd93ddbc479ed7a9d7b124f28f49addae182c4"},
+    {"id":"bhgman:trinity:father","type":"t:Person","label":"성부","description":"에이전트 아키텍처 · 권한, 예산, 배정, 중단 및 재개","source":"https://github.com/gj3447/bhgman/blob/81ab19aaf1f935e7c81d3d0d91786309d5473319/CONSTITUTION.md#article-1"},
+    {"id":"bhgman:trinity:son","type":"t:Person","label":"성자","description":"HSWM 프로그래밍 · 도메인 지식, 적용 조건, 채택·보류·재검 판정","source":"https://github.com/gj3447/bhgman/blob/81ab19aaf1f935e7c81d3d0d91786309d5473319/CONSTITUTION.md#article-1"},
+    {"id":"bhgman:trinity:spirit","type":"t:Person","label":"성령","description":"MCP·CLI 도구 · 허용된 실행과 관측값 반환","source":"https://github.com/gj3447/bhgman/blob/81ab19aaf1f935e7c81d3d0d91786309d5473319/CONSTITUTION.md#article-1"},
+    {"id":"omc:program:resource-verdicts","type":"t:DomainKnowledge","t:ownedBy":{"@id":"bhgman:trinity:son"},"path":"programs/resource-verdicts.json","sha256":"e77065516a030a41bab819a0baabd1c669b1529b9b2436111268d604b428ea3b","nativeSource":"https://github.com/gj3447/HSWM/blob/b0e6c47c456db3a3f4281959a5b189a2faf9ffbb/src/hswm/effect-runtime/src/boolean-rule-domain.ts","nativeSourceSha256":"0d25cb215aa4f9e98369890ff116b1a2bdf988960349ddfeb0743a881a2cbf32"},
+    {"id":"omc:trinity:launch","type":"Area","workItem":["urn:omc:development-plan:d02"],"label":"신규 배치 작업과 실행","commands":["run","launch"],"question":"등록된 작업을 어느 노드에 보낼 수 있는가?",
+      "parts": [
+        {"id":"omc:trinity:launch/program_launch.run","type":"Part","role":"bhgman:trinity:father","path":"scripts/program_launch.py","symbol":"run","label":"실행 ID·원본 카탈로그·입력·예약을 고정하고 제출과 결과 수집을 조정한다."},
+        {"id":"omc:trinity:launch/program_launch.eligibility","type":"Part","role":"bhgman:trinity:son","path":"scripts/program_launch.py","symbol":"eligibility","label":"요청 메모리·예비량·실행기·관측 유효기간으로 후보를 판정한다."},
+        {"id":"omc:trinity:launch/program_launch.candidate_rank","type":"Part","role":"bhgman:trinity:son","path":"scripts/program_launch.py","symbol":"candidate_rank","label":"허용된 후보에서 선호 경로와 자원 압박을 비교한다."},
+        {"id":"omc:trinity:launch/cluster_owner.execute","type":"Part","role":"bhgman:trinity:spirit","path":"scripts/cluster_owner.py","symbol":"execute","label":"선택된 네이티브 소유자에게 고정 요청을 전달하고 결과를 받는다."}
+      ]},
+    {"id":"omc:trinity:disk","type":"Area","workItem":["urn:omc:development-plan:d01","urn:omc:development-plan:d02"],"label":"물리 디스크 입장·예약","commands":["launch pool-status","launch plan"],"question":"같은 풀의 기존 약속을 제외하고 추가 쓰기를 수용할 수 있는가?","program":"omc:program:resource-verdicts","controllerGroup":"disk",
+      "parts": [
+        {"id":"omc:trinity:disk/launch_pool.admit","type":"Part","role":"bhgman:trinity:father","path":"scripts/launch_pool.py","symbol":"admit","label":"같은 풀 잠금 아래 다시 검사하고 요청 의도와 성장 예약을 기록한다."},
+        {"id":"omc:trinity:disk/launch_pool.assess","type":"Part","role":"bhgman:trinity:father","path":"scripts/launch_pool.py","symbol":"assess","label":"표본 워터마크와 미반납 예약을 대조한 뒤 판정에 넘긴다. 조회는 원장을 저장하지 않는다."},
+        {"id":"omc:trinity:disk/launch_pool.finish","type":"Part","role":"bhgman:trinity:father","path":"scripts/launch_pool.py","symbol":"finish","label":"작업 ID에 결속한 예약의 종료를 기록하고 최신 표본 전까지 보수적으로 유지한다."},
+        {"id":"omc:trinity:disk/resource_judgment.pool_headroom","type":"Part","role":"bhgman:trinity:son","path":"scripts/resource_judgment.py","symbol":"pool_headroom","label":"관측 정밀도와 소유자가 정한 한계를 반영해 추가 쓰기 가능 여부를 판정한다."},
+        {"id":"omc:trinity:disk/launch_pool.observe_pool","type":"Part","role":"bhgman:trinity:spirit","path":"scripts/launch_pool.py","symbol":"observe_pool","label":"등록된 풀의 표본을 읽고 신원·시각·수치 형식을 확인한다."}
+      ]},
+    {"id":"omc:trinity:recovery","type":"Area","workItem":["urn:omc:development-plan:d01","urn:omc:development-plan:d02"],"label":"저장소 회수와 재입장","commands":["ops loop","rebalance disk"],"question":"한 건을 회수한 뒤 물리 사용량이 실제 감소했는가?",
+      "parts": [
+        {"id":"omc:trinity:recovery/pool_recovery.step","type":"Part","role":"bhgman:trinity:father","path":"scripts/pool_recovery.py","symbol":"step","label":"풀 소유자·최대 회차·잠금·동일 작업의 재조회를 집행한다."},
+        {"id":"omc:trinity:recovery/pool_recovery.decision","type":"Part","role":"bhgman:trinity:son","path":"scripts/pool_recovery.py","symbol":"decision","label":"회수 전후 표본과 목표를 대조해 대기·무진전·목표 도달을 판정한다."},
+        {"id":"omc:trinity:recovery/cluster_job.storage_recovery","type":"Part","role":"bhgman:trinity:spirit","path":"scripts/cluster_job.py","symbol":"storage_recovery","label":"네이티브 소유자가 허용한 완료 작업을 한 건 회수하거나 기존 결과를 돌려준다."},
+        {"id":"omc:trinity:recovery/ops.loop_step","type":"Part","role":"bhgman:trinity:father","path":"scripts/ops.py","symbol":"loop_step","label":"기존 한도 내에서 감독 회차와 구성요소별 가동·보류를 조정한다."}
+      ]},
+    {"id":"omc:trinity:memory","type":"Area","workItem":["urn:omc:development-plan:d01"],"label":"메모리 압박과 캐시 회수","commands":["ops memory feedback-step"],"question":"어느 등록 캐시에서 보호량을 지키며 얼마를 회수할 수 있는가?","program":"omc:program:resource-verdicts","controllerGroup":"memory",
+      "parts": [
+        {"id":"omc:trinity:memory/ops_memory_loop.step","type":"Part","role":"bhgman:trinity:father","path":"scripts/ops_memory_loop.py","symbol":"step","label":"실행 의도·동시성·누적 횟수와 바이트·재검을 집행한다."},
+        {"id":"omc:trinity:memory/resource_judgment.choose_memory","type":"Part","role":"bhgman:trinity:son","path":"scripts/resource_judgment.py","symbol":"choose_memory","label":"RAM 부족, 다른 압박, 보호 바이트와 PSI를 함께 적용해 대상과 회수량을 정한다."},
+        {"id":"omc:trinity:memory/ops_memory_loop.observe_target","type":"Part","role":"bhgman:trinity:spirit","path":"scripts/ops_memory_loop.py","symbol":"observe_target","label":"등록된 cgroup과 부팅 신원을 확인해 콜드 캐시·PSI 계수를 읽는다."},
+        {"id":"omc:trinity:memory/ops.reclaim","type":"Part","role":"bhgman:trinity:spirit","path":"scripts/ops.py","symbol":"reclaim","label":"소유자가 등록한 cgroup에 한도 내 회수를 요청한다."},
+        {"id":"omc:trinity:memory/ops_kv_work.step","type":"Part","role":"bhgman:trinity:father","path":"scripts/ops_kv_work.py","symbol":"step","label":"등록된 KV 작업의 준비·실행·반납 단계를 같은 요청으로 진행한다."},
+        {"id":"omc:trinity:memory/ops_kv_work.choice","type":"Part","role":"bhgman:trinity:son","path":"scripts/ops_kv_work.py","symbol":"choice","label":"같은 작업 계열의 측정 피드백으로 KV 실행 프로필을 선택한다."},
+        {"id":"omc:trinity:memory/ops_kv_work.Backend.owner","type":"Part","role":"bhgman:trinity:spirit","path":"scripts/ops_kv_work.py","symbol":"Backend.owner","label":"네이티브 KV 작업 소유자를 호출하고 응답을 받는다."}
+      ]},
+    {"id":"omc:trinity:routing","type":"Area","workItem":["urn:omc:development-plan:d05"],"label":"서비스 요청 부하 분산","commands":["ops route-plan","ops route-apply"],"question":"동일 서비스 판본의 복제본에 어느 가중치를 줄 것인가?","program":"omc:program:resource-verdicts","controllerGroup":"routing",
+      "parts": [
+        {"id":"omc:trinity:routing/ops.route_apply","type":"Part","role":"bhgman:trinity:father","path":"scripts/ops.py","symbol":"route_apply","label":"정책·신선도·cooldown·직전 가중치를 재확인하고 적용 후 값을 읽는다."},
+        {"id":"omc:trinity:routing/resource_judgment.replica_score","type":"Part","role":"bhgman:trinity:son","path":"scripts/resource_judgment.py","symbol":"replica_score","label":"용량·대기열·가장 빠듯한 자원으로 복제본 점수를 계산한다."},
+        {"id":"omc:trinity:routing/resource_judgment.route_weights","type":"Part","role":"bhgman:trinity:son","path":"scripts/resource_judgment.py","symbol":"route_weights","label":"회차별 변화 한도와 전체 포화를 반영해 가중치와 보류 여부를 판정한다."},
+        {"id":"omc:trinity:routing/ops.query","type":"Part","role":"bhgman:trinity:spirit","path":"scripts/ops.py","symbol":"query","label":"Prometheus에서 시각이 있는 관측을 가져온다."},
+        {"id":"omc:trinity:routing/ops.haproxy","type":"Part","role":"bhgman:trinity:spirit","path":"scripts/ops.py","symbol":"haproxy","label":"등록 소켓을 통해 HAProxy 상태를 읽거나 가중치를 설정한다."}
+      ]},
+    {"id":"omc:trinity:placement","type":"Area","workItem":["urn:omc:development-plan:d02","urn:omc:development-plan:d05"],"label":"CPU·RAM·GPU·망 작업 재배치","commands":["rebalance plan","rebalance execute","request"],"question":"이동비를 고려해도 호환되고 여유 있는 목적지인가?",
+      "parts": [
+        {"id":"omc:trinity:placement/rebalance_runtime.apply","type":"Part","role":"bhgman:trinity:father","path":"scripts/rebalance_runtime.py","symbol":"apply","label":"잠금·fence·단계별 영수증으로 예약, 준비, 검증, 커밋 및 롤백을 집행한다."},
+        {"id":"omc:trinity:placement/rebalance.validate_assignment","type":"Part","role":"bhgman:trinity:son","path":"scripts/rebalance.py","symbol":"validate_assignment","label":"공유 메모리·GPU·NUMA·망·디스크·이동 예산을 함께 검증한다."},
+        {"id":"omc:trinity:placement/rebalance.make_plan","type":"Part","role":"bhgman:trinity:son","path":"scripts/rebalance.py","symbol":"make_plan","label":"유효 배치의 비용을 비교해 이동 또는 유지를 결정한다."},
+        {"id":"omc:trinity:placement/rebalance_runtime.call_owner","type":"Part","role":"bhgman:trinity:spirit","path":"scripts/rebalance_runtime.py","symbol":"call_owner","label":"pin이 확인된 소유 실행기에 해당 단계의 요청을 전달한다."},
+        {"id":"omc:trinity:placement/rebalance_network.admit","type":"Part","role":"bhgman:trinity:son","path":"scripts/rebalance_network.py","symbol":"admit","label":"방향별 공유 네트워크 도메인에 이동량과 지속 트래픽을 합산해 입장을 판정한다."},
+        {"id":"omc:trinity:placement/rebalance_network_probe.local_snapshot","type":"Part","role":"bhgman:trinity:spirit","path":"scripts/rebalance_network_probe.py","symbol":"local_snapshot","label":"등록한 인터페이스의 부팅 ID·시각·송수신 바이트를 읽는다."},
+        {"id":"omc:trinity:placement/rebalance_observation.observe_local","type":"Part","role":"bhgman:trinity:spirit","path":"scripts/rebalance_observation.py","symbol":"observe_local","label":"CPU·RAM·GPU와 가시 범위를 관측하고 미확인을 표시한다."}
+      ]},
+    {"id":"omc:trinity:nodes","type":"Area","workItem":["urn:omc:development-plan:d02","urn:omc:development-plan:d07"],"label":"노드 가입과 쓰기 경로","commands":["nodes"],"question":"발견된 장비의 어떤 작업이 실제 시험까지 통과했는가?",
+      "parts": [
+        {"id":"omc:trinity:nodes/node_acceptance.accept","type":"Part","role":"bhgman:trinity:father","path":"scripts/node_acceptance.py","symbol":"accept","label":"검증한 작업 한 종류를 소유자 잠금과 카탈로그 대조 아래 공개한다."},
+        {"id":"omc:trinity:nodes/node_acceptance.proposed_catalog","type":"Part","role":"bhgman:trinity:son","path":"scripts/node_acceptance.py","symbol":"proposed_catalog","label":"허용된 소유 범위와 단일 프로필 변경인지 판정한다."},
+        {"id":"omc:trinity:nodes/node_storage_probe.inspect_directory","type":"Part","role":"bhgman:trinity:spirit","path":"scripts/node_storage_probe.py","symbol":"inspect_directory","label":"Linux에서 SQLite DB·WAL·SHM의 실제 열린 마운트와 재개방 결과를 관측한다."},
+        {"id":"omc:trinity:nodes/fleet_nodes.company_read","type":"Part","role":"bhgman:trinity:spirit","path":"scripts/fleet_nodes.py","symbol":"company_read","label":"등록된 회사 자원 소유자의 관측 목록을 읽는다."}
+      ]},
+    {"id":"omc:trinity:agents","type":"Area","workItem":["urn:omc:development-plan:d02"],"label":"에이전트 간 작업과 재개","commands":["agents"],"question":"재개된 관측·검토가 같은 실행의 결과인가?",
+      "parts": [
+        {"id":"omc:trinity:agents/agent_runtime.workflow","type":"Part","role":"bhgman:trinity:father","path":"scripts/agent_runtime.py","symbol":"workflow","label":"관측자와 검토자의 순서 및 체크포인트를 구성한다."},
+        {"id":"omc:trinity:agents/agent_runtime.review_input","type":"Part","role":"bhgman:trinity:son","path":"scripts/agent_runtime.py","symbol":"review_input","label":"검토자가 받아들일 원 관측의 계약을 검사한다."},
+        {"id":"omc:trinity:agents/agent_runtime.observation","type":"Part","role":"bhgman:trinity:spirit","path":"scripts/agent_runtime.py","symbol":"observation","label":"등록된 관측 작업의 제한된 출력을 가져온다."}
+      ]},
+    {"id":"omc:trinity:hswm","type":"Area","workItem":["urn:omc:development-plan:d03"],"label":"HSWM 의미 상태·판본과 결과 피드백","commands":["canonical","rebalance"],"question":"배치 결정이 같은 문맥·원문·판본에 묶여 있는가?",
+      "parts": [
+        {"id":"omc:trinity:hswm/rebalance_runtime.apply_with_feedback","type":"Part","role":"bhgman:trinity:father","path":"scripts/rebalance_runtime.py","symbol":"apply_with_feedback","label":"상태와 피드백 잠금 순서 및 동일 작업의 완료 처리를 집행한다."},
+        {"id":"omc:trinity:hswm/rebalance_canonical.validate_binding","type":"Part","role":"bhgman:trinity:son","path":"scripts/rebalance_canonical.py","symbol":"validate_binding","label":"소유자 read-set과 배치 문맥·출처 판본의 일치를 판정한다."},
+        {"id":"omc:trinity:hswm/rebalance_finalize.planner_inputs","type":"Part","role":"bhgman:trinity:son","path":"scripts/rebalance_finalize.py","symbol":"planner_inputs","label":"검증된 이력에서 다음 계획이 사용할 학습 입력을 구성한다."},
+        {"id":"omc:trinity:hswm/rebalance_canonical.capture","type":"Part","role":"bhgman:trinity:spirit","path":"scripts/rebalance_canonical.py","symbol":"capture","label":"등록된 HSWM 원소유 도구에서 의미 상태의 근거를 읽는다."}
+      ]},
+    {"id":"omc:trinity:p2p","type":"Area","workItem":["urn:omc:development-plan:d07"],"label":"P2P 자료 전달·스냅샷","commands":["p2p","snapshot"],"question":"받은 자료가 지정한 내용·판본과 일치하는가?",
+      "parts": [
+        {"id":"omc:trinity:p2p/p2p_transfer.run","type":"Part","role":"bhgman:trinity:father","path":"scripts/p2p_transfer.py","symbol":"run","label":"단계 입력을 고정하고 등록된 소유 실행으로 이어 준다."},
+        {"id":"omc:trinity:p2p/p2p_transfer.verify","type":"Part","role":"bhgman:trinity:son","path":"scripts/p2p_transfer.py","symbol":"verify","label":"크기와 SHA-256을 요청한 내용 식별자와 비교한다."},
+        {"id":"omc:trinity:p2p/p2p_transfer.fetch","type":"Part","role":"bhgman:trinity:spirit","path":"scripts/p2p_transfer.py","symbol":"fetch","label":"고정된 전송 도구를 호출해 허용된 자료를 수신한다."},
+        {"id":"omc:trinity:p2p/p2p_hswm_receiver.native_read","type":"Part","role":"bhgman:trinity:spirit","path":"scripts/p2p_hswm_receiver.py","symbol":"native_read","label":"선택한 스냅샷을 소유자의 네이티브 읽기 경로에서 조회한다."}
+      ]},
+    {"id":"omc:trinity:private","type":"Area","workItem":["urn:omc:development-plan:d02","urn:omc:development-plan:d07"],"label":"DW 전용 실행과 비밀 전달","commands":["private","secret"],"question":"허용한 수신자·목적·실행에만 비밀이 전달되는가?",
+      "parts": [
+        {"id":"omc:trinity:private/secret_envelope.authority_gate","type":"Part","role":"bhgman:trinity:father","path":"scripts/secret_envelope.py","symbol":"authority_gate","label":"출처·수신자·목적에 맞는 위임을 집행한다."},
+        {"id":"omc:trinity:private/dw_private.verify_receipt","type":"Part","role":"bhgman:trinity:son","path":"scripts/dw_private.py","symbol":"verify_receipt","label":"작업 영수증이 수용 조건에 맞는지 검증한다."},
+        {"id":"omc:trinity:private/dw_protocol.call","type":"Part","role":"bhgman:trinity:spirit","path":"scripts/dw_protocol.py","symbol":"call","label":"전용 로컬 프로토콜로 소유 실행기를 호출한다."}
+      ]},
+    {"id":"omc:trinity:hoh","type":"Area","workItem":["urn:omc:development-plan:d07"],"label":"HOH 사용과 브라우저 참여","commands":["hoh"],"question":"일반 접속·기여 임대·네이티브 프로필 중 어떤 증거가 있는가?",
+      "parts": [
+        {"id":"omc:trinity:hoh/hoh_entry.execute","type":"Part","role":"bhgman:trinity:father","path":"scripts/hoh_entry.py","symbol":"execute","label":"요청한 조회 모드를 선택하고 실패를 유효한 빈 목록과 구별한다."},
+        {"id":"omc:trinity:hoh/hoh_entry.project","type":"Part","role":"bhgman:trinity:son","path":"scripts/hoh_entry.py","symbol":"project","label":"유효기간·세션 신원·증거 범위로 현재 접속 노드를 판정한다."},
+        {"id":"omc:trinity:hoh/hoh_entry.read_live","type":"Part","role":"bhgman:trinity:spirit","path":"scripts/hoh_entry.py","symbol":"read_live","label":"현재 주체가 접근 가능한 HOH 세션 목록을 읽는다."},
+        {"id":"omc:trinity:hoh/browser_contribution.audit","type":"Part","role":"bhgman:trinity:spirit","path":"scripts/browser_contribution.py","symbol":"audit","label":"공개 입력의 해시와 크기를 계산한다."}
+      ]},
+    {"id":"omc:trinity:rollout","type":"Area","workItem":["urn:omc:development-plan:d02"],"label":"실행기 판본 전환·성능 근거","commands":["rollout","async-evidence"],"question":"이전 실행과 새 경로의 신원·비용을 비교할 수 있는가?",
+      "parts": [
+        {"id":"omc:trinity:rollout/versioned_rollout.dispatch","type":"Part","role":"bhgman:trinity:father","path":"scripts/versioned_rollout.py","symbol":"dispatch","label":"명시한 작업·판본·실행 키에 맞춰 전환을 제출한다."},
+        {"id":"omc:trinity:rollout/versioned_rollout.review","type":"Part","role":"bhgman:trinity:son","path":"scripts/versioned_rollout.py","symbol":"review","label":"기존 실행과 후보의 호환성·상태를 검토한다."},
+        {"id":"omc:trinity:rollout/async_phase_evidence.audit_attempt","type":"Part","role":"bhgman:trinity:son","path":"scripts/async_phase_evidence.py","symbol":"audit_attempt","label":"측정 구간과 완료 근거의 적용 조건을 확인한다."},
+        {"id":"omc:trinity:rollout/program_launch.result_collection","type":"Part","role":"bhgman:trinity:spirit","path":"scripts/program_launch.py","symbol":"result_collection","label":"같은 실행의 출력 파일과 해시를 수집한다."}
+      ]},
+    {"id":"omc:trinity:import","type":"Area","label":"AILAB 원천 수집·보관·복원","commands":["import"],"question":"원본을 다시 읽거나 복원해 같은 내용을 얻을 수 있는가?",
+      "parts": [
+        {"id":"omc:trinity:import/ailab_runtime.supervise","type":"Part","role":"bhgman:trinity:father","path":"scripts/ailab_runtime.py","symbol":"supervise","label":"수집 진행과 장애 상태를 기존 회차에 결속해 감독한다."},
+        {"id":"omc:trinity:import/ailab_verify.verify_retained_archive","type":"Part","role":"bhgman:trinity:son","path":"scripts/ailab_verify.py","symbol":"verify_retained_archive","label":"보관 바이트와 지정한 해시·크기를 비교해 수용 여부를 판단한다."},
+        {"id":"omc:trinity:import/ailab_import.Gateway.download","type":"Part","role":"bhgman:trinity:spirit","path":"scripts/ailab_import.py","symbol":"Gateway.download","label":"등록된 원천에서 내용을 내려받는다."}
+      ]},
+    {"id":"omc:trinity:market","type":"Area","workItem":["urn:omc:development-plan:d04"],"label":"자원 비용·기여와 MHC","commands":["market"],"question":"같은 요구의 후보가 예산·신뢰도·가격 조건을 만족하는가?",
+      "parts": [
+        {"id":"omc:trinity:market/cli.main","type":"Part","role":"bhgman:trinity:father","path":"cli.py","symbol":"main","label":"market 명령을 소유 저장소에 위임한다. 정산 원장은 MHC가 소유한다."},
+        {"id":"omc:trinity:market/resource_selection.select","type":"Part","role":"bhgman:trinity:son","path":"scripts/resource_selection.py","symbol":"select","label":"소유 정책의 비용·신뢰도·관측을 요청 범위와 비교한다."},
+        {"id":"omc:trinity:market/execution_measure.invoke","type":"Part","role":"bhgman:trinity:spirit","path":"scripts/execution_measure.py","symbol":"invoke","label":"등록 실행 프로필의 시간·결과 측정에 쓸 프로그램을 호출한다."}
+      ]},
+    {"id":"omc:trinity:knowledge","type":"Area","workItem":["urn:omc:development-plan:d08"],"label":"정의·근거·개발 구조와 검증","commands":["architecture","development","definition","philosophy","knowledge","check","identity","show","trinity"],"question":"이 주장과 구현 경계가 어느 판본과 원문에 근거하는가?",
+      "parts": [
+        {"id":"omc:trinity:knowledge/graph_checks.check_all","type":"Part","role":"bhgman:trinity:father","path":"scripts/graph_checks.py","symbol":"check_all","label":"등록된 소유 검사기를 모으고 각 결과와 전체 실패를 집계한다."},
+        {"id":"omc:trinity:knowledge/omc_definitions.validate","type":"Part","role":"bhgman:trinity:son","path":"scripts/omc_definitions.py","symbol":"validate","label":"원문·해석·제안 상태와 정의의 출처 결속을 검증한다."},
+        {"id":"omc:trinity:knowledge/development_plan.acceptance","type":"Part","role":"bhgman:trinity:son","path":"scripts/development_plan.py","symbol":"acceptance","label":"개발 계획의 수용 조건과 근거 상태를 조회한다."},
+        {"id":"omc:trinity:knowledge/graph_checks.source_bytes","type":"Part","role":"bhgman:trinity:spirit","path":"scripts/graph_checks.py","symbol":"source_bytes","label":"명시된 경로 또는 고정 Git 판본에서 원문 바이트를 읽고 해시를 확인한다."}
+      ]},
+    {"id":"omc:trinity:tools","type":"Area","workItem":["urn:omc:development-plan:d06"],"label":"도구 확보·평가","commands":["tool-evaluation","ops native"],"question":"등록 도구가 과제 결과에 준 영향을 어떤 조건에서 비교할 수 있는가?",
+      "parts": [
+        {"id":"omc:trinity:tools/tool_growth_evaluation.executeTrial","type":"Part","role":"bhgman:trinity:father","path":"scripts/tool_growth_evaluation.mjs","symbol":"executeTrial","label":"고정 시험 계획과 조건에 따라 도구·모델 시도를 조정한다."},
+        {"id":"omc:trinity:tools/tool_growth_evaluation.validatePlan","type":"Part","role":"bhgman:trinity:son","path":"scripts/tool_growth_evaluation.mjs","symbol":"validatePlan","label":"비교 조건·평가 자료·예산을 검증한다."},
+        {"id":"omc:trinity:tools/ops.native","type":"Part","role":"bhgman:trinity:spirit","path":"scripts/ops.py","symbol":"native","label":"등록한 네이티브 도구를 실제 호출한다."}
+      ]}
+  ]
+}

@@ -8,7 +8,7 @@ import re
 import time
 import uuid
 from contextlib import contextmanager
-from decimal import Decimal, ROUND_CEILING
+from . import resource_judgment
 
 from .memory_tier import read_regular
 from .placement import atomic, require
@@ -88,7 +88,7 @@ def initialize(binding):
     return {'status':'INITIALIZED', 'pool_uuid':binding['pool_uuid']}
 
 
-def assess(binding, requested, state):
+def observe_pool(binding):
     sample = json.loads(read_regular(Path(binding['observation']), 65536))
     require(isinstance(sample, dict) and sample.get('schema') == 'storage-pool-observation/v1'
             and sample.get('pool_uuid') == binding['pool_uuid'], 'Physical pool observation identity differs')
@@ -97,10 +97,17 @@ def assess(binding, requested, state):
     require(type(at) in (int,float) and now-binding['max_age_seconds'] <= at <= now,
             'Physical pool observation stale')
     size = sample.get('size_bytes')
-    require(type(size) is int and 0 < size < LIMIT and type(requested) is int and 0 <= requested < LIMIT,
+    require(type(size) is int and 0 < size < LIMIT,
             'Invalid physical pool byte count')
     for field in ('data_percent', 'metadata_percent'):
         require(type(sample.get(field)) in (int,float) and 0 <= sample[field] <= 100, 'Invalid physical pool percentage')
+    return sample
+
+
+def assess(binding, requested, state, *, explain=False):
+    sample = observe_pool(binding)
+    require(type(requested) is int and 0 <= requested < LIMIT, 'Invalid physical pool byte count')
+    at, size = sample['epoch'], sample['size_bytes']
     identity = [at, size, sample['data_percent'], sample['metadata_percent']]
     last = state.get('last_sample')
     require(last is None or at > last[0] or identity == last, 'Physical pool observation regressed or conflicted')
@@ -112,25 +119,15 @@ def assess(binding, requested, state):
         if claims[key].get('finished_at') is not None and claims[key]['finished_at'] < at:
             del claims[key]
     reserved = sum(c['bytes'] for c in claims.values())
-    def bytes_at(percent):
-        return Decimal(size) * Decimal(str(percent)) / 100
-    # Allow one reporting unit for a gauge published to two decimal places.
-    used = int((bytes_at(sample['data_percent']) + bytes_at('0.01')).to_integral_value(rounding=ROUND_CEILING))
-    ceiling = int(bytes_at(binding['data_ceiling_percent']))
-    available = max(0, ceiling - used - reserved)
-    reason = None
-    if Decimal(str(sample['metadata_percent'])) + Decimal('0.01') >= Decimal(str(binding['metadata_ceiling_percent'])):
-        reason = 'POOL_METADATA_PRESSURE'
-    elif used + reserved + requested > ceiling:
-        reason = 'POOL_DISK_HEADROOM'
-    elif len(claims) >= MAX_CLAIMS:
-        reason = 'POOL_ACCOUNTING_FULL'
-    return {'pool_uuid':binding['pool_uuid'], 'observed_at':at, 'requested_bytes':requested,
-            'capacity_bytes':size, 'used_bytes_estimate':used,
-            'committed_bytes':reserved, 'available_growth_bytes':available,
-            'active_or_uncertain':sum(c.get('finished_at') is None for c in claims.values()),
-            'awaiting_new_sample':sum(c.get('finished_at') is not None for c in claims.values()),
-            'reclaim_to_ceiling_bytes':max(0,used-ceiling), 'reason':reason}
+    judgment, facts = resource_judgment.pool_headroom(binding, sample, requested, reserved, len(claims), MAX_CLAIMS)
+    result = {'pool_uuid':binding['pool_uuid'], 'observed_at':at, 'requested_bytes':requested,
+              'capacity_bytes':size, 'committed_bytes':reserved, **judgment,
+              'active_or_uncertain':sum(c.get('finished_at') is None for c in claims.values()),
+              'awaiting_new_sample':sum(c.get('finished_at') is not None for c in claims.values())}
+    if explain:
+        result['judgment'] = {'program_sha256':resource_judgment.compiled_program()[0], 'facts':facts,
+                              'outcome':judgment['reason'] or 'READY'}
+    return result
 
 
 def preview(binding, requested):

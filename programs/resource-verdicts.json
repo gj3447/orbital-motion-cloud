@@ -1,0 +1,16 @@
+{
+  "schema": "hswm-controller-program/v1",
+  "default": "unregistered",
+  "rules": [
+    {"controller":"disk.POOL_METADATA_PRESSURE","expression":"NOT metadata_room"},
+    {"controller":"disk.POOL_DISK_HEADROOM","expression":"metadata_room AND NOT growth_room"},
+    {"controller":"disk.POOL_ACCOUNTING_FULL","expression":"metadata_room AND growth_room AND NOT claim_slot"},
+    {"controller":"disk.READY","expression":"metadata_room AND growth_room AND claim_slot"},
+    {"controller":"memory.ADMISSION_MEMORY_HEALTHY","expression":"NOT memory_shortfall"},
+    {"controller":"memory.OTHER_RESOURCE_PRESSURE","expression":"memory_shortfall AND other_blocker"},
+    {"controller":"memory.CHECK_REGISTERED_CACHE","expression":"memory_shortfall AND NOT other_blocker"},
+    {"controller":"routing.HOLD_SATURATED","expression":"NOT capacity"},
+    {"controller":"routing.OBSERVE_ONLY","expression":"capacity AND NOT enabled"},
+    {"controller":"routing.READY","expression":"capacity AND enabled"}
+  ]
+}

@@ -26,6 +26,7 @@ import urllib.parse
 import urllib.request
 
 from .ops_catalog import TOOLS, catalog
+from . import resource_judgment
 from . import rebalance_observation, pool_recovery
 
 from .resource_state import location as resource_state
@@ -462,22 +463,14 @@ def route_plan(value, *, now=None):
 
         queue = sample('queue', row['queue_query'])
         pressure = {key: sample(key, selector) for key, selector in gauges.items()}
-        require(all(fraction <= 1 for fraction in pressure.values()), 'Resource pressure fraction must be 0..1')
-        capacity = row.get('capacity_weight', 1.0)
-        require(type(capacity) in (int, float) and math.isfinite(capacity) and 0 < capacity <= 1000, 'Capacity weight bound')
-        room = 1 - max(pressure.values())
-        score = capacity * (room if mode == 'resource' else max(0.01, room)) / (1 + queue)
+        score = resource_judgment.replica_score(mode, row.get('capacity_weight', 1.0), pressure, queue)
         evidence = {'pressure': pressure} if mode == 'resource' else {'kv': pressure['kv']}
         candidates.append({'id': name, 'before': before['weight'], 'queue': queue, **evidence, 'score': score})
     require(time.monotonic()-started < expiry-now, 'Routing observation window expired')
-    peak = max(r['score'] for r in candidates)
-    for row in candidates:
-        target = max(1, min(100, round(100*row['score']/peak))) if peak else row['before']
-        row['weight'] = max(1, min(100, max(row['before']-delta, min(row['before']+delta, target))))
-    status = 'READY' if policy['enabled'] else 'OBSERVE_ONLY'
+    candidates, status = resource_judgment.route_weights(candidates, delta, policy['enabled'])
     return {'schema': 'omc-route-plan/1', 'config_digest': digest(value), 'created_at_epoch': now,
             'expires_at_epoch': expiry, 'backend': backend, 'servers': candidates,
-            'status': 'HOLD_SATURATED' if not peak else status}
+            'status': status}
 
 
 
