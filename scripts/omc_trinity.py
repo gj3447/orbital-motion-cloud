@@ -139,8 +139,9 @@ def recovery_status(catalog_path=None):
             shortfall,pending=None,details.get('pending',[])
             if isinstance(error,program_launch.AdmissionBlocked):
                 details['owner_code']=error.diagnostic.get('code')
-        result[lane]={**details,'decision':judgment.recovery_decision(
-            shortfall,pending=bool(pending),interpreter_changed=details.get('owner_code')=='INTERPRETER_CHANGED')}
+        decision=judgment.recovery_decision(shortfall,pending=bool(pending),
+                                            interpreter_changed=details.get('owner_code')=='INTERPRETER_CHANGED')
+        result[lane]={**details,'decision':details.get('physical_readback',{}).get('recovery_step',decision)}
     def admission(details):
         node=c['nodes'][cache.OWNER]
         details['node']=cache.OWNER
@@ -162,6 +163,9 @@ def recovery_status(catalog_path=None):
         sample=launch_pool.status(c)['pools'][uid]
         details.update(pool_status=sample.get('status'),reason=sample.get('reason'),
                        observed_at=sample.get('observed_at'),reclaim_to_ceiling_bytes=sample.get('reclaim_to_ceiling_bytes'))
+        if not pending:
+            effect=cold.effect_readback(area,uid,sample,False)
+            if effect is not None:details['physical_readback']=effect
         return judgment.pool_data_shortfall(sample),details['pending']
     inspect('hoh_acceptance',admission)
     inspect('ct307_cold_tree',storage)

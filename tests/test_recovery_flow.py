@@ -6,7 +6,7 @@ import sqlite3
 import subprocess
 import sys
 import time
-from contextlib import ExitStack
+from contextlib import ExitStack, closing
 import json
 from pathlib import Path
 import tempfile
@@ -112,7 +112,7 @@ class RecoveryFlowTests(unittest.TestCase):
             legacy=root/'legacy';dest=root/'cold';legacy.mkdir();dest.mkdir()
             source=legacy/'tmp12345678';sub=source/'tmpabcdefgh';sub.mkdir(parents=True)
             dbfile=sub/'s.sqlite'
-            with sqlite3.connect(dbfile) as db:
+            with closing(sqlite3.connect(dbfile)) as db, db:
                 for table in ('adaptive_atoms','adaptive_events','adaptive_heads','adaptive_graphs'):
                     db.execute('CREATE TABLE '+table+' (id INTEGER)')
             ago=time.time()-2*86400
@@ -142,6 +142,28 @@ class RecoveryFlowTests(unittest.TestCase):
             self.assertEqual(cold.relocate(source,True),finished)
             self.assertTrue(dbfile.is_file())
             self.assertFalse(any(legacy.glob('.omc-cold-*')))
+
+    def test_physical_effect_requires_a_later_comparable_sample(self):
+        with tempfile.TemporaryDirectory() as d:
+            area=Path(d);source=cold.LEGACY/'tmp12345678';uid='test-pool'
+            slot=area/hashlib.sha256(os.fsencode(source)).hexdigest();slot.mkdir();(slot/'lock').touch()
+            receipt=slot/'receipt.json'
+            baseline={'pool_uuid':uid,'capacity_bytes':100,'used_bytes_estimate':90,'observed_at':10}
+            original={'schema':'omc-cold-tree/1','status':'RELOCATED','source':str(source),
+                      'destination':str(slot/'payload'),'pool_before':baseline,'finished_at':12}
+            launch.atomic(receipt,original)
+            pressure={'status':'PRESSURE','reason':'POOL_DISK_HEADROOM'}
+            self.assertEqual(cold.effect_readback(area,uid,{**baseline,**pressure,'observed_at':12},True)['status'],
+                             'AWAITING_PHYSICAL_SAMPLE')
+            self.assertEqual(json.loads(receipt.read_bytes()),original)
+            sample={**baseline,**pressure,'observed_at':13}
+            self.assertEqual(cold.effect_readback(area,uid,{**sample,'capacity_bytes':200},False)['status'],
+                             'CAPACITY_CHANGED')
+            self.assertEqual(cold.effect_readback(area,uid,sample,False)['recovery_step'],'HOLD_NO_PROGRESS')
+            observed=cold.effect_readback(area,uid,{**sample,'used_bytes_estimate':83},True)
+            self.assertEqual(observed['net_pool_bytes_released'],7)
+            self.assertEqual(json.loads(receipt.read_bytes())['pool_readback'],observed)
+            self.assertIsNone(cold.effect_readback(area,uid,sample,True))
 
     def test_no_progress_stops_before_a_second_archive(self):
         catalog={'nodes':{cache.OWNER:{'uid':'host:'+cache.OWNER,'ssh':[cache.OWNER],'authority':'Dimension Walker'}},

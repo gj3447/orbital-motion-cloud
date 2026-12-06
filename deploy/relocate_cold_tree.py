@@ -1,9 +1,11 @@
 """Relocate one enrolled, closed CT307 tree onto its private HDD mount."""
 import argparse
 import ctypes
+from contextlib import closing
 import fcntl
 import hashlib
 import json
+import math
 import os
 from pathlib import Path
 import re
@@ -16,7 +18,7 @@ import time
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
-from scripts.placement import atomic, require
+from scripts.placement import atomic, load, require
 from scripts.resource_judgment import pool_data_shortfall, recovery_decision
 def audit_open(paths):
     sys.path.insert(0, str(ROOT.parent/'ORCA_SETTING/scripts'))
@@ -108,18 +110,27 @@ def scratch_scope(path):
         if witness is None and (sub/'s.sqlite').is_file(): witness=sub/'s.sqlite'
         newest = max(newest, sub.stat().st_mtime, *(f.stat().st_mtime for f in files))
     require(time.time()-newest >= 86400 and witness is not None, 'Scratch tree is recent or empty')
-    with sqlite3.connect(witness.as_uri()+'?mode=ro&immutable=1',uri=True) as db:
+    with closing(sqlite3.connect(witness.as_uri()+'?mode=ro&immutable=1',uri=True)) as db:
         tables={r[0] for r in db.execute("SELECT name FROM sqlite_master WHERE type='table' LIMIT 32")}
     require({'adaptive_atoms','adaptive_events','adaptive_heads','adaptive_graphs'} <= tables, 'Unknown HSWM scratch witness')
 
 
-def relocate(source, apply):
+def relocate(source, apply, *, pool_before=None):
     require(source.parent == LEGACY and re.fullmatch(r'tmp[a-zA-Z0-9_]{8}',source.name)
             and source.parent.resolve() == source.parent, 'Unexpected source path')
     dest_root = mount_binding()
     key=hashlib.sha256(os.fsencode(source)).hexdigest()
     area=dest_root/key
     if not apply and not source.is_symlink():
+        receipt=area/'receipt.json'
+        if receipt.exists():
+            record=load(receipt)
+            st=source.stat()
+            require(record.get('status')=='VERIFIED' and record.get('source')==str(source) and
+                    record.get('destination')==str(area/'payload') and
+                    (record.get('source_dev'),record.get('source_inode'))==(st.st_dev,st.st_ino),
+                    'Unpublished relocation no longer matches the original source')
+            return record
         require(source.resolve()==source and source.stat().st_dev == SYSTEM_ROOT.stat().st_dev,
                 'Source is not on the CT root')
         scratch_scope(source)
@@ -181,6 +192,7 @@ def relocate(source, apply):
                 record={'schema':'omc-cold-tree/1','status':'VERIFIED','source':str(source),'destination':str(target),
                         'source_inode':identity.st_ino,'source_dev':identity.st_dev,'verified':verified,
                         'metadata':before,'verified_at':time.time()}
+                if pool_before is not None:record['pool_before']=pool_before
                 atomic(receipt,record)
             if not parked.is_symlink(): parked.symlink_to(target,target_is_directory=True)
             exchange(parked,source)
@@ -208,7 +220,8 @@ def relocate(source, apply):
 def pending_relocations(area):
     pending=[]
     for receipt in sorted(area.glob('*/receipt.json')):
-        record=json.loads(receipt.read_bytes())
+        require(receipt.resolve()==receipt, 'Indirect cold receipt')
+        record=load(receipt)
         if record.get('schema')!='omc-cold-tree/1':continue
         require(record.get('status') in ('VERIFIED','RETIRING',TERMINAL),'Unknown cold receipt phase')
         if record['status']==TERMINAL:continue
@@ -219,6 +232,48 @@ def pending_relocations(area):
                 record['destination']==str(area/key/'payload'), 'Cold receipt routes differ')
         pending.append((source,record))
     return pending
+
+
+def physical_sample(uid, sample):
+    observed=sample.get('observed_at')
+    size=sample.get('capacity_bytes')
+    usage=sample.get('used_bytes_estimate')
+    if (sample.get('pool_uuid')!=uid or type(observed) not in (int,float) or not math.isfinite(observed)
+            or type(size) is not int or size<=0 or type(usage) is not int or usage<0):
+        return None
+    return {'pool_uuid':uid,'observed_at':observed,'capacity_bytes':size,'used_bytes_estimate':usage}
+
+
+def effect_readback(area, uid, sample, apply):
+    """Attribute only net change between two comparable pool samples to the measurement interval."""
+    for receipt in sorted(area.glob('*/receipt.json')):
+        require(receipt.resolve()==receipt, 'Indirect cold receipt')
+        record=load(receipt)
+        if (record.get('schema')!='omc-cold-tree/1' or record.get('status')!=TERMINAL or
+                'pool_before' not in record or 'pool_readback' in record):continue
+        with (receipt.parent/'lock').open('rb') as lock:
+            fcntl.flock(lock,fcntl.LOCK_EX|fcntl.LOCK_NB)
+            record=load(receipt)
+            if record.get('status')!=TERMINAL or 'pool_readback' in record:continue
+            source=Path(record['source'])
+            key=hashlib.sha256(os.fsencode(source)).hexdigest()
+            require(source.parent==LEGACY and receipt==area/key/'receipt.json' and receipt.resolve()==receipt
+                    and record['destination']==str(receipt.parent/'payload'), 'Physical readback route differs')
+            before=physical_sample(uid,record['pool_before'])
+            after=physical_sample(uid,sample) if sample.get('status') in ('OBSERVED','PRESSURE') else None
+            require(before is not None,'Physical baseline binding differs')
+            if after is None or after['observed_at']<=max(before['observed_at'],record['finished_at']):
+                return {'status':'AWAITING_PHYSICAL_SAMPLE','pool':uid,'recovery_step':'HOLD_UNOBSERVED'}
+            if before['capacity_bytes']!=after['capacity_bytes']:
+                outcome={'status':'CAPACITY_CHANGED','recovery_step':'HOLD_UNOBSERVED'}
+            else:
+                net=before['used_bytes_estimate']-after['used_bytes_estimate']
+                outcome={'status':'PHYSICAL_EFFECT_OBSERVED','net_pool_bytes_released':net,
+                         'recovery_step':recovery_decision(pool_data_shortfall(sample),stalled=net<=0)}
+            evidence={**outcome,'operation':key,'before':before,'after':after}
+            if apply:atomic(receipt,{**record,'pool_readback':evidence})
+            return evidence
+    return None
 
 
 def cycle(catalog_path, apply):
@@ -244,6 +299,9 @@ def cycle(catalog_path, apply):
                 return {'status':'HOLD_BEFORE_SWITCH','recovery_step':step,'pool':registered,'source':str(source)}
         if not apply:return {'status':record['status'],'recovery_step':step,'pool':registered,'source':str(source)}
         return relocate(source,True)
+    if area is not None:
+        effect=effect_readback(area,registered,sample,apply)
+        if effect is not None:return effect
     if step!='EVALUATE_OWNER_STEP':
         return {'status':'NO_DATA_PRESSURE' if step=='TARGET_SATISFIED' else step,
                 'pool':registered,'recovery_step':step}
@@ -272,7 +330,9 @@ def cycle(catalog_path, apply):
         try: scratch_scope(path)
         except (ValueError,sqlite3.Error): continue
         if inventory(path,content=False)['bytes'] >= 16*1024**2:
-            return relocate(path,apply)
+            before=physical_sample(registered,sample)
+            if before is None:return {'status':'HOLD_UNOBSERVED','pool':registered}
+            return relocate(path,apply,pool_before=before)
     return {'status':'NO_ELIGIBLE_DATA_IN_SAMPLE' if len(candidates)>examined else 'NO_ELIGIBLE_DATA',
             'pool':registered,'candidates_examined':examined,'candidates_total':len(candidates)}
 
