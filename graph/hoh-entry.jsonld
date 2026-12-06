@@ -352,6 +352,65 @@
       "sh:select": "PREFIX e: <urn:omc:hoh-entry:> PREFIX prov: <http://www.w3.org/ns/prov#> SELECT ?id WHERE { ?id a e:EntryRule ; e:grantsNativeDispatch true }",
       "source": "e:ordinary-use",
       "authority": "SECONDARY_AI"
+    },
+    {
+      "@id": "e:trinity-source",
+      "@type": "prov:Entity",
+      "authority": "USER_PRIMARY",
+      "path": "records/2026-12-06/hoh-entry/trinity-user-verbatim.txt",
+      "sha256": "cd234eb442d0a7fcf9c8ee3cb8575f80fc9c9852971507ae7ecef5e93fb32b6f"
+    },
+    {
+      "@id": "e:hoh-trinity",
+      "@type": "e:TheologicalAnalogy",
+      "label": "HOH 자체의 성령 비유와 그 뒤의 성부·성자 구상",
+      "e:subject": {
+        "@id": "sym:KG_CREATIVE:hoh"
+      },
+      "e:likenedTo": {
+        "@id": "e:spirit"
+      },
+      "e:proposedBehind": [
+        {
+          "@id": "e:father"
+        },
+        {
+          "@id": "e:son"
+        }
+      ],
+      "source": "e:trinity-source",
+      "authority": "SECONDARY_AI"
+    },
+    {
+      "@id": "e:spirit",
+      "@type": "e:AnalogyRole",
+      "label": "성령"
+    },
+    {
+      "@id": "e:father",
+      "@type": "e:UnassignedAnalogyRole",
+      "label": "성부"
+    },
+    {
+      "@id": "e:son",
+      "@type": "e:UnassignedAnalogyRole",
+      "label": "성자"
+    },
+    {
+      "@id": "e:question:hoh-analogy",
+      "@type": "sh:SPARQLSelectExecutable",
+      "label": "사용자는 HOH 자체를 어떤 역할에 비견했나?",
+      "sh:select": "PREFIX e: <urn:omc:hoh-entry:> SELECT ?id WHERE { e:hoh-trinity e:subject <sym:KG_CREATIVE:hoh> ; e:likenedTo ?id }",
+      "source": "e:hoh-trinity",
+      "authority": "SECONDARY_AI"
+    },
+    {
+      "@id": "e:question:hoh-open-roles",
+      "@type": "sh:SPARQLSelectExecutable",
+      "label": "사용자가 HOH 뒤에 제안했고 아직 담당자가 정해지지 않은 자리는?",
+      "sh:select": "PREFIX e: <urn:omc:hoh-entry:> SELECT ?id WHERE { e:hoh-trinity e:proposedBehind ?id . ?id a e:UnassignedAnalogyRole }",
+      "source": "e:hoh-trinity",
+      "authority": "SECONDARY_AI"
     }
   ]
 }

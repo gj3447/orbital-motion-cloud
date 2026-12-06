@@ -10,7 +10,8 @@ import sys
 
 from .hoh_entry import ENDPOINT, ROOT, instant, model, project, require
 
-QUESTIONS = ('automatic-role', 'current-browser', 'browser-work-requires', 'native-work-requires', 'entry-grants-native')
+QUESTIONS = ('automatic-role', 'current-browser', 'browser-work-requires', 'native-work-requires',
+             'entry-grants-native', 'hoh-analogy', 'hoh-open-roles')
 
 
 def dependencies():
@@ -72,17 +73,18 @@ def source_pins(policy):
 def check():
     graph, validate = dependencies()
     policy, _ = model()
-    source = next(node for node in policy['@graph'] if node['@id'] == 'e:user-request')
-    path = (ROOT / source['path']).resolve()
-    require(path.is_relative_to(ROOT) and hashlib.sha256(path.read_bytes()).hexdigest() == source['sha256']
-            and source['authority'] == 'USER_PRIMARY', 'User source pin differs')
+    for uid in ('e:user-request', 'e:trinity-source'):
+        source = next(node for node in policy['@graph'] if node['@id'] == uid)
+        path = (ROOT / source['path']).resolve()
+        require(path.is_relative_to(ROOT) and hashlib.sha256(path.read_bytes()).hexdigest() == source['sha256']
+                and source['authority'] == 'USER_PRIMARY', 'User source pin differs')
     shapes = graph().parse(ROOT/'graph/hoh-entry.shacl.ttl', format='turtle')
     observed = '2026-12-06T00:00:00Z'
     sample = {'source':ENDPOINT,'observedAt':observed,'sessions':[
         {'id':'1'*64, 'current':True, 'expiresAt':'2026-12-07T00:00:00Z', 'lastSeenAt':observed}]}
     view = project(sample, now=instant(observed))
     ns = 'urn:omc:hoh-entry:'
-    expected = {'automatic-role':['browser-session'],
+    expected = {'hoh-analogy':['spirit'], 'hoh-open-roles':['father','son'], 'automatic-role':['browser-session'],
                 'current-browser':[view['@graph'][1]['@id'].removeprefix('e:')],
                 'browser-work-requires':['contribution-consent','owner-lease'],
                 'native-work-requires':['owner-profile-acceptance','session-device-binding'], 'entry-grants-native':[]}
@@ -91,6 +93,8 @@ def check():
     passed, _, report = validate(rdf(policy, view), shacl_graph=shapes)
     require(passed, str(report))
     mutations = [
+        ('the analogy concerns HOH itself', 'e:TheologicalAnalogy', 'e:subject', {'@id':'e:browser-session'}),
+        ('unassigned role cannot name a bearer', 'e:UnassignedAnalogyRole', 'e:bearer', {'@id':'urn:example:bearer'}),
         ('entry cannot grant native dispatch', 'e:EntryRule', 'grantsNativeDispatch', True),
         ('stale entry cannot attest use', 'e:Snapshot', 'state', 'e:stale'),
         ('expired snapshot cannot claim freshness', 'e:Snapshot', 'asOf', '2026-12-06T00:01:00Z'),
