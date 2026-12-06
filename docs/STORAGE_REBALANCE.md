@@ -2,6 +2,10 @@
 
 ## 보관 후보가 부족할 때의 닫힌 저널 회수
 
+운영 CLI는 `launch pool-journal-owner`로 결속한 정책 지문과 진행 중 의도, 최근 회차·물리 표본을 `launch pool-status`에서 보여 준다. 이 조회로 보관기를 추가 실행하거나 후보 바이트를 새 작업의 여유로 계상하지 않는다.
+
+대용량 VM의 디스크 배치를 변경하기 전에는 `deploy/pve_capacity_trial.py`가 Proxmox에서 원본 VM·LV·풀과 독립 NFS 목적지를 확인하고 최근 VMA를 별도 VMID에 복구할 수 있다. 기본 부팅·HA를 끈 복원 의도를 먼저 저장하고 그 의도의 native UPID만 조회한다. 완료된 복구본의 디스크 소유권을 확인하고 NIC를 제거한 후 게스트 에이전트로만 접근한다. 등록한 서비스와 로컬 HTTP 요청, 게스트 루트 SQLite FULL-sync 쓰기와 재개방을 운영 게스트와 비교한다. 비교 결과가 두 번 일치하거나 최대 세 번에 도달하면 복구본을 종료한다. `QUALIFIED`는 이 비교의 결과다. 서비스 외부 의존성, 원래 SSD로의 되돌리기 용량·시간과 실제 전환의 위임은 별도 조건이다. 원본 볼륨을 바꾸거나 제거하는 명령은 복구 시험에 포함하지 않는다.
+
 같은 감독기의 메모리 회수 기록을 읽을 수 없으면 기존 요청과 누계는 보류한다. 등록된 레거시 기록이 현재 게스트의 init보다 오래됐고 체크포인트가 없으며, 방금 읽은 네이티브 입장 예비량이 충분하고 현재 회수 대상이 하나도 없을 때 별도 예산을 가진 브라우저·작업·KV 소유자는 자신의 원장과 입장 검사를 거쳐 다시 동작한다. `independent_memory_owners`에서 판단 근거를 조회한다. 체크포인트를 사용하는 회차는 커서에 고정된 SHA-256을 만족하는 사본으로 진행할 수 있다.
 
 `deploy/journal_archive_cycle.py --policy /절대/경로/policy.json`으로 미리 본 뒤 `deploy/install_journal_archive.py --policy /절대/경로/policy.json --apply`로 사용자 systemd 타이머를 설치한다. 기존 OMC 물리 풀 표본과 보관 소유자의 실측 부족량 또는 `NO_ELIGIBLE_DATA`를 시작 조건으로 사용한다. Proxmox에서 풀 UUID와 각 게스트 디스크의 현재 슬롯·LV UUID를 재확인한다. 게스트마다 등록한 machine-id와 루트 파일시스템의 장치·fsid를 비교해 다른 마운트의 로그를 건드리지 않는다.

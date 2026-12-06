@@ -1978,6 +1978,10 @@ def main(argv=None):
     margin.add_argument('--response-seconds', required=True, type=int)
     margin.add_argument('--source', required=True)
     margin.add_argument('--apply', action='store_true')
+    secondary=sub.add_parser('pool-journal-owner',help='Observe an enrolled journal spill owner without duplicating its timer')
+    secondary.add_argument('--pool-uuid',required=True)
+    secondary.add_argument('--policy',required=True,type=Path)
+    secondary.add_argument('--apply',action='store_true')
     register_pool = sub.add_parser('pool-register', aliases=['pool-observe'], help='Bind installed writers on one physical pool to the same capacity ledger')
     register_pool.add_argument('--node', action='append', required=True)
     register_pool.add_argument('--pool-uuid', required=True)
@@ -2151,12 +2155,15 @@ def main(argv=None):
                 launch_pool.preview(pool, 1)  # Accept a full pool, never a stale or foreign sample.
                 atomic(a.catalog, updated)
             value = {'status':'REGISTERED','pool_uuid':pool['pool_uuid'],'nodes':a.node}
-        elif a.action == 'pool-margin':
+        elif a.action in ('pool-margin','pool-journal-owner'):
             pools=[n.get('physical_pool') or n.get('observed_pool') for n in c['nodes'].values()]
             pool=next((p for p in pools if p and p['pool_uuid']==a.pool_uuid),None)
             require(pool is not None,'Unregistered physical pool')
-            value=launch_pool.set_background(pool,{'unmanaged_bytes':a.unmanaged_bytes,'window_seconds':a.window_seconds,
-                                                   'response_seconds':a.response_seconds,'source':a.source},a.apply)
+            if a.action=='pool-journal-owner':
+                value=launch_pool.register_journal_owner(pool,a.policy,a.apply)
+            else:
+                value=launch_pool.set_background(pool,{'unmanaged_bytes':a.unmanaged_bytes,'window_seconds':a.window_seconds,
+                                                       'response_seconds':a.response_seconds,'source':a.source},a.apply)
         elif a.action == 'bound-writes':
             with a.catalog.with_suffix('.lock').open('a') as lock:
                 fcntl.flock(lock, fcntl.LOCK_EX)
