@@ -17,7 +17,7 @@ MARK='# Managed by OMC install_journal_archive.py'
 
 
 def install(policy,apply):
-    read_policy(policy)
+    configuration=read_policy(policy)
     files={n:(ROOT/'deploy'/n).read_bytes() for n in NAMES}
     digest=hashlib.sha256(b''.join(hashlib.sha256(files[n]).digest() for n in NAMES)).hexdigest()
     directory=Path.home()/'.local/lib/omc/journal-archive'/digest
@@ -49,6 +49,8 @@ def install(policy,apply):
         os.replace(f.name,path)
     subprocess.run(['systemctl','--user','daemon-reload'],check=True)
     subprocess.run(['systemctl','--user','enable','--now',UNIT+'.timer'],check=True)
+    subprocess.run([configuration['omc'],'launch','pool-journal-owner','--pool-uuid',configuration['pool_uuid'],
+                    '--policy',str(policy),'--apply'],check=True)
     return {'status':'INSTALLED','release':digest,'timer':UNIT+'.timer'}
 
 

@@ -17,6 +17,19 @@ def plan(c, name='hash', memory=None, on=None, prefer='auto'):
 
 
 class PoolAdmissionTests(unittest.TestCase):
+    def test_secondary_owner_is_observation_only_and_bound_to_the_registered_policy(self):
+        policy=self.root/'journal-policy.json'
+        policy.write_text(json.dumps({'schema':'omc-journal-archive/1','pool_uuid':'fixture-pool'}))
+        policy.chmod(0o600)
+        registered=launch_pool.register_journal_owner(self.binding,policy,True)
+        self.assertEqual(registered['owner']['status'],'AWAITING_FIRST_SAMPLE')
+        (self.root/'state.json').write_text(json.dumps({'intent':{'guest':307},'held_files':{}}))
+        view=launch_pool.status(self.catalog)['pools']['fixture-pool']
+        self.assertEqual(view['secondary_journal_owner']['status'],'INTENT_PENDING')
+        self.assertEqual(view['available_growth_bytes'],launch_pool.preview(self.binding,0)['available_growth_bytes'])
+        policy.write_text(json.dumps({'schema':'omc-journal-archive/1','pool_uuid':'somewhere-else'}))
+        self.assertEqual(launch_pool.status(self.catalog)['pools']['fixture-pool']['secondary_journal_owner']['status'],'UNAVAILABLE')
+
     def test_background_burst_is_charged_once_under_the_shared_reservation_lock(self):
         self.sample(data_percent=75)
         before = launch_pool.preview(self.binding, 0)

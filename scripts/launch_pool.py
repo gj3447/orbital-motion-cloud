@@ -1,5 +1,6 @@
 """Admission against one physical storage owner's sample and shared growth commitments."""
 import fcntl
+import hashlib
 import json
 import os
 from pathlib import Path
@@ -261,6 +262,41 @@ def archive_observation(binding, policy_path):
     return result
 
 
+def journal_owner(binding, policy_path, expected=None):
+    path=Path(policy_path)
+    require(path.is_absolute() and path.resolve()==path and path.stat().st_uid==os.getuid()
+            and not path.stat().st_mode&0o077,'Private journal owner policy required')
+    policy=json.loads(read_regular(path,32768))
+    digest=hashlib.sha256(json.dumps(policy,sort_keys=True,separators=(',',':')).encode()).hexdigest()
+    require(policy.get('schema')=='omc-journal-archive/1' and policy.get('pool_uuid')==binding['pool_uuid']
+            and expected in (None,digest),'Journal owner binding changed')
+    state_path=path.with_name('state.json')
+    if not state_path.exists():return digest,{'status':'AWAITING_FIRST_SAMPLE'}
+    state=json.loads(read_regular(state_path,256*1024))
+    require(state.get('policy',digest)==digest,'Journal operation belongs to a different policy')
+    last=state.get('last') or {}
+    stamp=state_path.stat().st_mtime
+    if not 0<=time.time()-stamp<=2700:mode='STALE'
+    elif state.get('failure'):mode='BACKOFF'
+    elif state.get('intent'):mode='INTENT_PENDING'
+    else:mode=last.get('status','WAITING_OWNER')
+    return digest,{'status':mode,'state_at':stamp,'last_round_status':last.get('status'),
+                   'last_round_source_bytes':last.get('source_allocated_bytes_retired'),
+                   'last_round_pool_before':(last.get('before') or {}).get('percent'),
+                   'last_round_pool_after':(last.get('after') or {}).get('percent'),
+                   'held_files':len(state.get('held_files',{}))}
+
+
+def register_journal_owner(binding,path,apply):
+    with locked(binding):
+        state=read_claims(binding)
+        digest,view=journal_owner(binding,path)
+        if apply:
+            state['journal_owner']={'path':str(path),'sha256':digest}
+            atomic(ledger(binding),state)
+        return {'status':'REGISTERED' if apply else 'PREVIEW','owner':view,'pool_uuid':binding['pool_uuid']}
+
+
 def status(catalog):
     pools = {}
     for name, node in catalog['nodes'].items():
@@ -272,6 +308,12 @@ def status(catalog):
             try:
                 state = read_claims(binding)
                 view = assess(binding, 0, state)
+                if 'journal_owner' in state:
+                    try:
+                        reg=state['journal_owner']
+                        _,view['secondary_journal_owner']=journal_owner(binding,reg['path'],reg['sha256'])
+                    except (OSError,ValueError,TypeError,KeyError) as error:
+                        view['secondary_journal_owner']={'status':'UNAVAILABLE','reason':str(error)[:200]}
                 if 'recovery' in state:
                     from .pool_recovery import validate_episode
                     validate_episode(state['recovery'])
@@ -330,5 +372,14 @@ def status(catalog):
                 pool['next_action'] = only['capacity_action']
             elif only.get('status') == 'NO_ELIGIBLE_DATA':
                 pool['next_action'] = 'NO_ELIGIBLE_ARCHIVE_DATA_FIND_ADDITIONAL_CAPACITY'
+            if (only.get('capacity_action') or only.get('status')=='NO_ELIGIBLE_DATA') and pool.get('secondary_journal_owner'):
+                mode=pool['secondary_journal_owner']['status']
+                pool['next_action']={
+                    'NO_ARCHIVED_SEGMENTS':'QUALIFY_ANOTHER_STORAGE_TIER_OR_ADD_CAPACITY',
+                    'BACKOFF':'RECHECK_SECONDARY_OWNER_AFTER_BACKOFF','UNAVAILABLE':'INSPECT_SECONDARY_OWNER',
+                    'STALE':'REFRESH_SECONDARY_OWNER_EVIDENCE','NO_NET_DECREASE':'RECHECK_PHYSICAL_EFFECT_AFTER_COOLDOWN',
+                    'INTENT_PENDING':'RECONCILE_SAME_SECONDARY_ARCHIVE_OPERATION',
+                    'WAITING_HOST_HEADROOM':'WAIT_FOR_HOST_IO_OR_MEMORY_HEADROOM'
+                }.get(mode,'CONTINUE_VERIFIED_SECONDARY_RECLAIM')
     return {'pools':pools, 'status':('UNREGISTERED' if not pools else
             'DEGRADED' if any(p['status'] != 'OBSERVED' for p in pools.values()) else 'OBSERVED')}
