@@ -188,6 +188,42 @@ def assess(model, name=None, *, probe=False, reader=read_probe, root=plan.ROOT):
     return result
 
 
+def bhgman_work(report):
+    """Keep each acceptance criterion with its dependent work and the owner's next decision."""
+    work = [{key: item[key] for key in (
+        "id", "label", "owner", "ownerRepository", "dependsOn", "requiresOutput", "delegatesTo", "inputContract", "targetPaths",
+        "requiredOutput", "acceptance", "negativeCases", "budget", "onFailure", "stopWhen",
+    )} for item in report["workItems"]]
+    steps = {step["id"]: step for step in report["steps"]}
+    frontier = []
+    for uid in report["frontier"]:
+        step = steps[uid]
+        next_action = {
+            "READY": "OWNER_WORK", "WAITING_USER": "USER_DECISION",
+            "WAITING_OWNER": "OWNER_EVIDENCE", "WAITING_RESOURCE": "RESOURCE_EVIDENCE",
+        }[step["readiness"]]
+        if uid in report["reviewSteps"]:
+            next_action = "REVIEW_OBSERVATION"
+        frontier.append({
+            **{key: step[key] for key in (
+                "id", "label", "workItems", "owner", "readiness", "requires", "passCondition", "evidence",
+            )},
+            "nextAction": next_action, "resumeProbe": step.get("resumeProbe"),
+            "observation": report["observations"].get(uid),
+        })
+    return {
+        "schema": "omc-bhgman-work/1", "scope": report["scope"], "graphDigest": report["graphDigest"],
+        "stateFingerprint": report["stateFingerprint"],
+        "observedAt": report.get("observedAt"), "probesEnabled": report["probesEnabled"], "state": report["state"],
+        "workItems": work, "frontier": frontier, "reviewOutputs": report["reviewOutputs"],
+        "deferred": [{key: step[key] for key in ("id", "label", "workItems", "owner", "unmet", "passCondition", "evidence")}
+                     for step in report["steps"] if step["unmet"]],
+        "verifiedPrerequisites": report["verifiedPrerequisites"],
+        "repositoryHandoffs": report["repositoryHandoffs"], "sources": report["sources"],
+        "workloadsSubmitted": report["workloadsSubmitted"],
+    }
+
+
 def previous_cursor(path):
     if path is None:
         return None

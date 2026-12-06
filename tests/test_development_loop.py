@@ -32,6 +32,42 @@ class DevelopmentLoopTests(unittest.TestCase):
         self.assertEqual(len(capacity["pathIds"]), 2)
         self.assertEqual(len(result["repositoryHandoffs"]), 1)
 
+    def test_bhgman_preserves_each_owner_contract_and_shared_frontier(self):
+        original = loop.assess(self.model)
+        report = loop.bhgman_work(original)
+        self.assertEqual([item["id"] for item in report["workItems"]], original["scope"])
+        self.assertEqual(len(report["workItems"]), 8)
+        self.assertEqual([item["id"] for item in report["frontier"]], original["frontier"])
+        self.assertEqual(len(set(original["frontier"])), len(report["frontier"]))
+        self.assertTrue(any(len(row["workItems"]) > 1 for row in report["frontier"]))
+        steps = {row["id"]: row for row in original["steps"]}
+        self.assertEqual({row["id"] for row in report["deferred"]},
+                         {uid for uid, row in steps.items() if row["unmet"]})
+        for item, source in zip(report["workItems"], original["workItems"]):
+            for field in ("owner", "inputContract", "requiredOutput", "budget", "stopWhen",
+                          "onFailure", "acceptance", "negativeCases"):
+                self.assertEqual(item[field], source[field])
+        self.assertEqual(report["workloadsSubmitted"], 0)
+
+    def test_bhgman_keeps_scoped_proof_and_probe_match_short_of_acceptance(self):
+        d04 = loop.bhgman_work(loop.assess(self.model, "d04"))
+        self.assertEqual([w["id"] for w in d04["workItems"]], [plan.NS + "d04"])
+        self.assertEqual(d04["workItems"][0]["acceptance"]["state"], "NOT_EVALUATED")
+        decisions = {row["id"]: row["nextAction"] for row in d04["frontier"]}
+        self.assertEqual(decisions[self.step + "d04-user-budget"], "USER_DECISION")
+        readback = next(row for row in d04["deferred"] if row["id"] == self.step + "d04-settlement-readback")
+        self.assertIn(self.step + "d04-admission", readback["unmet"])
+        source = plan.NS + "source:signed-corpus-settlement-20261206"
+        self.assertIn(source, readback["evidence"])
+        self.assertEqual(d04["sources"][source]["sourceStatus"], "PINNED_BYTES")
+
+        match = Mock(return_value={"status": "MATCH", "reason": "FITS", "evidence": {}})
+        d02 = loop.bhgman_work(loop.assess(self.model, "d02", probe=True, reader=match))
+        capacity = next(row for row in d02["frontier"] if row["resumeProbe"] == "wsl-retained-2g")
+        self.assertEqual((capacity["readiness"], capacity["nextAction"], capacity["observation"]["reason"]),
+                         ("WAITING_RESOURCE", "REVIEW_OBSERVATION", "FITS"))
+        self.assertEqual(d02["workloadsSubmitted"], 0)
+
     def test_match_is_only_a_review_and_checks_stay_in_scope(self):
         read = Mock(return_value={"status": "MATCH", "reason": "MEASURED"})
         one = loop.assess(self.model, "d01", probe=True, reader=read)

@@ -896,17 +896,20 @@ def development(model):
 
 def main():
  parser=argparse.ArgumentParser(description=__doc__)
- parser.add_argument("command",choices=["check","query","show","status","development","diagnose","resolve","remaining","loop","acceptance","export"])
+ parser.add_argument("command",choices=["check","query","show","status","development","diagnose","resolve","remaining","loop","bhgman","acceptance","export"])
  parser.add_argument("name",nargs="?")
  parser.add_argument("--graph",type=Path,default=ROOT/GRAPH)
  parser.add_argument("--probe",action="store_true",help="Read registered owner evidence for the loop frontier")
  parser.add_argument("--wait-seconds",type=int,default=0,help="Watch the development loop for a bounded interval")
  parser.add_argument("--after",type=Path,help="Compare with a prior loop JSON report of the same scope")
  args=parser.parse_args()
- if args.command=="loop":
+ if args.command in ("loop","bhgman"):
+  if args.command=="bhgman":
+   require(not (args.wait_seconds or args.after),"Use development loop to watch or resume a cursor")
   if not __package__:sys.path.insert(0,str(ROOT))
   from scripts import development_loop
   value=development_loop.run(args.graph,args.name,probe=args.probe,wait_seconds=args.wait_seconds,after=args.after)
+  if args.command=="bhgman":value=development_loop.bhgman_work(value)
   print(json.dumps(value,ensure_ascii=False,indent=2));return 0
  require(not (args.probe or args.wait_seconds or args.after),"Loop options require development loop")
  model=load(args.graph)

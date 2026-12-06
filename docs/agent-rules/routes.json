@@ -10,6 +10,13 @@
       "content_role": "owner-instruction"
     },
     {
+      "id": "owner:bhgman-development",
+      "type": "Source",
+      "path": "docs/agent-rules/OWNER.md",
+      "section": "비행기맨-개발/@intro",
+      "content_role": "owner-instruction"
+    },
+    {
       "id": "owner:graph-verification",
       "type": "Source",
       "path": "docs/agent-rules/OWNER.md",
@@ -22,6 +29,11 @@
       "from": "task:base",
       "type": "REQUIRES",
       "to": "owner:constitution"
+    },
+    {
+      "from": "task:code",
+      "type": "REQUIRES",
+      "to": "owner:bhgman-development"
     },
     {
       "from": "task:graph",
