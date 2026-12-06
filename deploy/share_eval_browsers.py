@@ -106,7 +106,7 @@ def share(caches, store, name, account, apply, headroom):
     check(version.resolve()==version and version.stat().st_uid==0 and not version.stat().st_mode&0o022,
           'Canonical parent binding differs')
     if not target.exists():
-        check(size<=headroom, 'Insufficient native retained budget for canonical copy')
+        if size>headroom:return {'name':name,'status':'INSUFFICIENT_TRANSITION_HEADROOM','bytes':size}
         check(shutil.disk_usage(store).free>=size+20*1024**3,'Insufficient workspace reserve')
         tmp=Path(tempfile.mkdtemp(dir=version))
         try:
@@ -215,9 +215,14 @@ def owner(request):
             store.chmod(0o750)
         names={f.name for f in caches[0].iterdir()} & {f.name for f in caches[1].iterdir()}
         import runpy
-        headroom=p['max_retained_bytes']-runpy.run_path(p['runner'])['retained_bytes'](p)
-        out=[share(caches,store,n,account,request['apply'],headroom) for n in sorted(names) if NAMES.fullmatch(n)]
-        if request['apply'] and out:(root/'storage-accounting.json').unlink(missing_ok=True)
+        native=runpy.run_path(p['runner'])
+        out=[]
+        for name in sorted(names,key=lambda n: (not n.startswith('ffmpeg-'),'headless_shell' not in n,n)):
+            if not NAMES.fullmatch(name):continue
+            headroom=p['max_retained_bytes']-native['retained_bytes'](p)
+            out.append(share(caches,store,name,account,request['apply'],headroom))
+        if request['apply'] and any(item['status']=='SHARED' for item in out):
+            (root/'storage-accounting.json').unlink(missing_ok=True)
         return out
 
 
