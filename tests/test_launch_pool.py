@@ -17,6 +17,27 @@ def plan(c, name='hash', memory=None, on=None, prefer='auto'):
 
 
 class PoolAdmissionTests(unittest.TestCase):
+    def test_background_burst_is_charged_once_under_the_shared_reservation_lock(self):
+        self.sample(data_percent=75)
+        before = launch_pool.preview(self.binding, 0)
+        policy={'unmanaged_bytes':2*launch.GIB,'window_seconds':60,'response_seconds':90,'source':'fixture-unmanaged-writer'}
+        launch_pool.set_background(self.binding,policy,False)
+        self.assertEqual(launch_pool.preview(self.binding,0),before)
+        launch_pool.set_background(self.binding,policy,True)
+        left=before['available_growth_bytes']-3*launch.GIB
+        self.assertGreater(left,0)
+        calls=[]
+        self.assertIsNone(launch_pool.admit(self.binding,left,calls.append)['reason'])
+        self.assertEqual(launch_pool.admit(self.binding,1,calls.append)['reason'],'POOL_DISK_HEADROOM')
+        state=launch_pool.preview(self.binding,0)
+        self.assertEqual((state['committed_bytes'],state['background_reserve_bytes'],state['reclaim_to_ceiling_bytes']),
+                         (left,3*launch.GIB,0))
+        with self.assertRaises(ValueError):
+            launch_pool.set_background(self.binding,{**policy,'response_seconds':30},True)
+        self.at+=0.1
+        self.sample(data_percent=95,metadata_percent=95)
+        self.assertEqual(launch_pool.status(self.catalog)['pools']['fixture-pool']['next_action'],'INSPECT_POOL_METADATA')
+
     def test_archive_snapshot_gap_never_becomes_free_space(self):
         now=time.time()
         self.sample(data_percent=90)

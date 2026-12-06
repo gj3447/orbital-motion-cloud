@@ -218,7 +218,7 @@ def admission_diagnostic(admission, *, label, ram_bytes, storage_profile):
 
 
 def validate(c):
-    require(c.get('schema') == 'omc-program-catalog/1', 'Catalog schema')
+    require(c.get('schema') in ('omc-program-catalog/1','omc-program-catalog/2'), 'Catalog schema')
     require(c.get('authority') == 'OWNER_LOCAL_CONFIGURATION', 'Catalog authority')
     require(set(c) == {'schema', 'authority', 'nodes', 'programs', 'source_refs'}, 'Catalog fields')
     require(c['source_refs'] and all(isinstance(x, str) and x for x in c['source_refs']), 'Source references required')
@@ -495,6 +495,8 @@ def prepare_invocation(c, argv, cwd, *, memory=GIB, timeout=120, disk=64*1024**2
                 'Remote replicas must execute installed programs; inline source is not transferred')
         program['profiles'][node] = {'argv': argv, 'cwd': remote_cwd, 'require_write_budget':True,
                                     'executable_sha256': pinner(c['nodes'][node], argv, remote_cwd)}
+    if program.get('write_policy') or any(prof.get('require_write_budget') for prof in program['profiles'].values()):
+        derived['schema']='omc-program-catalog/2'
     validate(derived)
     return derived, name
 
@@ -833,7 +835,7 @@ def plan(c, name, memory=None, on=None, prefer='auto', probe=observation, pinner
                 from . import bounded_tmp
                 if n['adapter'] == 'scratch':
                     budget = bounded_tmp.limits(p['max_disk_bytes'], memory, p.get('max_write_inodes'))
-                    bounded_tmp.probe(budget)
+                    bounded_tmp.probe()
                     o['payload_write_limit'] = {'method':'PRIVATE_TMPFS', **budget}
                 elif (n['adapter'] == 'cluster-job' and n.get('disk_request_version') == 1
                       and o.get('bounded_tmp_sha256') == bounded_tmp.fingerprint() and profile['argv'][-1] != 'feedback-browser'):
@@ -1964,6 +1966,13 @@ def main(argv=None):
     bound.add_argument('name', nargs='+', help='Existing batch program')
     bound.add_argument('--max-write-inodes', type=int)
     bound.add_argument('--apply', action='store_true')
+    margin = sub.add_parser('pool-margin',help='Reserve unaccounted writer growth during the recovery response interval')
+    margin.add_argument('--pool-uuid', required=True)
+    margin.add_argument('--unmanaged-bytes', required=True, type=int)
+    margin.add_argument('--window-seconds', required=True, type=int)
+    margin.add_argument('--response-seconds', required=True, type=int)
+    margin.add_argument('--source', required=True)
+    margin.add_argument('--apply', action='store_true')
     register_pool = sub.add_parser('pool-register', aliases=['pool-observe'], help='Bind installed writers on one physical pool to the same capacity ledger')
     register_pool.add_argument('--node', action='append', required=True)
     register_pool.add_argument('--pool-uuid', required=True)
@@ -2103,6 +2112,7 @@ def main(argv=None):
                             'Scratch tmpfs must be positive and at most 64 MiB')
                     require(a.disk > a.scratch_tmpfs_bytes, 'Scratch tmpfs leaves no native disk budget')
                     require(a.scratch_tmpfs_bytes <= a.memory, 'Scratch tmpfs exceeds registered workload RAM')
+                c['schema']='omc-program-catalog/2'
                 p['profiles'][a.node] = {'argv': argv, 'cwd': a.cwd, 'executable_sha256': executable,
                                           'require_write_budget': True,
                                           **({'storage_profile': a.storage_profile} if a.storage_profile else {}),
@@ -2136,10 +2146,17 @@ def main(argv=None):
                 launch_pool.preview(pool, 1)  # Accept a full pool, never a stale or foreign sample.
                 atomic(a.catalog, updated)
             value = {'status':'REGISTERED','pool_uuid':pool['pool_uuid'],'nodes':a.node}
+        elif a.action == 'pool-margin':
+            pools=[n.get('physical_pool') or n.get('observed_pool') for n in c['nodes'].values()]
+            pool=next((p for p in pools if p and p['pool_uuid']==a.pool_uuid),None)
+            require(pool is not None,'Unregistered physical pool')
+            value=launch_pool.set_background(pool,{'unmanaged_bytes':a.unmanaged_bytes,'window_seconds':a.window_seconds,
+                                                   'response_seconds':a.response_seconds,'source':a.source},a.apply)
         elif a.action == 'bound-writes':
             with a.catalog.with_suffix('.lock').open('a') as lock:
                 fcntl.flock(lock, fcntl.LOCK_EX)
                 c = validate(load(a.catalog))
+                c['schema']='omc-program-catalog/2'
                 for name in a.name:
                     require(name in c['programs'] and c['programs'][name]['kind'] == 'batch', 'Expected a registered batch program')
                     program = c['programs'][name]

@@ -916,6 +916,8 @@ def check_mounts_below(target):
 
 def retire_verified_workspace(p, file, row, work_root, before_retire=None, deadline=None):
     """Return retired logical bytes only after verifying the retained source and CI result."""
+    if 'write_budget' in row and before_retire is not None:
+        return None  # This run never owned a durable workspace at work_root/key.
     name = row['key']
     result_file=file.parent/'task-result.json'
     if before_retire is not None and result_file.is_file():
@@ -935,6 +937,10 @@ def retire_verified_workspace(p, file, row, work_root, before_retire=None, deadl
     archive=archive_path(p,row['archive_sha256'])
     require(archive.is_file() and not archive.is_symlink() and archive_identity(archive)[0]==row['archive_sha256'],
             'Verified source archive required before scratch retirement')
+    if 'write_budget' in row:
+        row.update(workspace_retired_at=time.time(), workspace_logical_bytes=0, retired_as='PRIVATE_TMPFS_RELEASED')
+        save(file,row)
+        return 0
     if custom:
         request,_ = read_accounting_record(file.parent/'request.json',MIB)
         require(all(request.get(k)==row[k] for k in ('key','task','revision','archive_sha256')),
@@ -1065,7 +1071,7 @@ def recovery_generation(records):
     # independently verified again before any bytes can be retired.
     return digest([(r['key'],r['revision'],r['archive_sha256']) for _,r in records
                    if r['status']=='SUCCEEDED' and r['task'] in REGENERABLE_TASKS
-                   and not r.get('workspace_retired_at')])
+                   and 'write_budget' not in r and not r.get('workspace_retired_at')])
 
 
 def storage_recovery(p, operation, guard=None):
@@ -1153,7 +1159,7 @@ def retire_superseded_failures(p, rows, work_root, answer):
     answer['superseded']=[]
     for file,row in rows:
         name=row['key']
-        if row['status'] not in ('FAILED','CANCELLED') or row['task'] not in REGENERABLE_TASKS or row.get('workspace_retired_at'):
+        if 'write_budget' in row or row['status'] not in ('FAILED','CANCELLED') or row['task'] not in REGENERABLE_TASKS or row.get('workspace_retired_at'):
             continue
         result_file=file.parent/'task-result.json'
         task=json.loads(result_file.read_text()) if result_file.is_file() else {}
@@ -1220,6 +1226,7 @@ def worker(p, directory, *, isolated=False):
         if not isolated:
             import runpy
             module = runpy.run_path(str(budget_helper(p)))
+            module['probe']()
             target = [p['python'],'-ISB',str(Path(__file__).resolve()),'--config',p['_path'],
                       'isolated-worker','--key',request['key']]
             args = module['command'](target,budget,result_file=directory/'task-result.json')
@@ -1518,7 +1525,7 @@ def run(p, request):
                 else:
                     measured=kernel_memory_peak(unit)
                     if measured is not None:peak=max(peak or 0,measured)
-                if int(time.monotonic()-started)%15==0:
+                if 'write_budget' not in request and int(time.monotonic()-started)%15==0:
                     work=work_root/request['key']
                     used=tree_bytes(directory)+(tree_bytes(work) if work!=directory else 0)
                     if p.get('tmp_root'):used+=tree_bytes(temporary_directory(p,request['key']))
@@ -1560,7 +1567,7 @@ def run(p, request):
     save(record,value)
     # An unconfirmed termination may still hold files open; keep its temporary tree.
     if value['status']=='UNKNOWN':return result(p,value,directory)
-    if p.get('tmp_root'):shutil.rmtree(temporary_directory(p,request['key']),ignore_errors=True)
+    if p.get('tmp_root') and 'write_budget' not in request:shutil.rmtree(temporary_directory(p,request['key']),ignore_errors=True)
     cleanup=maybe_maintain(p)
     value=json.loads(record.read_text())
     value['maintenance_after_run']=cleanup;save(record,value)

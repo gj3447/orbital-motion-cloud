@@ -29,7 +29,7 @@ def require(ok,message):
 
 
 def validate_record(state):
-    require(isinstance(state, dict) and state.get('schema') == 'omc-memory-feedback/1',
+    require(isinstance(state, dict) and state.get('schema') in ('omc-memory-feedback/1','omc-memory-feedback/2'),
             'Unknown memory feedback state')
     status = state.get('status')
     require(isinstance(status, str) and status in TERMINAL | {'READY', 'OBSERVED', 'APPLYING'},
@@ -273,7 +273,7 @@ def review_completed_target(config,state_path,expected_sha256,*,apply=False,
         require(ops.hashlib.sha256(raw).hexdigest()==expected_sha256,'Feedback state changed before review')
         state=json.loads(raw)
         require(state == memory_checkpoint.read(config, path), "Reviewed memory state differs from its committed checkpoint")
-        require(state.get('schema')=='omc-memory-feedback/1' and state.get('status')=='STOPPED_GUARD' and
+        require(state.get('schema') in ('omc-memory-feedback/1','omc-memory-feedback/2') and state.get('status')=='STOPPED_GUARD' and
                 state.get('decision',{}).get('reason')=='Post-reclaim pressure/refault/OOM guard' and
                 not state.get('intent') and state.get('no_progress')==0,'Only acknowledged delayed pressure stops can be reviewed')
         require(state.get('config_digest')==ops.digest({'policy':policy,'targets':config.get('memory_targets',{})}),
@@ -431,6 +431,7 @@ def _step(config,state_path,*,apply,guard_reader,observer,actuator,at,deadline):
                     state.update(status='APPLYING',intent={'operation_id':operation,'workload':name,'target':target,'bytes':plan['bytes'],'observed_at_epoch':at},
                                  actions=state['actions']+1,requested_bytes=state['requested_bytes']+plan['bytes'])
                     memory_checkpoint.write(config,path,state) # Charge intent before the non-idempotent kernel write.
+                    memory_checkpoint.claim_effect(config,path,state)
                     result=(actuator or ops.reclaim)({**config,'memory_targets':{name:target}},name,plan['bytes'])
                     require(result.get('schema')=='omc-memory-reclaim/1' and result.get('status') in ('REQUESTED','PARTIAL_EAGAIN'),'Unknown native reclaim result')
                     after=observer(target);decrease=max(0,before['file_bytes']-after['file_bytes'])

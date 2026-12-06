@@ -146,6 +146,16 @@ class MemoryFeedbackTests(unittest.TestCase):
         self.assertEqual(self.run_step()['actions'],1)
         self.assertEqual(len(self.calls),1)
 
+    def test_valid_old_cursor_and_primary_cannot_repeat_a_submitted_effect(self):
+        self.run_step(apply=False)
+        anchor,mirror=m.memory_checkpoint.paths(self.cfg,self.state)
+        before={p:p.read_bytes() for p in (self.state,anchor,mirror)}
+        self.run_step()
+        for path,raw in before.items():
+            path.write_bytes(raw)
+        self.assertEqual(self.run_step(at=1100)['status'],'STOPPED_UNCERTAIN')
+        self.assertEqual(len(self.calls),1)
+
     def test_replica_recovery_requires_a_matching_digest_and_registered_filesystem(self):
         replica=self.root/'replica'; replica.mkdir(mode=0o700)
         self.policy['state_path']=str(self.state)

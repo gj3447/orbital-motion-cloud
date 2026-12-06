@@ -15,7 +15,9 @@ omc launch pool-status
 
 `pool-status`에서 한 회차가 끝나고 그 이후의 물리 표본이 들어오면 `remaining_snapshot_allocated_bytes`와 `gap_if_snapshot_fully_reclaimed_bytes`로 이번 후보 집합이 얼마나 부족한지 확인한다. 원본 할당이 모두 같은 양의 물리 순회수로 이어진다는 가정의 숫자다. 실제 입장 가능량은 호스트 표본과 원래 예약 원장에서만 계산한다.
 
-메모리 회수는 의도·누계와 결과를 두 슬롯에 번갈아 저장하고, 마지막에 원자적으로 바꾼 커서가 가리키는 해시를 확인한다. 커널 요청은 커서까지 동기 저장한 뒤에만 실행한다. 커서가 마지막으로 확정한 상태가 `APPLYING`이면 재시작 시 `STOPPED_UNCERTAIN`으로 처리한다. 기본 슬롯은 같은 디렉터리에 있다. 별도 보관 장소를 사용할 때는 최초 체크포인트 작성 전에 운영 설정의 `memory_feedback_replica`에 소유자 전용 디렉터리의 절대 `directory`와 실제 파일시스템 `fsid`를 지정한다. 기본 위치에서 원본 경로가 사라지거나, 원장과 증거가 함께 훼손되거나, 기존 손상에 대해 검증할 체크포인트가 없으면 자동 회수는 보류된다. 상주 작업의 과거 예산은 유지한다. [근거와 중단 실험](https://github.com/gj3447/the-great-flow/blob/beb674d2ce97bb30dad1550331b04bdb47c75a52/data/research-organization/omc-pressure-recurrence-evidence-20261206/HOW_TO.md)
+`omc launch pool-margin`은 해당 풀의 관리 밖 쓰기가 회수·재측정 동안 소비할 여유를 설정한다. `--unmanaged-bytes`와 `--window-seconds`에 같은 급증 구간의 바이트와 초를, `--response-seconds`에 해당 소유자의 대응 시간을 넣고 `--source`로 근거를 남긴다. 미리보기 후 `--apply`하면 신규 예약과 같은 원장 잠금 안에서 다시 확인한다. 확보할 공간은 올림한 ‘바이트 × 대응 시간 / 관측 시간’이다. 이미 예약한 작업의 쓰기를 이 입력에 다시 넣지 않는다. 영수증 합계와 80% 목표 부족분은 별도 값으로 유지한다. 새 노드의 Linux 실행 시험은 두 페이지와 inode 여덟 개짜리 볼륨에서 삭제 후 열린 파일과 빈 파일의 실제 한도 거부를 확인한다.
+
+메모리 회수는 의도·누계와 결과를 두 슬롯에 번갈아 저장하고, 마지막에 원자적으로 바꾼 커서가 가리키는 해시를 확인한다. 커널 요청은 커서까지 동기 저장하고 같은 요청 ID의 영속 표식을 처음 확보한 뒤에만 실행한다. 표식이 있으면 과거의 유효한 커서가 복원돼도 재요청을 보류한다. 커서가 마지막으로 확정한 상태가 `APPLYING`이면 재시작 시 `STOPPED_UNCERTAIN`으로 처리한다. 기본 슬롯은 같은 디렉터리에 있다. 별도 보관 장소를 사용할 때는 최초 체크포인트 작성 전에 운영 설정의 `memory_feedback_replica`에 소유자 전용 디렉터리의 절대 `directory`와 실제 파일시스템 `fsid`를 지정한다. 기본 위치에서 원본 경로가 사라지거나, 원장과 증거가 함께 훼손되거나, 기존 손상에 대해 검증할 체크포인트가 없으면 자동 회수는 보류된다. 상주 작업의 과거 예산은 유지한다. [근거와 중단 실험](https://github.com/gj3447/the-great-flow/blob/beb674d2ce97bb30dad1550331b04bdb47c75a52/data/research-organization/omc-pressure-recurrence-evidence-20261206/HOW_TO.md)
 
 ## 로컬 scratch 프로필의 임시 저장 공간
 

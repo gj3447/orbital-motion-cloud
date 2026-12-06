@@ -64,7 +64,7 @@ def verdict(domain, facts):
     return tables[domain][tuple(facts[name] for name in INPUTS[domain])]
 
 
-def pool_headroom(binding, sample, requested, reserved, claim_count, claim_limit):
+def pool_headroom(binding, sample, requested, reserved, claim_count, claim_limit, background=0):
     size = sample['size_bytes']
     def bytes_at(percent):
         return Decimal(size) * Decimal(str(percent)) / 100
@@ -72,9 +72,9 @@ def pool_headroom(binding, sample, requested, reserved, claim_count, claim_limit
     used = int((bytes_at(sample['data_percent']) + bytes_at('0.01')).to_integral_value(rounding=ROUND_CEILING))
     ceiling = int(bytes_at(binding['data_ceiling_percent']))
     facts = {'metadata_room': Decimal(str(sample['metadata_percent'])) + Decimal('0.01') < Decimal(str(binding['metadata_ceiling_percent'])),
-             'growth_room': used + reserved + requested <= ceiling, 'claim_slot': claim_count < claim_limit}
+             'growth_room': used + reserved + background + requested <= ceiling, 'claim_slot': claim_count < claim_limit}
     outcome = verdict('disk', facts)
-    return {'used_bytes_estimate':used, 'available_growth_bytes':max(0, ceiling-used-reserved),
+    return {'used_bytes_estimate':used, 'available_growth_bytes':max(0, ceiling-used-reserved-background),
             'reclaim_to_ceiling_bytes':max(0, used-ceiling), 'reason':None if outcome == 'READY' else outcome}, facts
 
 

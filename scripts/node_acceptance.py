@@ -25,6 +25,7 @@ def proposed_catalog(active, candidate, name, program, authority):
     enrolled['nodes'][name] = node
     profile = candidate['programs'][program]['profiles'][name]
     if node['adapter'] == 'cluster-job':
+        enrolled['schema']='omc-program-catalog/2'
         require(node.get('physical_pool') and profile.get('require_writer_mount') is True
                 and profile.get('require_write_budget') is True,
                 'POSIX enrollment needs a physical pool, verified writer mount and enforced temporary budget')
@@ -47,6 +48,7 @@ def stage(catalog_path, candidate_path, name, program, authority, node_file, pro
     node = json.loads(read_regular(node_file, 65536))
     profile = json.loads(read_regular(profile_file, 65536))
     if node['adapter'] == 'cluster-job':
+        candidate['schema']='omc-program-catalog/2'
         profile['require_writer_mount'] = True
         profile['require_write_budget'] = True
     candidate['nodes'][name] = node

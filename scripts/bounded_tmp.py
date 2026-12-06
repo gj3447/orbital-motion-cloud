@@ -4,12 +4,14 @@ The native scheduler still owns memory, runtime, stdout and artifact receipts.
 This namespace is for ordinary local file writes by trusted job processes.
 """
 import os
+import errno
 import json
 import hashlib
 from pathlib import Path
 import subprocess
 import stat
 import sys
+import tempfile
 
 
 def fingerprint():
@@ -35,8 +37,38 @@ def command(target, budget, *, result_file=None):
             str(os.getuid()), str(os.getgid()), str(budget["bytes"]), str(budget["inodes"]), *output, "--", *target]
 
 
-def probe(budget):
-    result = subprocess.run(command(["/usr/bin/true"], budget), stdout=subprocess.DEVNULL,
+def verify_kernel_limits():
+    root = Path("/tmp")
+    fs = os.statvfs(root)
+    if (not os.statvfs("/").f_flag & os.ST_RDONLY or fs.f_files != 8
+            or fs.f_blocks * fs.f_frsize != 2 * os.sysconf("SC_PAGE_SIZE") or any(root.iterdir())):
+        raise ValueError("Unexpected root access or inode limit")
+    with (root / "held").open("wb") as held, (root / "second").open("wb") as second:
+        os.posix_fallocate(held.fileno(), 0, fs.f_blocks * fs.f_frsize)
+        (root / "held").unlink()
+        try:
+            os.write(second.fileno(), b"x")
+        except OSError as error:
+            if error.errno != errno.ENOSPC:
+                raise
+        else:
+            raise ValueError("Open-unlinked bytes escaped the filesystem limit")
+    try:
+        for i in range(8):
+            (root / str(i)).touch(exist_ok=False)
+    except OSError as error:
+        if error.errno != errno.ENOSPC:
+            raise
+    else:
+        raise ValueError("Empty files escaped the inode limit")
+
+
+def probe():
+    # Mount and exhaust only two pages. Each real run reads back its requested
+    # limits before the payload starts, even when the owner's capacity changes.
+    small = {"bytes": 2 * os.sysconf("SC_PAGE_SIZE"), "inodes": 8}
+    target = [sys.executable, "-ISB", str(Path(__file__).resolve()), "--verify-kernel"]
+    result = subprocess.run(command(target, small), stdout=subprocess.DEVNULL,
                             stderr=subprocess.PIPE, timeout=5)
     if result.returncode:
         raise ValueError("Kernel write limit unavailable: " + result.stderr.decode(errors="replace")[-240:])
@@ -83,15 +115,28 @@ def main(argv):
         if len(raw) > 1024**2:
             raise ValueError("Task result exceeds 1 MiB")
         json.loads(raw)
-        with output.open("xb") as dest:
-            dest.write(raw)
-            dest.flush()
-            os.fsync(dest.fileno())
+        fd, pending = tempfile.mkstemp(dir=output.parent)
+        try:
+            with os.fdopen(fd,"wb") as dest:
+                dest.write(raw)
+                dest.flush()
+                os.fsync(dest.fileno())
+            os.link(pending,output)
+            directory=os.open(output.parent, os.O_RDONLY | os.O_DIRECTORY)
+            try:
+                os.fsync(directory)
+            finally:
+                os.close(directory)
+        finally:
+            os.unlink(pending)
     return finished.returncode if finished.returncode >= 0 else 128 - finished.returncode
 
 
 if __name__ == "__main__":
     try:
-        sys.exit(main(sys.argv[1:]))
+        if sys.argv[1:] == ["--verify-kernel"]:
+            verify_kernel_limits()
+        else:
+            sys.exit(main(sys.argv[1:]))
     except (OSError, ValueError, subprocess.SubprocessError) as error:
         sys.exit("OMC kernel write limit unavailable: " + str(error))
