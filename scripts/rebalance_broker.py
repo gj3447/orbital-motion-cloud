@@ -131,6 +131,9 @@ def prepare(registry, state, observations, service_uid, gpu_uuid, history=None, 
         candidates[uid] = assignment
         metrics[uid] = {'objective_ms': round(value['objective_ms'], 3), 'moves': len(value['moves']),
                         'transfer_bytes': value['transfer_bytes']}
+        if 'disk' in value:
+            metrics[uid]['tightest_disk_remaining_bytes'] = min(
+                pool['remaining_bytes'] for pool in value['disk']['pools'].values())
     context = context_digest(registry, state, observations, history, knowledge_context)
     hardware = {'host_count': len(registry['hosts']), 'workload_count': len(registry['workloads']),
                 'unknown_or_rejected_paths': sum(rejected.values()), 'current_decision': current['status'],

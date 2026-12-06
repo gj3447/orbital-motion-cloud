@@ -8,6 +8,70 @@ OMC 안에 별도 실행 프로그램을 둔다. CPU·메모리·GPU·통신을 
 RAM이나 코어가 아니라 작업, 모델, 데이터와 그것들의 실행 할당이다.
 표준 그래프와 HSWM의 의미·원문·판본·역할은 소유 프로그램에 남는다.
 
+## 에이전트에서 실행하기
+
+`omc rebalance catalog`는 배치 계획, 실행, 보관, 메모리 회수, 요청 라우팅의 진입점을 JSON으로 반환한다. 체크아웃에서는 `omc` 대신 `python3 cli.py`를 쓴다.
+
+| 에이전트의 요청 | 명령 | 효과 확인 |
+|---|---|---|
+| 신규 배치 작업을 어디로 보낼까? | `omc launch plan`, `omc launch run` | 등록된 실행기의 가용량과 권한으로 배정하고 작업 ID로 결과를 다시 읽는다. |
+| 실행 중인 작업의 배치를 바꿀까? | `omc rebalance plan`, `omc rebalance execute` | CPU·RAM·GPU·통신·등록 디스크를 함께 검사한다. 실행은 등록된 owner adapter의 단일 이동, 예약, 검증, 커밋 또는 롤백으로 진행된다. |
+| 등록 자료를 다른 디스크로 옮길 수 있나? | `omc rebalance disk status`, `plan`, `context` | 설치된 storage-tier 소유자가 판단한 대상, 압박, 중단 사유, 마지막 회차와 미완료 거래를 읽는다. |
+| 보관 우선순위를 제안하고 실행할까? | `omc rebalance disk submit --proposal FILE`, `omc rebalance disk start` | submit은 소유자가 검토할 순위를 저장한다. start는 기존 사용자 서비스에 실행을 요청한다. 이후 status에서 해당 회차의 완료·회수량과 풀 실측을 확인한다. |
+| 등록 작업의 메모리를 회수할까? | `omc ops memory status`, `omc ops memory feedback-step` | feedback-step은 기본 관측이며 적용에는 `--apply`와 기존 소유 등록이 필요하다. |
+| 서비스의 새 요청을 어느 복제본에 보낼까? | `omc ops route-plan`, `omc ops route-apply`, `omc ops loop` | 동일 서비스·판본의 라이브 신원, 관측 시각과 가중치를 재검사하고 적용한 HAProxy 가중치를 다시 읽는다. |
+
+### 디스크를 포함한 이동 계획
+
+레지스트리의 `disk_pools`는 물리 풀 UID를 관측을 발행하는 호스트 UID에 연결한다. 작업에는 `disk_growth_bytes`, 각 프로필에는 실제 쓰기 대상 `disk_pool_uid`를 등록한다. 증가량은 다음 결정 구간의 추가 쓰기와 대상 스테이징을 덮는 바이트 상한이다. 기존 점유량이나 예상 삭제량을 더해 여유를 늘리지 않는다. `policy.require_disk_growth: true`이면 모든 작업이 증가량을 명시해야 한다. 쓰기가 없는 작업은 0이다. 같은 풀을 보는 게스트·별칭은 같은 UID를 사용한다. 호스트에 `placement_authority`를 지정할 때는 모든 호스트에 지정한다. DW와 METAHUMO는 서로 다른 값으로 등록하면 이동 후보가 경계를 넘을 수 없다. 이전 단일 소유자 레지스트리는 기존 형식도 지원한다.
+
+```json
+{
+  "disk_pools": {"shared-ssd": "host:observer", "bulk": "host:observer"},
+  "policy": {"require_disk_growth": true},
+  "workloads": [{
+    "uid": "work:example", "disk_growth_bytes": 1048576,
+    "profiles": [{"profile_uid": "profile:bulk", "disk_pool_uid": "bulk"}]
+  }]
+}
+```
+
+위 JSON은 기존 레지스트리에 추가할 필드를 보여 준다. 설치된 실행 카탈로그의 `physical_pool` 등록이 있으면 아래 명령이 기존 호스트 관측에 풀 예산을 결합한다. 기존 예약, 운영 예비량과 메타데이터 압박을 반영하며 원래 표본의 시각·TTL을 보존한다. 다른 저장소 소유자도 같은 의미의 `observations[observer].disk_pools[uid]`에 `pool_uid`, `allocation_state: OWNER_SCHEDULABLE`, `available_growth_bytes`, `observed_at_epoch`, `ttl_seconds`를 발행할 수 있다. 파일시스템 여유만 보고 예약 가능한 바이트를 추정하면 안 된다.
+
+```sh
+omc rebalance observe-disks --catalog catalog.json --registry registry.json \
+  --observations hosts.json --out observed.json
+omc rebalance plan --registry registry.json --state state.json \
+  --observations observed.json --out plan.json
+omc rebalance execute --registry registry.json --state state.json --plan plan.json \
+  --observations observed.json --config owner.json --operation move-001
+```
+
+디스크가 필요한 이동에서 소유자는 observe에 `disk_reservation_protocol: 1`을 보고한다. reserve는 대상 물리 풀을 원자적으로 예약하고 원래 writer의 추가 쓰기를 차단한 뒤 `disk_reservation`에 `pool_uid`, `growth_bytes`, `reservation_id`, `source_writes_fenced: true`를 반환한다. verify는 실제 writer가 연 파일을 해당 환경의 마운트와 물리 풀에 대조한 뒤 `disk_write_verification`에 같은 풀·예약 ID와 `verified: true`를 반환한다. SQLite 작업이면 DB와 WAL 등 그 작업이 사용하는 쓰기 경로를 함께 확인한다. 소유자는 rollback에서 원래 상태를 복구해야 한다. 확인이 빠지거나 풀이 다르면 컨트롤러는 commit 전에 중지한다. 이 계약을 지원하는 소유 실행기만 디스크가 포함된 작업 이동을 수락할 수 있다.
+
+### 일반 서비스의 자원 부하에 따른 라우팅
+
+ops 설정의 `routing.mode`를 `resource`로 설정하고 같은 backend의 모든 복제본에 동일한 자원 종류를 등록한다. 아래는 `routing` 값의 예다. 복제본을 추가할 때는 해당 서버의 신원 URL과 시계열 selector를 지정한다.
+
+```json
+{
+  "mode": "resource", "enabled": false, "backend": "render",
+  "socket": "/run/owner/haproxy.sock", "service_uid": "render", "service_revision": "v7",
+  "resources": ["cpu", "ram", "disk"],
+  "servers": [{
+    "id": "worker-a", "identity_url": "http://127.0.0.1:8101/identity",
+    "queue_query": "render_queue{worker=\"a\"}",
+    "pressure_queries": {
+      "cpu": "render_cpu_pressure_ratio{worker=\"a\"}",
+      "ram": "render_ram_pressure_ratio{worker=\"a\"}",
+      "disk": "render_disk_pressure_ratio{worker=\"a\"}"
+    }
+  }]
+}
+```
+
+신원 응답은 등록한 `service_uid`와 `service_revision`을 담는다. 각 자원 지표는 소유자가 정한 한계에 대한 0~1 압박 비율이며 1은 포화다. 큐 길이와 각 시계열의 원본 시각을 확인하고 가장 압박이 큰 자원의 남은 비율로 가중치를 제한한다. 시계열이 없거나 만료되면 가중치 변경을 중지한다. 모든 복제본이 포화면 `HOLD_SATURATED`로 현재 가중치를 유지한다. HAProxy는 기존 1~100 및 회차별 변화 한도를 지키므로 하드 거절과 요청별 자원 예약은 각 서비스 소유자가 집행한다. 모델 큐·KV 캐시를 사용하는 기존 설정은 그대로 읽는다.
+
 ## AI가 알아야 하는 것
 
 하드웨어 목록만 읽어서는 최적화할 수 없다. 같은 GPU라도 모델 정밀도, KV 캐시,

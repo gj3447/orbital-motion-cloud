@@ -97,6 +97,9 @@ def checked(registry, state, observations, now):
     works = unique(registry['workloads'], 'uid', 'workload')
     require(0 < len(hosts) <= 16 and 0 < len(works) <= 8, 'Bounded cluster/workload scope exceeded')
     require(set(state['placements']) == set(works), 'Incomplete current placement')
+    if any('placement_authority' in host for host in hosts.values()):
+        require(all(isinstance(host.get('placement_authority'), str) and host['placement_authority']
+                    for host in hosts.values()), 'Placement authority must cover every host')
     for host_id, host in hosts.items():
         require(host_id in observations, 'Missing host observation ' + host_id)
         obs = observations[host_id]
@@ -111,17 +114,27 @@ def checked(registry, state, observations, now):
             integer(host[key], key)
         require(host['memory_topology'] in ('DISCRETE', 'UMA'), 'Unregistered memory topology')
         unique(host.get('gpus', []), 'uuid', 'registered GPU')
+    disk_pools = registry.get('disk_pools', {})
+    require(isinstance(disk_pools, dict) and len(disk_pools) <= 64 and
+            all(isinstance(uid, str) and uid and isinstance(owner, str) and owner in hosts
+                for uid, owner in disk_pools.items()), 'Invalid disk pool observer registration')
     for uid, work in works.items():
         require(isinstance(work['revision'], str) and bool(work['revision']), 'Workload revision required')
         require(isinstance(work['resource_ids'], list) and bool(work['resource_ids']) and
                 set(work['resource_ids']) <= set(resources), 'Workload lost graph resource identity')
         for key in ('cpu_millicores', 'memory_bytes', 'gpu_memory_bytes', 'transfer_bytes'):
             integer(work[key], key)
+        disk_growth = integer(work.get('disk_growth_bytes', 0), 'disk growth bytes')
+        require(not registry['policy'].get('require_disk_growth') or 'disk_growth_bytes' in work,
+                'Explicit disk growth bound required')
         integer(work['calls_per_window'], 'calls per window', 1, 10**6)
         profiles = unique(work['profiles'], 'profile_uid', 'profile')
         require(0 < len(profiles) <= 8, 'Profile limit')
         for profile in profiles.values():
             require(profile['host_uid'] in hosts, 'Unregistered profile host')
+            if disk_growth or 'disk_pool_uid' in profile:
+                require(isinstance(profile.get('disk_pool_uid'), str) and
+                        profile['disk_pool_uid'] in disk_pools, 'Unregistered profile disk pool')
             require(isinstance(profile.get('gpu_uuid'), (str, type(None))), 'GPU UUID required, not index')
             if profile.get('gpu_uuid'):
                 registered = next((g for g in hosts[profile['host_uid']].get('gpus', []) if g['uuid'] == profile['gpu_uuid']), None)
@@ -133,7 +146,7 @@ def checked(registry, state, observations, now):
             require(isinstance(profile.get('features', []), list), 'Profile features must be a list')
         require(any(slot(p) == state['placements'][uid] for p in profiles.values()), 'Current profile unregistered')
     policy = registry['policy']
-    for key in ('require_memory_learning', 'require_network_contention', 'require_hswm_binding', 'require_canonical_readset'):
+    for key in ('require_memory_learning', 'require_network_contention', 'require_hswm_binding', 'require_canonical_readset', 'require_disk_growth'):
         require(type(policy.get(key, False)) is bool, 'Invalid policy ' + key)
     require(not policy.get('require_hswm_binding') or 'hswm_binding' in registry, 'HSWM owner workspace binding required')
     canonical_keys = {'canonical_readset_registration', 'canonical_readset_binding'}
@@ -261,6 +274,37 @@ def memory_requirement(registry, work, profile):
     return result, estimates
 
 
+def disk_admission(registry, works, profiles, observations, now, baseline):
+    """Charge future writes once per physical pool, including writers staying in place."""
+    demand, requirements = {}, {}
+    for uid, work in works.items():
+        growth = work.get('disk_growth_bytes', 0)
+        if growth:
+            pool = profiles[uid]['disk_pool_uid']
+            requirements[uid] = {'pool_uid': pool, 'growth_bytes': growth}
+            demand[pool] = demand.get(pool, 0) + growth
+    pools, violations, expiries = {}, [], []
+    for pool, growth in demand.items():
+        owner = registry['disk_pools'][pool]
+        samples = observations[owner].get('disk_pools', {})
+        sample = samples.get(pool) if isinstance(samples, dict) else None
+        require(isinstance(sample, dict) and sample.get('pool_uid') == pool and
+                sample.get('allocation_state') == 'OWNER_SCHEDULABLE', 'Owner disk budget unavailable')
+        at = number(sample.get('observed_at_epoch'), 'disk observation time')
+        ttl = number(sample.get('ttl_seconds'), 'disk TTL', 1, 300)
+        require(0 <= now - at < ttl, 'Disk pool observation expired')
+        room = integer(sample.get('available_growth_bytes'), 'available disk growth bytes')
+        expiries.append(at + ttl)
+        pools[pool] = {'requested_bytes': growth, 'available_growth_bytes': room,
+                       'remaining_bytes': room - growth}
+        if growth > room:
+            reason = 'Disk pool growth exceeds owner headroom'
+            require(baseline, reason)
+            violations.append({'reason': reason, 'pool_uid': pool, 'requested_bytes': growth})
+    return {'requirements': requirements, 'pools': pools,
+            'expires_at_epoch': min(expiries, default=None), 'violations': violations}
+
+
 def validate_assignment(registry, state, observations, placements, history=None, now=None, _baseline=False, _checked_inputs=None):
     now = time.time() if now is None else now
     history = learning.empty_history() if history is None else history
@@ -320,6 +364,9 @@ def validate_assignment(registry, state, observations, placements, history=None,
             require(_baseline, 'Memory peak evidence incomplete for ' + uid)
             policy_violations.append({'reason': 'Memory peak evidence incomplete', 'workload_uid': uid})
         if moved:
+            source_host = hosts[state['placements'][uid]['host_uid']]
+            require(source_host.get('placement_authority') == host.get('placement_authority'),
+                    'Placement authority boundary')
             admission = obs.get('admission', {})
             require(admission.get('cpu') == 'OWNER_SCHEDULABLE' and admission.get('memory') == 'OWNER_SCHEDULABLE',
                     'Owner schedulable resource budget unavailable; instantaneous usage is ranking only')
@@ -419,10 +466,13 @@ def validate_assignment(registry, state, observations, placements, history=None,
                              for row in contention['links'] + contention.get('bottleneck_domains', []))
     elif not link_expiries:
         network_admission['status'] = 'NO_NETWORK_DEMAND'
+    disk = disk_admission(registry, works, profiles, observations, now, _baseline)
+    policy_violations.extend(disk['violations'])
     parts = {'compute_and_queue_ms': compute_ms, 'migration_ms': migration_ms,
              'warmup_ms': warmup_ms, 'communication_ms': communication_ms}
     require(all(math.isfinite(v) for v in parts.values()), 'Nonfinite objective')
     return {'objective_ms': sum(parts.values()), 'components': parts, 'moves': moves,
+            **({'disk': disk} if disk['requirements'] else {}),
             'debits': debits, 'transfer_bytes': transfer_bytes, 'predictions': predictions,
             'memory_predictions': memory_predictions, 'memory_estimates': memory_estimates,
             'memory_scope': 'DESTINATION_STAGING_REQUIREMENTS; RESIDENT_ALLOCATIONS_NOT_REESTIMATED',
@@ -595,6 +645,10 @@ def make_plan(registry, state, observations, history=None, proposal=None, now=No
     expires = min(o['observed_at_epoch'] + o['ttl_seconds'] for uid, o in observations.items() if uid in hosts)
     if best['link_expires_at_epoch'] is not None:
         expires = min(expires, best['link_expires_at_epoch'])
+    for metrics in (baseline, best):
+        disk_expiry = metrics.get('disk', {}).get('expires_at_epoch')
+        if disk_expiry is not None:
+            expires = min(expires, disk_expiry)
     result = {'schema': 'omc-rebalance-plan/1', 'status': 'READY' if ready else ('BLOCKED' if baseline_invalid else 'HOLD'),
               'placements': assignment, 'moves': best['moves'], 'metrics': best,
               'baseline_objective_ms': baseline['objective_ms'], 'gain_ms': gain if ready else 0,

@@ -9,7 +9,11 @@ import argparse
 import hashlib
 import json
 import math
+import os
 import re
+import subprocess
+import sys
+import tempfile
 import time
 from pathlib import Path
 
@@ -233,9 +237,64 @@ def advance(path, now=None, broker_run=broker.run, consume=broker.consume,
         raise ValueError("unknown cycle state")
 
 
+def observe_disks(catalog_path, registry_path, observations_path, out):
+    from scripts import launch_pool, program_launch
+    catalog = program_launch.validate(load(catalog_path))
+    pools = {}
+    for node in catalog["nodes"].values():
+        binding = node.get("physical_pool")
+        if binding is not None:
+            launch_pool.check_binding(binding)
+            uid = binding["pool_uuid"]
+            require(pools.setdefault(uid, binding) == binding, "Conflicting physical pool bindings")
+    registry = load(registry_path)
+    observations = load(observations_path)
+    bindings = registry.get("disk_pools")
+    require(isinstance(bindings, dict) and 0 < len(bindings) <= 64, "Disk pool registration required")
+    for uid, owner in bindings.items():
+        require(uid in pools, "No registered physical pool " + uid)
+        binding = pools[uid]
+        view = launch_pool.preview(binding, 0)
+        sample = {"pool_uid": uid, "allocation_state": "OWNER_SCHEDULABLE",
+                  "available_growth_bytes": 0 if view["reason"] else view["available_growth_bytes"],
+                  "observed_at_epoch": view["observed_at"], "ttl_seconds": binding["max_age_seconds"]}
+        require(owner in observations and observations[owner].get("host_uid") == owner,
+                "Disk observer host identity differs")
+        observations[owner].setdefault("disk_pools", {})[uid] = sample
+    out.parent.mkdir(parents=True, exist_ok=True, mode=0o700)
+    with tempfile.TemporaryDirectory(dir=out.parent) as directory:
+        snapshot = Path(directory) / "snapshot"
+        atomic(snapshot, observations)
+        os.link(snapshot, out)  # Publish complete bytes; never replace an input or a live ledger.
+    return {"status": "OBSERVED", "pools": sorted(bindings),
+              "observations_digest": digest(observations), "reservation_created": False}
+
+
 def main(argv=None):
+    argv = list(sys.argv[1:] if argv is None else argv)
+    if argv[:1] == ["plan"]:
+        try:
+            from . import rebalance
+        except ImportError:
+            import rebalance
+        return rebalance.main(argv[1:])
+    if argv[:1] == ["execute"]:
+        return runtime.main(argv[1:])
     parser = argparse.ArgumentParser(description=__doc__)
     sub = parser.add_subparsers(dest="command", required=True)
+    sub.add_parser("catalog", help="List agent operations and their effect boundaries as JSON")
+    sub.add_parser("plan", add_help=False, help="Plan CPU, RAM, GPU, network and shared disk placement")
+    sub.add_parser("execute", add_help=False, help="Recheck the plan and execute through its registered owner")
+    observe = sub.add_parser("observe-disks", help="Join registered physical pool budgets to a host observation snapshot")
+    for field in ("catalog", "registry", "observations", "out"):
+        observe.add_argument("--" + field, type=Path, required=True)
+    disk = sub.add_parser("disk", help="Use the installed storage-tier owner for registered archives")
+    actions = disk.add_subparsers(dest="action", required=True)
+    for action in ("status", "plan", "context"):
+        actions.add_parser(action)
+    submit = actions.add_parser("submit", help="Submit a ranked proposal for native admission")
+    submit.add_argument("--proposal", type=Path, required=True)
+    actions.add_parser("start", help="Request the existing guarded storage-tier service")
     init = sub.add_parser("init")
     for name in ("cycle", "owner", "operation", "runtime-state", "feedback", "registry", "state",
                  "observations", "config", "service-uid", "gpu-uuid"):
@@ -245,7 +304,31 @@ def main(argv=None):
     show = sub.add_parser("show"); show.add_argument("--cycle", required=True)
     args = parser.parse_args(argv)
     try:
-        if args.command == "init":
+        if args.command == "catalog":
+            output = {"schema": "omc-balance-catalog/1", "operations": {
+                "placement": {"observe_disks": "rebalance observe-disks",
+                              "plan": "rebalance plan", "apply": "rebalance execute"},
+                "disk": {"observe": "rebalance disk status", "plan": "rebalance disk plan",
+                         "context": "rebalance disk context", "submit": "rebalance disk submit",
+                         "schedule": "rebalance disk start", "readback": "rebalance disk status"},
+                "memory": {"observe": "ops memory status", "step": "ops memory feedback-step",
+                           "apply": "ops memory feedback-step --apply"},
+                "batch": {"plan": "launch plan", "dispatch": "launch run", "readback": "launch show"},
+                "service": {"plan": "ops route-plan", "apply": "ops route-apply", "controller": "ops loop"}}}
+        elif args.command == "observe-disks":
+            output = observe_disks(args.catalog, args.registry, args.observations, args.out)
+        elif args.command == "disk":
+            if args.action == "start":
+                subprocess.run(["systemctl", "--user", "start", "--no-block", "storage-tier-adaptive.service"],
+                               check=True, timeout=15)
+                output = {"status": "REQUEST_ACCEPTED", "completion_verified": False,
+                          "readback": "rebalance disk status"}
+            else:
+                command = ["storage-tier", "adaptive", args.action]
+                if args.action == "submit":
+                    command.extend(["--proposal", str(args.proposal)])
+                return subprocess.run(command, timeout=60).returncode
+        elif args.command == "init":
             output = init_cycle(args.cycle, owner=args.owner, operation=args.operation,
                 runtime_state=args.runtime_state, feedback=args.feedback, registry=args.registry,
                 state=args.state, observations=args.observations, config=args.config,
@@ -262,4 +345,5 @@ def main(argv=None):
 
 
 if __name__ == "__main__":
+    sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
     raise SystemExit(main())
