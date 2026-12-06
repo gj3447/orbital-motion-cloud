@@ -1,7 +1,6 @@
 """Read the existing LVM autoextend policy and the native restore/latency decision."""
 import hashlib
 import json
-import math
 import os
 from pathlib import Path
 import re
@@ -27,7 +26,7 @@ def capacity(size,percent,target,extent,free,step):
     used=Decimal(size)*min(Decimal(100),Decimal(str(percent))+Decimal('0.01'))/100
     add=max(Decimal(0),used*100/Decimal(str(target))-size)
     round_extents=lambda n:int((n/extent).to_integral_value(rounding=ROUND_CEILING))*extent
-    return {'used_percent':percent,'native_step_bytes':round_extents(Decimal(size)*step/100),
+    return {'used_percent':percent,'configured_percent_step_bytes':round_extents(Decimal(size)*step/100),
             'vg_free_bytes':free,'added_bytes_to_target':round_extents(add),
             'reclaim_bytes_to_target':max(0,int((used-size*Decimal(str(target))/100).to_integral_value(rounding=ROUND_CEILING)))}
 
@@ -39,7 +38,7 @@ def host_view(locator):
          'Trial policy or pool changed')
     def run(*args):return subprocess.check_output(args,text=True,timeout=15).strip()
     lv=next(r for r in json.loads(run('lvs','--reportformat','json','--units','b','--nosuffix','-o',
-            'lv_uuid,lv_size,data_percent,lv_profile,seg_monitor,vg_extent_size,vg_free'))['report'][0]['lv']
+            'vg_name,lv_name,lv_uuid,lv_size,data_percent,lv_profile,seg_monitor,vg_extent_size,vg_free'))['report'][0]['lv']
             if r['lv_uuid']==p['pool_uuid'])
     profile=['--metadataprofile',lv['lv_profile']] if lv['lv_profile'] else []
     policy=run('lvmconfig','--type','full',*profile,'activation/thin_pool_autoextend_threshold','activation/thin_pool_autoextend_percent')
@@ -47,8 +46,22 @@ def host_view(locator):
     start=values['thin_pool_autoextend_threshold']
     observed=capacity(int(lv['lv_size']),float(lv['data_percent']),p['target_percent'],int(lv['vg_extent_size']),int(lv['vg_free']),values['thin_pool_autoextend_percent'])
     observed.update(threshold_percent=start,step_percent=values['thin_pool_autoextend_percent'],monitor=lv['seg_monitor'])
-    observed['status']=('NATIVE_MONITOR_DISABLED' if start>=100 or lv['seg_monitor'].strip()!='monitored' else
-                        'INSUFFICIENT_VG_EXTENTS' if observed['vg_free_bytes']<observed['native_step_bytes'] else 'NATIVE_DATA_EXTENTS_AVAILABLE')
+    observed['status']='NATIVE_MONITOR_DISABLED'
+    if start<100 and lv['seg_monitor'].strip()=='monitored':
+        observed['status']='BELOW_DATA_THRESHOLD'
+        if observed['used_percent']>=start:
+            # LVM can request several increments when the pool already exceeds
+            # its threshold. Only its dry run measures the actual policy request.
+            proc=subprocess.run(['lvextend','--test','--usepolicies',lv['vg_name']+'/'+lv['lv_name']],
+                                env={**os.environ,'LC_ALL':'C'},capture_output=True,text=True,timeout=18)
+            shortage=re.search(r'Insufficient free space: (\d+) extents needed, but only (\d+) available',
+                               proc.stdout+proc.stderr)
+            if proc.returncode and shortage:
+                unit=int(lv['vg_extent_size'])
+                observed.update(status='INSUFFICIENT_VG_EXTENTS',native_required_bytes=int(shortage[1])*unit,
+                                native_available_bytes=int(shortage[2])*unit)
+            else:
+                observed['status']='NATIVE_DRY_RUN_ACCEPTED' if proc.returncode==0 else 'NATIVE_DRY_RUN_UNAVAILABLE'
     path=Path(p['root'])/'qualification.json'
     trial={'source_vm':p['source'],'trial_vm':p['trial'],'target_storage':p['target'],'phase':'AWAITING_NATIVE_EVIDENCE'}
     if path.exists():

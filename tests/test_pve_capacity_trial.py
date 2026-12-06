@@ -7,7 +7,7 @@ from deploy import pool_placement_evidence as evidence
 class RestoreTrialTests(unittest.TestCase):
     def test_native_vg_extents_and_reclaim_gap_use_different_denominators(self):
         view=evidence.capacity(100_000,90,80,100,400,3)
-        self.assertEqual(view['native_step_bytes'],3000)
+        self.assertEqual(view['configured_percent_step_bytes'],3000)
         self.assertEqual(view['vg_free_bytes'],400)
         self.assertEqual(view['reclaim_bytes_to_target'],10010)
         self.assertEqual(view['added_bytes_to_target'],12600)
