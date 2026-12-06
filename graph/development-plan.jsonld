@@ -1687,6 +1687,7 @@
     "urn:omc:development-plan:resolution-step:d01-d05-stage-cap-correction",
     "urn:omc:development-plan:resolution-step:d02-fresh-capacity-readback",
     "urn:omc:development-plan:resolution-step:d02-parallel-closeout",
+    "urn:omc:development-plan:resolution-step:d04-worker-pin",
     "urn:omc:development-plan:resolution-step:d05-eval-ready"
    ]
   },
@@ -3753,9 +3754,11 @@
     "urn:omc:development-plan:source:obs-d04-test-credit-20261126",
     "urn:omc:development-plan:source:route-worker-readback-20261129",
     "urn:omc:development-plan:source:d04-worker-pin-readback-20261129",
-    "urn:omc:development-plan:source:d04-effective-feedback-dispatch-20261129"
+    "urn:omc:development-plan:source:d04-effective-feedback-dispatch-20261129",
+    "urn:omc:development-plan:source:d04-worker-readback-20261206"
    ],
-   "attributedTo": "urn:omc:agent:codex"
+   "attributedTo": "urn:omc:agent:codex",
+   "resumeProbe": "d04-feedback-worker"
   },
   {
    "id": "urn:omc:development-plan:resolution-step:d04-user-budget",
@@ -3765,15 +3768,17 @@
    "assignedTo": "urn:omc:memory-plan:owner:hoh",
    "requiresStep": [],
    "stepKind": "USER_DECISION",
-   "stepState": "WAITING_USER",
+   "stepState": "VERIFIED",
    "completion": "HOH가 WSL의 d04-test-credit-20261126-01 한 회, 최대 1,200초·10 TEST_CREDIT 시험 계약에 대한 사용자 원문을 확인한다.",
    "evidence": [
-    "urn:omc:development-plan:source:request"
+    "urn:omc:development-plan:source:request",
+    "urn:omc:development-plan:source:d04-user-budget-20261206"
    ],
    "attributedTo": "urn:omc:agent:codex",
    "decisionFor": [
     "urn:omc:development-plan:blocker:mhc-uncommitted"
-   ]
+   ],
+   "proof": "urn:omc:development-plan:source:d04-user-budget-20261206"
   },
   {
    "id": "urn:omc:development-plan:resolution-step:d04-settlement-readback",
@@ -4169,7 +4174,6 @@
    "authority": "SECONDARY_AI",
    "sparql": "PREFIX dp: <https://gj3447.github.io/orbital_motion_cloud/development-plan/v1/> SELECT DISTINCT ?id WHERE { ?id a dp:ResolutionStep ; dp:stepKind \"USER_DECISION\" ; dp:stepState \"WAITING_USER\" }",
    "expectedIds": [
-    "urn:omc:development-plan:resolution-step:d04-user-budget",
     "urn:omc:development-plan:resolution-step:d05-root-approval",
     "urn:omc:development-plan:resolution-step:d07-user-scope",
     "urn:omc:development-plan:resolution-step:d08-user-decision",
@@ -5661,6 +5665,30 @@
    "reservedBytes": 0,
    "requestBytes": 2147483648,
    "reclaimShortfallBytes": 3073223695
+  },
+  {
+   "id": "urn:omc:development-plan:source:d04-user-budget-20261206",
+   "type": "SourceArtifact",
+   "label": "D04 WSL 고정 1회 예산 승인 응답",
+   "authority": "USER_PRIMARY",
+   "sourceKind": "USER_MESSAGE",
+   "sourceStatus": "PINNED_BYTES",
+   "path": "records/2026-12-06/d04-test-credit/user-verbatim.txt",
+   "sha256": "c38eb71b7ebc5f66d0b808de8c87602becb3992af922cf847d5deac3b94b8085",
+   "bytes": 105,
+   "locator": "https://github.com/gj3447/HOH/blob/35fd2669e185bf6ef423bbb03fa0650738395088/sources/d04-wsl-test-credit-20261206.md"
+  },
+  {
+   "id": "urn:omc:development-plan:source:d04-worker-readback-20261206",
+   "type": "SourceArtifact",
+   "label": "D04 고정 입력·WSL 실제 작업기·교체 영향 재조회",
+   "authority": "SECONDARY_AI",
+   "sourceKind": "OWNER_DOCUMENT",
+   "sourceStatus": "PINNED_BYTES",
+   "path": "records/2026-12-06/d04-test-credit/README.md",
+   "sha256": "d247a73f93312bcaa3b42b09b2775b5e81283bf6c82abcef1a9aea2fb95dc77a",
+   "bytes": 3571,
+   "locator": "WSL 1회·1,200초·10 TEST_CREDIT. 작업기 불일치와 소유자 인터프리터 거절로 제출 0회."
   }
  ]
 }

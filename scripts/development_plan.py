@@ -61,6 +61,7 @@ BASIS_KINDS = {"REPRODUCED","OBSERVED_GATE","CAUSE_UNKNOWN","EVIDENCE_GAP","DECI
 TIME_SCOPES = {"AS_OF_RECORD","HISTORICAL_ONLY"}
 RESOLUTION_KINDS = {"TECHNICAL","USER_DECISION"}
 RESUME_PROBES = {
+ NS+"resolution-step:d04-worker-pin": ("d04-feedback-worker", "urn:omc:memory-plan:owner:hoh"),
  NS+"resolution-step:d01-d05-paired-accounting-readiness": ("dev01-storage-canary-admission", "urn:omc:memory-plan:owner:omc"),
  NS+"resolution-step:d02-fresh-capacity-readback": ("wsl-retained-2g", "urn:omc:memory-plan:owner:omc"),
  NS+"resolution-step:d02-parallel-closeout": ("wsl-w08-rollout", "urn:omc:memory-plan:owner:omc"),
