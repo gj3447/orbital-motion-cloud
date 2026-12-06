@@ -16,6 +16,7 @@ import sys
 import time
 
 ROOT=Path(__file__).resolve().parents[1];sys.path.insert(0,str(ROOT))
+from scripts.resource_state import location as resource_state
 from deploy.install_kv_tier import Admin,OWNER,atomic,contract,native,resource_kv
 
 
@@ -77,7 +78,7 @@ def verify_absent(admin,op,profiles,local_reg):
 
 def retire(op,*,apply=False):
     contract.require(isinstance(op,str) and re.fullmatch('[a-f0-9]{32}',op),'Exact KV operation required')
-    out=ROOT/'.local/ops/kv-tier'/op
+    out=resource_state(ROOT)/'ops/kv-tier'/op
     provision=json.loads(native.secure_read(out/'provision.json',65536))
     contract.require(provision['operation_id']==op and provision['stage']=='PUBLISHED','Published operation required')
     registration=provision['registration'];profiles=resource_kv.registration(registration,op,provision['code_sha256'])

@@ -77,6 +77,8 @@ def main():
     ap.add_argument('--work-root');ap.add_argument('--cache-root')
     ap.add_argument('--backing-path');ap.add_argument('--disk-gib',type=int,default=4)
     ap.add_argument('--node-binary',default='/usr/bin/true');ap.add_argument('--uv-binary',default='/usr/bin/true')
+    ap.add_argument('--recovery-project',action='append',
+                    help='Enroll an exact repository for verified omc-ci-result/1 scratch retirement')
     ap.add_argument('--maintain-successful-ci',action=argparse.BooleanOptionalAction,default=None)
     ap.add_argument('--memory-gib',type=int,default=1);ap.add_argument('--reserve-gib',type=int,default=2)
     ap.add_argument('--cpu-cores',type=int,default=2);ap.add_argument('--apply',action='store_true')
@@ -103,6 +105,12 @@ def main():
     if a.work_root:policy['work_root']=a.work_root
     if a.cache_root:policy['cache_root']=a.cache_root
     if a.backing_path:policy['backing_path']=a.backing_path
+    if a.recovery_project is not None:
+        from scripts.cluster_job import recovery_projects
+        policy['storage_recovery_projects'] = a.recovery_project
+        recovery_projects(policy)
+    if 'physical_pool' in node:
+        policy['physical_pool_uuid'] = node['physical_pool']['pool_uuid']
     if a.maintain_successful_ci is not None:policy['maintain_successful_ci']=a.maintain_successful_ci
     route={'ssh':a.ssh,'wsl_distribution':a.wsl_distribution}
     if not a.apply:print(json.dumps({'status':'PLAN','node':a.node,'policy':policy,'release':release}));return 0
@@ -117,6 +125,8 @@ def main():
              '--memory-gib':['max_memory_bytes','aggregate_memory_bytes'],'--reserve-gib':['reserve_bytes'],
              '--cpu-cores':['cpu_cores'],'--disk-gib':['max_run_bytes'],'--python':['python']}
     overrides=[field for flag,fields in mapping.items() if flag in flags for field in fields]
+    if a.recovery_project is not None:overrides.append('storage_recovery_projects')
+    if 'physical_pool' in node:overrides.append('physical_pool_uuid')
     if a.maintain_successful_ci is not None:overrides.append('maintain_successful_ci')
     tool_overrides=[name for flag,name in [('--node-binary','node'),('--uv-binary','uv')] if flag in flags]
     r=subprocess.run(command,input=json.dumps({'files':files,'release':release,'policy':policy,'preserve_existing':True,

@@ -19,9 +19,11 @@ import uuid
 
 from . import ops, memory_tier as tier, memory_artifact as artifact
 
+from .resource_state import location as resource_state
+
 ROOT=ops.ROOT
 MIB=1024**2
-SOURCES=('cli.py','scripts/ops.py','scripts/ops_memory_work.py','scripts/memory_tier.py','scripts/memory_artifact.py',
+SOURCES=('cli.py','scripts/resource_state.py','scripts/ops.py','scripts/ops_memory_work.py','scripts/memory_tier.py','scripts/memory_artifact.py',
          'scripts/memory_consumer.py')
 TERMINAL={'SUCCEEDED','FAILED'}
 LIMIT=2*MIB
@@ -55,7 +57,7 @@ def policy(config):
     tier.require(isinstance(p,dict) and p.get('enabled') is True,'Memory work is not enabled')
     tier.require(set(p)=={'enabled','state_root','state_identity','allowed_tools','max_requests','wait_seconds','timeout_seconds'},'Memory work policy fields')
     root=Path(p['state_root']).absolute()
-    tier.require(root.resolve()==root and root.is_relative_to(ROOT/'.local/ops') and root.name=='memory-work',
+    tier.require(root.resolve()==root and root.is_relative_to(resource_state(ROOT)/'ops') and root.name=='memory-work',
                  'Memory workflow state must remain in its registered local namespace')
     s=root.stat()
     tier.require([s.st_dev,s.st_ino]==p['state_identity'] and s.st_uid==os.getuid() and not s.st_mode&0o077,
@@ -368,7 +370,7 @@ def inspect(config,detail=True):
 
 def initialize(config,tools):
     tier.require(isinstance(tools,list) and tools and all(t in ops.TOOLS for t in tools),'Registered tool selection required')
-    root=ROOT/'.local/ops/memory-work'
+    root=resource_state(ROOT)/'ops/memory-work'
     root.mkdir(parents=True,exist_ok=True,mode=0o700)
     s=root.stat();tier.require(root.resolve()==root and s.st_uid==os.getuid() and not s.st_mode&0o077,'Private local state required')
     proposed={'enabled':True,'state_root':str(root),'state_identity':[s.st_dev,s.st_ino],
