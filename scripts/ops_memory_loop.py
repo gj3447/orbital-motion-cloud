@@ -5,7 +5,7 @@ eligible. Observed decreases are not causal proof. Never changes memory limits,
 swap policy, native admission thresholds, or another project's reservations.
 """
 from contextlib import contextmanager
-from . import resource_judgment
+from . import memory_checkpoint, resource_judgment
 import fcntl
 import json
 import math
@@ -58,7 +58,7 @@ def inspect_state(config, *, at=None):
     try:
         require(isinstance(path, str), 'Feedback state path must be a string')
         result['state_path'] = path
-        state = ops.read(path)
+        state = memory_checkpoint.read(config, Path(path))
         status = validate_record(state)
         policy_sha = ops.digest({'policy': policy, 'targets': config.get('memory_targets', {})})
         result.update(record_status=status, actions=state['actions'], requested_bytes=state['requested_bytes'],
@@ -272,6 +272,7 @@ def review_completed_target(config,state_path,expected_sha256,*,apply=False,
         raw=path.read_bytes()
         require(ops.hashlib.sha256(raw).hexdigest()==expected_sha256,'Feedback state changed before review')
         state=json.loads(raw)
+        require(state == memory_checkpoint.read(config, path), "Reviewed memory state differs from its committed checkpoint")
         require(state.get('schema')=='omc-memory-feedback/1' and state.get('status')=='STOPPED_GUARD' and
                 state.get('decision',{}).get('reason')=='Post-reclaim pressure/refault/OOM guard' and
                 not state.get('intent') and state.get('no_progress')==0,'Only acknowledged delayed pressure stops can be reviewed')
@@ -318,7 +319,7 @@ def review_completed_target(config,state_path,expected_sha256,*,apply=False,
                          owner_reviews=reviews+[review])
             state['history']=(state.get('history',[])+[{'epoch':review['at'],'status':state['status'],
                 'decision':state['decision'],'operation_id':None,'outcome':None,'review':review}])[-64:]
-            ops.write(path,state)
+            memory_checkpoint.write(config,path,state)
         return {'status':'REVIEWED' if apply else 'REVIEW_ELIGIBLE','review':review,
                 'actions':state['actions'],'requested_bytes':state['requested_bytes'],'state_changed':apply}
 
@@ -339,6 +340,15 @@ def feedback_lock(path):
 
 
 def step(config,state_path,*,apply=False,guard_reader=native_guard,observer=observe_target,actuator=None,at=None,deadline=None):
+    try:
+        return _step(config,state_path,apply=apply,guard_reader=guard_reader,observer=observer,
+                     actuator=actuator,at=at,deadline=deadline)
+    except memory_checkpoint.CheckpointUnavailable as error:
+        return {'status':'UNAVAILABLE','decision':{'action':'HOLD','reason':'MEMORY_FEEDBACK_CHECKPOINT_UNAVAILABLE'},
+                'detail':str(error)}
+
+
+def _step(config,state_path,*,apply,guard_reader,observer,actuator,at,deadline):
     from . import ops
     policy=config.get('memory_loop',{})
     if policy.get('enabled') is not True:return {'status':'DISABLED','decision':{'action':'HOLD','reason':'MEMORY_LOOP_DISABLED'}}
@@ -347,11 +357,12 @@ def step(config,state_path,*,apply=False,guard_reader=native_guard,observer=obse
     path=Path(state_path);path.parent.mkdir(parents=True,exist_ok=True)
     with ops.memory_coordinator(apply), feedback_lock(path) as first_use:
         try:
-            if first_use and not path.exists():
+            cursor, replica = memory_checkpoint.paths(config, path)
+            if first_use and not any(os.path.lexists(p) for p in (path,cursor,replica,memory_checkpoint.other_slot(replica))):
                 state = {'schema':'omc-memory-feedback/1','status':'READY','actions':0,'requested_bytes':0,
                          'no_progress':0,'history':[],'session_id':uuid.uuid4().hex}
             else:
-                state = ops.read(path)
+                state = memory_checkpoint.read(config, Path(path))
                 status = validate_record(state)
                 if status in {'READY', 'OBSERVED'}:
                     require(isinstance(state.get('session_id'), str) and state['session_id'] and
@@ -373,7 +384,7 @@ def step(config,state_path,*,apply=False,guard_reader=native_guard,observer=obse
                                             observer=observer,at=fixed_time)
                 except (OSError,ValueError,KeyError,TypeError,subprocess.SubprocessError) as error:
                     state['availability_recovery']={'status':'BLOCKED','reason':str(error)[:240]}
-            ops.write(path,state);return state
+            memory_checkpoint.write(config,path,state);return state
         state['config_digest']=policy_sha
         step_operation=None
         try:
@@ -396,7 +407,7 @@ def step(config,state_path,*,apply=False,guard_reader=native_guard,observer=obse
                     pages=max(1,state.get('last_request_bytes',0)//4096)
                     delayed_guard=(o['memory_psi']['some']['avg10']>policy['max_memory_psi_percent'] or o['io_psi']['some']['avg10']>policy['max_io_psi_percent'] or o.get('swap_current_bytes',0)>last.get('swap_current_bytes',0) or any(o['events'].get(k,0)>last['events'].get(k,0) for k in ('oom','oom_kill')))
                     if delayed_guard or o['refault_pages']-last['refault_pages']>pages*policy['max_refault_ratio']:
-                        state.update(status='STOPPED_GUARD',decision={'action':'HOLD','reason':'Post-reclaim pressure/refault/OOM guard'});ops.write(path,state);return state
+                        state.update(status='STOPPED_GUARD',decision={'action':'HOLD','reason':'Post-reclaim pressure/refault/OOM guard'});memory_checkpoint.write(config,path,state);return state
                 state['postcheck_pending']=False
             if plan['action']=='RECLAIM' and apply:
                 if at-state.get('last_action_at_epoch',0)<policy['cooldown_seconds']:
@@ -408,18 +419,18 @@ def step(config,state_path,*,apply=False,guard_reader=native_guard,observer=obse
                     # Re-resolve the owner's lease and physical identity immediately before effect.
                     fresh=guard_reader();fresh_targets=eligible_targets(config,fresh)
                     if name not in fresh_targets and target.get('lease_id'):
-                        state['decision']={'action':'HOLD','reason':'NATIVE_JOB_COMPLETED'};ops.write(path,state);return state
+                        state['decision']={'action':'HOLD','reason':'NATIVE_JOB_COMPLETED'};memory_checkpoint.write(config,path,state);return state
                     require(name in fresh_targets and fresh_targets[name]==targets[name],'Memory owner/target changed before effect')
                     check=observer(target)
                     fresh_plan=choose(policy,fresh,{name:target},{name:check},at=at if fixed_time is not None else time.time())
                     if fresh_plan.get('action')!='RECLAIM':
-                        state['decision']=fresh_plan;ops.write(path,state);return state
+                        state['decision']=fresh_plan;memory_checkpoint.write(config,path,state);return state
                     plan['bytes']=min(plan['bytes'],fresh_plan['bytes']);target['protected_bytes']=max(target['protected_bytes'],fresh_plan['protected_bytes']);before=check
                     require(deadline is None or time.monotonic()<deadline,'Memory step deadline reached before effect')
                     operation=state['session_id']+':'+str(state['actions']+1);step_operation=operation
                     state.update(status='APPLYING',intent={'operation_id':operation,'workload':name,'target':target,'bytes':plan['bytes'],'observed_at_epoch':at},
                                  actions=state['actions']+1,requested_bytes=state['requested_bytes']+plan['bytes'])
-                    ops.write(path,state) # Charge intent before the non-idempotent kernel write.
+                    memory_checkpoint.write(config,path,state) # Charge intent before the non-idempotent kernel write.
                     result=(actuator or ops.reclaim)({**config,'memory_targets':{name:target}},name,plan['bytes'])
                     require(result.get('schema')=='omc-memory-reclaim/1' and result.get('status') in ('REQUESTED','PARTIAL_EAGAIN'),'Unknown native reclaim result')
                     after=observer(target);decrease=max(0,before['file_bytes']-after['file_bytes'])
@@ -436,9 +447,11 @@ def step(config,state_path,*,apply=False,guard_reader=native_guard,observer=obse
                     state.pop('intent',None)
             state['history']=(state['history']+[{'epoch':at,'status':state['status'],'decision':state['decision'],'operation_id':step_operation,
                                                  'outcome':state.get('outcome') if step_operation else None}])[-64:]
-            ops.write(path,state);return state
+            memory_checkpoint.write(config,path,state);return state
+        except memory_checkpoint.CheckpointUnavailable:
+            raise
         except (OSError,ValueError,KeyError,TypeError,subprocess.SubprocessError) as error:
             # An ambiguous write is never retried from a fresh observation alone.
             uncertain=state.get('status')=='APPLYING'
             state.update(status='STOPPED_UNCERTAIN' if uncertain else 'STOPPED_GUARD',decision={'action':'HOLD','reason':str(error)[:400]})
-            ops.write(path,state);return state
+            memory_checkpoint.write(config,path,state);return state

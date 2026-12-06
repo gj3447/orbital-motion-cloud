@@ -1,4 +1,5 @@
 import copy
+import os
 import tempfile
 from pathlib import Path
 import unittest
@@ -67,7 +68,7 @@ class MemoryFeedbackTests(unittest.TestCase):
         first=self.run_step(actuator=lost);self.assertEqual(first['status'],'STOPPED_UNCERTAIN');self.assertIn('intent',first)
         self.run_step(at=1040);self.assertEqual(len(self.calls),1)
     def test_restart_with_applying_intent_never_repeats(self):
-        result=self.run_step(apply=False);result['status']='APPLYING';result['intent']={'bytes':64*m.MIB};ops.write(self.state,result)
+        result=self.run_step(apply=False);result['status']='APPLYING';result['intent']={'bytes':64*m.MIB};m.memory_checkpoint.write(self.cfg,self.state,result)
         self.assertEqual(self.run_step()['status'],'STOPPED_UNCERTAIN');self.assertFalse(self.calls)
     def test_oom_or_protected_floor_breach_stops(self):
         def bad(*args):self.obs['events']['oom_kill']=1;return {'schema':'omc-memory-reclaim/1','status':'REQUESTED'}
@@ -113,6 +114,52 @@ class MemoryFeedbackTests(unittest.TestCase):
         self.assertEqual(self.run_step(at=1040)['status'], 'UNAVAILABLE')
         self.assertFalse(self.state.exists())
         self.assertEqual(len(self.calls), 1)
+
+    def test_committed_intent_survives_corrupt_or_older_primary(self):
+        for replace_with in ('zeroes', 'earlier'):
+            with self.subTest(replace_with=replace_with), tempfile.TemporaryDirectory(dir=self.root) as folder:
+                self.state = Path(folder)/'state.json'
+                self.run_step(apply=False)
+                earlier = self.state.read_bytes()
+                effects = []
+                def lost_reply(*args):
+                    effects.append(1)
+                    raise SystemExit(73)
+                with self.assertRaises(SystemExit):
+                    self.run_step(actuator=lost_reply)
+                self.state.write_bytes(bytes(19803) if replace_with == 'zeroes' else earlier)
+                resumed = self.run_step(at=1040, actuator=lost_reply)
+                self.assertEqual((resumed['status'], resumed['actions'], effects), ('STOPPED_UNCERTAIN',1,[1]))
+
+    def test_failed_replica_commit_never_charges_a_kernel_request_twice(self):
+        self.run_step(apply=False)
+        checkpoint=m.memory_checkpoint
+        anchor=self.state.with_suffix(self.state.suffix+'.checkpoint')
+        original=checkpoint.atomic
+        def interrupt_cursor(path,raw):
+            if path==anchor:
+                raise OSError('Full checkpoint device')
+            original(path,raw)
+        with patch.object(checkpoint,'atomic',side_effect=interrupt_cursor):
+            self.assertEqual(self.run_step()['status'],'UNAVAILABLE')
+        self.assertEqual(self.calls, [])
+        self.assertEqual(self.run_step()['actions'],1)
+        self.assertEqual(len(self.calls),1)
+
+    def test_replica_recovery_requires_a_matching_digest_and_registered_filesystem(self):
+        replica=self.root/'replica'; replica.mkdir(mode=0o700)
+        self.policy['state_path']=str(self.state)
+        self.cfg['memory_feedback_replica']={'directory':str(replica),'fsid':os.statvfs(replica).f_fsid}
+        first=self.run_step()
+        self.state.unlink()
+        self.assertEqual(self.run_step(at=1001)['session_id'], first['session_id'])
+        anchor, mirror=m.memory_checkpoint.paths(self.cfg,self.state)
+        slot,_=m.memory_checkpoint.cursor(anchor)
+        (m.memory_checkpoint.other_slot(mirror) if slot else mirror).write_bytes(bytes(512))
+        self.assertEqual(self.run_step(at=1050)['status'],'UNAVAILABLE')
+        self.cfg['memory_feedback_replica']['fsid']+=1
+        self.assertEqual(self.run_step(at=1060)['status'],'UNAVAILABLE')
+        self.assertEqual(len(self.calls),1)
 
     def test_invalid_nan_policy_rejected(self):
         self.policy['max_memory_psi_percent']=float('nan')
@@ -211,7 +258,7 @@ class MemoryFeedbackTests(unittest.TestCase):
     def test_healthy_admission_rearms_and_preserves_spent_budget(self):
         state=self.pause_without_candidate()
         state.update(actions=1,requested_bytes=16*m.MIB)
-        ops.write(self.state,state)
+        m.memory_checkpoint.write(self.cfg,self.state,state)
         self.guard['resource_headroom'].update(available_memory_bytes=2*1024*m.MIB,blockers=[])
         self.run_step(at=1090);result=self.run_step(at=1121)
         self.assertEqual(result['status'],'OBSERVED')
@@ -264,7 +311,7 @@ class MemoryFeedbackTests(unittest.TestCase):
     def test_ineffective_effects_and_pending_postchecks_remain_latched(self):
         state=self.pause_without_candidate();self.obs['writable']=True
         for extra in ({'no_progress':3},{'postcheck_pending':True},{'intent':{'bytes':1}}):
-            ops.write(self.state,{**state,**extra})
+            m.memory_checkpoint.write(self.cfg,self.state,{**state,**extra})
             self.run_step(at=1090);result=self.run_step(at=1121)
             self.assertEqual(result['status'],'STOPPED_NO_PROGRESS')
             self.assertNotIn('availability_recovery',result)
@@ -275,7 +322,7 @@ class MemoryFeedbackTests(unittest.TestCase):
         for extra in ({'availability_recoveries':m.MAX_AVAILABILITY_RECOVERIES},
                       {'actions':self.policy['max_actions']},
                       {'requested_bytes':self.policy['max_total_reclaim_bytes']}):
-            ops.write(self.state,{**state,**extra})
+            m.memory_checkpoint.write(self.cfg,self.state,{**state,**extra})
             self.run_step(at=1090);result=self.run_step(at=1121)
             self.assertEqual(result['status'],'STOPPED_NO_PROGRESS')
             self.assertNotIn('availability_recovery',result)

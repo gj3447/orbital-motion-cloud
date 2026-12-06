@@ -1,5 +1,22 @@
 # 프로그램 실행과 노드 연결
 
+## 임시 쓰기 한도와 복구 판정
+
+`omc run`으로 처음 제출하는 로컬 명령과 `omc launch register`로 새로 등록하는 프로필은 작업별 쓰기 한도를 요구한다. Linux scratch 실행기는 원래 작업 디렉터리를 읽기 전용으로 열고 각 실행에 전용 tmpfs를 준다. 파일 내용 한도는 디스크 요청과 승인된 RAM 절반 중 작은 값을 페이지 단위로 내림한다. 기본 inode 한도는 페이지 수와 65,536 중 작은 값이며 최솟값은 2다. 루트 디렉터리도 inode 하나를 사용한다. 종료하면 이 임시 자료는 없어지고 기존 실행기의 표준 출력과 영수증이 남는다. 보존할 파일을 만드는 기존 전용 프로필은 출력 경로와 반환 계약을 확인해 전환한다.
+
+```sh
+omc run --max-write-inodes 512 --disk 4M --memory 256M --dry-run -- /usr/bin/sha256sum
+omc launch bound-writes gzip-stdin sha256-stdin python-version
+omc launch bound-writes gzip-stdin sha256-stdin python-version --apply
+omc launch pool-status
+```
+
+새 Linux cluster 노드는 설치된 도우미의 지문과 요청별 바이트·inode 한도를 결속한다. 작업공간과 소스 추출도 전용 tmpfs를 사용한다. 실행기는 읽기 전용 원본·요청과 회차별 HOME·캐시를 제공하고, 종료 후 1MiB 이하의 JSON 결과를 회수한다. 네이티브 stdout·stderr의 합계는 별도로 8MiB에서 차단한다. 설치 및 실제 수용 시험이 필요한 경로는 `NATIVE_WRITE_LIMIT_UNVERIFIED`로 대기한다. Windows의 설치된 `sha256-stdin`, `gzip-stdin`, `python-version`은 입력과 출력만 사용하는 작업으로 인정한다. 기존 고정 CI 산출물·다른 프로세스가 맡은 쓰기·OMC 밖에서 시작한 서비스는 해당 소유자의 저장 계약을 따른다.
+
+`pool-status`에서 한 회차가 끝나고 그 이후의 물리 표본이 들어오면 `remaining_snapshot_allocated_bytes`와 `gap_if_snapshot_fully_reclaimed_bytes`로 이번 후보 집합이 얼마나 부족한지 확인한다. 원본 할당이 모두 같은 양의 물리 순회수로 이어진다는 가정의 숫자다. 실제 입장 가능량은 호스트 표본과 원래 예약 원장에서만 계산한다.
+
+메모리 회수는 의도·누계와 결과를 두 슬롯에 번갈아 저장하고, 마지막에 원자적으로 바꾼 커서가 가리키는 해시를 확인한다. 커널 요청은 커서까지 동기 저장한 뒤에만 실행한다. 커서가 마지막으로 확정한 상태가 `APPLYING`이면 재시작 시 `STOPPED_UNCERTAIN`으로 처리한다. 기본 슬롯은 같은 디렉터리에 있다. 별도 보관 장소를 사용할 때는 최초 체크포인트 작성 전에 운영 설정의 `memory_feedback_replica`에 소유자 전용 디렉터리의 절대 `directory`와 실제 파일시스템 `fsid`를 지정한다. 기본 위치에서 원본 경로가 사라지거나, 원장과 증거가 함께 훼손되거나, 기존 손상에 대해 검증할 체크포인트가 없으면 자동 회수는 보류된다. 상주 작업의 과거 예산은 유지한다. [근거와 중단 실험](https://github.com/gj3447/the-great-flow/blob/beb674d2ce97bb30dad1550331b04bdb47c75a52/data/research-organization/omc-pressure-recurrence-evidence-20261206/HOW_TO.md)
+
 ## 로컬 scratch 프로필의 임시 저장 공간
 
 `launch register`에서 `--scratch-tmpfs-bytes 64M`을 선택하면 로컬 scratch 소유자가 회차 전용 임시 메모리 디렉터리를 제공한다. `--disk 2G --memory 3G`인 프로필의 총 저장 예산은 2 GiB이고 native 실행 인자는 `--max-bytes 2080374784 --memory-bytes 67108864 --ram-bytes 3221225472`다. 작업기가 `STORAGE_MEMORY_TMPDIR`을 명시적으로 선택해야 파일을 그곳에 쓴다. `launch graph`에서 해당 프로필의 `scratch_tmpfs_bytes`를, `launch plan`에서 저장 예산의 분할과 예약 여부를 확인한다. [소유자 저장 예산 계약](../../ORCA_SETTING/docs/STORAGE_GUARD.md)

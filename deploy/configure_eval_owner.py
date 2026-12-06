@@ -47,6 +47,7 @@ def main():
     if a.maintain_successful_ci is not None:policy['maintain_successful_ci']=a.maintain_successful_ci
     files={name:{'data':base64.b64encode(data).decode(),'sha256':hashlib.sha256(data).hexdigest()}
            for name,data in [('cluster_job.py',(ROOT/'scripts/cluster_job.py').read_bytes()),
+                             ('bounded_tmp.py',(ROOT/'scripts/bounded_tmp.py').read_bytes()),
                              ('cluster-ci-worker.py',a.worker.read_bytes())]}
     release=launch.digest({k:v['sha256'] for k,v in files.items()})
     if not a.apply:

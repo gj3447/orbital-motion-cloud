@@ -6,6 +6,7 @@ Linux uses systemd cgroups; Darwin uses a
 bounded process group with sampled aggregate RSS (not a kernel RAM guarantee).
 """
 import argparse
+from contextlib import contextmanager
 import fcntl
 import gzip
 import hashlib
@@ -15,12 +16,14 @@ import pwd
 from pathlib import Path, PurePosixPath
 import re
 import resource
+import selectors
 import shutil
 import signal
 import stat
 import subprocess
 import sys
 import tarfile
+import threading
 import time
 
 MIB = 1024**2
@@ -335,6 +338,7 @@ def status(p, requested_disk=None):
     room = max(0, min(p['aggregate_memory_bytes'], available-p['reserve_bytes'])-reserved)
     return {'schema': 'omc-cluster-status/1', 'stage_accepts_expected_bytes': True, 'disk_request_version':1,
             'writer_mount_binding_version':1,
+            'bounded_tmp_sha256':p['bounded_tmp_sha256'] if budget_helper(p) else None,
             'retained_refresh_version': RETAINED_REFRESH_VERSION,
             'storage_recovery_version':1 if p.get('maintain_successful_ci') is True and p.get('physical_pool_uuid') else 0,
             'max_run_bytes':p['max_run_bytes'], 'physical_pool_uuid':p.get('physical_pool_uuid'),
@@ -1184,14 +1188,46 @@ def maybe_maintain(p):
         return {'status':'ERROR','reason':str(error)}
 
 
-def worker(p, directory):
-    require_storage(p)
+def budget_helper(p):
+    helper = Path(__file__).resolve().with_name('bounded_tmp.py')
+    pin = p.get('bounded_tmp_sha256')
+    if (sys.platform == 'linux' and pin and helper.is_file() and sha(helper) == pin
+            and all(os.access('/usr/bin/'+name, os.X_OK) for name in ('unshare','mount','bwrap'))):
+        return helper
+    return None
+
+
+def validate_write_budget(p, request):
+    budget = request['write_budget']
+    require(isinstance(budget,dict) and set(budget)=={'bytes','inodes','helper_sha256'}
+            and type(budget['bytes']) is int and 0 < budget['bytes'] <= min(request['memory_bytes']//2,request['disk_bytes'])
+            and type(budget['inodes']) is int and 2 <= budget['inodes'] <= 1048576
+            and budget_helper(p) and budget['helper_sha256'] == p['bounded_tmp_sha256'],
+            'Native payload write budget unavailable')
+    return budget
+
+
+def worker(p, directory, *, isolated=False):
+    if not isolated:
+        require_storage(p)
     request=json.loads((directory/'request.json').read_text())
     if sys.platform=='linux':
         cgroup=Path('/sys/fs/cgroup')/Path('/proc/self/cgroup').read_text().strip().split('::',1)[1].lstrip('/')
         require(int((cgroup/'memory.max').read_text())==request['memory_bytes'],'Kernel memory cap mismatch')
         require((cgroup/'memory.swap.max').read_text().strip()=='0','Kernel swap cap mismatch')
-    workspace=Path(p.get('work_root',p['root']+'/runs'))/request['key']
+    if isolated or 'write_budget' in request:
+        budget = validate_write_budget(p, request)
+        if not isolated:
+            import runpy
+            module = runpy.run_path(str(budget_helper(p)))
+            target = [p['python'],'-ISB',str(Path(__file__).resolve()),'--config',p['_path'],
+                      'isolated-worker','--key',request['key']]
+            args = module['command'](target,budget,result_file=directory/'task-result.json')
+            os.execv(args[0],args)
+        fs = os.statvfs('/tmp')
+        require(os.statvfs(directory).f_flag & os.ST_RDONLY and fs.f_blocks*fs.f_frsize == budget['bytes']
+                and fs.f_files == budget['inodes'], 'Isolated worker filesystems differ')
+    workspace=Path('/tmp/work') if isolated else Path(p.get('work_root',p['root']+'/runs'))/request['key']
     workspace.mkdir(parents=True,exist_ok=True)
     source=workspace/'source'; source.mkdir()
     archive=archive_path(p,request['archive_sha256'])
@@ -1202,15 +1238,20 @@ def worker(p, directory):
     program=Path(special['path'] if special else p['worker'])
     require(sha(program)==(special['sha256'] if special else p['worker_sha256']),'Task worker changed')
     env={k:v for k,v in os.environ.items() if k in {'HOME','PATH','LANG','USER','LOGNAME','SYSTEMROOT'}}
-    tmp=temporary_directory(p,request['key'],workspace)
+    tmp=workspace/'tmp' if isolated else temporary_directory(p,request['key'],workspace)
     env.update(CI='true',TMPDIR=str(tmp),TMP=str(tmp),TEMP=str(tmp),
                OMC_CLUSTER_SOURCE=str(source),OMC_CLUSTER_RESULT=str(directory/'task-result.json'),
                OMC_CLUSTER_REQUEST=str(directory/'request.json'),OMC_CLUSTER_NODE=p['host_uid'],
                OMC_CLUSTER_TOOLS=json.dumps(p.get('tools',{})),OMC_CLUSTER_CACHE=p.get('cache_root',str(Path(p['root'])/'cache')))
     env['HOME']=p['home']
+    if isolated:
+        for var, child in [('HOME','home'),('OMC_CLUSTER_CACHE','cache')]:
+            (workspace/child).mkdir()
+            env[var]=str(workspace/child)
+        env['OMC_CLUSTER_RESULT']='/tmp/omc-task-result.json'
     env['PATH']=str(Path(p['tools']['node']).parent)+':'+str(Path(p['tools']['uv']).parent)+':/usr/bin:/bin:/usr/sbin:/sbin'
     tmp.mkdir()
-    if p.get('storage_binding'):
+    if p.get('storage_binding') and not isolated:
         role = 'tmp_root' if p.get('tmp_root') else 'work_root'
         expected = p['storage_binding']['volumes'][role]['identity']
         require(volume_observation(tmp)['identity'] == expected, 'Worker temporary volume changed')
@@ -1336,6 +1377,44 @@ def recover_termination(p,directory):
         require_storage(p);save(path,value);return value
 
 
+@contextmanager
+def captured_process(command, directory, limit):
+    """Cap the combined on-disk logs even when a writer bursts between owner samples."""
+    with (directory/'stdout').open('xb') as stdout, (directory/'stderr').open('xb') as stderr:
+        process=subprocess.Popen(command,stdout=subprocess.PIPE,stderr=subprocess.PIPE,
+                                 stdin=subprocess.DEVNULL,start_new_session=True)
+        stop=threading.Event()
+        fault=[]
+        def drain():
+            remaining=limit
+            try:
+                with selectors.DefaultSelector() as selector:
+                    for source,dest in ((process.stdout,stdout),(process.stderr,stderr)):
+                        selector.register(source,selectors.EVENT_READ,dest)
+                    while selector.get_map():
+                        events=selector.select(0.1)
+                        if not events and stop.is_set():break
+                        for key,_ in events:
+                            block=os.read(key.fd,65536)
+                            if not block:
+                                selector.unregister(key.fileobj)
+                                continue
+                            count=min(remaining,len(block))
+                            if count:
+                                key.data.write(block[:count]);remaining-=count
+                            if count<len(block) and not fault:fault.append('OUTPUT_LIMIT')
+                        if stop.is_set() and fault:break
+            except OSError:
+                fault.append('OUTPUT_STORAGE_ERROR')
+        reader=threading.Thread(target=drain)
+        reader.start()
+        try:
+            yield process,fault
+        finally:
+            stop.set();reader.join()
+            process.stdout.close();process.stderr.close()
+
+
 def run(p, request):
     fields={'key','task','archive_sha256','revision','memory_bytes','timeout_seconds','input_sha256','policy_sha256','runner_sha256'}
     binding=request.get('settlement_binding')
@@ -1344,6 +1423,8 @@ def run(p, request):
         require(isinstance(request['rollout_scope_sha256'], str) and
                 re.fullmatch('[0-9a-f]{64}', request['rollout_scope_sha256']), 'Invalid rollout ledger scope')
         extras.add('rollout_scope_sha256')
+    if 'write_budget' in request:
+        extras.add('write_budget')
     require(set(request)==fields|extras,'Request fields')
     key(request['key']); require(request['task'] in p['tasks'],'Task not installed')
     if binding is not None:
@@ -1366,6 +1447,8 @@ def run(p, request):
         if record.exists():
             old=json.loads(record.read_text()); require(old['request_sha256']==digest(request),'Run key changed')
             return result(p,old,directory)
+        if 'write_budget' in request:
+            validate_write_budget(p,request)
         disk_budget=request.get('disk_bytes',p['max_run_bytes'])
         if 'disk_bytes' in request:
             require(type(disk_budget) is int and 16*MIB<=disk_budget<=p['max_run_bytes'],
@@ -1418,8 +1501,7 @@ def run(p, request):
             if p.get('dns'):command[1:1]=['-p','BindReadOnlyPaths='+p['dns']['path']+':/etc/resolv.conf']
         if os.getuid()!=0: command=['/usr/bin/sudo','-n',*command]
     started=time.monotonic(); reason=None; peak=None;client_forced=False;stop_error=None;capture_attempts=0
-    with (directory/'stdout').open('xb') as stdout,(directory/'stderr').open('xb') as stderr:
-        process=subprocess.Popen(command,stdout=stdout,stderr=stderr,stdin=subprocess.DEVNULL,start_new_session=True)
+    with captured_process(command,directory,8*MIB) as (process,log_fault):
         value.update(status='RUNNING',supervisor_pid=os.getpid(),child_pid=process.pid,unit=unit);save(record,value)
         try:
             while process.poll() is None:
@@ -1429,7 +1511,7 @@ def run(p, request):
                     except (OSError,ValueError,subprocess.SubprocessError) as error:stop_error=str(error)[:400]
                 if (directory/'cancel').exists(): reason='CANCELLED'
                 elif time.monotonic()-started>request['timeout_seconds']+10: reason='TIMEOUT'
-                elif (directory/'stdout').stat().st_size+(directory/'stderr').stat().st_size>8*MIB: reason='OUTPUT_LIMIT'
+                elif log_fault: reason=log_fault[0]
                 if sys.platform=='darwin':
                     peak=max(peak or 0,group_memory(process.pid))
                     if peak>request['memory_bytes']: reason='MEMORY_LIMIT'
@@ -1462,6 +1544,7 @@ def run(p, request):
             if sys.platform=='darwin':
                 try: os.killpg(process.pid,signal.SIGKILL)
                 except ProcessLookupError: pass
+    reason=reason or (log_fault[0] if log_fault else None)
     terminal='CANCELLED' if reason=='CANCELLED' else ('SUCCEEDED' if process.returncode==0 and reason is None else 'FAILED')
     value.update(status=terminal,
                  returncode=process.returncode,reason=reason,finished_at_epoch=time.time(),peak_sampled_bytes=peak,
@@ -1517,7 +1600,7 @@ def cancel(p,run_key,expected):
 
 def main():
     ap=argparse.ArgumentParser(description=__doc__);ap.add_argument('--config',required=True)
-    ap.add_argument('action',choices=['status','stage','run','show','cancel','worker','maintain','compact','repair-empty-stage','refresh-retained','recover-storage','storage-recovery-result']);ap.add_argument('--sha256');ap.add_argument('--key');ap.add_argument('--expected-bytes',type=int)
+    ap.add_argument('action',choices=['status','stage','run','show','cancel','worker','isolated-worker','maintain','compact','repair-empty-stage','refresh-retained','recover-storage','storage-recovery-result']);ap.add_argument('--sha256');ap.add_argument('--key');ap.add_argument('--expected-bytes',type=int)
     ap.add_argument('--expected',help='Exact owner/input/request binding for cancellation')
     a=ap.parse_args()
     try:
@@ -1538,7 +1621,8 @@ def main():
         elif a.action=='stage': value=stage(p,a.sha256,sys.stdin.buffer,a.expected_bytes)
         elif a.action=='run':
             raw=sys.stdin.buffer.read(MIB+1);require(len(raw)<=MIB,'Request bound');value=run(p,json.loads(raw))
-        elif a.action=='worker': worker(p,Path(p['root'])/'runs'/key(a.key));return
+        elif a.action in ('worker','isolated-worker'):
+            worker(p,Path(p['root'])/'runs'/key(a.key),isolated=a.action=='isolated-worker');return
         elif a.action=='cancel':
             require(isinstance(a.expected,str) and len(a.expected)<=2048,'Cancellation guard required')
             value=cancel(p,a.key,json.loads(a.expected))

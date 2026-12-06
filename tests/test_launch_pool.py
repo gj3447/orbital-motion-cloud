@@ -17,6 +17,33 @@ def plan(c, name='hash', memory=None, on=None, prefer='auto'):
 
 
 class PoolAdmissionTests(unittest.TestCase):
+    def test_archive_snapshot_gap_never_becomes_free_space(self):
+        now=time.time()
+        self.sample(data_percent=90)
+        policy=self.root/'watch.json'
+        policy.write_text(json.dumps({'schema':'hoh/storage-watch@1','pool_uuid':'fixture-pool',
+                                      'pool_observation':self.binding['observation']}))
+        self.catalog['nodes']['owner']={'adapter':'connect-only','observed_pool':self.binding,'archive_watch_policy':str(policy)}
+        state={'status':'COMPLETE','observed_at_epoch':now-30,'started_at_epoch':now-29,'finished_at_epoch':now-15,
+               'effective_pool_thresholds':{'pool_uuid':'fixture-pool'},'input_fingerprint':{'candidate_allocated_bytes':5*launch.GIB},
+               'last_result':{'id':'f'*32,'phase':'COMPLETE','source_allocated_bytes_retired':2*launch.GIB}}
+        def report():
+            (self.root/'watch-state.json').write_text(json.dumps(state))
+            return launch_pool.status(self.catalog)['pools']['fixture-pool']
+        row=report()
+        owner=row['archive_owners']['owner']
+        self.assertEqual(owner['remaining_snapshot_allocated_bytes'],3*launch.GIB)
+        self.assertEqual(owner['gap_if_snapshot_fully_reclaimed_bytes'],row['reclaim_to_ceiling_bytes']-3*launch.GIB)
+        self.assertEqual((row['available_growth_bytes'],row['next_action']), (0, owner['capacity_action']))
+        state.update(status='RUNNING',operation_id='a'*32)
+        self.assertNotIn('capacity_action',report()['archive_owners']['owner'])
+        state.update(status='NO_ELIGIBLE_DATA',operation_id=None)
+        self.assertEqual(report()['next_action'],'NO_ELIGIBLE_ARCHIVE_DATA_FIND_ADDITIONAL_CAPACITY')
+        state.update(status='COMPLETE',finished_at_epoch=now)
+        self.assertNotIn('gap_if_snapshot_fully_reclaimed_bytes',report()['archive_owners']['owner'])
+        state['observed_at_epoch']=now-3600
+        self.assertEqual(report()['archive_owners']['owner']['status'],'STALE')
+
     def setUp(self):
         self.root = Path(self.enterContext(tempfile.TemporaryDirectory()))
         self.binding = dict(pool_uuid='fixture-pool', observation=str(self.root/'sample'),

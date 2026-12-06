@@ -46,6 +46,7 @@ for name,value in r['files'].items():
  if path.exists():assert path.read_bytes()==data,'Immutable release changed'
  else:path.write_bytes(data);path.chmod(0o644)
 p['runner']=str(release/'cluster_job.py');p['worker']=str(release/'cluster-ci-worker.py')
+if 'bounded_tmp.py' in r['files']:p['bounded_tmp_sha256']=r['files']['bounded_tmp.py']['sha256']
 p['python_sha256']=hashlib.sha256(pathlib.Path(p['python']).read_bytes()).hexdigest()
 p['worker_sha256']=r['files']['cluster-ci-worker.py']['sha256']
 for name,entry in r.get('owner_files',{}).items():
@@ -89,7 +90,8 @@ def main():
     if node.get('adapter')=='cluster-job':
         launch.require(node['state_root']==a.remote_root,'Owner root relocation needs a separate migration')
     files={name:{'data':base64.b64encode(data).decode(),'sha256':hashlib.sha256(data).hexdigest()}
-           for name,data in [('cluster_job.py',(ROOT/'scripts/cluster_job.py').read_bytes()),('cluster-ci-worker.py',a.worker.read_bytes())]}
+           for name,data in [('cluster_job.py',(ROOT/'scripts/cluster_job.py').read_bytes()),
+                             ('bounded_tmp.py',(ROOT/'scripts/bounded_tmp.py').read_bytes()),('cluster-ci-worker.py',a.worker.read_bytes())]}
     release=launch.digest({k:v['sha256'] for k,v in files.items()})
     tasks={k:k for k in ('toolchain','backend','python','interface','engine-node','engine-python')}
     if a.wsl_distribution:tasks['linux-contract']='linux-contract'

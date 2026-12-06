@@ -205,11 +205,26 @@ def archive_observation(binding, policy_path):
     stamp = state.get('observed_at_epoch')
     require(type(stamp) in (float,int) and 0 <= time.time()-stamp, 'Invalid archive observation time')
     recent = time.time()-stamp <= 1800  # Two scheduled 15-minute observations.
-    return {'status':state['status'] if recent else 'STALE','reported_status':state['status'],
+    result = {'status':state['status'] if recent else 'STALE','reported_status':state['status'],
             'observed_at':stamp,'operation':state.get('operation_id'),
             'last_completed_id':last.get('id'),'last_phase':last.get('phase'),
             'last_source_allocated_bytes_retired':last.get('source_allocated_bytes_retired'),
             'dispatcher':'EXISTING_ARCHIVE_OWNER'}
+    # A later wait or a new running operation can retain the previous receipt.
+    # Only a completed cycle pairs its input inventory with that cycle's output.
+    if recent and state['status'] == 'COMPLETE' and not result['operation'] and last.get('phase') == 'COMPLETE':
+        inventory = state.get('input_fingerprint') or {}
+        eligible = inventory.get('candidate_allocated_bytes')
+        retired = result['last_source_allocated_bytes_retired']
+        started, finished = state.get('started_at_epoch'), state.get('finished_at_epoch')
+        if (all(type(x) is int and 0 <= x < LIMIT for x in (eligible, retired))
+                and retired <= eligible and isinstance(last.get('id'),str)
+                and re.fullmatch('[0-9a-f]{32}',last['id'])
+                and all(type(x) in (int,float) for x in (started,finished))
+                and 0 < stamp <= started <= finished <= time.time()):
+            result['remaining_snapshot_allocated_bytes'] = eligible - retired
+            result['finished_at'] = finished
+    return result
 
 
 def status(catalog):
@@ -256,10 +271,28 @@ def status(catalog):
             if node.get('archive_watch_policy'):
                 try:
                     owner = archive_observation(binding,node['archive_watch_policy'])
+                    pool = pools[uid]
+                    remaining = owner.get('remaining_snapshot_allocated_bytes')
+                    if (remaining is not None and pool.get('reason') == 'POOL_DISK_HEADROOM'
+                            and pool.get('observed_at',0) > owner['finished_at']):
+                        # Source allocation is an optimistic scenario, never an admission credit.
+                        gap = max(0, pool['reclaim_to_ceiling_bytes'] - remaining)
+                        owner['gap_if_snapshot_fully_reclaimed_bytes'] = gap
+                        if gap:
+                            owner['capacity_action'] = 'PLACE_NEW_WRITES_ELSEWHERE_AND_FIND_ADDITIONAL_CAPACITY'
                 except (OSError,ValueError,KeyError,TypeError) as error:
                     owner = {'status':'UNAVAILABLE','reason':str(error)[:160]}
                 pools[uid].setdefault('archive_owners',{})[name] = owner
         else:
             pools[uid]['nodes'].append(name)
+    for pool in pools.values():
+        owners = list(pool.get('archive_owners', {}).values())
+        if (pool['status'] == 'PRESSURE' and pool.get('reason') == 'POOL_DISK_HEADROOM'
+                and len(owners) == 1 and not pool.get('recovery')):
+            only = owners[0]
+            if only.get('capacity_action'):
+                pool['next_action'] = only['capacity_action']
+            elif only.get('status') == 'NO_ELIGIBLE_DATA':
+                pool['next_action'] = 'NO_ELIGIBLE_ARCHIVE_DATA_FIND_ADDITIONAL_CAPACITY'
     return {'pools':pools, 'status':('UNREGISTERED' if not pools else
             'DEGRADED' if any(p['status'] != 'OBSERVED' for p in pools.values()) else 'OBSERVED')}

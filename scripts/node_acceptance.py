@@ -25,8 +25,9 @@ def proposed_catalog(active, candidate, name, program, authority):
     enrolled['nodes'][name] = node
     profile = candidate['programs'][program]['profiles'][name]
     if node['adapter'] == 'cluster-job':
-        require(node.get('physical_pool') and profile.get('require_writer_mount') is True,
-                'POSIX enrollment needs a physical pool and a verified writer mount')
+        require(node.get('physical_pool') and profile.get('require_writer_mount') is True
+                and profile.get('require_write_budget') is True,
+                'POSIX enrollment needs a physical pool, verified writer mount and enforced temporary budget')
     else:
         require(profile['argv'][-1] in {'sha256-stdin', 'gzip-stdin', 'python-version'},
                 'Windows enrollment supports bounded hash, gzip and version canaries')
@@ -47,6 +48,7 @@ def stage(catalog_path, candidate_path, name, program, authority, node_file, pro
     profile = json.loads(read_regular(profile_file, 65536))
     if node['adapter'] == 'cluster-job':
         profile['require_writer_mount'] = True
+        profile['require_write_budget'] = True
     candidate['nodes'][name] = node
     candidate['programs'][program]['profiles'][name] = profile
     proposed_catalog(active, candidate, name, program, authority)
@@ -119,6 +121,11 @@ def accept(catalog_path, candidate_path, node_name, program, authority, run_id, 
                 'Live Windows process release unconfirmed')
         output = base64.b64decode(live['stdout_base64'], validate=True)
     else:
+        from . import bounded_tmp
+        prog = candidate['programs'][program]
+        budget = bounded_tmp.limits(min(prog['max_disk_bytes'],node['max_run_bytes']),request['memory'],prog.get('max_write_inodes'))
+        require(live.get('write_budget') == {**budget,'helper_sha256':bounded_tmp.fingerprint()},
+                'Native canary did not confirm the selected payload write limits')
         output = live['stdout'].encode()
     require(len(output) <= limit and launch.sha(output) == output_hash, 'Live canary output differs')
     plan = launch.plan(candidate, program, on=node_name, memory=request['memory'])
