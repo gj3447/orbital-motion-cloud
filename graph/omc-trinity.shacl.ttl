@@ -25,3 +25,11 @@ o:PartShape a sh:NodeShape ; sh:targetClass o:Part ;
 o:ProgramShape a sh:NodeShape ; sh:targetNode <omc:program:resource-verdicts> ; sh:class t:DomainKnowledge ;
   sh:property [ sh:path t:ownedBy ; sh:hasValue <bhgman:trinity:son> ; sh:maxCount 1 ] ;
   sh:property [ sh:path o:sha256 ; sh:minCount 1 ; sh:maxCount 1 ; sh:pattern "^[0-9a-f]{64}$" ] .
+
+o:RecoveryFlowShape a sh:NodeShape ; sh:targetNode o:recovery_flow ;
+  sh:property [ sh:path <http://www.w3.org/ns/prov#wasDerivedFrom> ; sh:minCount 1 ; sh:class o:RecoverySource ] .
+
+o:RecoverySourceShape a sh:NodeShape ; sh:targetClass o:RecoverySource ;
+  sh:property [ sh:path o:sha256 ; sh:minCount 1 ; sh:maxCount 1 ; sh:pattern "^[0-9a-f]{64}$" ] ;
+  sh:property [ sh:path o:fileName ; sh:minCount 1 ; sh:maxCount 1 ; sh:datatype xsd:string ] ;
+  sh:property [ sh:path o:authority ; sh:hasValue "SOURCE_DOCUMENT" ] .

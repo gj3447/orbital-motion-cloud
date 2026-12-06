@@ -108,3 +108,7 @@
 W 정책은 기준선 유지이며 WAN/NAT·자동 병합·live 철회·장기 학습 효능은 남아 있다.
 
 The historical archive records reports and prior claims; current bounded measurements are linked above. These do not establish a deployed browser mesh or authorize shared CPU/RAM allocation.
+
+## 미완료 복구를 재개하는 HSWM 절차
+
+[리밸런싱 HOW_TO 원문](https://github.com/gj3447/the-great-flow/blob/main/data/research-organization/omc-hswm-recovery-protocol-20261206/HOW_TO.md)은 ROC·RIFL·파일시스템 지속성 연구와 controller-runtime·restic의 고정 소스를 비교한다. HOH의 원격 회수 의도와 CT307의 경로 전환 영수증이 결정표를 소비한다. 조회는 `omc trinity recovery`, 원문 바이트 대조는 `omc trinity recovery-sources --directory DIR`로 수행한다. [운영 계약](HOH_ADMISSION_RECOVERY.md)

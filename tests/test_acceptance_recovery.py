@@ -42,7 +42,8 @@ class RecoveryTests(unittest.TestCase):
                 responses=[json.dumps({'limit':10,'retained':used}).encode(),
                            json.dumps({'verified':True,**request}).encode()]
                 with patch.object(launch,'DEFAULT',path), patch.object(launch,'validate',side_effect=lambda v:v), \
-                     patch.object(recovery.cluster_owner,'query'), patch.object(archive_eval_cache,'remote',return_value=[]), \
+                     patch.object(recovery.cluster_owner,'query'), patch.object(archive_eval_cache,'settle_pending',return_value={'pending':[]}), \
+                     patch.object(archive_eval_cache,'remote',return_value=[]), \
                      patch.object(recovery.subprocess,'check_output',side_effect=responses), \
                      patch.object(archive_eval_cache,'archive',return_value={'status':'CAPACITY_AVAILABLE'}) as archive:
                     self.assertEqual(recovery.prepare(path,name=name,on=node,input_path=inp,existing=False,pinned=False),catalog)
@@ -90,8 +91,9 @@ class RecoveryTests(unittest.TestCase):
         from scripts import launch_pool
         catalog={'nodes':{'pve':{'observed_pool':{'pool_uuid':'bound'}}}}
         with patch.object(launch,'load',return_value=catalog), patch.object(launch,'validate',return_value=catalog), \
-             patch.object(launch_pool,'status',return_value={'pools':{'bound':{'reason':None}}}), \
-             patch.object(relocate_cold_tree,'mount_binding') as mount:
+             patch.object(launch_pool,'status',return_value={'pools':{'bound':{'reason':None,'status':'OBSERVED'}}}), \
+             patch.object(relocate_cold_tree,'COLD') as cold, patch.object(relocate_cold_tree,'mount_binding') as mount:
+            cold.is_mount.return_value=False
             self.assertEqual(relocate_cold_tree.cycle(None,True)['status'],'NO_DATA_PRESSURE')
             mount.assert_not_called()
 

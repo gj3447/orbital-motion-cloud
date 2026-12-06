@@ -15,7 +15,8 @@ import tempfile
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0,str(ROOT))
 from scripts import cluster_owner, program_launch as launch
-from deploy.relocate_cold_tree import mount_binding
+from deploy.relocate_cold_tree import COLD, mount_binding
+from scripts.resource_judgment import recovery_decision, retained_shortfall
 
 OWNER = 'inspect-eval-01'
 # The two source reads use an identical, stable tar format, including an inventory of names.
@@ -48,6 +49,10 @@ with ExitStack() as stack:
     check(all(json.loads(f.read_bytes())['status'] in ('SUCCEEDED','FAILED','CANCELLED')
               for f in (root/'runs').glob('*/run.json')),'Busy owner')
     check(cache.resolve()==cache, 'Indirect cache')
+    def sync_directory(path):
+        fd=os.open(path,os.O_DIRECTORY)
+        try: os.fsync(fd)
+        finally: os.close(fd)
     def allowed(name):
         return re.fullmatch(r'runtime-[0-9a-f]{20}|browser-[0-9.]+-axe-[0-9.]+/(apt|debs)|npm/_cacache',name)
     if r['mode']=='staged':
@@ -67,6 +72,16 @@ with ExitStack() as stack:
             check(len(matches)==1 and matches[0].get('schema')=='hoh/cluster-acceptance@1' and
                   matches[0].get('applicationCommit')==r['revision'],'Application revision or schema differs')
         print(json.dumps({'verified':True,'archive_sha256':digest,'revision':r['revision']}))
+    elif r['mode']=='retirement-intent':
+        sha=r['sha256'];name=r['name']
+        check(allowed(name) and re.fullmatch('[0-9a-f]{64}',sha),'Invalid archive identity')
+        journal=root/('cold-cache-'+sha+'.json')
+        if journal.exists():
+            entry=json.loads(journal.read_bytes())
+            check(entry['entry']==name and entry['sha256']==sha,'Retirement receipt differs')
+        if not journal.exists():
+            check(not os.path.lexists(cache/('.omc-archive-'+sha)), 'Unaccounted retirement directory')
+        print(json.dumps({'entry':name,'sha256':sha,'intent':journal.exists()}))
     elif r['mode']=='measure':
         import runpy
         used=runpy.run_path(p['runner'])['retained_bytes'](p)
@@ -85,15 +100,24 @@ with ExitStack() as stack:
         name=r['name']; path=cache/name
         check(allowed(name),'Unknown cache entry')
         replay=False
-        if r['mode']=='retire':
+        if r['mode'] in ('retire','resume-retire'):
             sha=r['sha256']
             check(re.fullmatch('[0-9a-f]{64}',sha),'Invalid archive hash')
             parked=cache/('.omc-archive-'+sha)
             journal=root/('cold-cache-'+sha+'.json')
+            if r['mode']=='resume-retire':check(journal.is_file(),'Native retirement intent is missing')
             if journal.exists():
                 entry=json.loads(journal.read_bytes())
                 check(entry['entry']==name and entry['sha256']==sha,'Retirement receipt differs')
-                replay=(parked.exists() or not path.exists() or path.lstat().st_ino!=entry['inode'])
+                complete=entry.get('status')=='ARCHIVED'
+                check(not complete or not os.path.lexists(parked),'Completed retirement still has a parked directory')
+                if complete:
+                    print(json.dumps({'status':'ARCHIVED','entry':name,'sha256':sha}))
+                    sys.exit(0)
+                replay=(parked.exists() or not path.exists() or
+                        (path.lstat().st_dev,path.lstat().st_ino)!=(entry['device'],entry['inode']))
+                if not replay and r['mode']=='resume-retire':
+                    check(entry.get('source_ctime_ns')==path.lstat().st_ctime_ns,'Unconfirmed original cache generation')
                 if parked.exists():
                     check(parked.lstat().st_ino==entry['inode'] and parked.stat().st_dev==entry['device'],
                           'Retirement directory changed')
@@ -109,23 +133,35 @@ with ExitStack() as stack:
               '--acls','--xattrs','--numeric-owner','--one-file-system','-C',str(cache),'-cf','-',name]
         if r['mode']=='copy':
             subprocess.run(argv,check=True)
-        elif r['mode']=='retire':
+        elif r['mode'] in ('retire','resume-retire'):
             if not replay:
                 with subprocess.Popen(argv,stdout=subprocess.PIPE) as child:
                     found=hashlib.file_digest(child.stdout,'sha256').hexdigest()
                     check(child.wait()==0 and found==sha,'Source changed since verified archive')
                 meta=path.stat()
-                entry={'entry':name,'sha256':sha,'device':meta.st_dev,'inode':meta.st_ino}
                 if not journal.exists():
                     import tempfile
+                    entry={'entry':name,'sha256':sha,'device':meta.st_dev,'inode':meta.st_ino,
+                           'source_ctime_ns':meta.st_ctime_ns,'status':'INTENT'}
                     with tempfile.NamedTemporaryFile(dir=root) as f:
                         f.write(json.dumps(entry).encode());f.flush();os.fsync(f.fileno())
                         os.link(f.name,journal)
-                directory=os.open(root,os.O_DIRECTORY)
-                try: os.fsync(directory)
-                finally: os.close(directory)
+                sync_directory(root)
                 path.rename(parked)
+            # The original name and the parked name can be in different directories.
+            sync_directory(path.parent)
+            sync_directory(cache)
             if parked.exists(): shutil.rmtree(parked)
+            sync_directory(cache)
+            if entry.get('status')!='ARCHIVED':
+                import tempfile
+                with tempfile.NamedTemporaryFile(dir=root,delete=False) as f:
+                    temp=pathlib.Path(f.name)
+                    f.write(json.dumps({**entry,'status':'ARCHIVED'}).encode());f.flush();os.fsync(f.fileno())
+                try:
+                    os.replace(temp,journal)
+                    sync_directory(root)
+                finally: temp.unlink(missing_ok=True)
             # This enrolled runner invalidates the same cached sample after native compaction.
             # Its next admission still measures and enforces the entire retained workspace.
             (root/'storage-accounting.json').unlink(missing_ok=True)
@@ -170,6 +206,59 @@ def save_entry(node, name, folder):
     finally:Path(tmp).unlink(missing_ok=True)
 
 
+def pending_copies(folder):
+    pending=[]
+    for receipt in sorted(folder.glob('*.json')):
+        record=launch.load(receipt)
+        phase=record.get('status')
+        launch.require(phase in ('COPY_ONLY','ARCHIVED','VERIFIED_COPY'), 'Unknown archive receipt phase')
+        if phase=='VERIFIED_COPY':
+            sha=record.get('sha256')
+            launch.require(isinstance(sha,str) and re.fullmatch('[0-9a-f]{64}',sha) and receipt.name==sha+'.json'
+                           and record.get('archive')==sha+'.tar.gz' and record.get('node')==OWNER,
+                           'Invalid archive receipt')
+            pending.append((receipt,record))
+    return pending
+
+
+def reconcile_copy(node, folder, receipt, record):
+    """Close the old intent under the caller's archive lock; a verified copy alone preserves the source."""
+    sha=record['sha256']
+    launch.require(record['policy_sha256']==node['policy_sha256'], 'Pending archive owner policy changed')
+    payload=folder/record['archive']
+    launch.require(payload.resolve()==payload and payload.is_file(), 'Indirect or missing verified archive')
+    with gzip.open(payload,'rb') as stream:
+        launch.require(hashlib.file_digest(stream,'sha256').hexdigest()==sha,'Stored archive changed')
+    key={'name':record['entry'],'sha256':sha}
+    original={'entry':record['entry'],'sha256':sha}
+    intent=json.loads(subprocess.check_output(remote(node,'retirement-intent',**key),timeout=240))
+    launch.require(type(intent.get('intent')) is bool and intent=={**original,'intent':intent['intent']},
+                   'Native retirement identity differs')
+    status='COPY_ONLY'
+    if intent['intent']:
+        result=json.loads(subprocess.check_output(remote(node,'resume-retire',**key),timeout=360))
+        launch.require(result=={**original,'status':'ARCHIVED'},'Retirement readback differs')
+        status='ARCHIVED'
+    launch.atomic(receipt,{**record,'status':status})
+    return status
+
+
+def settle_pending(node, apply):
+    # Healthy admission can use its own native counter while cold storage is offline.
+    if not COLD.is_mount():
+        return {'store':'OFFLINE','pending':[]}
+    folder=mount_binding()/'eval-ci-cache'
+    launch.require(folder.resolve()==folder,'Indirect archive root')
+    pending=pending_copies(folder)
+    if pending and apply:
+        with (folder/'lock').open('a') as lock:
+            fcntl.flock(lock,fcntl.LOCK_EX|fcntl.LOCK_NB)
+            for receipt,record in pending_copies(folder):
+                reconcile_copy(node,folder,receipt,record)
+        pending=pending_copies(folder)
+    return {'store':'OBSERVED','pending':[record['sha256'] for _,record in pending]}
+
+
 def archive(catalog_path, apply, required_bytes=None):
     registry=launch.validate(launch.load(catalog_path))
     node=registry['nodes'][OWNER]
@@ -182,17 +271,22 @@ def archive(catalog_path, apply, required_bytes=None):
         needed=required_bytes
     def measured():
         return json.loads(subprocess.check_output(remote(node,'measure'),timeout=270))
-    def fits(sample):
-        return sample['limit'] - sample['retained'] >= needed
+    def decide(sample, **evidence):
+        return recovery_decision(retained_shortfall(sample,needed),**evidence)
+    pending=settle_pending(node,False)
+    if recovery_decision(None,pending=bool(pending['pending']))=='RECONCILE_SAME_OPERATION':
+        if not apply:return {'status':'RECONCILE_SAME_OPERATION',**pending}
+        settle_pending(node,True)
     before=measured()
-    if fits(before):
-        return {'status':'CAPACITY_AVAILABLE',**before}
+    first=decide(before)
+    if first=='TARGET_SATISFIED':return {'status':'CAPACITY_AVAILABLE',**before}
+    if first=='HOLD_UNOBSERVED':return {'status':first}
     if apply:
         from deploy import share_eval_browsers
         shared=share_eval_browsers.execute(node,True)
         if shared:
             sample=measured()
-            if fits(sample):return {'status':'CAPACITY_AVAILABLE','shared':shared,'before':before,'after':sample}
+            if decide(sample)=='TARGET_SATISFIED':return {'status':'CAPACITY_AVAILABLE','shared':shared,'before':before,'after':sample}
     folder=mount_binding()/'eval-ci-cache'
     if apply: folder.mkdir(exist_ok=True,mode=0o700)
     launch.require(folder.resolve()==folder,'Indirect archive root')
@@ -201,26 +295,25 @@ def archive(catalog_path, apply, required_bytes=None):
         return {'status':'ARCHIVE_REQUIRED','eligible':entries,**before}
     with (folder/'lock').open('a') as lock:
         fcntl.flock(lock,fcntl.LOCK_EX|fcntl.LOCK_NB)
-        for receipt in sorted(folder.glob('*.json')):
-            record=json.loads(receipt.read_bytes())
-            if record['status']!='VERIFIED_COPY':continue
-            sha=record['sha256']
-            launch.require(re.fullmatch('[0-9a-f]{64}',sha) and receipt.name==sha+'.json'
-                           and record['archive']==sha+'.tar.gz' and record['node']==OWNER,'Invalid archive receipt')
-            with gzip.open(folder/record['archive'],'rb') as stream:
-                launch.require(hashlib.file_digest(stream,'sha256').hexdigest()==sha,'Stored archive changed')
-            result=json.loads(subprocess.check_output(remote(node,'retire',name=record['entry'],sha256=sha),timeout=360))
-            launch.require(result=={'status':'ARCHIVED','entry':record['entry'],'sha256':sha},'Retirement readback differs')
-            launch.atomic(receipt,{**record,'status':'ARCHIVED'})
+        for receipt,record in pending_copies(folder):
+            reconcile_copy(node,folder,receipt,record)
         sample=measured()
         completed=[]
         entries=json.loads(subprocess.check_output(remote(node,'list'),timeout=210))
         for name in entries[:16]:
-            if fits(sample):break
+            decision=decide(sample)
+            if decision=='TARGET_SATISFIED':break
+            if decision=='HOLD_UNOBSERVED':return {'status':decision,'archives':len(completed)}
             launch.require(sum(r['bytes'] for r in completed) < 8*1024**3,'Archive round budget reached')
             completed.append(save_entry(node,name,folder))
+            previous=sample
             sample=measured()
-        return {'status':'CAPACITY_AVAILABLE' if fits(sample) else 'NO_ELIGIBLE_CAPACITY',
+            lack=retained_shortfall(sample,needed)
+            stalled=lack is True and sample['limit']-sample['retained']<=previous['limit']-previous['retained']
+            decision=recovery_decision(lack,stalled=stalled)
+            if decision in ('HOLD_UNOBSERVED','HOLD_NO_PROGRESS'):
+                return {'status':decision,'archives':len(completed),'before':before,'after':sample}
+        return {'status':'CAPACITY_AVAILABLE' if decide(sample)=='TARGET_SATISFIED' else 'NO_ELIGIBLE_CAPACITY',
                 'archives':len(completed),'before':before,'after':sample}
 
 

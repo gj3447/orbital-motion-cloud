@@ -4,6 +4,7 @@ import subprocess
 import os
 import stat
 
+from .resource_judgment import recovery_decision, retained_shortfall
 from . import cluster_owner
 from . import program_launch as launch
 from deploy import archive_eval_cache, renew_eval_python
@@ -52,13 +53,18 @@ def prepare(catalog_path, *, name, on, input_path, existing, pinned):
     try:
         cluster_owner.query(node)
     except launch.AdmissionBlocked as exc:
-        if exc.diagnostic.get('code') != 'INTERPRETER_CHANGED':raise
+        changed=exc.diagnostic.get('code')=='INTERPRETER_CHANGED'
+        if recovery_decision(None,interpreter_changed=changed)!='VERIFY_SIGNED_RUNTIME':raise
         renew_eval_python.renew(catalog_path,True)
-    node=launch.validate(launch.load(catalog_path))['nodes'][on]
     current=launch.validate(launch.load(catalog_path))
+    node=current['nodes'][on]
+    pending=archive_eval_cache.settle_pending(node,False)
+    if recovery_decision(None,pending=bool(pending['pending']))=='RECONCILE_SAME_OPERATION':
+        archive_eval_cache.settle_pending(node,True)
     measured=json.loads(subprocess.check_output(archive_eval_cache.remote(node,'measure'),timeout=270))
-    if measured['limit']-measured['retained'] >= current['programs'][name]['max_disk_bytes']:
-        return current
+    next_step=recovery_decision(retained_shortfall(measured,current['programs'][name]['max_disk_bytes']))
+    if next_step=='TARGET_SATISFIED':return current
+    launch.require(next_step=='EVALUATE_OWNER_STEP','Unverified native retained capacity')
     staged=json.loads(subprocess.check_output(archive_eval_cache.remote(node,'staged',**request), timeout=300))
     launch.require(staged=={'verified':True,**request}, 'Staged input readback differs')
     result=archive_eval_cache.archive(catalog_path,True)

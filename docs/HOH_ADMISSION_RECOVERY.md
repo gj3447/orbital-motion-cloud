@@ -32,3 +32,11 @@ python3 deploy/relocate_cold_tree.py "$CLOSED_TREE" --apply
 
 
 등록한 `omc-cold-tree-recovery.timer`는 이전 회차 종료 후 30분 간격으로 물리 풀 압력을 확인한다. 회차당 한 개의 닫힌 HSWM 작업만 처리하며, 중단된 영수증을 먼저 확인한다. 한 번에 최대 16개 후보를 조회하고 다음 시작 위치를 보관한다. 표본에서 대상을 찾지 못하면 `NO_ELIGIBLE_DATA_IN_SAMPLE`, 모든 후보를 확인했다면 `NO_ELIGIBLE_DATA`를 반환한다. `systemctl --user list-timers omc-cold-tree-recovery.timer`로 다음 확인 시각을 볼 수 있다.
+
+## HSWM 복구 판단을 두 소유자에서 조회하기
+
+`omc trinity recovery`는 HOH 수용 검사의 실제 보관량·요청량과 CT307 물리 풀의 부족량·미완료 경로를 각각 읽는다. `decision`은 두 경로가 함께 사용하는 HSWM 프로그램의 결과다. `EVALUATE_OWNER_STEP`이면 기존 소유자가 예산과 후보를 검사할 차례다. `HOLD_UNOBSERVED`이면 해당 소유자 관측부터 복원한다. 한쪽 조회가 실패해도 다른 쪽 결과를 볼 수 있다.
+
+등록 인터프리터 변경이 확인되면 `VERIFY_SIGNED_RUNTIME`을 먼저 반환하고 소유자의 서명 검증 절차를 거친다. `RECONCILE_SAME_OPERATION`이면 기존 영수증을 먼저 확인한다. HOH에서 검증된 사본만 남고 원격 회수 의도가 없으면 `COPY_ONLY`로 마친다. 원격 의도가 있으면 원래 항목·해시·정책을 대조해 같은 작업을 마무리한다. CT307에서 이미 공개한 경로는 압력이 해소된 뒤에도 같은 inode의 회수를 이어간다. 복사 후 전환 전이라면 정상 압력에서 원본을 유지한다. 복구를 시도했는데 새 보관량 측정에서 순여유가 늘지 않으면 `HOLD_NO_PROGRESS`를 반환한다.
+
+`omc trinity show recovery_flow`에서 운영 함수와 논문·소스의 연결을 조회할 수 있다. `omc trinity graph`의 각 `RecoverySource`에는 원본 URL, 내려받은 파일 이름, SHA-256이 있다. 파일을 모아 둔 폴더는 `omc trinity recovery-sources --directory DIR`로 원본과 대조할 수 있다. 연구 비교와 적용 한계는 기존 리밸런싱 HOW_TO에 기록했다. [연구 원문](https://github.com/gj3447/the-great-flow/blob/main/data/research-organization/omc-hswm-recovery-protocol-20261206/HOW_TO.md)

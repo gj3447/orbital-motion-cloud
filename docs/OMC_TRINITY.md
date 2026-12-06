@@ -21,7 +21,7 @@
 | 판본 전환 / AILAB 가져오기 / MHC | 전환 ID·수집 회차·정산 위임 | 호환성·보관 무결성·자원 견적 비교 | 실행 산출물 수집·다운로드·측정 |
 | 정의·개발 근거 / 도구 평가 | 소유 검사기·고정 비교 시험 조정 | 원문·요구·합격 기준과 평가 조건 대조 | 판본 바이트 읽기·등록 도구 실행 |
 
-위 표의 세부 17개 영역과 소스 위치를 [책임 그래프](../graph/omc-trinity.jsonld)에서 조회한다. 여기에 연결한 부분은 OMC의 공개 CLI 진입점과 대표 구현이다. 한 영역에 함께 실린 함수가 매번 한 호출 스택에서 모두 실행된다는 뜻은 아니다. 외부 MHC 정산, 회사 AILAB, HOH의 개인 화면과 검증 기준은 각 소유자의 계약을 따른다. HOH **자체**를 성령에 비견한 사용자 발화도 [별도 그래프](HOH_ENTRY_GRAPH.md)에 보존한다.
+위 표의 세부 18개 영역과 소스 위치를 [책임 그래프](../graph/omc-trinity.jsonld)에서 조회한다. 여기에 연결한 부분은 OMC의 공개 CLI 진입점과 대표 구현이다. 한 영역에 함께 실린 함수가 매번 한 호출 스택에서 모두 실행된다는 뜻은 아니다. 외부 MHC 정산, 회사 AILAB, HOH의 개인 화면과 검증 기준은 각 소유자의 계약을 따른다. HOH **자체**를 성령에 비견한 사용자 발화도 [별도 그래프](HOH_ENTRY_GRAPH.md)에 보존한다.
 
 ```sh
 omc trinity list --role 성부
@@ -36,7 +36,7 @@ omc trinity check
 
 ## 운영 코드가 호출하는 HSWM 판단
 
-17개 기능 영역은 각각 실제 운영 함수 하나 이상에서 고정 HSWM 프로그램을 호출한다. 각 영역의 `decisionPart`가 그 함수를 가리킨다. 성령이 얻은 사실을 입력으로 받고, 성자의 결정표가 다음 상태를 고르며, 성부가 소유자 권한과 예산을 집행한다. `omc trinity show <영역>`으로 호출 지점을 조회할 수 있다. [판정 프로그램](../programs/resource-verdicts.json) · [실행기](../scripts/resource_judgment.py) · [영역 그래프](../graph/omc-trinity.jsonld)
+18개 기능 영역은 각각 실제 운영 함수 하나 이상에서 고정 HSWM 프로그램을 호출한다. 각 영역의 `decisionPart`가 그 함수를 가리킨다. 성령이 얻은 사실을 입력으로 받고, 성자의 결정표가 다음 상태를 고르며, 성부가 소유자 권한과 예산을 집행한다. `omc trinity show <영역>`으로 호출 지점을 조회할 수 있다. [판정 프로그램](../programs/resource-verdicts.json) · [실행기](../scripts/resource_judgment.py) · [영역 그래프](../graph/omc-trinity.jsonld)
 
 - **디스크.** 성령이 풀 UID·표본 시각·사용률을 읽는다. 성자는 메타데이터 여유, 요청량과 기존 예약을 뺀 데이터 여유, 예약 항목 한도를 평가한다. 성부는 실제 제출 직전에 공유 잠금 안에서 같은 판정을 다시 받고 통과한 요청에만 예약을 발급한다.
 - **메모리.** 성자는 소유자가 관측한 메모리 부족과 다른 자원 압박을 구별한다. 메모리만 부족할 때 등록 캐시의 PSI·보호량·최소 효과를 적용해 대상을 선정한다. 성부가 기존 누적 예산과 상태를 집행하고 성령이 커널에 요청한다.
@@ -54,4 +54,4 @@ omc trinity check
 
 `omc trinity review --node <등록별칭> --bytes 1048576`은 설치된 카탈로그에서 풀 표본과 기존 약속을 읽고 **그 입력**을 HSWM의 고정 Boolean 규칙 평가기로도 평가한다. `--catalog FILE`로 특정 설치를 선택할 수 있다. 결과에는 세 위격 UID, 표본 시각, 요청량, 채택·보류 사유, 프로그램과 원소유 평가기의 SHA-256이 나온다. 이 명령은 예약을 만들지 않는다. 관측 전용 노드는 `OBSERVATION_ONLY`로 표시한다.
 
-`check`와 `review`의 네이티브 대조에는 Node.js 24에서 직접 읽을 수 있는 [HSWM 평가기](https://github.com/gj3447/HSWM/blob/b0e6c47c456db3a3f4281959a5b189a2faf9ffbb/src/hswm/effect-runtime/src/boolean-rule-domain.ts)와 그 저장소의 설치 의존성이 필요하다. 기본은 형제 HSWM 체크아웃이며 `OMC_HSWM_CHECKOUT`으로 위치를 지정할 수 있다. 17개 영역의 96개 불리언 입력 조합에 대해 두 평가기의 결과를 전수 대조한다. 기존 배치 피드백은 검증된 시간·메모리 이력을 다음 계획에서 읽는다. 전역 W 학습의 채택과 운영 비용 절감은 별도 측정이 필요하다.
+`check`와 `review`의 네이티브 대조에는 Node.js 24에서 직접 읽을 수 있는 [HSWM 평가기](https://github.com/gj3447/HSWM/blob/b0e6c47c456db3a3f4281959a5b189a2faf9ffbb/src/hswm/effect-runtime/src/boolean-rule-domain.ts)와 그 저장소의 설치 의존성이 필요하다. 기본은 형제 HSWM 체크아웃이며 `OMC_HSWM_CHECKOUT`으로 위치를 지정할 수 있다. 18개 영역의 128개 불리언 입력 조합에 대해 두 평가기의 결과를 전수 대조한다. 기존 배치 피드백은 검증된 시간·메모리 이력을 다음 계획에서 읽는다. 전역 W 학습의 채택과 운영 비용 절감은 별도 측정이 필요하다.

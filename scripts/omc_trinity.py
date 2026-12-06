@@ -104,6 +104,71 @@ def diagnose_program(name, catalog, node=None):
             'candidates': candidates, 'pool_status': pools, 'reservation_created': False}
 
 
+def recovery_sources(model, directory=None):
+    area=next(a for a in areas(model) if a['controllerGroup']=='recovery_flow')
+    nodes={row['id']:row for row in model['@graph']}
+    sources=[]
+    for uid in area['source']:
+        node=nodes[uid]
+        name=node['fileName']
+        require(name==Path(name).name and name not in ('.','..'), 'Invalid research source filename')
+        row={'url':uid,'title':node['label'],'file':name,'sha256':node['sha256']}
+        if directory is not None:
+            path=directory/name
+            require(path.is_file() and not path.is_symlink(), 'Research source missing: '+name)
+            with path.open('rb') as stream:
+                require(hashlib.file_digest(stream,'sha256').hexdigest()==row['sha256'],
+                        'Research source digest differs: '+name)
+            row['readback']='MATCH'
+        sources.append(row)
+    return {'area':area['id'],'sources':sources}
+
+
+def recovery_status(catalog_path=None):
+    """Inspect both owners independently. No archive, retirement, or submission is issued."""
+    from . import program_launch, launch_pool, cluster_owner
+    from deploy import archive_eval_cache as cache, relocate_cold_tree as cold
+    c=program_launch.validate(program_launch.load(catalog_path or program_launch.DEFAULT))
+    result={}
+    def inspect(lane, read):
+        details={}
+        try:
+            shortfall,pending=read(details)
+        except (OSError,ValueError,KeyError,TypeError,subprocess.SubprocessError) as error:
+            details['observation_error']=type(error).__name__
+            shortfall,pending=None,details.get('pending',[])
+            if isinstance(error,program_launch.AdmissionBlocked):
+                details['owner_code']=error.diagnostic.get('code')
+        result[lane]={**details,'decision':judgment.recovery_decision(
+            shortfall,pending=bool(pending),interpreter_changed=details.get('owner_code')=='INTERPRETER_CHANGED')}
+    def admission(details):
+        node=c['nodes'][cache.OWNER]
+        details['node']=cache.OWNER
+        require(node['uid']=='host:inspect-eval-01' and node['authority']=='Dimension Walker' and
+                node['ssh']==[cache.OWNER],'Unexpected evaluation owner')
+        evidence=cache.settle_pending(node,False)
+        details.update(evidence)
+        cluster_owner.query(node)
+        sample=json.loads(subprocess.check_output(cache.remote(node,'measure'),timeout=270))
+        needed=c['programs']['hoh-ci-acceptance']['max_disk_bytes']
+        details.update(measurement=sample,requested_bytes=needed)
+        return (judgment.retained_shortfall(sample,needed) if evidence['store']=='OBSERVED' else None),evidence['pending']
+    def storage(details):
+        uid=c['nodes']['pve']['observed_pool']['pool_uuid']
+        details['pool_uuid']=uid
+        area=cold.mount_binding()
+        pending=cold.pending_relocations(area)
+        details['pending']=[{'source':str(p),'phase':r['status'],'published':p.is_symlink()} for p,r in pending]
+        sample=launch_pool.status(c)['pools'][uid]
+        details.update(pool_status=sample.get('status'),reason=sample.get('reason'),
+                       observed_at=sample.get('observed_at'),reclaim_to_ceiling_bytes=sample.get('reclaim_to_ceiling_bytes'))
+        return judgment.pool_data_shortfall(sample),details['pending']
+    inspect('hoh_acceptance',admission)
+    inspect('ct307_cold_tree',storage)
+    return {'scope':'READ_ONLY','controller_group':'recovery_flow','program_sha256':judgment.compiled_program()[0],
+            'owners':result}
+
+
 def verify_symbols(model):
     """Resolve source anchors without importing executors or calling any registered tool."""
     parsed, ids = {}, set()
@@ -256,10 +321,16 @@ def main(argv=None):
     diagnose.add_argument('program')
     diagnose.add_argument('--node')
     diagnose.add_argument('--catalog', type=Path)
+    sub.add_parser('recovery', help='Inspect recovery decisions and outstanding receipts without applying effects').add_argument('--catalog',type=Path)
+    sub.add_parser('recovery-sources', help='List recovery research sources or verify a local copy').add_argument('--directory',type=Path)
     args = parser.parse_args(argv)
     try:
         model = load()
-        if args.action == 'diagnose':
+        if args.action == 'recovery-sources':
+            result = recovery_sources(model,args.directory)
+        elif args.action == 'recovery':
+            result = recovery_status(args.catalog)
+        elif args.action == 'diagnose':
             result = diagnose_program(args.program, args.catalog, args.node)
         elif args.action == 'review':
             result = review_disk(args.node, args.bytes, args.catalog)

@@ -17,6 +17,7 @@ import time
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 from scripts.placement import atomic, require
+from scripts.resource_judgment import pool_data_shortfall, recovery_decision
 def audit_open(paths):
     sys.path.insert(0, str(ROOT.parent/'ORCA_SETTING/scripts'))
     try:
@@ -26,6 +27,8 @@ def audit_open(paths):
     return owner_audit(paths)
 
 COLD = Path('/srv/omc-cold')
+LEGACY = Path('/var/tmp/orca')
+SYSTEM_ROOT = Path('/')
 MOUNT = 'mp8: data20tb-backup:307/vm-307-disk-0.raw,mp=/srv/omc-cold,backup=1,size=80G'
 TERMINAL = 'RELOCATED'
 LIMIT = 16 * 1024**3
@@ -35,7 +38,7 @@ def mount_binding():
     conf = subprocess.check_output(['ssh','-o','BatchMode=yes','-o','StrictHostKeyChecking=yes','proxmox',
                                     'pct config 307 --current 1'], text=True, timeout=15).splitlines()
     require(MOUNT in conf and 'hostname: dev-01' in conf, 'Unexpected CT307 mount registration')
-    require(COLD.is_mount() and COLD.stat().st_dev != Path('/').stat().st_dev, 'HDD mount unavailable')
+    require(COLD.is_mount() and COLD.stat().st_dev != SYSTEM_ROOT.stat().st_dev, 'HDD mount unavailable')
     dev = os.stat(COLD).st_dev
     backing = Path('/sys/dev/block')/f'{os.major(dev)}:{os.minor(dev)}'/'loop/backing_file'
     require(backing.read_text().strip() == '/mnt/pve/data20tb-backup/images/307/vm-307-disk-0.raw',
@@ -90,7 +93,7 @@ def fsync_dir(path):
 
 
 def scratch_scope(path):
-    require(path.parent == Path('/var/tmp/orca') and re.fullmatch(r'tmp[a-zA-Z0-9_]{8}',path.name),
+    require(path.parent == LEGACY and re.fullmatch(r'tmp[a-zA-Z0-9_]{8}',path.name),
             'Expected one legacy temp tree')
     entries = list(path.iterdir())
     require(entries and len(entries) <= 50000, 'Unknown scratch layout')
@@ -111,13 +114,13 @@ def scratch_scope(path):
 
 
 def relocate(source, apply):
-    require(source.parent == Path('/var/tmp/orca') and re.fullmatch(r'tmp[a-zA-Z0-9_]{8}',source.name)
+    require(source.parent == LEGACY and re.fullmatch(r'tmp[a-zA-Z0-9_]{8}',source.name)
             and source.parent.resolve() == source.parent, 'Unexpected source path')
     dest_root = mount_binding()
     key=hashlib.sha256(os.fsencode(source)).hexdigest()
     area=dest_root/key
     if not apply and not source.is_symlink():
-        require(source.resolve()==source and source.stat().st_dev == Path('/').stat().st_dev,
+        require(source.resolve()==source and source.stat().st_dev == SYSTEM_ROOT.stat().st_dev,
                 'Source is not on the CT root')
         scratch_scope(source)
         sample=inventory(source,content=False)
@@ -142,7 +145,7 @@ def relocate(source, apply):
             require(record['status'] in ('VERIFIED','RETIRING'), 'Unknown transfer receipt')
             if not apply:return record
         else:
-            require(source.resolve()==source and source.stat().st_dev == Path('/').stat().st_dev,
+            require(source.resolve()==source and source.stat().st_dev == SYSTEM_ROOT.stat().st_dev,
                     'Source is not on the CT root')
             scratch_scope(source)
             before=inventory(source,content=False)
@@ -150,21 +153,35 @@ def relocate(source, apply):
             audit_open([source])
             require((not parked.exists() and not parked.is_symlink()) or
                     (parked.is_symlink() and parked.readlink()==target), 'Existing quarantine differs')
-            target.mkdir(exist_ok=True, mode=0o700)
-            require(target.resolve()==target and target.stat().st_dev==area.stat().st_dev, 'Indirect payload')
-            subprocess.run(['rsync','-aAXSx','--bwlimit=49152','--',str(source)+'/',str(target)+'/'],check=True)
-            # Compare contents, mode, owner, names and timestamps; rsync also checks ACL/xattr differences.
-            verified=inventory(source,content=True)
-            require(verified==inventory(target,content=True),'Destination content differs')
-            changes=subprocess.check_output(['rsync','-aAXxni','--delete','--',str(source)+'/',str(target)+'/'])
-            require(not changes and before==inventory(source,content=False),'Source or metadata changed')
-            audit_open([source])
-            subprocess.run(['sync','-f',str(target)],check=True)
-            identity=source.stat()
-            record={'schema':'omc-cold-tree/1','status':'VERIFIED','source':str(source),'destination':str(target),
-                    'source_inode':identity.st_ino,'source_dev':identity.st_dev,'verified':verified,
-                    'metadata':before,'verified_at':time.time()}
-            atomic(receipt,record)
+            if receipt.exists():
+                record=json.loads(receipt.read_bytes())
+                st=source.stat()
+                require(record.get('schema')=='omc-cold-tree/1' and record.get('status')=='VERIFIED' and
+                        record.get('source')==str(source) and record.get('destination')==str(target) and
+                        (record.get('source_dev'),record.get('source_inode'))==(st.st_dev,st.st_ino),
+                        'Unpublished relocation no longer matches the original source')
+                require(target.resolve()==target and target.stat().st_dev==area.stat().st_dev and
+                        before==record['metadata'] and inventory(source,content=True)==record['verified'] and
+                        inventory(target,content=True)==record['verified'], 'Pending relocation bytes differ')
+                changes=subprocess.check_output(['rsync','-aAXxni','--delete','--',str(source)+'/',str(target)+'/'])
+                require(not changes,'Pending relocation attributes differ')
+                audit_open([source])
+            else:
+                target.mkdir(exist_ok=True, mode=0o700)
+                require(target.resolve()==target and target.stat().st_dev==area.stat().st_dev, 'Indirect payload')
+                subprocess.run(['rsync','-aAXSx','--bwlimit=49152','--',str(source)+'/',str(target)+'/'],check=True)
+                # Compare contents, mode, owner, names and timestamps; rsync also checks ACL/xattr differences.
+                verified=inventory(source,content=True)
+                require(verified==inventory(target,content=True),'Destination content differs')
+                changes=subprocess.check_output(['rsync','-aAXxni','--delete','--',str(source)+'/',str(target)+'/'])
+                require(not changes and before==inventory(source,content=False),'Source or metadata changed')
+                audit_open([source])
+                subprocess.run(['sync','-f',str(target)],check=True)
+                identity=source.stat()
+                record={'schema':'omc-cold-tree/1','status':'VERIFIED','source':str(source),'destination':str(target),
+                        'source_inode':identity.st_ino,'source_dev':identity.st_dev,'verified':verified,
+                        'metadata':before,'verified_at':time.time()}
+                atomic(receipt,record)
             if not parked.is_symlink(): parked.symlink_to(target,target_is_directory=True)
             exchange(parked,source)
             fsync_dir(source.parent)
@@ -188,15 +205,49 @@ def relocate(source, apply):
         return record
 
 
+def pending_relocations(area):
+    pending=[]
+    for receipt in sorted(area.glob('*/receipt.json')):
+        record=json.loads(receipt.read_bytes())
+        if record.get('schema')!='omc-cold-tree/1':continue
+        require(record.get('status') in ('VERIFIED','RETIRING',TERMINAL),'Unknown cold receipt phase')
+        if record['status']==TERMINAL:continue
+        source=Path(record['source'])
+        key=hashlib.sha256(os.fsencode(source)).hexdigest()
+        require(source.parent==LEGACY and re.fullmatch(r'tmp[a-zA-Z0-9_]{8}',source.name) and
+                receipt==area/key/'receipt.json' and receipt.resolve()==receipt and
+                record['destination']==str(area/key/'payload'), 'Cold receipt routes differ')
+        pending.append((source,record))
+    return pending
+
+
 def cycle(catalog_path, apply):
     from scripts import program_launch, launch_pool
     catalog=program_launch.validate(program_launch.load(catalog_path))
     pools=launch_pool.status(catalog)['pools']
     registered=catalog['nodes']['pve']['observed_pool']['pool_uuid']
     sample=pools[registered]
-    if sample.get('reason')!='POOL_DISK_HEADROOM':
-        return {'status':'NO_DATA_PRESSURE','pool':registered}
-    parent=Path('/var/tmp/orca')
+    shortfall=pool_data_shortfall(sample)
+    area=mount_binding() if COLD.is_mount() else None
+    pending=pending_relocations(area) if area is not None else []
+    step=recovery_decision(shortfall,pending=bool(pending))
+    if step=='RECONCILE_SAME_OPERATION':
+        # An unpublished copy must not start a new switch after the pressure has passed.
+        # Prefer published switches so an idle unpublished copy cannot starve them.
+        source,record=next(((p,r) for p,r in pending if p.is_symlink()),pending[0])
+        if not source.is_symlink():
+            require(record['status']=='VERIFIED','Published retirement lost its source redirect')
+            st=source.stat()
+            require((st.st_dev,st.st_ino)==(record['source_dev'],record['source_inode']),
+                    'Unpublished relocation source identity changed')
+            if shortfall is not True:
+                return {'status':'HOLD_BEFORE_SWITCH','recovery_step':step,'pool':registered,'source':str(source)}
+        if not apply:return {'status':record['status'],'recovery_step':step,'pool':registered,'source':str(source)}
+        return relocate(source,True)
+    if step!='EVALUATE_OWNER_STEP':
+        return {'status':'NO_DATA_PRESSURE' if step=='TARGET_SATISFIED' else step,
+                'pool':registered,'recovery_step':step}
+    parent=LEGACY
     require(parent.resolve()==parent and parent.stat().st_uid==os.getuid(),'Unexpected legacy temp owner')
     candidates=[]
     for path in parent.iterdir():
@@ -204,12 +255,7 @@ def cycle(catalog_path, apply):
             info=path.lstat()
             if stat.S_ISDIR(info.st_mode) and info.st_nlink>2 and time.time()-info.st_mtime>=86400:
                 candidates.append((info.st_nlink,path))
-    # Resume source retirement first. Completed redirects need no new read of the payload.
-    for receipt in mount_binding().glob('*/receipt.json'):
-        record=json.loads(receipt.read_bytes())
-        if record.get('schema')=='omc-cold-tree/1' and record['status']!='RELOCATED':
-            return relocate(Path(record['source']),apply)
-    area=mount_binding()
+    if area is None:area=mount_binding()
     state_path=area/'scratch-scan.json'
     cursor=json.loads(state_path.read_bytes()) if state_path.exists() else None
     ordered=sorted(candidates,key=lambda row:(-row[0],row[1].name))

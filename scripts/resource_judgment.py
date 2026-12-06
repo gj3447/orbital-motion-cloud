@@ -19,6 +19,7 @@ INPUTS = {
     'routing': ('capacity', 'enabled'),
     'launch': ('job_fits', 'reserve_fits', 'batch_fits'),
     'recovery': ('above_target', 'same_capacity'),
+    'recovery_flow': ('interpreter_changed', 'pending', 'observed', 'shortfall', 'stalled'),
     'placement': ('has_moves', 'gain_or_repair'),
     'nodes': ('discovery_only', 'same_owner'),
     'agents': ('observer', 'fresh'),
@@ -38,6 +39,7 @@ OUTCOMES = {
     'routing': {'READY', 'OBSERVE_ONLY', 'HOLD_SATURATED'},
     'launch': {'OWNER_JOB_CAP', 'MEMORY_RESERVE', 'OWNER_BATCH_HEADROOM', 'READY'},
     'recovery': {'TARGET_REACHED', 'CAPACITY_CHANGED', 'CHECK_PROGRESS'},
+    'recovery_flow': {'VERIFY_SIGNED_RUNTIME', 'RECONCILE_SAME_OPERATION', 'HOLD_UNOBSERVED', 'TARGET_SATISFIED', 'HOLD_NO_PROGRESS', 'EVALUATE_OWNER_STEP'},
     'placement': {'NO_MOVES', 'INSUFFICIENT_GAIN', 'READY'},
     'nodes': {'EXECUTOR_ALREADY_ENROLLED', 'IDENTITY_CHANGED', 'ENROLL'},
     'agents': {'WRONG_SOURCE', 'STALE', 'REVIEW'},
@@ -97,6 +99,30 @@ def verdict(domain, facts):
             all(type(value) is bool for value in facts.values()), 'Missing or invalid resource facts')
     _, tables = compiled_program()
     return tables[domain][tuple(facts[name] for name in INPUTS[domain])]
+
+
+def recovery_decision(shortfall, *, pending=False, stalled=False, interpreter_changed=False):
+    """Select the next recovery step. Only native owners can authorize an effect."""
+    require(shortfall is None or type(shortfall) is bool, 'Invalid recovery observation')
+    return verdict('recovery_flow', {'interpreter_changed':interpreter_changed, 'pending':pending,
+                                     'observed':shortfall is not None,
+                                     'shortfall':shortfall is True, 'stalled':stalled})
+
+
+def retained_shortfall(sample, requested):
+    if not isinstance(sample, dict) or type(requested) is not int or requested < 0:
+        return None
+    if any(type(sample.get(k)) is not int or sample[k] < 0 for k in ('limit','retained')):
+        return None
+    return sample['retained'] + requested > sample['limit']
+
+
+def pool_data_shortfall(sample):
+    if sample.get('status')=='OBSERVED' and sample.get('reason') is None:
+        return False
+    if sample.get('status')=='PRESSURE' and sample.get('reason')=='POOL_DISK_HEADROOM':
+        return True
+    return None
 
 
 def pool_headroom(binding, sample, requested, reserved, claim_count, claim_limit, background=0):
