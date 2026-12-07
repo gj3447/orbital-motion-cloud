@@ -287,6 +287,17 @@ def archive(catalog_path, apply, required_bytes=None):
     first=decide(before)
     if first=='TARGET_SATISFIED':return {'status':'CAPACITY_AVAILABLE',**before}
     if first=='HOLD_UNOBSERVED':return {'status':first}
+    if apply and catalog_path is not None and (Path(catalog_path).parent/'eval-checkout-tier.json').exists():
+        from deploy import eval_checkout_tier as tier
+        try:
+            moved=tier.recover(Path(catalog_path),True,requested=required_bytes)
+        except tier.OwnerBusy:
+            return {'status':'WAIT_OWNER_IDLE'}
+        except tier.ColdUnavailable:
+            moved={'status':'COLD_UNAVAILABLE'}
+        if moved['status']=='CAPACITY_AVAILABLE':
+            return {'status':'CAPACITY_AVAILABLE','before':before,'after':moved['after'],
+                    'tiered_checkouts':len(moved['checkouts']),'sealed_input_aliases':len(moved['input_aliases'])}
     if apply:
         from deploy import share_eval_browsers
         shared=share_eval_browsers.execute(node,True)

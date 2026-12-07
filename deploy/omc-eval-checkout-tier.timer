@@ -1,0 +1,10 @@
+[Unit]
+Description=Review the previous HOH working set after the last maintenance round
+
+[Timer]
+OnBootSec=20min
+OnUnitInactiveSec=20min
+RandomizedDelaySec=90s
+
+[Install]
+WantedBy=timers.target

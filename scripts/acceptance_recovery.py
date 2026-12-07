@@ -81,5 +81,7 @@ def prepare(catalog_path, *, name, on, input_path, existing, pinned, evidence=No
         after=result.get('after',result)
         launch.require(retained_shortfall(after,current['programs'][name]['max_disk_bytes']) is False,
                        'Capacity recovery has no qualifying native readback')
-        evidence.update(capacity_recovery=True,archived_entries=result.get('archives',0),after={k:after[k] for k in ('limit','retained')},rechecked_at=time.time())
+        evidence.update(capacity_recovery=True,archived_entries=result.get('archives',0),
+                        tiered_checkouts=result.get('tiered_checkouts',0),sealed_input_aliases=result.get('sealed_input_aliases',0),
+                        after={k:after[k] for k in ('limit','retained')},rechecked_at=time.time())
     return launch.validate(launch.load(catalog_path))

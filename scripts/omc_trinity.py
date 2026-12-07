@@ -330,10 +330,23 @@ def main(argv=None):
     sub.add_parser('recovery', help='Inspect recovery decisions and outstanding receipts without applying effects').add_argument('--catalog',type=Path)
     sub.add_parser('recovery-sources', help='List recovery research sources or verify a local copy').add_argument('--directory',type=Path)
     sub.add_parser('capacity', help='Read candidate bytes and destination checks for the enrolled pool').add_argument('--catalog',type=Path)
+    growth=sub.add_parser('retained-growth',help='Measure HOH retained bytes by run, shared package and cache')
+    growth.add_argument('--catalog',type=Path)
+    growth.add_argument('--baseline',type=Path,help='Compare to an earlier retained-growth snapshot')
     args = parser.parse_args(argv)
     try:
         model = load()
-        if args.action == 'capacity':
+        if args.action == 'retained-growth':
+            from deploy import eval_checkout_tier as tier
+            from . import program_launch as launch
+            catalog=launch.validate(launch.load(args.catalog or launch.DEFAULT))
+            try:
+                result=tier.invoke(catalog['nodes'][tier.OWNER],'audit')
+            except tier.OwnerBusy as e:
+                result={'status':'WAIT_OWNER_IDLE','reason':str(e)}
+            if args.baseline and 'retained' in result:
+                result['change']=tier.compare(launch.load(args.baseline),result)
+        elif args.action == 'capacity':
             from .recovery_capacity import report
             result=report(args.catalog)
         elif args.action == 'recovery-sources':

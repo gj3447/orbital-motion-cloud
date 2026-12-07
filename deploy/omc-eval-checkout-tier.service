@@ -1,0 +1,10 @@
+[Unit]
+Description=Measure HOH retained growth and reconcile verified closed checkouts on the registered HDD
+
+[Service]
+Type=oneshot
+ExecStart=/usr/bin/python3 -B %h/.local/state/omc/resource-source/deploy/eval_checkout_tier.py cycle --apply
+Nice=12
+MemoryMax=256M
+TimeoutStartSec=2h
+UMask=0077

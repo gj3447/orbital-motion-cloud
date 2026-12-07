@@ -60,3 +60,22 @@ PVE 설정의 원본 볼륨을 확인한 뒤, 게스트에 `backup` 잠금이 �
 새 HOH 요청의 `run.json`에는 자동 등록으로 제출했는지, 입력 판본·해시, 제출 직전의 보관량·한도·요청량, HSWM 판정과 추가 회수 여부가 `admission_preflight`에 남는다. 복구가 발생한 경우 같은 작업의 사후 계측도 기록한다. 성공 여부는 기존 HOH 조정기가 브라우저 검사 결과와 소스 해시를 원래 번들에 대조해 결정한다.
 
 평가 VM의 등록 캐시 루트에서는 `npm`, `native-npm`, `npm-native` 각각의 `_cacache`도 다운로드 캐시 대상으로 취급한다. `content-v2`와 `index-v5`를 확인하고 작업공간 이름을 포함한 tar를 독립 HDD에서 다시 읽어 대조한다. 각 npm 설치의 설정, 로그, 패키지 실행 트리는 원래 위치에 둔다.
+
+## 실행별 보관량과 완료된 체크아웃의 콜드 티어
+
+`omc trinity retained-growth`는 평가 실행기의 원래 32GiB 보관량을 실행 ID별로 분해한다. `source_bytes`에는 `checkout_bytes`가 포함된다. `artifact_bytes`는 검증 산출물, `receipt_bytes`는 영수증과 실행 로그다. 여러 실행이 참조하는 stage 패키지는 해시당 한 번 별도로 세고 캐시는 경로별로 센다. 합계는 잠금 아래에서 설치된 실행기의 `retained_bytes`로 다시 대조한다. 네이티브 한도는 경로별 논리 바이트다. 한 inode를 가리키는 두 파일 이름이 있으면 한도에 두 번 포함될 수 있다.
+
+```sh
+omc trinity retained-growth > first-sample.json
+omc trinity retained-growth --baseline first-sample.json
+```
+
+별도 등록한 평가 VM의 콜드 티어는 PVE의 `data20tb-backup`에 있는 32GiB 가상 디스크다. 게스트에서 `/srv/omc-hoh-cold`의 장치 일련번호, Btrfs UUID와 소유권을 대조한다. 새 복사에는 4GiB의 목적지 여유를 남긴다. 루트와 콜드 볼륨은 같은 HDD 백엔드를 사용한다. 이 작업의 완료 수치는 평가 VM의 활성 작업공간 한도와 콜드 볼륨 사용량을 각각 나타낸다.
+
+성공한 HOH 수용 작업의 요청, 작업 영수증, 원래 입력 아카이브 및 PASS 결과가 같은 실행과 판본에 묶여야 이전 대상이 된다. 이전 범위는 완료된 `source` 또는 그 아래 `repo`다. 외부 하드링크가 있는 빌드는 독립된 `repo`를 검사한다. 같은 inode의 입력 `source/native.tar.gz`와 보존된 자기 빌드 산출물은 SHA-256과 빌드 영수증을 대조해 기존 산출물을 가리키도록 연결한다. 이때 감소한 논리 사용량을 별도 물리 디스크 회수로 합산하지 않는다.
+
+보관기는 앞선 봉인 사본에서 쓰기 가능한 Btrfs 스냅샷을 만들어 동일한 파일 데이터의 extent를 공유한다. 전용 작업 계정으로 복사한 뒤 파일별 SHA-256, 경로, 소유권·모드, 나노초 mtime, 확장 속성, 내부 하드링크와 symlink 대상을 검사하고 콜드 스냅샷을 읽기 전용으로 봉인한다. 완료된 작업의 원래 경로는 그 사본을 가리킨다. 외부 런타임 캐시를 참조하는 기존 node_modules 링크는 원래 캐시 수명을 따른다. 활성 작업과 실패 기록, 실제 배포 아카이브와 브라우저 검증 결과는 기존 소유자에게 남는다.
+
+`omc-eval-checkout-tier.timer`는 실행 중인 작업이 끝난 뒤 주기적으로 측정하고, 다음 4GiB 요청과 운영 여유 1GiB를 목표로 오래된 작업부터 제한된 수를 이전한다. 요청 자체의 수용 기준은 기존 4GiB다. 압력으로 막힌 새 HOH 요청도 같은 보관 절차를 호출한다. 기존 복사·경로 전환·회수 영수증이 있으면 해당 작업에서 재개한다. 콜드 디스크와 작업기의 신원, 원본 inode, 공개된 subvolume UUID, 미종료 작업 및 백업 잠금이 확인되는 범위에서만 전환한다.
+
+`deploy/eval_checkout_tier.py enroll --filesystem-uuid UUID --apply`는 미리 준비된 이 볼륨의 PVE 등록과 게스트 실제 마운트를 검증해 비공개 카탈로그 옆에 등록한다. `recover`는 이전 계획, `recover --apply`는 실행, `cycle --apply`는 전후 계측까지 수행한다. 원래 장부의 `checkout-growth/sample.json`, `last-change.json`과 `last-recovery.json`에서 최근 측정·순증감·복구 효과를 읽을 수 있다. 콜드 볼륨의 `intents/<실행 ID>.json`에 해당 사본의 해시·원본 inode·완료 단계가 남는다.
