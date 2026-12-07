@@ -79,3 +79,23 @@ omc trinity retained-growth --baseline first-sample.json
 `omc-eval-checkout-tier.timer`는 실행 중인 작업이 끝난 뒤 주기적으로 측정하고, 다음 4GiB 요청과 운영 여유 1GiB를 목표로 오래된 작업부터 제한된 수를 이전한다. 요청 자체의 수용 기준은 기존 4GiB다. 압력으로 막힌 새 HOH 요청도 같은 보관 절차를 호출한다. 기존 복사·경로 전환·회수 영수증이 있으면 해당 작업에서 재개한다. 콜드 디스크와 작업기의 신원, 원본 inode, 공개된 subvolume UUID, 미종료 작업 및 백업 잠금이 확인되는 범위에서만 전환한다.
 
 `deploy/eval_checkout_tier.py enroll --filesystem-uuid UUID --apply`는 미리 준비된 이 볼륨의 PVE 등록과 게스트 실제 마운트를 검증해 비공개 카탈로그 옆에 등록한다. `recover`는 이전 계획, `recover --apply`는 실행, `cycle --apply`는 전후 계측까지 수행한다. 원래 장부의 `checkout-growth/sample.json`, `last-change.json`과 `last-recovery.json`에서 최근 측정·순증감·복구 효과를 읽을 수 있다. 콜드 볼륨의 `intents/<실행 ID>.json`에 해당 사본의 해시·원본 inode·완료 단계가 남는다.
+
+### 2026-12-07 평가 VM 실측 기록
+
+기존 삼위일체 그래프의 `recovery_flow`에서 성부의 주기별 보관 조정, 성자의 입장 판단, 성령의 실행별 계측·체크아웃 이전을 조회한다. 같은 영역의 `observations`에는 당시 DW 평가 VM의 사건과 검증 실행이 연결돼 있다. `rdfs:seeAlso`는 HOH 참여(`hoh`), 작업 배치(`launch`), 저장소 재입장(`recovery`), 물리 풀 입장(`disk`)의 기존 책임 분류로 이어진다. 메모리 압박과 서비스 부하 분산의 판단 기준은 각각 `trinity show memory`, `trinity show routing`에서 조회한다.
+
+```sh
+python3 cli.py trinity show recovery_flow | jq '.observations[] | {growthAttribution, submission, coldStorage}'
+```
+
+01:37–02:00 UTC에 보관량이 1,011,601,259바이트 증가했다. `hoh-spirit-2fa2f7a-build-01`의 소스·산출물, 공용 캐시와 입력 등을 대조한 뒤 59,436바이트가 미귀속으로 남았다. 복구 뒤 별도 요청 `hoh-retained-growth-789f535-20261207`은 4GiB 입장 기준과 브라우저 검사 49개를 통과했다. 이전 후 기존 경로에서 소스 파일 247개의 해시도 일치했다.
+
+05:16 UTC에 32GiB 작업공간의 논리 여유는 5,361,749,824바이트였다. 5GiB 운영 목표와의 차이는 6,959,296바이트였다. 완료된 체크아웃 25건을 보관한 HDD 파일시스템의 사용량은 1,499,598,848바이트였고, 물리 SSD 풀의 순회수량은 미계측이다. 현재 작업공간 여유는 `omc trinity retained-growth`로 다시 측정한다.
+
+그래프에는 원본 대신 다섯 영수증의 파일명과 SHA-256을 보관한다. 해당 원본을 보유한 운영자는 다음 명령으로 대조할 수 있다. `EVIDENCE_DIR`은 소유 체크아웃의 `.local/launch/retained-growth-20261207` 디렉터리다.
+
+```sh
+python3 cli.py trinity show recovery_flow |
+  jq -r '.observations[] | select(.id == "omc:trinity:observation/20261207/hoh-retention") | .. | objects | select(.type == "PrivateReceipt") | "\(.sha256)  \(.fileName)"' |
+  (cd "${EVIDENCE_DIR:?}" && sha256sum --check --strict)
+```

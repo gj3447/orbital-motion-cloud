@@ -33,3 +33,58 @@ o:RecoverySourceShape a sh:NodeShape ; sh:targetClass o:RecoverySource ;
   sh:property [ sh:path o:sha256 ; sh:minCount 1 ; sh:maxCount 1 ; sh:pattern "^[0-9a-f]{64}$" ] ;
   sh:property [ sh:path o:fileName ; sh:minCount 1 ; sh:maxCount 1 ; sh:datatype xsd:string ] ;
   sh:property [ sh:path o:authority ; sh:hasValue "SOURCE_DOCUMENT" ] .
+
+@prefix prov: <http://www.w3.org/ns/prov#> .
+
+o:RetentionHistoryShape a sh:NodeShape ; sh:targetNode o:recovery_flow ;
+  sh:property [ sh:path o:observations ; sh:hasValue <omc:trinity:observation/20261207/hoh-retention> ] .
+
+o:RetentionObservationShape a sh:NodeShape ;
+  sh:targetNode <omc:trinity:observation/20261207/hoh-retention> ; sh:class o:RetentionObservation ;
+  sh:property [ sh:path o:authority ; sh:hasValue "SYSTEM_OBSERVATION" ; sh:maxCount 1 ] ;
+  sh:property [ sh:path o:ownerNode ; sh:hasValue <host:inspect-eval-01> ; sh:maxCount 1 ] ;
+  sh:property [ sh:path o:resourceAuthority ; sh:hasValue "Dimension Walker" ; sh:maxCount 1 ] ;
+  sh:property [ sh:path o:observedAt ; sh:datatype xsd:dateTime ; sh:minCount 1 ; sh:maxCount 1 ] ;
+  sh:property [ sh:path o:implementationRevision ; sh:pattern "^[0-9a-f]{40}$" ; sh:minCount 1 ; sh:maxCount 1 ] ;
+  sh:property [ sh:path o:implementedBy ; sh:class o:Part ; sh:minCount 1 ] ;
+  sh:property [ sh:path o:accountingBasis ; sh:hasValue "APPARENT_BYTES_PER_NATIVE_PATH" ; sh:maxCount 1 ] ;
+  sh:property [ sh:path o:headroomAfterBytes ; sh:minCount 1 ; sh:maxCount 1 ; sh:datatype xsd:integer ; sh:lessThanOrEquals o:quotaBytes ] ;
+  sh:property [ sh:path prov:wasDerivedFrom ; sh:class o:PrivateReceipt ; sh:minCount 1 ] ;
+  sh:property [ sh:path o:growthAttribution ; sh:class o:GrowthAttribution ; sh:minCount 1 ; sh:maxCount 1 ] ;
+  sh:property [ sh:path o:coldStorage ; sh:class o:ColdStorageObservation ; sh:minCount 1 ; sh:maxCount 1 ] ;
+  sh:property [ sh:path o:submission ; sh:class o:AcceptanceObservation ; sh:minCount 1 ; sh:maxCount 1 ] ;
+  sh:sparql [ sh:message "증가 구간의 빌드와 복구 후 제출한 요청은 서로 다른 실행이다." ;
+    sh:select """PREFIX o: <omc:trinity:>
+      SELECT $this WHERE { $this o:growthAttribution/o:runId ?run ; o:submission/o:runId ?run }""" ] .
+
+o:AttributionShape a sh:NodeShape ; sh:targetClass o:GrowthAttribution ;
+  sh:property [ sh:path o:runId ; sh:minCount 1 ; sh:maxCount 1 ; sh:datatype xsd:string ] ;
+  sh:property [ sh:path o:authority ; sh:hasValue "SECONDARY_AI" ; sh:maxCount 1 ] ;
+  sh:property [ sh:path prov:wasDerivedFrom ; sh:minCount 1 ; sh:class o:PrivateReceipt ] ;
+  sh:sparql [ sh:message "실행·캐시·공용 입력·미귀속 바이트가 관측 구간의 순증가와 일치해야 한다." ;
+    sh:select """PREFIX o: <omc:trinity:>
+      SELECT $this WHERE { FILTER NOT EXISTS {
+        $this o:retainedStartBytes ?start ; o:retainedEndBytes ?end ; o:growthBytes ?growth ;
+          o:sourceBytes ?src ; o:artifactBytes ?art ; o:receiptBytes ?log ; o:runtimeCacheBytes ?runtime ;
+          o:npmCacheBytes ?npm ; o:sharedStageBytes ?stage ; o:unattributedBytes ?residual .
+        FILTER (?growth = ?end - ?start && ?growth = ?src + ?art + ?log + ?runtime + ?npm + ?stage + ?residual)
+      }}""" ] .
+
+o:ColdStorageShape a sh:NodeShape ; sh:targetNode <omc:trinity:observation/20261207/hoh-retention/cold> ; sh:class o:ColdStorageObservation ;
+  sh:property [ sh:path o:filesystemUsedBytes ; sh:minCount 1 ; sh:maxCount 1 ; sh:datatype xsd:integer ; sh:minInclusive 0 ] ;
+  sh:property [ sh:path o:physicalSsdReadback ; sh:hasValue "UNMEASURED" ; sh:maxCount 1 ] ;
+  sh:property [ sh:path o:physicalSsdReclaimedBytes ; sh:maxCount 0 ] ;
+  sh:property [ sh:path prov:wasDerivedFrom ; sh:minCount 1 ; sh:class o:PrivateReceipt ] .
+
+o:HistoricalAcceptanceShape a sh:NodeShape ; sh:targetNode <omc:trinity:observation/20261207/hoh-retention/submission> ; sh:class o:AcceptanceObservation ;
+  sh:property [ sh:path o:runId ; sh:minCount 1 ; sh:maxCount 1 ; sh:datatype xsd:string ] ;
+  sh:property [ sh:path o:requestedBytes ; sh:minCount 1 ; sh:maxCount 1 ; sh:datatype xsd:integer ; sh:lessThanOrEquals o:headroomAtSubmissionBytes ] ;
+  sh:property [ sh:path o:headroomAtSubmissionBytes ; sh:minCount 1 ; sh:maxCount 1 ; sh:datatype xsd:integer ] ;
+  sh:property [ sh:path prov:wasDerivedFrom ; sh:minCount 1 ; sh:class o:PrivateReceipt ] .
+
+o:PrivateReceiptShape a sh:NodeShape ; sh:targetClass o:PrivateReceipt ; sh:nodeKind sh:IRI ;
+  sh:property [ sh:path o:fileName ; sh:minCount 1 ; sh:maxCount 1 ; sh:pattern "^[a-z0-9-]+[.]json$" ] ;
+  sh:property [ sh:path o:sha256 ; sh:minCount 1 ; sh:maxCount 1 ; sh:pattern "^[0-9a-f]{64}$" ] ;
+  sh:sparql [ sh:message "영수증 IRI와 원본 파일의 SHA-256이 달라서는 안 된다." ;
+    sh:select """PREFIX o: <omc:trinity:>
+      SELECT $this WHERE { $this o:sha256 ?sha . FILTER (STR($this) != CONCAT("urn:sha256:", ?sha)) }""" ] .
