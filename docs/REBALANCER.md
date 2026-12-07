@@ -23,6 +23,23 @@ RAM이나 코어가 아니라 작업, 모델, 데이터와 그것들의 실행 �
 | 등록 작업의 메모리를 회수할까? | `omc ops memory status`, `omc ops memory feedback-step` | feedback-step은 기본 관측이며 적용에는 `--apply`와 기존 소유 등록이 필요하다. |
 | 서비스의 새 요청을 어느 복제본에 보낼까? | `omc ops route-plan`, `omc ops route-apply`, `omc ops loop` | 동일 서비스·판본의 라이브 신원, 관측 시각과 가중치를 재검사하고 적용한 HAProxy 가중치를 다시 읽는다. |
 
+### 2026년 12월 7일 공유 SSD 리밸런싱 기록
+
+당시 `rebalance disk start`는 항상 일반 보관기를 깨웠다. 04:12 UTC에 일반 보관 자료 73개는 이미 HDD에 있었고, 같은 풀의 HOH 보관기는 기존 작업의 배포 재검증을 기다리고 있었다. 수정한 명령과 타이머는 풀 UUID, 작업 ID, 소유자, 재시도 시각을 기존 HSWM 복구 규칙에 연결한다. 전체 VM의 HDD 이전 시험에서는 동기 쓰기 지연이 허용 범위를 넘었다. 파일별 이전에서는 현재판과 직전 롤백판을 보호하고 완료된 배포 입력을 골랐다. [인역강의 두 이전 시험](https://github.com/gj3447/the-great-flow/blob/6d956d9957676bcefa8b26a23cac067beb81b81a/data/research-organization/omc-cold-deployment-inputs-20261207/HOW_TO.md) · [판단 경로를 적용한 판본](https://github.com/gj3447/orbital-motion-cloud/commit/21dd9f782bcb14cd0a415e6351dbd0c2ef28ea7a)
+
+| 시각 (UTC) | 확인한 사실 |
+|---|---|
+| 02:08 | VM100에서 네 배치 합계 40개, SSD 원본 할당량 3,387,969,536바이트를 회수했다. 20TB와 4TB에서 각각 복원한 표본 68,329,455바이트의 SHA-256이 일치했다. 마지막 4개는 이 합계에 포함된다. 그 배치 동안 공유 풀은 89.03%에서 89.08%로 올랐고, 후속 표본은 89.16%였다. |
+| 04:12 | HSWM 판정은 `RECONCILE_SAME_OPERATION`이었다. 타이머가 별도로 확인한 CT307에는 기존 백업 잠금이 있어 이번 회수는 0건이었다. 배포 식별 해시와 백업 ID가 전후 일치했고 공개 홈페이지는 두 번 모두 HTTP 200을 반환했다. 풀은 90.41%, 80%까지 물리 순회수 부족량은 37.96GiB였다. |
+| 05:01 | 04:55 UTC부터 재시도할 수 있었던 같은 HOH 작업은 참조 관계 검증의 읽기 예산을 소진해 `STOPPED_GUARD`로 중단됐다. |
+| 07:35 마감 | 배치기는 오래된 소유자 표본을 `STALE`로 보고 `HOLD_UNOBSERVED`를 선택했다. 07:34 물리 표본은 92.87%, 배치기가 보고한 80% 목표까지의 부족량은 50,431,210,712바이트(46.97GiB)였다. CT307의 NFS 백업 임시 경로 소유권 오류도 대기 사유로 남아 있었다. |
+
+그래프의 `recovery_flow.observations`에는 관측 시각, 같은 풀·작업의 식별자, 증거를 읽은 코드 판본, 비공개 원본 영수증의 SHA-256이 있다. 아래 조회는 이 판본에 기록한 이력을 읽는다. 이후 운영 상태는 `omc rebalance disk status`에서 확인한다. 이 회차에서 측정한 회수량의 단위는 SSD 원본 할당 바이트다. RAM 회수량은 측정하지 않았다. [복구 그래프](../graph/omc-trinity.jsonld)
+
+```sh
+python3 cli.py trinity show recovery_flow | jq -r '.observations[] | select(.type == "ArchiveObservation") | [.observedAt, .label] | @tsv'
+```
+
 ### 디스크를 포함한 이동 계획
 
 `disk status`와 `disk plan`의 `dispatch`에서 같은 물리 풀의 부족량, 소유자, 작업 ID와 재시도 시각, 게스트별 백업 대기를 확인한다. `omc trinity recovery`도 같은 `recovery_flow` 판정과 프로그램 SHA-256을 읽는다. 예를 들어 HOH 배포가 바뀌어 진행 중인 보관을 재검증해야 하면 `disk start`는 등록된 소유자 서비스의 정책과 타이머를 확인하고 `SCHEDULED_BY_OWNER`를 반환한다. 완료 여부는 이후의 소유자 영수증과 풀 표본으로 확인한다.

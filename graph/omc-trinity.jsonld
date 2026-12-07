@@ -12,6 +12,12 @@
     "baselineAt": {"@id": "o:baselineAt", "@type": "http://www.w3.org/2001/XMLSchema#dateTime"},
     "intervalStart": {"@id": "o:intervalStart", "@type": "http://www.w3.org/2001/XMLSchema#dateTime"},
     "finishedAt": {"@id": "o:finishedAt", "@type": "http://www.w3.org/2001/XMLSchema#dateTime"},
+    "xsd": "http://www.w3.org/2001/XMLSchema#",
+    "poolSampledAt": {"@type": "xsd:dateTime"},
+    "earliestRetryAt": {"@type": "xsd:dateTime"},
+    "observedPool": {"@type": "@id"},
+    "observedOperation": {"@type": "@id"},
+    "readbackRelease": {"@type": "@id"},
     "workItem": {"@id":"o:workItem","@type":"@id"},
     "role": {
       "@id": "o:role",
@@ -62,6 +68,11 @@
     {"id":"https://www.usenix.org/system/files/conference/osdi14/osdi14-paper-pillai.pdf","type":["prov:Entity","o:RecoverySource"],"fileName":"crash-consistency-2014.pdf","label":"All File Systems Are Not Created Equal","authority":"SOURCE_DOCUMENT","sha256":"44dd92938871b09d3233a09ca1234313e920c451863eb85e5cc719b61ccfc18b"},
     {"id":"https://raw.githubusercontent.com/kubernetes-sigs/controller-runtime/0f7927c52ef41f261195054ec7f01902357e2c33/pkg/reconcile/reconcile.go","type":["prov:Entity","o:RecoverySource"],"fileName":"reconcile.go","label":"controller-runtime Reconciler v0.20.4","authority":"SOURCE_DOCUMENT","sha256":"018dba97040a44e2970afebc8df2bb1e1f070a949ff59390508cc6bbd76fcf1e"},
     {"id":"https://raw.githubusercontent.com/restic/restic/d401ad6c1ec93a8fbcfcd9f6855a7a4468878ec2/cmd/restic/cmd_restore.go","type":["prov:Entity","o:RecoverySource"],"fileName":"cmd_restore.go","label":"restic restore v0.18.0","authority":"SOURCE_DOCUMENT","sha256":"9263bd09c1d84c245ca4d59fbaeaa548ac4c82aae11a55500382afb380739aaa"},
+    {"id":"urn:omc:lvm-pool:L7udmy-X4VM-ezK1-SdyA-yG7q-fYwr-g92SVG","type":"SharedPool","label":"Proxmox 공유 SSD thin pool","targetUsedPercent":80},
+    {"id":"urn:omc:hoh-archive:8f36f4e3573a4278bb429651755cda17","type":"prov:Activity","label":"HOH 보관 소유자의 재검증 작업"},
+    {"id":"urn:sha256:3474343a681beeb84f615953e9c29a76d7d2b00ff3fee83bb4c7f35a6221dca4","type":"PrivateReceipt","label":"VM100 회수·독립 복원 영수증","sha256":"3474343a681beeb84f615953e9c29a76d7d2b00ff3fee83bb4c7f35a6221dca4","privateReceiptPath":"~/.local/state/omc/release-inputs-20261207/result.json","fileName":"result.json"},
+    {"id":"urn:sha256:8ef5e768103307b4dd4d1e1aec12dba861cbd3d858ac1a9a5ab4e78a3be609f0","type":"PrivateReceipt","label":"라우팅·작업환경 대조 영수증","sha256":"8ef5e768103307b4dd4d1e1aec12dba861cbd3d858ac1a9a5ab4e78a3be609f0","privateReceiptPath":"~/.local/state/omc/hswm-disk-dispatch-20261207/readback.json","fileName":"readback.json"},
+    {"id":"urn:sha256:f5af6c755c87b01b36412600b10f8f8e6491eeedaeb0abca43089f948e7d56d5","type":"PrivateReceipt","label":"마감 당시 배치기와 HOH 소유자 상태의 비공개 원본","sha256":"f5af6c755c87b01b36412600b10f8f8e6491eeedaeb0abca43089f948e7d56d5","privateReceiptPath":"~/.local/state/omc/hswm-disk-dispatch-20261207/closeout-20261207t073505z.json","fileName":"closeout-20261207t073505z.json"},
     {"id":"omc:trinity:recovery_flow","type":"Area","workItem":["urn:omc:development-plan:d01","urn:omc:development-plan:d02"],"label":"복구 절차와 미완료 작업의 재개","commands":["trinity recovery","trinity retained-growth","rebalance disk start","launch run hoh-ci-acceptance","ops loop"],"question":"기존 영수증을 대조할 때인가, 새 복구를 시작할 때인가?","program":"omc:program:resource-verdicts","controllerGroup":"recovery_flow","decisionPart":"omc:trinity:recovery_flow/resource_judgment.recovery_decision","source":["https://www2.eecs.berkeley.edu/Pubs/TechRpts/2002/Archive/CSD-02-1175.pdf","https://web.stanford.edu/~ouster/cgi-bin/papers/rifl.pdf","https://www.usenix.org/system/files/conference/osdi14/osdi14-paper-pillai.pdf","https://raw.githubusercontent.com/kubernetes-sigs/controller-runtime/0f7927c52ef41f261195054ec7f01902357e2c33/pkg/reconcile/reconcile.go","https://raw.githubusercontent.com/restic/restic/d401ad6c1ec93a8fbcfcd9f6855a7a4468878ec2/cmd/restic/cmd_restore.go"],
       "rdfs:seeAlso": [
         {"id":"omc:trinity:hoh"}, {"id":"omc:trinity:launch"},
@@ -179,6 +190,122 @@
               }
             ]
           }
+        },
+        {
+          "id": "urn:omc:disk-rebalance:20261207:last-batch",
+          "type": "ArchiveObservation",
+          "label": "마지막 배치에서 원본을 회수하는 동안 물리 풀 사용률이 상승했다.",
+          "authority": "SYSTEM_OBSERVATION",
+          "observedAt": "2026-12-07T02:08:28.085893Z",
+          "observedPool": "urn:omc:lvm-pool:L7udmy-X4VM-ezK1-SdyA-yG7q-fYwr-g92SVG",
+          "readbackRelease": "https://github.com/gj3447/orbital-motion-cloud/commit/cc51ff2be970689f49046ec575e1fa153048a65b",
+          "scope": "SINGLE_BATCH",
+          "sourceGuest": 100,
+          "retiredFiles": 4,
+          "sourceAllocatedBytesRetired": 314527744,
+          "poolBeforePercent": 89.03,
+          "poolUsedPercent": 89.08,
+          "outcome": "NO_NET_DECREASE",
+          "source": "urn:sha256:3474343a681beeb84f615953e9c29a76d7d2b00ff3fee83bb4c7f35a6221dca4"
+        },
+        {
+          "id": "urn:omc:disk-rebalance:20261207:release-inputs",
+          "type": "ArchiveObservation",
+          "label": "완료된 VM100 배포 입력을 두 디스크에 보관하고 회수한 네 배치의 합계",
+          "authority": "SYSTEM_OBSERVATION",
+          "observedAt": "2026-12-07T02:08:57.410417Z",
+          "observedPool": "urn:omc:lvm-pool:L7udmy-X4VM-ezK1-SdyA-yG7q-fYwr-g92SVG",
+          "readbackRelease": "https://github.com/gj3447/orbital-motion-cloud/commit/cc51ff2be970689f49046ec575e1fa153048a65b",
+          "scope": "FOUR_BATCH_TOTAL",
+          "rdfs:seeAlso": {
+            "id": "https://github.com/gj3447/the-great-flow/blob/6d956d9957676bcefa8b26a23cac067beb81b81a/data/research-organization/omc-cold-deployment-inputs-20261207/HOW_TO.md"
+          },
+          "includesBatch": {
+            "id": "urn:omc:disk-rebalance:20261207:last-batch"
+          },
+          "sourceGuest": 100,
+          "retiredFiles": 40,
+          "sourceAllocatedBytesRetired": 3387969536,
+          "poolUsedPercent": 89.16,
+          "physicalGapGiB": 33.4,
+          "restoreSampleBytesPerCopy": 68329455,
+          "restoreCopies": [
+            "20TB",
+            "4TB"
+          ],
+          "restoreSampleSha256": "a720795c10fd2b1f1f78f0cac59791cc8d41815966cfa271fb0d1cb354a5d992",
+          "originalSampleStatus": "ABSENT",
+          "source": "urn:sha256:3474343a681beeb84f615953e9c29a76d7d2b00ff3fee83bb4c7f35a6221dca4"
+        },
+        {
+          "id": "urn:omc:disk-rebalance:20261207:dispatch",
+          "type": "ArchiveObservation",
+          "label": "일반 보관 자료 73개가 HDD에 있는 상태에서 기존 HOH 작업의 재검증을 선택했다.",
+          "authority": "SYSTEM_OBSERVATION",
+          "observedAt": "2026-12-07T04:12:39.682549Z",
+          "observedPool": "urn:omc:lvm-pool:L7udmy-X4VM-ezK1-SdyA-yG7q-fYwr-g92SVG",
+          "readbackRelease": "https://github.com/gj3447/orbital-motion-cloud/commit/21dd9f782bcb14cd0a415e6351dbd0c2ef28ea7a",
+          "observedOperation": "urn:omc:hoh-archive:8f36f4e3573a4278bb429651755cda17",
+          "program": "omc:program:resource-verdicts",
+          "rdfs:seeAlso": {
+            "id": "https://github.com/gj3447/orbital-motion-cloud/blob/cc51ff2be970689f49046ec575e1fa153048a65b/scripts/rebalance_cycle.py#L322"
+          },
+          "decision": "RECONCILE_SAME_OPERATION",
+          "ownerState": "WAITING_DEPLOYMENT_REVALIDATION",
+          "earliestRetryAt": "2026-12-07T04:55:18.762359Z",
+          "datasetsAlreadyOnBulk": 73,
+          "independentlyCheckedGuest": 307,
+          "backupIssue": "NFS_STAGING_OWNERSHIP_ERRORS",
+          "confirmedRetirementsThisTick": 0,
+          "deploymentDigestMatched": true,
+          "backupTaskMatched": true,
+          "publicHomeHTTPBefore": 200,
+          "publicHomeHTTPAfter": 200,
+          "poolUsedPercent": 90.41,
+          "physicalGapGiB": 37.96,
+          "source": "urn:sha256:8ef5e768103307b4dd4d1e1aec12dba861cbd3d858ac1a9a5ab4e78a3be609f0",
+          "implementedBy": [
+            {
+              "id": "omc:trinity:recovery_flow/rebalance_cycle.disk_route"
+            },
+            {
+              "id": "omc:trinity:recovery_flow/launch_pool.archive_route"
+            }
+          ]
+        },
+        {
+          "id": "urn:omc:disk-rebalance:20261207:owner-stop",
+          "type": "ArchiveObservation",
+          "label": "HOH가 참조 관계를 끝까지 확인하기 전에 검증 읽기 예산에 도달해 같은 작업을 중단했다.",
+          "authority": "SYSTEM_OBSERVATION",
+          "observedAt": "2026-12-07T05:01:38.031015+00:00",
+          "observedPool": "urn:omc:lvm-pool:L7udmy-X4VM-ezK1-SdyA-yG7q-fYwr-g92SVG",
+          "readbackRelease": "https://github.com/gj3447/orbital-motion-cloud/commit/96ca99f401da4c8b44a3cccfd94d7696e6f93932",
+          "observedOperation": "urn:omc:hoh-archive:8f36f4e3573a4278bb429651755cda17",
+          "ownerState": "STOPPED_GUARD",
+          "recoveryAttempts": 1,
+          "ownerMessage": "ValueError: Reachability index incomplete: verified read budget reached",
+          "source": "urn:sha256:f5af6c755c87b01b36412600b10f8f8e6491eeedaeb0abca43089f948e7d56d5"
+        },
+        {
+          "id": "urn:omc:disk-rebalance:20261207:closeout",
+          "type": "ArchiveObservation",
+          "label": "소유자 표본이 오래되어 OMC가 보류한 시점의 물리 풀과 배치기 부족량",
+          "authority": "SYSTEM_OBSERVATION",
+          "observedAt": "2026-12-07T07:35:05.132248+00:00",
+          "observedPool": "urn:omc:lvm-pool:L7udmy-X4VM-ezK1-SdyA-yG7q-fYwr-g92SVG",
+          "readbackRelease": "https://github.com/gj3447/orbital-motion-cloud/commit/96ca99f401da4c8b44a3cccfd94d7696e6f93932",
+          "observedOperation": "urn:omc:hoh-archive:8f36f4e3573a4278bb429651755cda17",
+          "program": "omc:program:resource-verdicts",
+          "ownerObservationStatus": "STALE",
+          "decision": "HOLD_UNOBSERVED",
+          "dispatchAction": "HOLD",
+          "poolSampledAt": "2026-12-07T07:34:25.685432+00:00",
+          "poolUsedPercent": 92.87,
+          "admissionGapBytes": 50431210712,
+          "datasetsAlreadyOnBulk": 73,
+          "backupIssue": "NFS_STAGING_OWNERSHIP_ERRORS",
+          "source": "urn:sha256:f5af6c755c87b01b36412600b10f8f8e6491eeedaeb0abca43089f948e7d56d5"
         }
       ],
       "parts": [

@@ -88,3 +88,21 @@ o:PrivateReceiptShape a sh:NodeShape ; sh:targetClass o:PrivateReceipt ; sh:node
   sh:sparql [ sh:message "영수증 IRI와 원본 파일의 SHA-256이 달라서는 안 된다." ;
     sh:select """PREFIX o: <omc:trinity:>
       SELECT $this WHERE { $this o:sha256 ?sha . FILTER (STR($this) != CONCAT("urn:sha256:", ?sha)) }""" ] .
+
+o:ArchiveHistoryShape a sh:NodeShape ; sh:targetNode o:recovery_flow ;
+  sh:property [ sh:path o:observations ; sh:qualifiedValueShape [ sh:class o:ArchiveObservation ] ; sh:qualifiedMinCount 1 ] .
+
+# A historical observation is attributable to one physical pool and receipt.
+# An owner operation is optional for an aggregate of independent batches.
+o:ArchiveObservationShape a sh:NodeShape ; sh:targetClass o:ArchiveObservation ;
+  sh:property [ sh:path [ sh:inversePath o:observations ] ; sh:hasValue o:recovery_flow ] ;
+  sh:property [ sh:path o:authority ; sh:hasValue "SYSTEM_OBSERVATION" ; sh:maxCount 1 ] ;
+  sh:property [ sh:path o:observedAt ; sh:minCount 1 ; sh:maxCount 1 ; sh:datatype xsd:dateTime ] ;
+  sh:property [ sh:path o:observedPool ; sh:minCount 1 ; sh:maxCount 1 ; sh:class o:SharedPool ] ;
+  sh:property [ sh:path prov:wasDerivedFrom ; sh:minCount 1 ; sh:maxCount 1 ; sh:class o:PrivateReceipt ] ;
+  sh:property [ sh:path o:readbackRelease ; sh:minCount 1 ; sh:maxCount 1 ; sh:nodeKind sh:IRI ] ;
+  sh:property [ sh:path o:observedOperation ; sh:maxCount 1 ; sh:class prov:Activity ] ;
+  sh:property [ sh:path o:poolUsedPercent ; sh:maxCount 1 ; sh:minInclusive 0 ; sh:maxInclusive 100 ] ;
+  sh:property [ sh:path o:sourceAllocatedBytesRetired ; sh:maxCount 1 ; sh:datatype xsd:integer ; sh:minInclusive 0 ] ;
+  sh:property [ sh:path o:admissionGapBytes ; sh:maxCount 1 ; sh:datatype xsd:integer ; sh:minInclusive 0 ] ;
+  sh:property [ sh:path o:includesBatch ; sh:class o:ArchiveObservation ] .
