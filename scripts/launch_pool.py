@@ -291,9 +291,12 @@ def journal_owner(binding, policy_path, expected=None):
     elif state.get('intent'):mode='INTENT_PENDING'
     else:mode=last.get('status','WAITING_OWNER')
     view={'status':mode,'state_at':stamp,'last_round_status':last.get('status'),
-                   'last_round_source_bytes':effect.get('source_allocated_bytes_retired'),
-                   'last_round_pool_before':(effect.get('before') or {}).get('percent'),
-                   'last_round_pool_after':(effect.get('after') or {}).get('percent'),
+                   'last_round_source_bytes':last.get('source_allocated_bytes_retired',last.get('confirmed_retired_bytes_this_tick')),
+                   'last_round_pool_before':(last.get('before') or {}).get('percent'),
+                   'last_round_pool_after':(last.get('after') or {}).get('percent'),
+                   'last_effect_source_bytes':effect.get('source_allocated_bytes_retired'),
+                   'last_effect_pool_before':(effect.get('before') or {}).get('percent'),
+                   'last_effect_pool_after':(effect.get('after') or {}).get('percent'),
                    'accounted_since':state.get('accounted_since'),'confirmed_source_bytes':state.get('confirmed_source_bytes'),
                    'held_files':len(state.get('held_files',{}))}
     if state.get('last_backup_reassessment'):view['last_backup_reassessment']=state['last_backup_reassessment']

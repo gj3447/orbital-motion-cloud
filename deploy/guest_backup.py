@@ -126,10 +126,13 @@ def mutation_guard(host, kind, guest, slot, volume):
                 require_clear(host,*target)
                 raise GuestHeld({**binding(*target),'status':'GUEST_UNAVAILABLE','reason':'CONFIG_GUARD_UNAVAILABLE'})
             yield
-            if worker.poll() is not None:
-                raise GuestHeld({**binding(*target),'status':'GUEST_UNAVAILABLE','reason':'CONFIG_GUARD_LOST'})
-        finally:
+            lost=worker.poll() is not None
             worker.stdin.close()
+            try:lost=worker.wait(timeout=5)!=0 or lost
+            except subprocess.TimeoutExpired:lost=True
+            if lost:raise GuestHeld({**binding(*target),'status':'GUEST_UNAVAILABLE','reason':'CONFIG_GUARD_LOST'})
+        finally:
+            if not worker.stdin.closed:worker.stdin.close()
             try: worker.wait(timeout=5)
             except subprocess.TimeoutExpired:worker.kill();worker.wait()
 
