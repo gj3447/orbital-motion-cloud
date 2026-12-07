@@ -35,6 +35,38 @@ class PoolAdmissionTests(unittest.TestCase):
             self.assertEqual(pool['secondary_journal_owner']['last_round_source_bytes'],0)
             self.assertEqual(pool['secondary_journal_owner']['last_effect_source_bytes'],1024)
 
+    def test_pending_transfer_and_backup_wait_are_scoped_to_their_guests(self):
+        policy=self.root/'journal.json'
+        policy.write_text(json.dumps({'schema':'omc-journal-archive/1','pool_uuid':'fixture-pool'}))
+        policy.chmod(0o600)
+        launch_pool.register_journal_owner(self.binding,policy,True)
+        self.sample(data_percent=90)
+        c=copy.deepcopy(self.catalog)
+        c['nodes']['pve']={'observed_pool':self.binding,'archive_watch_policy':'watch'}
+        waits={'307':{'status':'WAIT_FOR_BACKUP'}}
+        for guest,last_status,action in (
+            (100,'WAIT_FOR_BACKUP','RECONCILE_SAME_SECONDARY_ARCHIVE_OPERATION'),
+            (307,'WAIT_FOR_BACKUP','WAIT_FOR_BACKUP'),
+            (100,'WAITING_HOST_HEADROOM','WAIT_FOR_HOST_IO_OR_MEMORY_HEADROOM'),
+            (100,'SOURCE_UNAVAILABLE','RECONCILE_SAME_SECONDARY_ARCHIVE_OPERATION'),
+            (307,'SOURCE_UNAVAILABLE','INSPECT_SECONDARY_OWNER'),
+        ):
+            with self.subTest(guest=guest,last_status=last_status):
+                last={'status':last_status,'backup_waits':waits} if last_status!='SOURCE_UNAVAILABLE' else {
+                    'status':last_status,'unavailable_sources':{'307':'missing'}}
+                state={'intent':{'guest':guest,'file':{'kind':'hoh-release-input'}},'last':last}
+                (self.root/'state.json').write_text(json.dumps(state))
+                with patch.object(launch_pool,'archive_observation',return_value={'status':'NO_ELIGIBLE_DATA'}):
+                    pool=launch_pool.status(c)['pools']['fixture-pool']
+                self.assertEqual(pool['next_action'],action)
+                owner=pool['secondary_journal_owner']
+                self.assertEqual((owner['pending_guest'],owner['pending_kind']),(guest,'hoh-release-input'))
+                if 'backup_waits' in last:self.assertEqual(owner['backup_waits'],waits)
+                state['last']['finished_at']=10
+                state['intent']['selected_at']=11
+                (self.root/'state.json').write_text(json.dumps(state))
+                self.assertEqual(launch_pool.journal_owner(self.binding,policy)[1]['status'],'INTENT_PENDING')
+
     def test_secondary_owner_is_observation_only_and_bound_to_the_registered_policy(self):
         policy=self.root/'journal-policy.json'
         policy.write_text(json.dumps({'schema':'omc-journal-archive/1','pool_uuid':'fixture-pool'}))

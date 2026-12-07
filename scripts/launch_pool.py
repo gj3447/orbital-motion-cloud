@@ -302,13 +302,29 @@ def journal_owner(binding, policy_path, expected=None):
     if state.get('last_backup_reassessment'):view['last_backup_reassessment']=state['last_backup_reassessment']
     if effect.get('retired_by_kind'):view['last_effect_by_kind']=effect['retired_by_kind']
     if mode not in ('STALE','BACKOFF'):
+        intent=state.get('intent') or {}
+        guest=intent.get('guest')
+        # Admission rechecked this guest and host pressure. An older completed
+        # round remains visible but cannot hold a newly selected operation.
+        newer_intent=(intent.get('selected_at') is not None and last.get('finished_at') is not None
+                      and intent['selected_at']>last['finished_at'])
+        if guest is not None:
+            view['pending_guest']=guest
+            view['pending_kind']=(intent.get('file') or {}).get('kind','journal')
         if last.get('backup_waits'):
             view['backup_waits']=last['backup_waits']
             view['confirmed_retirements_this_tick']=last.get('confirmed_retirements_this_tick')
             view['confirmed_retired_bytes_this_tick']=last.get('confirmed_retired_bytes_this_tick')
-            if last.get('status') in ('WAIT_FOR_BACKUP','WAITING_HOST_HEADROOM','COOLDOWN','WAITING_PRIMARY_OWNER'):
+            if not newer_intent and (guest is None or str(guest) in last['backup_waits']) and last.get('status') in (
+                    'WAIT_FOR_BACKUP','WAITING_HOST_HEADROOM','COOLDOWN','WAITING_PRIMARY_OWNER'):
                 view['status']='WAIT_FOR_BACKUP'
-        elif last.get('status')=='SOURCE_UNAVAILABLE':view['status']='SOURCE_UNAVAILABLE'
+        if (not newer_intent and last.get('status')=='SOURCE_UNAVAILABLE'
+                and (guest is None or str(guest) in last.get('unavailable_sources',{}))):
+            view['status']='SOURCE_UNAVAILABLE'
+        if last.get('status')=='WAITING_HOST_HEADROOM':
+            view['last_host_pressure']=last.get('full_avg10')
+            if not newer_intent and guest is not None and str(guest) not in last.get('backup_waits',{}):
+                view['status']='WAITING_HOST_HEADROOM'
         if last.get('unavailable_sources'):view['unavailable_sources']=last['unavailable_sources']
     alternatives=path.with_name('placement-status.json')
     if alternatives.exists():

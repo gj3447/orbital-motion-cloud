@@ -318,7 +318,7 @@ def _cycle(p,state,path,apply,inspect_guest):
                              'source_bytes':sum(r['allocated'] for r in rows),'before':before}
         if inspect_guest(g)['percent']<=target:break
         row=rows.pop(0);scanned+=1
-        state.update(policy=fingerprint(p),intent={'guest':g['id'],'file':row});write(path,state)
+        state.update(policy=fingerprint(p),intent={'guest':g['id'],'file':row,'selected_at':time.time()});write(path,state)
     if count:
         inspect_guest(g)
         if g['kind']=='ct':
@@ -395,6 +395,7 @@ def main():
             print(json.dumps({'status':'BACKOFF','reason':state['failure']}));return
         try:
             result=cycle(p,state,path,args.apply)
+            result['finished_at']=time.time()
         except Exception as error:
             if args.apply:
                 state['failure']=str(error)[:600]
