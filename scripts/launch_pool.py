@@ -228,6 +228,10 @@ def stage_capacity(binding, size, stage_id):
             'pool_uuid':binding['pool_uuid'], 'bytes':size, 'id':key}})
 
 
+def policy_digest(policy):
+    return hashlib.sha256(json.dumps(policy,sort_keys=True,separators=(',',':')).encode()).hexdigest()
+
+
 def archive_observation(binding, policy_path):
     path = Path(policy_path)
     require(path.resolve()==path and path.is_absolute(), 'Archive policy redirected')
@@ -245,6 +249,20 @@ def archive_observation(binding, policy_path):
             'last_completed_id':last.get('id'),'last_phase':last.get('phase'),
             'last_source_allocated_bytes_retired':last.get('source_allocated_bytes_retired'),
             'dispatcher':'EXISTING_ARCHIVE_OWNER'}
+    retry=state.get('next_retry_at_epoch')
+    if recent and type(retry) in (int,float) and 0<retry<LIMIT:
+        result['retry_at']=retry
+        if state['status']=='WAITING_DEPLOYMENT_REVALIDATION':
+            # An optional scope proof may be missing on an older registration.
+            # Its normal owner can still reconcile the original operation.
+            try:
+                config=Path(policy['owner_config'])
+                require(config.is_absolute() and config.resolve()==config and config.stat().st_uid==os.getuid()
+                        and not config.stat().st_mode&0o077,'Expected a private archive owner configuration')
+                origin=json.loads(read_regular(config,32768))
+                result['deferred_scope']={'watch_policy':str(path),'watch_sha256':policy_digest(policy),
+                                          'source_sha256':policy_digest(origin)}
+            except (OSError,ValueError,KeyError,TypeError):pass
     if recent and state['status']=='NO_ELIGIBLE_DATA':
         # Preserve the scan's scope: its pre-filter fingerprint can contain more objects
         # than the owner's actionable set and cannot be credited as ready capacity.
@@ -276,7 +294,7 @@ def journal_owner(binding, policy_path, expected=None):
     require(path.is_absolute() and path.resolve()==path and path.stat().st_uid==os.getuid()
             and not path.stat().st_mode&0o077,'Private journal owner policy required')
     policy=json.loads(read_regular(path,32768))
-    digest=hashlib.sha256(json.dumps(policy,sort_keys=True,separators=(',',':')).encode()).hexdigest()
+    digest=policy_digest(policy)
     require(policy.get('schema')=='omc-journal-archive/1' and policy.get('pool_uuid')==binding['pool_uuid']
             and expected in (None,digest),'Journal owner binding changed')
     state_path=path.with_name('state.json')
@@ -301,6 +319,10 @@ def journal_owner(binding, policy_path, expected=None):
                    'held_files':len(state.get('held_files',{}))}
     if state.get('last_backup_reassessment'):view['last_backup_reassessment']=state['last_backup_reassessment']
     if effect.get('retired_by_kind'):view['last_effect_by_kind']=effect['retired_by_kind']
+    if effect.get('selection'):view['last_effect_selection']=effect['selection']
+    if 'independently_checked_guests' in last:view['independently_checked_guests']=last['independently_checked_guests']
+    if not state.get('intent') and state.get('next_check'):
+        view['next_inventory_at']=state['next_check']
     if mode not in ('STALE','BACKOFF'):
         intent=state.get('intent') or {}
         guest=intent.get('guest')
@@ -345,6 +367,41 @@ def register_journal_owner(binding,path,apply):
         return {'status':'REGISTERED' if apply else 'PREVIEW','owner':view,'pool_uuid':binding['pool_uuid']}
 
 
+def archive_route(pool):
+    """Bind the physical observation to one archive owner and its current operation."""
+    owners=pool.get('archive_owners',{})
+    shortfall=resource_judgment.pool_data_shortfall(pool)
+    owner=next(iter(owners.values())) if len(owners)==1 else {}
+    phase=owner.get('status')
+    operation=owner.get('operation')
+    usable=bool(phase) and phase not in ('STALE','UNAVAILABLE') and not pool.get('recovery')
+    resumable=phase in ('RUNNING','WAITING_OWNER','WAITING_MEMORY','WAITING_SOURCE','WAITING_DEPLOYMENT_REVALIDATION')
+    pending=usable and resumable and isinstance(operation,str) and bool(re.fullmatch('[0-9a-f]{32}',operation))
+    if (not usable or shortfall is None or (operation and not pending)):
+        decision=resource_judgment.recovery_decision(None)
+    else:
+        decision=resource_judgment.recovery_decision(shortfall,pending=pending)
+    route={'pool_uuid':pool['pool_uuid'],'pool_observed_at':pool.get('observed_at'),
+           'owner_observed_at':owner.get('observed_at'),'owner_status':phase,
+           'program_sha256':resource_judgment.compiled_program()[0],'decision':decision,
+           'owner':None,'operation':operation,'retry_at':owner.get('retry_at')}
+    if decision=='RECONCILE_SAME_OPERATION':
+        # The watcher owns its lock, retry window, and operation ID. It alone
+        # can resume or revalidate this receipt, including after pressure clears.
+        route['owner']='primary_archive'
+        secondary=pool.get('secondary_journal_owner') or {}
+        if (shortfall and phase=='WAITING_DEPLOYMENT_REVALIDATION' and owner.get('deferred_scope')
+                and secondary.get('registered_policy_sha256') and owner['retry_at']>time.time()):
+            route['independent_review']={**owner['deferred_scope'],
+                                         'secondary_policy_sha256':secondary['registered_policy_sha256']}
+    elif decision=='EVALUATE_OWNER_STEP' and not operation and (
+            phase=='NO_ELIGIBLE_DATA' or owner.get('gap_if_snapshot_fully_reclaimed_bytes',0)>0):
+        secondary=pool.get('secondary_journal_owner') or {}
+        if secondary and secondary.get('status')!='UNAVAILABLE':
+            route['owner']='secondary_archive'
+    return route
+
+
 def status(catalog):
     pools = {}
     for name, node in catalog['nodes'].items():
@@ -360,6 +417,7 @@ def status(catalog):
                     try:
                         reg=state['journal_owner']
                         _,view['secondary_journal_owner']=journal_owner(binding,reg['path'],reg['sha256'])
+                        view['secondary_journal_owner']['registered_policy_sha256']=reg['sha256']
                     except (OSError,ValueError,TypeError,KeyError) as error:
                         view['secondary_journal_owner']={'status':'UNAVAILABLE','reason':str(error)[:200]}
                 if 'recovery' in state:
@@ -391,7 +449,7 @@ def status(catalog):
                     }[recovery['phase']]
             except (OSError, ValueError, KeyError, TypeError) as error:
                 view = {'status':'UNAVAILABLE', 'reason':str(error)[:200]}
-            pools[uid] = {**view, 'nodes':[]}
+            pools[uid] = {**view, 'pool_uuid':uid, 'nodes':[]}
         if 'observed_pool' in node:
             pools[uid].setdefault('observers',[]).append(name)
             if node.get('archive_watch_policy'):
@@ -431,5 +489,9 @@ def status(catalog):
                     'INTENT_PENDING':'RECONCILE_SAME_SECONDARY_ARCHIVE_OPERATION',
                     'WAITING_HOST_HEADROOM':'WAIT_FOR_HOST_IO_OR_MEMORY_HEADROOM'
                 }.get(mode,'RECHECK_SECONDARY_OWNER_STATUS')
+        if owners:
+            route=pool['archive_route']=archive_route(pool)
+            if pool.get('status')=='PRESSURE' and route['owner']=='primary_archive':
+                pool['next_action']=route['decision']
     return {'pools':pools, 'status':('UNREGISTERED' if not pools else
             'DEGRADED' if any(p['status'] != 'OBSERVED' for p in pools.values()) else 'OBSERVED')}

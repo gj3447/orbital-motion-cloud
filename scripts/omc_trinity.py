@@ -158,10 +158,13 @@ def recovery_status(catalog_path=None):
     def storage(details):
         uid=c['nodes']['pve']['observed_pool']['pool_uuid']
         details['pool_uuid']=uid
+        sample=launch_pool.status(c)['pools'][uid]
+        if 'archive_route' in sample:
+            result['pool_archive']={**sample['archive_route'],'reclaim_to_ceiling_bytes':sample.get('reclaim_to_ceiling_bytes'),
+                                    'guest_backup_waits':(sample.get('secondary_journal_owner') or {}).get('backup_waits',{})}
         area=cold.mount_binding()
         pending=cold.pending_relocations(area)
         details['pending']=[{'source':str(p),'phase':r['status'],'published':p.is_symlink()} for p,r in pending]
-        sample=launch_pool.status(c)['pools'][uid]
         details.update(pool_status=sample.get('status'),reason=sample.get('reason'),
                        observed_at=sample.get('observed_at'),reclaim_to_ceiling_bytes=sample.get('reclaim_to_ceiling_bytes'))
         details['guest_guard']=guest_backup.probe('proxmox',*guest_backup.CT307)

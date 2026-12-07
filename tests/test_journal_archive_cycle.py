@@ -2,6 +2,7 @@ import contextlib
 import json
 from pathlib import Path
 import tempfile
+import time
 import unittest
 from unittest.mock import patch
 
@@ -103,6 +104,86 @@ class JournalTierTests(unittest.TestCase):
         self.health['reclaim_to_ceiling_bytes']=0
         self.assertEqual(cycle.cycle(self.p,{},self.path,True)['status'],'TARGET_REACHED_OR_PRESSURE_CLEARED')
         self.assertFalse(self.actions)
+
+    def test_pending_owner_route_blocks_new_batches_even_with_an_old_empty_inventory(self):
+        route={'pool_uuid':'pool','owner':'primary_archive','decision':'RECONCILE_SAME_OPERATION','operation':'a'*32}
+        self.health['archive_route']=route
+        result=cycle.cycle(self.p,{},self.path,True)
+        self.assertEqual(result['archive_route'],route)
+        self.assertEqual(result['status'],'WAITING_PRIMARY_OWNER')
+        self.assertEqual(self.actions,[])
+        route['pool_uuid']='other'
+        with self.assertRaises(ValueError):cycle.cycle(self.p,{},self.path,True)
+
+    def test_best_bounded_guest_batch_is_independent_of_enrollment_order(self):
+        # Both batches fit. The smaller source has fewer allocated blocks
+        # even though its logical transfer is the same size.
+        self.health['archive_route']={'pool_uuid':'pool','owner':'secondary_archive','decision':'EVALUATE_OWNER_STEP'}
+        second={**self.guest,'id':400,'volume_uuid':'second'}
+        first={**self.row,'allocated':cycle.MIB}
+        second_row={**self.row,'allocated':40*cycle.MIB}
+        self.p['guests'].append(second)
+        def rpc(argv,timeout=30):
+            if argv[0]=='omc':return json.dumps({'pools':{'pool':self.health}}).encode()
+            self.assertEqual(argv[0],'inventory')
+            return json.dumps([first if argv[1]==307 else second_row]).encode()
+        with patch.object(cycle,'call',side_effect=rpc), patch.object(cycle,'native',side_effect=lambda p,g,a,q:[a,g['id']]), \
+             patch.object(cycle,'physical',return_value={'size':1024*cycle.MIB,'percent':95,'at':100,'uuid':'pool'}):
+            for _ in range(2):
+                result=cycle.cycle(self.p,{},self.path,False)
+                self.assertEqual(result['selection']['volume_uuid'],'second')
+                self.assertEqual(result['source_bytes'],40*cycle.MIB)
+                self.p['guests'].reverse()
+        self.assertFalse(self.path.exists())
+
+    def test_batch_skips_file_outside_remaining_budget_and_stops_at_gap(self):
+        rows=[{'id':[1,2,n,4,5],'allocated':n} for n in [60,50,30,10]]
+        batch,allocated,transfer=cycle.candidate_batch(rows,100,85)
+        self.assertEqual(([r['allocated'] for r in batch],allocated,transfer),([60,30],90,90))
+
+    def test_deferred_revalidation_excludes_both_servers_and_rechecks_before_unlink(self):
+        import os
+        policy=self.root/'watch.json';config=self.root/'owner.json';ledger=self.root/'watch-state.json'
+        def private(path,data):
+            path.write_text(json.dumps(data));os.chmod(path,0o600)
+        app={**self.guest,'kind':'vm','id':100,'volume_uuid':'app','ssh':'app'}
+        nas={**app,'id':200,'volume_uuid':'store','ssh':'store'}
+        alias={**self.guest,'id':301,'volume_uuid':'app'}
+        self.p.update(nas='store',guests=[app,nas,alias,self.guest],stores=[{'uuid':'a'},{'uuid':'b'}])
+        route={'pool_uuid':'pool','owner':'primary_archive','decision':'RECONCILE_SAME_OPERATION','operation':'f'*32,
+               'owner_status':'WAITING_DEPLOYMENT_REVALIDATION','retry_at':time.time()+3600,
+               'independent_review':{'watch_policy':str(policy),'secondary_policy_sha256':cycle.fingerprint(self.p)}}
+        self.health['archive_route']=route
+        record={'effective_pool_thresholds':{'pool_uuid':'pool'},'operation_id':route['operation'],
+                'status':route['owner_status'],'next_retry_at_epoch':route['retry_at'],'observed_at_epoch':time.time()}
+        private(policy,{'schema':'hoh/storage-watch@1','pool_uuid':'pool','owner_config':str(config)})
+        private(config,{'schema':'hoh/object-archive-owner@1','app_host':'app','storage_host':'store',
+                        'primary_uuid':'a','backup_uuid':'b'})
+        route['independent_review'].update(watch_sha256=cycle.fingerprint(json.loads(policy.read_bytes())),
+                                           source_sha256=cycle.fingerprint(json.loads(config.read_bytes())))
+        private(ledger,record)
+        self.assertEqual(cycle.independent_guests(self.p,route),{307})
+        state={}
+        def switch(p,g,row):
+            self.assertEqual(g['id'],307)
+            private(ledger,{**record,'operation_id':'c'*32})
+            return self.receipt
+        with patch.object(cycle,'archive_one',side_effect=switch):
+            r=cycle.cycle(self.p,state,self.path,True)
+        self.assertEqual(r['status'],'WAITING_PRIMARY_OWNER')
+        self.assertEqual(state['intent']['verified'],self.receipt)
+        self.assertNotIn('retire',self.actions)
+        self.assertEqual(self.actions.count('inventory'),1)
+        self.assertFalse(cycle.independent_guests(self.p,route))
+        private(ledger,record)
+        with patch.object(cycle,'archive_one') as recopy:
+            result=cycle.cycle(self.p,state,self.path,True)
+        recopy.assert_not_called()
+        self.assertEqual(result['files'],1)
+        self.assertIn('readback',self.actions)
+        self.assertEqual(self.actions.count('retire'),1)
+        private(ledger,{**record,'observed_at_epoch':time.time()-1801})
+        self.assertFalse(cycle.independent_guests(self.p,route))
 
     def test_only_well_formed_rotated_names_can_enter_an_archive(self):
         self.assertTrue(owner.NAME.fullmatch(self.row['name']))

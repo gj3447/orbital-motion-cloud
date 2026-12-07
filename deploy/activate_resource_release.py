@@ -87,6 +87,8 @@ def activate(args,backups):
     for path in files:shutil.copy2(path,backup/path.name)
     env=shlex.quote(str(Path.home()/'.config/omc/agent-temp.sh'))
     text='#!/bin/sh\n'+marker+'\n[ ! -r '+env+' ] || . '+env+' || exit 75\ncase "${1-}" in\n'
+    text+='  rebalance) if [ "${2-}" = disk ]; then exec '+shlex.join(cli)+' "$@"; fi\n'
+    text+='    exec '+shlex.join([sys.executable,str(primary/'cli.py')])+' "$@" ;;\n'
     text+='  run|launch|ops|nodes|rollout|trinity) exec '+shlex.join(cli)+' "$@" ;;\n'
     text+='  *) exec '+shlex.join([sys.executable,str(primary/'cli.py')])+' "$@" ;;\nesac\n'
     from deploy.configure_ops_stack import configure_work_controller
