@@ -92,6 +92,17 @@ class CheckoutTierTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError,'reconcile'):
             tier.compare(before,{**before,'retained':4})
 
+    def test_pending_only_reconciles_multiple_interrupted_transfers_in_stable_order(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            cold=Path(tmp);intents=cold/'intents';intents.mkdir()
+            for key,phase in [('z','COPYING'),('a','RETIRING'),('b','COMPLETE')]:
+                tier.write(intents/(key+'.json'),{'identity':{'key':key},'part':'repo','phase':phase})
+            with patch.object(tier,'COLD',cold),patch.object(tier,'cold_binding'), \
+                 patch.object(tier,'owner_lock',side_effect=lambda _:nullcontext({})):
+                plan=tier.owner({'action':'plan','registration':{},'pending_only':True})
+            self.assertEqual([r['key'] for r in plan['pending']],['a','z'])
+            self.assertEqual(plan['candidates'],[])
+
     def test_verified_hardlinked_input_uses_the_same_sealed_file(self):
         with tempfile.TemporaryDirectory() as tmp:
             root=Path(tmp);key='example';rev='1'*40

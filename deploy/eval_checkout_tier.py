@@ -478,7 +478,8 @@ def owner(req):
                 target=COLD/'snapshots'/(row['part']+'-'+row['identity']['key'])
                 receipts.append({'key':row['identity']['key'],'part':row['part'],'phase':row['phase'],
                                  'bytes':row['verified']['bytes'],'sha256':row['verified']['sha256'],
-                                 'path_matches':path.is_symlink() and path.readlink()==target and readonly(target)})
+                                 'path_matches':path.is_symlink() and path.readlink()==target and target.is_dir() and
+                                     readonly(target) and snapshot_id(target)==row.get('snapshot_uuid')})
             usage=subprocess.check_output(['btrfs','filesystem','usage','-b',str(COLD)],text=True)
             used=re.search(r'^\s*Used:\s*(\d+)$',usage,re.M)
             return {'node':OWNER,'fs_uuid':req['registration']['fs_uuid'],'receipts':receipts,
@@ -505,7 +506,8 @@ def owner(req):
             for f in (COLD/'intents').glob('*.json'):
                 r=read(f)
                 if r['phase']!='COMPLETE':pending.append({'key':r['identity']['key'],'part':r['part']})
-            if req.get('pending_only'):return {'pending':sorted(pending),'candidates':[]}
+            pending.sort(key=lambda row:row['key'])
+            if req.get('pending_only'):return {'pending':pending,'candidates':[]}
             for f in (ROOT/'runs').glob('*/run.json'):
                 key=f.parent.name
                 row=record(key)
@@ -518,7 +520,7 @@ def owner(req):
                 size=sum((Path(d)/n).lstat().st_size for d,ds,fs in os.walk(src) for n in fs)
                 if 16*1024**2<=size<=LIMIT:rows.append({**row,'part':part,'bytes':size})
             rows.sort(key=lambda r:(-(r['bytes']//(32*1024**2)),r['finished_at'],r['key']))
-            return {'pending':sorted(pending,key=lambda r:r['key']),'candidates':rows}
+            return {'pending':pending,'candidates':rows}
     need(req['action'] in ('copy','publish'),'Unknown checkout action')
     with (COLD/'intents/transfer.lock').open('a') as lock:
         try:fcntl.flock(lock,fcntl.LOCK_EX|fcntl.LOCK_NB)
