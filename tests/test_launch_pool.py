@@ -17,6 +17,24 @@ def plan(c, name='hash', memory=None, on=None, prefer='auto'):
 
 
 class PoolAdmissionTests(unittest.TestCase):
+    def test_backup_wait_never_reuses_prior_reclaimed_bytes_or_a_continue_action(self):
+        policy=self.root/'journal.json'
+        policy.write_text(json.dumps({'schema':'omc-journal-archive/1','pool_uuid':'fixture-pool'}))
+        policy.chmod(0o600)
+        launch_pool.register_journal_owner(self.binding,policy,True)
+        for phase,expected in [('WAIT_FOR_BACKUP','WAIT_FOR_BACKUP'),('SOURCE_UNAVAILABLE','INSPECT_SECONDARY_OWNER')]:
+            last={'status':phase,'confirmed_retired_bytes_this_tick':0}
+            if phase=='WAIT_FOR_BACKUP':last['backup_waits']={'307':{'status':phase}}
+            (self.root/'state.json').write_text(json.dumps({'last':last,'last_effect':{'source_allocated_bytes_retired':1024}}))
+            self.sample(data_percent=90)
+            with patch.object(launch_pool,'archive_observation',return_value={'status':'NO_ELIGIBLE_DATA'}):
+                c=copy.deepcopy(self.catalog)
+                c['nodes']['pve']={'observed_pool':self.binding,'archive_watch_policy':'watch'}
+                pool=launch_pool.status(c)['pools']['fixture-pool']
+            self.assertEqual(pool['next_action'],expected)
+            self.assertEqual(pool['secondary_journal_owner']['last_round_source_bytes'],0)
+            self.assertEqual(pool['secondary_journal_owner']['last_effect_source_bytes'],1024)
+
     def test_secondary_owner_is_observation_only_and_bound_to_the_registered_policy(self):
         policy=self.root/'journal-policy.json'
         policy.write_text(json.dumps({'schema':'omc-journal-archive/1','pool_uuid':'fixture-pool'}))
