@@ -11,10 +11,17 @@ import shlex
 import stat
 import subprocess
 import tempfile
+import sys
 import time
 
 MIB=1024**2
 HERE=Path(__file__).resolve().parent
+if __package__:
+    from . import guest_backup
+else:
+    sys.path.insert(0,str(HERE))
+    import guest_backup
+
 SSH=['ssh','-T','-o','BatchMode=yes','-o','StrictHostKeyChecking=yes','-o','ConnectTimeout=8',
      '-o','ServerAliveInterval=10','-o','ServerAliveCountMax=3']
 PRESERVE={'JOURNAL_INTEGRITY_FAILED','SOURCE_NOT_SEALED'}
@@ -95,14 +102,9 @@ def physical(policy,guest=None):
     used=float(pool['data_percent']);size=int(pool['lv_size'])
     need(math.isfinite(used) and 0<=used<=100 and size>0,'Invalid physical pool sample')
     if guest:
-        vm=guest['kind']=='vm'; tool='qm' if vm else 'pct'
-        config=call(cmd(policy['pve'],[tool,'config',str(guest['id']),'--current','1'])).decode()
-        settings=dict(line.split(': ',1) for line in config.splitlines() if ': ' in line)
-        key=guest['slot']
-        need((re.fullmatch(r'(scsi|virtio|sata)[0-9]+',key) if vm else key=='rootfs') and not settings.get('lock'),
-             'Unexpected or locked guest configuration')
-        vol=settings[key].split(',')[0]
-        need(vol==guest['volume'],'Guest disk binding changed')
+        target=(guest['kind'],guest['id'],guest['slot'],guest['volume'])
+        guest_backup.require_clear(policy['pve'],*target)
+        vol=guest['volume']
         lv=next(x for x in lvs if x['lv_uuid']==guest['volume_uuid'])
         need(lv['vg_name']==pool['vg_name'] and lv['pool_lv']==pool['lv_name'],'Source no longer uses pressured pool')
         path=call(cmd(policy['pve'],['pvesm','path',vol])).decode().strip()
@@ -148,10 +150,51 @@ def finish(p,g,entry,replaying):
     presence=json.loads(call(native(p,g,'stat',q)))['status']
     if presence=='ABSENT':return {'status':'ALREADY_ABSENT','allocated':0}
     need(presence=='MATCH','Journal path now identifies a different file')
-    return json.loads(call(native(p,g,'retire',q),timeout=90))
+    with guest_backup.mutation_guard(p['pve'],g['kind'],g['id'],g['slot'],g['volume']):
+        return json.loads(call(native(p,g,'retire',q),timeout=90))
 
 
 def cycle(p,state,path,apply):
+    # Keep the actual waited-on identities, even if another guest made progress that round.
+    old=state.get('backup_waits',{})
+    need(set(old)<=set(str(g['id']) for g in p['guests']),'Waited-on guest is no longer enrolled')
+    waiting=dict(old)
+    resumed={}
+    for g in p['guests']:
+        key=str(g['id'])
+        if key not in old:continue
+        saved=old[key]
+        need(saved['pool_uuid']==p['pool_uuid'] and saved['volume']==g['volume']
+             and saved['volume_uuid']==g['volume_uuid'],'Guest binding changed while waiting for backup')
+        try:
+            sample=physical(p,g)
+        except guest_backup.GuestHeld:
+            continue
+        except (OSError,ValueError,KeyError,StopIteration,subprocess.SubprocessError):
+            continue
+        resumed[key]={'upid':saved['upid'],'pool_uuid':sample['uuid'],'volume_uuid':g['volume_uuid'],
+                      'rechecked_at':sample['at'],'percent':sample['percent']}
+        del waiting[key]
+    try:
+        result=_cycle(p,state,path,apply)
+    except guest_backup.GuestHeld as hold:
+        e=hold.evidence
+        result=({'status':'WAIT_FOR_BACKUP','backup_waits':{str(e['guest']):e}}
+                if e['status']=='WAIT_FOR_BACKUP' else
+                {'status':'SOURCE_UNAVAILABLE','unavailable_sources':{str(e['guest']):e['reason']}})
+    guests={str(g['id']):g for g in p['guests']}
+    for key,e in result.get('backup_waits',{}).items():
+        waiting[key]={**e,'pool_uuid':p['pool_uuid'],'volume_uuid':guests[key]['volume_uuid']}
+        resumed.pop(key,None)
+    if resumed:result['reassessed_after_backup']=resumed
+    if apply and (waiting!=old or resumed):
+        state['backup_waits']=waiting
+        if resumed:state['last_backup_reassessment']=resumed
+        write(path,state)
+    return result
+
+
+def _cycle(p,state,path,apply):
     health=json.loads(call([p['omc'],'launch','pool-status']))['pools'][p['pool_uuid']]
     need(health.get('capacity_bytes') and health.get('reason')!='POOL_METADATA_PRESSURE','Missing pool evidence or metadata pressure')
     if state.get('intent'):
@@ -169,6 +212,7 @@ def cycle(p,state,path,apply):
     ids={g['id']:g for g in p['guests']}
     selected=None
     unavailable={}
+    waiting={}
     count=0;retired=0;processed=0;scanned=0
     while True:
         pressure=stalled(p)
@@ -217,14 +261,19 @@ def cycle(p,state,path,apply):
                 try:
                     physical(p,g)
                     rows=json.loads(call(native(p,g,'inventory',request(p,g)),timeout=45))
+                except guest_backup.GuestHeld as hold:
+                    if hold.evidence['status']=='WAIT_FOR_BACKUP':
+                        waiting[str(g['id'])]=hold.evidence
+                    else:unavailable[str(g['id'])]=hold.evidence['reason']
+                    continue
                 except (OSError,ValueError,KeyError,StopIteration,subprocess.SubprocessError) as error:
                     unavailable[str(g['id'])]=str(error)[:240]
                     continue
                 rows=[r for r in rows if r['id'][2]<=p['batch']
                       and fingerprint([g['machine'],r]) not in state.get('held_files',{})]
                 if rows:selected=(g,rows);break
-            if selected is None:return {'status':'SOURCE_UNAVAILABLE' if unavailable else 'NO_ARCHIVED_SEGMENTS',
-                                       'before':before,'unavailable_sources':unavailable}
+            if selected is None:return {'status':'SOURCE_UNAVAILABLE' if unavailable else 'WAIT_FOR_BACKUP' if waiting else 'NO_ARCHIVED_SEGMENTS',
+                                       'before':before,'unavailable_sources':unavailable,'backup_waits':waiting}
         g,rows=selected
         if not rows or scanned>=32 or processed+rows[0]['id'][2]>p['batch']:break
         if not apply:return {'status':'READY','guest':g['id'],'candidate_files':len(rows),
@@ -233,6 +282,7 @@ def cycle(p,state,path,apply):
         row=rows.pop(0);scanned+=1
         state.update(policy=fingerprint(p),intent={'guest':g['id'],'file':row});write(path,state)
     if count:
+        physical(p,g)
         if g['kind']=='ct':
             call(cmd(p['pve'],['pct','fstrim',str(g['id']),'--ignore-mountpoints','1']),timeout=180)
         else:
@@ -242,7 +292,7 @@ def cycle(p,state,path,apply):
     need(before['size']==after['size'],'Pool capacity changed during measurement')
     return {'status':'MEASURED' if after['percent']<before['percent'] else 'NO_NET_DECREASE',
             'guest':g['id'],'files':count,'source_allocated_bytes_retired':retired,'before':before,'after':after,
-            'unavailable_sources':unavailable}
+            'unavailable_sources':unavailable,'backup_waits':waiting}
 
 
 def fingerprint(p):

@@ -13,7 +13,7 @@ class JournalTierTests(unittest.TestCase):
     def setUp(self):
         self.root=Path(self.enterContext(tempfile.TemporaryDirectory()))
         self.path=self.root/'state.json'
-        self.guest={'id':307,'machine':'1'*32,'kind':'ct','ssh':'pve','root_source':'test','root_fsid':9}
+        self.guest={'volume_uuid':'lv','slot':'rootfs','volume':'local-lvm:vm-307-disk-0','id':307,'machine':'1'*32,'kind':'ct','ssh':'pve','root_source':'test','root_fsid':9}
         self.p={'pool_uuid':'pool','omc':'omc','guests':[self.guest],'target_percent':80,'pve':'pve',
                 'batch':256*cycle.MIB,'age':7*86400,'reserve':1024**3,'archive_cap':8*1024**3,'rate':cycle.MIB,'stores':[]}
         self.row={'name':'system@'+'1'*32+'-'+'2'*16+'-'+'3'*16+'.journal',
@@ -21,6 +21,7 @@ class JournalTierTests(unittest.TestCase):
         self.receipt={'status':'TWO_COPIES_VERIFIED','sha256':'e'*64}
         self.health={'capacity_bytes':1000,'reason':'POOL_DISK_HEADROOM','reclaim_to_ceiling_bytes':50,
                      'archive_owners':{'native':{'status':'NO_ELIGIBLE_DATA'}}}
+        self.enterContext(patch.object(cycle.guest_backup,'mutation_guard',side_effect=lambda *args:contextlib.nullcontext()))
         self.actions=[]
         def rpc(args,timeout=30):
             if args[0]=='omc':return json.dumps({'pools':{'pool':self.health}}).encode()
@@ -31,7 +32,7 @@ class JournalTierTests(unittest.TestCase):
         self.enterContext(patch.object(cycle,'call',side_effect=rpc))
         self.enterContext(patch.object(cycle,'native',side_effect=lambda p,g,a,q:[a]))
         self.enterContext(patch.object(cycle,'cmd',return_value=['trim']))
-        self.enterContext(patch.object(cycle,'physical',return_value={'size':1000,'percent':94}))
+        self.enterContext(patch.object(cycle,'physical',return_value={'size':1000,'percent':94,'uuid':'pool','at':101}))
 
     def test_verified_receipt_is_durable_before_retirement_and_no_progress_backs_off(self):
         state={}
@@ -59,6 +60,22 @@ class JournalTierTests(unittest.TestCase):
             cycle.cycle(self.p,state,self.path,True)
             copy.assert_not_called()
         self.assertLess(self.actions.index('readback'),self.actions.index('retire'))
+
+    def test_backup_keeps_verified_intent_and_next_unlocked_tick_reconciles_same_file(self):
+        state={'policy':cycle.fingerprint(self.p),'intent':{'file':self.row,'guest':307,'verified':self.receipt}}
+        held=cycle.guest_backup.GuestHeld({'status':'WAIT_FOR_BACKUP','guest':307,'upid':'job','volume':'local-lvm:vm-307-disk-0'})
+        with patch.object(cycle,'physical',side_effect=lambda p,g=None: (_ for _ in ()).throw(held) if g else {'size':1000,'percent':94}):
+            waiting=cycle.cycle(self.p,state,self.path,True)
+        self.assertEqual(waiting['status'],'WAIT_FOR_BACKUP')
+        self.assertEqual(state['intent']['file'],self.row)
+        self.assertEqual(self.actions,[])
+        with patch.object(cycle,'archive_one') as copy:
+            result=cycle.cycle(self.p,state,self.path,True)
+        copy.assert_not_called()
+        self.assertIn(result['status'],('MEASURED','NO_NET_DECREASE'))
+        self.assertEqual(result['reassessed_after_backup']['307']['upid'],'job')
+        self.assertEqual(self.actions.count('retire'),1)
+        self.assertIsNone(state['intent'])
 
     def test_primary_recovery_or_cleared_pressure_does_not_start_copy(self):
         self.health['archive_owners']['native']['status']='RUNNING'

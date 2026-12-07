@@ -19,7 +19,7 @@ INPUTS = {
     'routing': ('capacity', 'enabled'),
     'launch': ('job_fits', 'reserve_fits', 'batch_fits'),
     'recovery': ('above_target', 'same_capacity'),
-    'recovery_flow': ('interpreter_changed', 'pending', 'observed', 'shortfall', 'stalled'),
+    'recovery_flow': ('backup_active','guest_observed','interpreter_changed', 'pending', 'observed', 'shortfall', 'stalled'),
     'placement': ('has_moves', 'gain_or_repair'),
     'nodes': ('discovery_only', 'same_owner'),
     'agents': ('observer', 'fresh'),
@@ -39,7 +39,7 @@ OUTCOMES = {
     'routing': {'READY', 'OBSERVE_ONLY', 'HOLD_SATURATED'},
     'launch': {'OWNER_JOB_CAP', 'MEMORY_RESERVE', 'OWNER_BATCH_HEADROOM', 'READY'},
     'recovery': {'TARGET_REACHED', 'CAPACITY_CHANGED', 'CHECK_PROGRESS'},
-    'recovery_flow': {'VERIFY_SIGNED_RUNTIME', 'RECONCILE_SAME_OPERATION', 'HOLD_UNOBSERVED', 'TARGET_SATISFIED', 'HOLD_NO_PROGRESS', 'EVALUATE_OWNER_STEP'},
+    'recovery_flow': {'WAIT_FOR_BACKUP','HOLD_GUEST_UNAVAILABLE','VERIFY_SIGNED_RUNTIME', 'RECONCILE_SAME_OPERATION', 'HOLD_UNOBSERVED', 'TARGET_SATISFIED', 'HOLD_NO_PROGRESS', 'EVALUATE_OWNER_STEP'},
     'placement': {'NO_MOVES', 'INSUFFICIENT_GAIN', 'READY'},
     'nodes': {'EXECUTOR_ALREADY_ENROLLED', 'IDENTITY_CHANGED', 'ENROLL'},
     'agents': {'WRONG_SOURCE', 'STALE', 'REVIEW'},
@@ -101,10 +101,12 @@ def verdict(domain, facts):
     return tables[domain][tuple(facts[name] for name in INPUTS[domain])]
 
 
-def recovery_decision(shortfall, *, pending=False, stalled=False, interpreter_changed=False):
+def recovery_decision(shortfall, *, pending=False, stalled=False, interpreter_changed=False, guest_state='CLEAR'):
     """Select the next recovery step. Only native owners can authorize an effect."""
     require(shortfall is None or type(shortfall) is bool, 'Invalid recovery observation')
-    return verdict('recovery_flow', {'interpreter_changed':interpreter_changed, 'pending':pending,
+    require(guest_state in ('CLEAR','WAIT_FOR_BACKUP','GUEST_UNAVAILABLE'),'Unknown guest guard status')
+    return verdict('recovery_flow', {'backup_active':guest_state=='WAIT_FOR_BACKUP','guest_observed':guest_state=='CLEAR',
+                                     'interpreter_changed':interpreter_changed, 'pending':pending,
                                      'observed':shortfall is not None,
                                      'shortfall':shortfall is True, 'stalled':stalled})
 

@@ -127,7 +127,7 @@ def recovery_sources(model, directory=None):
 def recovery_status(catalog_path=None):
     """Inspect both owners independently. No archive, retirement, or submission is issued."""
     from . import program_launch, launch_pool, cluster_owner
-    from deploy import archive_eval_cache as cache, relocate_cold_tree as cold
+    from deploy import archive_eval_cache as cache, relocate_cold_tree as cold, guest_backup
     c=program_launch.validate(program_launch.load(catalog_path or program_launch.DEFAULT))
     result={}
     def inspect(lane, read):
@@ -140,7 +140,8 @@ def recovery_status(catalog_path=None):
             if isinstance(error,program_launch.AdmissionBlocked):
                 details['owner_code']=error.diagnostic.get('code')
         decision=judgment.recovery_decision(shortfall,pending=bool(pending),
-                                            interpreter_changed=details.get('owner_code')=='INTERPRETER_CHANGED')
+                                            interpreter_changed=details.get('owner_code')=='INTERPRETER_CHANGED',
+                                            guest_state=details.get('guest_guard',{}).get('status','CLEAR'))
         result[lane]={**details,'decision':details.get('physical_readback',{}).get('recovery_step',decision)}
     def admission(details):
         node=c['nodes'][cache.OWNER]
@@ -163,7 +164,8 @@ def recovery_status(catalog_path=None):
         sample=launch_pool.status(c)['pools'][uid]
         details.update(pool_status=sample.get('status'),reason=sample.get('reason'),
                        observed_at=sample.get('observed_at'),reclaim_to_ceiling_bytes=sample.get('reclaim_to_ceiling_bytes'))
-        if not pending:
+        details['guest_guard']=guest_backup.probe('proxmox',*guest_backup.CT307)
+        if not pending and details['guest_guard']['status']=='CLEAR':
             effect=cold.effect_readback(area,uid,sample,False)
             if effect is not None:details['physical_readback']=effect
         return judgment.pool_data_shortfall(sample),details['pending']

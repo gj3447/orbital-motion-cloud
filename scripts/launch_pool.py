@@ -287,6 +287,13 @@ def journal_owner(binding, policy_path, expected=None):
                    'last_round_pool_after':(effect.get('after') or {}).get('percent'),
                    'accounted_since':state.get('accounted_since'),'confirmed_source_bytes':state.get('confirmed_source_bytes'),
                    'held_files':len(state.get('held_files',{}))}
+    if state.get('last_backup_reassessment'):view['last_backup_reassessment']=state['last_backup_reassessment']
+    if mode not in ('STALE','BACKOFF'):
+        if last.get('backup_waits'):
+            view['backup_waits']=last['backup_waits']
+            if last.get('status')=='WAIT_FOR_BACKUP':view['status']='WAIT_FOR_BACKUP'
+        elif last.get('status')=='SOURCE_UNAVAILABLE':view['status']='SOURCE_UNAVAILABLE'
+        if last.get('unavailable_sources'):view['unavailable_sources']=last['unavailable_sources']
     alternatives=path.with_name('placement-status.json')
     if alternatives.exists():
         evidence=json.loads(read_regular(alternatives,32768))
@@ -386,9 +393,11 @@ def status(catalog):
                 pool['next_action']={
                     'NO_ARCHIVED_SEGMENTS':'QUALIFY_ANOTHER_STORAGE_TIER_OR_ADD_CAPACITY',
                     'BACKOFF':'RECHECK_SECONDARY_OWNER_AFTER_BACKOFF','UNAVAILABLE':'INSPECT_SECONDARY_OWNER',
+                    'WAIT_FOR_BACKUP':'WAIT_FOR_BACKUP','SOURCE_UNAVAILABLE':'INSPECT_SECONDARY_OWNER',
+                    'MEASURED':'CONTINUE_VERIFIED_SECONDARY_RECLAIM','PRESERVED_INELIGIBLE_JOURNAL':'RECHECK_ELIGIBLE_JOURNALS',
                     'STALE':'REFRESH_SECONDARY_OWNER_EVIDENCE','NO_NET_DECREASE':'RECHECK_PHYSICAL_EFFECT_AFTER_COOLDOWN',
                     'INTENT_PENDING':'RECONCILE_SAME_SECONDARY_ARCHIVE_OPERATION',
                     'WAITING_HOST_HEADROOM':'WAIT_FOR_HOST_IO_OR_MEMORY_HEADROOM'
-                }.get(mode,'CONTINUE_VERIFIED_SECONDARY_RECLAIM')
+                }.get(mode,'RECHECK_SECONDARY_OWNER_STATUS')
     return {'pools':pools, 'status':('UNREGISTERED' if not pools else
             'DEGRADED' if any(p['status'] != 'OBSERVED' for p in pools.values()) else 'OBSERVED')}

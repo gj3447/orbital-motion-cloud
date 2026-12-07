@@ -11,9 +11,9 @@ import sys
 import time
 
 if __package__:
-    from .journal_archive_cycle import need, write
+    from .journal_archive_cycle import need, write, guest_backup
 else:
-    from journal_archive_cycle import need, write
+    from journal_archive_cycle import need, write, guest_backup
 
 FILES=('storage_runtime_releases.py','storage_closed_tree.py','storage_relocation.py','storage_tier.py','storage_guard.py')
 
@@ -73,6 +73,8 @@ def cycle(config,path,*,apply=False):
         return {'status':'NO_DATA_PRESSURE'}
     selected=select(config)
     if not selected:return {'status':'NO_INACTIVE_RELEASES'}
+    guard=guest_backup.probe('proxmox',*guest_backup.CT307)
+    if guard['status']!='CLEAR':return {'status':guard['status'],'eligible':len(selected),'guest_guard':guard}
     # Admission, retained space, RAM and serialization still belong to proxmox-scratch.
     jobs=json.loads(subprocess.check_output([config['scratch'],'jobs','--for-label','omc-release-archive',
                                              '--ram-bytes',str(1024**3)],cwd=root,timeout=35))

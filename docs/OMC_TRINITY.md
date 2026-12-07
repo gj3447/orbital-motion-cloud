@@ -54,4 +54,4 @@ omc trinity check
 
 `omc trinity review --node <등록별칭> --bytes 1048576`은 설치된 카탈로그에서 풀 표본과 기존 약속을 읽고 **그 입력**을 HSWM의 고정 Boolean 규칙 평가기로도 평가한다. `--catalog FILE`로 특정 설치를 선택할 수 있다. 결과에는 세 위격 UID, 표본 시각, 요청량, 채택·보류 사유, 프로그램과 원소유 평가기의 SHA-256이 나온다. 이 명령은 예약을 만들지 않는다. 관측 전용 노드는 `OBSERVATION_ONLY`로 표시한다.
 
-`check`와 `review`의 네이티브 대조에는 Node.js 24에서 직접 읽을 수 있는 [HSWM 평가기](https://github.com/gj3447/HSWM/blob/b0e6c47c456db3a3f4281959a5b189a2faf9ffbb/src/hswm/effect-runtime/src/boolean-rule-domain.ts)와 그 저장소의 설치 의존성이 필요하다. 기본은 형제 HSWM 체크아웃이며 `OMC_HSWM_CHECKOUT`으로 위치를 지정할 수 있다. 18개 영역의 128개 불리언 입력 조합에 대해 두 평가기의 결과를 전수 대조한다. 기존 배치 피드백은 검증된 시간·메모리 이력을 다음 계획에서 읽는다. 전역 W 학습의 채택과 운영 비용 절감은 별도 측정이 필요하다.
+`check`와 `review`의 네이티브 대조에는 Node.js 24에서 직접 읽을 수 있는 [HSWM 평가기](https://github.com/gj3447/HSWM/blob/b0e6c47c456db3a3f4281959a5b189a2faf9ffbb/src/hswm/effect-runtime/src/boolean-rule-domain.ts)와 그 저장소의 설치 의존성이 필요하다. 기본은 형제 HSWM 체크아웃이며 `OMC_HSWM_CHECKOUT`으로 위치를 지정할 수 있다. 18개 영역의 224개 불리언 입력 조합에 대해 두 평가기의 결과를 전수 대조한다. 기존 배치 피드백은 검증된 시간·메모리 이력을 다음 계획에서 읽는다. 전역 W 학습의 채택과 운영 비용 절감은 별도 측정이 필요하다.

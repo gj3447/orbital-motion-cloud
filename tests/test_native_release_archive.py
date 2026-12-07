@@ -8,6 +8,7 @@ from deploy import native_release_archive as releases
 
 class NativeReleaseFallbackTests(unittest.TestCase):
     def setUp(self):
+        self.enterContext(patch.object(releases.guest_backup,'probe',return_value={'status':'CLEAR'}))
         self.d=Path(self.enterContext(tempfile.TemporaryDirectory()))
         self.p={'checkout':str(self.d),'omc':'omc','pool_uuid':'p','scratch':'scratch','source_sha256':'a'}
         self.path=self.d/'state.json'

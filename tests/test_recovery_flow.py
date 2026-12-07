@@ -18,11 +18,15 @@ from scripts import launch_pool, program_launch as launch, resource_judgment as 
 
 
 class RecoveryFlowTests(unittest.TestCase):
+    def setUp(self):
+        self.enterContext(patch.object(cold.guest_backup,'probe',return_value={'status':'CLEAR'}))
+        self.enterContext(patch.object(cold.guest_backup,'mutation_guard',side_effect=lambda *a:ExitStack()))
+
     def test_native_domain_priority_and_unknowns(self):
-        for changed, pending, observed, lack, stalled in itertools.product((False,True), repeat=5):
-            decision = model.verdict('recovery_flow', dict(interpreter_changed=changed,pending=pending,observed=observed,
+        for backup, known, changed, pending, observed, lack, stalled in itertools.product((False,True), repeat=7):
+            decision = model.verdict('recovery_flow', dict(backup_active=backup,guest_observed=known,interpreter_changed=changed,pending=pending,observed=observed,
                                                             shortfall=lack,stalled=stalled))
-            expected = ('VERIFY_SIGNED_RUNTIME' if changed else 'RECONCILE_SAME_OPERATION' if pending else 'HOLD_UNOBSERVED' if not observed
+            expected = ('WAIT_FOR_BACKUP' if backup else 'HOLD_GUEST_UNAVAILABLE' if not known else 'VERIFY_SIGNED_RUNTIME' if changed else 'RECONCILE_SAME_OPERATION' if pending else 'HOLD_UNOBSERVED' if not observed
                         else 'TARGET_SATISFIED' if not lack else 'HOLD_NO_PROGRESS' if stalled
                         else 'EVALUATE_OWNER_STEP')
             self.assertEqual(decision,expected)

@@ -18,6 +18,7 @@ import time
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
+from deploy import guest_backup
 from scripts.placement import atomic, load, require
 from scripts.resource_judgment import pool_data_shortfall, recovery_decision
 def audit_open(paths):
@@ -116,6 +117,15 @@ def scratch_scope(path):
 
 
 def relocate(source, apply, *, pool_before=None):
+    try:
+        if apply:guest_backup.require_clear('proxmox',*guest_backup.CT307)
+        return _relocate(source,apply,pool_before=pool_before)
+    except guest_backup.GuestHeld as hold:
+        step=recovery_decision(None,guest_state=hold.evidence['status'])
+        return {'status':step,'recovery_step':step,'guest_guard':hold.evidence}
+
+
+def _relocate(source, apply, *, pool_before=None):
     require(source.parent == LEGACY and re.fullmatch(r'tmp[a-zA-Z0-9_]{8}',source.name)
             and source.parent.resolve() == source.parent, 'Unexpected source path')
     dest_root = mount_binding()
@@ -194,9 +204,10 @@ def relocate(source, apply, *, pool_before=None):
                         'metadata':before,'verified_at':time.time()}
                 if pool_before is not None:record['pool_before']=pool_before
                 atomic(receipt,record)
-            if not parked.is_symlink(): parked.symlink_to(target,target_is_directory=True)
-            exchange(parked,source)
-            fsync_dir(source.parent)
+            with guest_backup.mutation_guard('proxmox',*guest_backup.CT307):
+                if not parked.is_symlink(): parked.symlink_to(target,target_is_directory=True)
+                exchange(parked,source)
+                fsync_dir(source.parent)
         if parked.exists():
             st=parked.lstat()
             require(stat.S_ISDIR(st.st_mode) and st.st_dev==record['source_dev'] and st.st_ino==record['source_inode'],
@@ -208,8 +219,20 @@ def relocate(source, apply, *, pool_before=None):
                         inventory(target,content=False)==record['metadata'],'Post-switch evidence changed')
                 record['status']='RETIRING'
                 atomic(receipt,record)
-            shutil.rmtree(parked)
-            fsync_dir(source.parent)
+            # Yield the configuration mutex between batches so a new backup can take priority.
+            children=iter(parked.iterdir())
+            while parked.exists():
+                with guest_backup.mutation_guard('proxmox',*guest_backup.CT307):
+                    current=parked.lstat()
+                    require(current.st_dev==record['source_dev'] and current.st_ino==record['source_inode']
+                            and stat.S_ISDIR(current.st_mode),'Quarantine identity changed')
+                    start=time.monotonic()
+                    for child in children:
+                        shutil.rmtree(child)
+                        if time.monotonic()-start>=1:break
+                    else:
+                        parked.rmdir()
+                        fsync_dir(source.parent)
         else:
             require(record['status']=='RETIRING','Unaccounted source tree')
         record.update(status=TERMINAL,finished_at=time.time())
@@ -285,7 +308,10 @@ def cycle(catalog_path, apply):
     shortfall=pool_data_shortfall(sample)
     area=mount_binding() if COLD.is_mount() else None
     pending=pending_relocations(area) if area is not None else []
-    step=recovery_decision(shortfall,pending=bool(pending))
+    guard=guest_backup.probe('proxmox',*guest_backup.CT307) if shortfall or pending else {'status':'CLEAR'}
+    step=recovery_decision(shortfall,pending=bool(pending),guest_state=guard['status'])
+    if guard['status']!='CLEAR':
+        return {'status':step,'recovery_step':step,'pool':registered,'guest_guard':guard}
     if step=='RECONCILE_SAME_OPERATION':
         # An unpublished copy must not start a new switch after the pressure has passed.
         # Prefer published switches so an idle unpublished copy cannot starve them.
