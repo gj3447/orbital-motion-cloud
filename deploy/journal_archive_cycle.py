@@ -18,9 +18,11 @@ MIB=1024**2
 HERE=Path(__file__).resolve().parent
 if __package__:
     from . import guest_backup
+    from .pool_placement_evidence import private_json
 else:
     sys.path.insert(0,str(HERE))
     import guest_backup
+    from pool_placement_evidence import private_json
 
 SSH=['ssh','-T','-o','BatchMode=yes','-o','StrictHostKeyChecking=yes','-o','ConnectTimeout=8',
      '-o','ServerAliveInterval=10','-o','ServerAliveCountMax=3']
@@ -144,7 +146,7 @@ def archive_one(p,g,row):
     return receipt
 
 
-def finish(p,g,entry,replaying):
+def finish(p,g,entry,replaying,admitted=None):
     receipt=entry['verified']
     q=request(p,g,entry['file'])
     q['sha256']=receipt['sha256']
@@ -157,6 +159,8 @@ def finish(p,g,entry,replaying):
         return {'status':'NEW_GENERATION_PRESERVED','allocated':0}
     need(presence=='MATCH','Journal path now identifies a different file')
     with guest_backup.mutation_guard(p['pve'],g['kind'],g['id'],g['slot'],g['volume']):
+        if admitted is not None and not admitted():
+            return {'status':'PRIMARY_WINDOW_CLOSED'}
         return json.loads(call(native(p,g,'retire',q),timeout=90))
 
 
@@ -220,6 +224,47 @@ def cycle(p,state,path,apply):
     return result
 
 
+def candidate_batch(rows,budget,gap):
+    """Estimate one oldest-first batch under the existing byte and file limits."""
+    batch=[]
+    allocated=transfer=0
+    for row in rows:
+        size=row['id'][2]
+        if size>budget-transfer:continue
+        batch.append(row)
+        transfer+=size
+        allocated+=row['allocated']
+        if allocated>=gap or len(batch)==32:break
+    return batch,allocated,transfer
+
+
+def independent_guests(p,route):
+    """Resolve the deferred application's and storage server's enrolled VM identities."""
+    evidence=route.get('independent_review')
+    if not evidence or route.get('owner_status')!='WAITING_DEPLOYMENT_REVALIDATION':return set()
+    try:
+        if (route['retry_at']<=time.time() or evidence['secondary_policy_sha256']!=fingerprint(p)
+                or route['pool_uuid']!=p['pool_uuid']):return set()
+        path=Path(evidence['watch_policy'])
+        policy=private_json(path,os.getuid())
+        if policy['schema']!='hoh/storage-watch@1' or policy['pool_uuid']!=p['pool_uuid']:return set()
+        source=private_json(Path(policy['owner_config']),os.getuid())
+        if (fingerprint(policy)!=evidence['watch_sha256'] or fingerprint(source)!=evidence['source_sha256']
+                or source['schema']!='hoh/object-archive-owner@1' or source['storage_host']!=p['nas']
+                or [source['primary_uuid'],source['backup_uuid']]!=[s['uuid'] for s in p['stores']]):return set()
+        protected_volumes=set()
+        for host in (source['app_host'],source['storage_host']):
+            matches=[g['volume_uuid'] for g in p['guests'] if g['kind']=='vm' and g['ssh']==host]
+            if len(matches)!=1:return set()
+            protected_volumes.add(matches[0])
+        state=private_json(path.with_name('watch-state.json'),os.getuid())
+        if (state['effective_pool_thresholds']['pool_uuid']!=p['pool_uuid'] or state['status']!=route['owner_status']
+                or state.get('operation_id')!=route['operation'] or state.get('next_retry_at_epoch')!=route['retry_at']
+                or not 0<=time.time()-state['observed_at_epoch']<=1800):return set()
+        return {g['id'] for g in p['guests'] if g['volume_uuid'] not in protected_volumes}
+    except (OSError,ValueError,KeyError,TypeError):return set()
+
+
 def _cycle(p,state,path,apply,inspect_guest):
     health=json.loads(call([p['omc'],'launch','pool-status']))['pools'][p['pool_uuid']]
     need(health.get('capacity_bytes') and health.get('reason')!='POOL_METADATA_PRESSURE','Missing pool evidence or metadata pressure')
@@ -230,8 +275,17 @@ def _cycle(p,state,path,apply,inspect_guest):
     before=physical(p)
     if before['percent']<=target or not health['reclaim_to_ceiling_bytes']:
         return {'status':'TARGET_REACHED_OR_PRESSURE_CLEARED','before':before}
-    owners=health.get('archive_owners',{}).values()
-    if not any(a.get('status')=='NO_ELIGIBLE_DATA' or a.get('gap_if_snapshot_fully_reclaimed_bytes',0)>0 for a in owners):
+    route=health.get('archive_route')
+    independent=None
+    if route is not None:
+        need(route['pool_uuid']==p['pool_uuid'],'Archive route is for another physical pool')
+        if route['owner']!='secondary_archive' or route['decision']!='EVALUATE_OWNER_STEP':
+            independent=independent_guests(p,route) if route['decision']=='RECONCILE_SAME_OPERATION' else set()
+            pending=state.get('intent') or {}
+            if not independent or pending and (pending['guest'] not in independent or pending['file'].get('kind')):
+                return {'status':'WAITING_PRIMARY_OWNER','before':before,'archive_route':route}
+    elif not any(a.get('status')=='NO_ELIGIBLE_DATA' or a.get('gap_if_snapshot_fully_reclaimed_bytes',0)>0
+                 for a in health.get('archive_owners',{}).values()):
         return {'status':'WAITING_PRIMARY_OWNER','before':before}
     if state.get('next_check',0)>time.time() and not state.get('intent'):
         return {'status':'COOLDOWN','next_check':state['next_check']}
@@ -241,6 +295,7 @@ def _cycle(p,state,path,apply,inspect_guest):
     waiting={}
     count=0;retired=0;processed=0;scanned=0
     by_kind={}
+    selection=None
     while True:
         pressure=stalled(p)
         if pressure:
@@ -251,6 +306,8 @@ def _cycle(p,state,path,apply,inspect_guest):
             g=ids[intent['guest']]
             inspect_guest(g)
             if not apply:return {'status':'PENDING_READBACK','guest':g['id']}
+            if independent is not None and g['id'] not in independent_guests(p,route):
+                return {'status':'WAITING_PRIMARY_OWNER','before':before,'archive_route':route}
             receipt=intent.get('verified')
             replaying=receipt is not None
             if not receipt:
@@ -272,7 +329,11 @@ def _cycle(p,state,path,apply,inspect_guest):
                 return {'status':'TARGET_REACHED_OR_PRESSURE_CLEARED','before':before}
             # A previous call may already have retired the exact source. Recheck
             # both durable copies before relying on that absence on restart.
-            result=finish(p,g,intent,replaying)
+            if independent is None:result=finish(p,g,intent,replaying)
+            else:
+                result=finish(p,g,intent,replaying,lambda:g['id'] in independent_guests(p,route) and not stalled(p))
+                if result['status']=='PRIMARY_WINDOW_CLOSED':
+                    return {'status':'WAITING_PRIMARY_OWNER','before':before,'archive_route':route}
             if result['status'] in ('BUNDLE_INELIGIBLE','NEW_GENERATION_PRESERVED','BUNDLE_IN_USE'):
                 if result['status']=='BUNDLE_IN_USE':
                     state.setdefault('busy_inputs',{})[fingerprint([g['machine'],intent['file']])]=time.time()+300
@@ -294,7 +355,10 @@ def _cycle(p,state,path,apply,inspect_guest):
         if selected is None:
             busy={k:v for k,v in state.get('busy_inputs',{}).items() if v>time.time()}
             if 'busy_inputs' in state:state['busy_inputs']=busy
+            best=None
+            gap=max(1,math.ceil(before['size']*(before['percent']-target)/100))
             for g in p['guests']:
+                if independent is not None and g['id'] not in independent:continue
                 try:
                     inspect_guest(g)
                     rows=json.loads(call(native(p,g,'inventory',request(p,g)),timeout=45))
@@ -307,15 +371,28 @@ def _cycle(p,state,path,apply,inspect_guest):
                     unavailable[str(g['id'])]=str(error)[:240]
                     continue
                 rows=[r for r in rows if r['id'][2]<=p['batch']
+                      and r['allocated']>0 and (independent is None or not r.get('kind'))
                       and fingerprint([g['machine'],r]) not in state.get('held_files',{})
                       and fingerprint([g['machine'],r]) not in busy]
-                if rows:selected=(g,rows);break
+                batch,allocated,transfer=candidate_batch(rows,p['batch'],1 if independent is not None else gap)
+                if not batch or not allocated:continue
+                rank=(min(allocated,gap),-transfer,-batch[0]['id'][3],-g['id'])
+                if best is None or rank>best:
+                    best=rank
+                    selected=(g,batch)
+                    selection={'guest':g['id'],'volume_uuid':g['volume_uuid'],'estimated_source_bytes':allocated,
+                               'transfer_bytes':transfer,'gap_bytes_at_selection':gap,'files':len(batch)}
+            if independent is not None and selected is None:
+                return {'status':'WAITING_PRIMARY_OWNER','before':before,'archive_route':route,
+                        'independently_checked_guests':sorted(independent),'unavailable_sources':unavailable,'backup_waits':waiting}
             if selected is None:return {'status':'SOURCE_UNAVAILABLE' if unavailable else 'WAIT_FOR_BACKUP' if waiting else 'WAITING_UPLOAD' if busy else 'NO_ARCHIVED_SEGMENTS',
                                        'before':before,'unavailable_sources':unavailable,'backup_waits':waiting}
         g,rows=selected
         if not rows or scanned>=32 or processed+rows[0]['id'][2]>p['batch']:break
+        if count==0 and not scanned and (pressure:=stalled(p)):
+            return {'status':'WAITING_HOST_HEADROOM','full_avg10':pressure}
         if not apply:return {'status':'READY','guest':g['id'],'candidate_files':len(rows),
-                             'source_bytes':sum(r['allocated'] for r in rows),'before':before}
+                             'source_bytes':sum(r['allocated'] for r in rows),'before':before,'selection':selection}
         if inspect_guest(g)['percent']<=target:break
         row=rows.pop(0);scanned+=1
         state.update(policy=fingerprint(p),intent={'guest':g['id'],'file':row,'selected_at':time.time()});write(path,state)
@@ -330,7 +407,7 @@ def _cycle(p,state,path,apply,inspect_guest):
     need(before['size']==after['size'],'Pool capacity changed during measurement')
     return {'status':'MEASURED' if after['percent']<before['percent'] else 'NO_NET_DECREASE',
             'guest':g['id'],'files':count,'source_allocated_bytes_retired':retired,'before':before,'after':after,
-            'unavailable_sources':unavailable,'backup_waits':waiting,'retired_by_kind':by_kind}
+            'unavailable_sources':unavailable,'backup_waits':waiting,'retired_by_kind':by_kind,'selection':selection}
 
 
 def fingerprint(p):
@@ -406,7 +483,7 @@ def main():
             state.update(last=result,failure=None,retry_after=0,next_check=time.time()+
                          (1800 if result['status'] in ('NO_NET_DECREASE','NO_ARCHIVED_SEGMENTS') else 0))
             write(path,state)
-        elif args.apply and (result.get('backup_waits') or result.get('reassessed_after_backup')):
+        elif args.apply and (result.get('backup_waits') or result.get('reassessed_after_backup') or result.get('archive_route')):
             state['last']=result
             write(path,state)
         print(json.dumps(result))

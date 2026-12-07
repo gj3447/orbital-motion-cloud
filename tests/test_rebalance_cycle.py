@@ -1,4 +1,6 @@
 import sys
+import json
+import time
 import tempfile
 import unittest
 from pathlib import Path
@@ -8,6 +10,64 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "scripts"))
 import rebalance_cycle as cycle
 from placement import atomic, load
+from scripts import launch_pool, program_launch
+
+
+class DiskRouteTests(unittest.TestCase):
+    def setUp(self):
+        self.native={'observation':{'pool':{'pool_uuid':'p'}},'pending_transactions':[],
+                     'plan':{'schema':'storage-adaptive-plan/v1','decisions':[{'action':'KEEP'}]}}
+        self.primary={'status':'WAITING_DEPLOYMENT_REVALIDATION','operation':'e'*32,'observed_at':100,'retry_at':400}
+        self.pool={'pool_uuid':'p','status':'PRESSURE','reason':'POOL_DISK_HEADROOM','observed_at':101,
+                   'archive_owners':{'observer':self.primary},'secondary_journal_owner':{'status':'MEASURED',
+                   'backup_waits':{'307':{'status':'WAIT_FOR_BACKUP'}}},'reclaim_to_ceiling_bytes':128}
+
+    def route(self):
+        self.pool['archive_route']=launch_pool.archive_route(self.pool)
+        return cycle.disk_route(self.native,self.pool)
+
+    def test_native_retry_preserves_identity_and_other_guest_wait(self):
+        route=self.route()
+        self.assertEqual(route['action'],'OBSERVE_NATIVE_TIMER')
+        self.assertEqual(route['archive_route']['operation'],'e'*32)
+        self.assertEqual(route['archive_route']['retry_at'],400)
+        self.assertEqual(route['guest_backup_waits']['307']['status'],'WAIT_FOR_BACKUP')
+        self.assertEqual(route['archive_route']['decision'],'RECONCILE_SAME_OPERATION')
+        self.assertEqual(self.route(),route)
+        for status in ['STALE','STOPPED_UNCERTAIN','STOPPED_GUARD']:
+            self.primary['status']=status
+            self.assertEqual(self.route()['action'],'HOLD')
+
+    def test_owner_scope_and_no_progress_do_not_trigger_blind_retries(self):
+        self.primary.update(operation=None,status='NO_ELIGIBLE_DATA')
+        self.assertEqual(self.route()['owner'],'secondary_archive')
+        self.pool['secondary_journal_owner']['status']='NO_NET_DECREASE'
+        self.pool['secondary_journal_owner']['next_inventory_at']=time.time()+1800
+        self.assertEqual(self.route()['action'],'HOLD')
+        self.pool['secondary_journal_owner'].update(status='WAIT_FOR_BACKUP',next_inventory_at=0)
+        self.assertEqual(self.route()['action'],'CHECK_NATIVE')
+        self.native['plan']['decisions']=[{'action':'DEMOTE'}]
+        self.assertEqual(self.route()['owner'],'storage_tier')
+        self.pool['reason']='POOL_METADATA_PRESSURE'
+        self.assertEqual(self.route()['action'],'HOLD')
+        self.pool['pool_uuid']='other'
+        with self.assertRaises(ValueError):self.route()
+
+    def test_start_observes_existing_timer_without_submitting_an_operation(self):
+        self.route()
+        catalog={'nodes':{'observer':{'observed_pool':{'pool_uuid':'p'},'archive_watch_policy':'/owner/watch.json'}}}
+        def query(argv,**kwargs):
+            if argv[0]=='storage-tier':return json.dumps(self.native).encode()
+            self.assertIn('omc-hoh-storage.service',argv)
+            return '{ path=/usr/bin/python3 ; argv[]=/usr/bin/python3 /worker --policy /owner/watch.json ; ignore_errors=no ; }'
+        with patch.object(program_launch,'DEFAULT',ROOT/'cli.py'), patch.object(program_launch,'load',return_value=catalog), \
+             patch.object(program_launch,'validate',return_value=catalog),patch.object(launch_pool,'status',return_value={'pools':{'p':self.pool}}), \
+             patch.object(cycle.subprocess,'check_output',side_effect=query),patch.object(cycle.subprocess,'run') as run:
+            run.return_value.returncode=0
+            self.assertEqual(cycle.disk_command('start')['status'],'SCHEDULED_BY_OWNER')
+            self.assertEqual(run.call_args.args[0],['systemctl','--user','is-active','--quiet','omc-hoh-storage.timer'])
+            catalog['nodes']['observer']['archive_watch_policy']='/other/watch.json'
+            with self.assertRaises(ValueError):cycle.disk_command('start')
 
 
 class CycleTests(unittest.TestCase):

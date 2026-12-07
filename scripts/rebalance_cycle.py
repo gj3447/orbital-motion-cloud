@@ -11,6 +11,7 @@ import json
 import math
 import os
 import re
+import shlex
 import subprocess
 import sys
 import tempfile
@@ -270,6 +271,94 @@ def observe_disks(catalog_path, registry_path, observations_path, out):
               "observations_digest": digest(observations), "reservation_created": False}
 
 
+def disk_route(native, pool):
+    """Choose a registered owner. A receipt stays with the owner's own scheduler."""
+    observation=native['observation']
+    uid=observation['pool']['pool_uuid']
+    require(not pool or pool.get('pool_uuid')==uid,'Disk observations refer to different pools')
+    plan=native['plan']
+    require(plan['schema']=='storage-adaptive-plan/v1' and isinstance(plan['decisions'],list)
+            and isinstance(native['pending_transactions'],list),'Invalid archive owner observation')
+    route=(pool or {}).get('archive_route') or {}
+    result={'pool_uuid':uid,'remaining_bytes':(pool or {}).get('reclaim_to_ceiling_bytes'),
+            'archive_route':route,'guest_backup_waits':((pool or {}).get('secondary_journal_owner') or {}).get('backup_waits',{}),
+            'owner':None,'action':'HOLD','reason':'NO_ELIGIBLE_REGISTERED_WORK'}
+    if pool and (pool.get('recovery') or pool.get('reason')=='POOL_METADATA_PRESSURE'
+                 or pool.get('status') not in ('OBSERVED','PRESSURE')):
+        return {**result,'reason':pool.get('next_action') or 'POOL_OBSERVATION_UNAVAILABLE'}
+    if route.get('owner')=='primary_archive':
+        return {**result,'owner':'primary_archive','action':'OBSERVE_NATIVE_TIMER','reason':route['owner_status']}
+    if route.get('decision')=='HOLD_UNOBSERVED' and route.get('operation'):
+        return {**result,'reason':route.get('owner_status') or 'HOLD_UNOBSERVED'}
+    if native['pending_transactions']:
+        return {**result,'owner':'storage_tier','action':'CHECK_NATIVE','reason':'PENDING_TRANSACTION'}
+    if any(r['action']=='DEMOTE' for r in plan['decisions']):
+        return {**result,'owner':'storage_tier','action':'CHECK_NATIVE','reason':'ELIGIBLE_REGISTERED_ARCHIVE'}
+    if route.get('owner')=='secondary_archive':
+        secondary=pool['secondary_journal_owner']
+        mode=secondary['status']
+        if mode in ('BACKOFF','STALE') or secondary.get('next_inventory_at',0)>time.time():
+            return {**result,'owner':'secondary_archive','reason':pool.get('next_action',mode)}
+        return {**result,'owner':'secondary_archive','action':'CHECK_NATIVE','reason':mode}
+    return {**result,'reason':(pool or {}).get('next_action') or result['reason']}
+
+
+def check_owner_unit(unit,policy,apply):
+    details=subprocess.check_output(['systemctl','--user','show',unit,'-p','ExecStart','--value'],text=True,timeout=10)
+    commands=re.findall(r'argv\[\]=(.*?) ; ignore_errors=',details)
+    require(len(commands)==1,'Unrecognized archive service')
+    argv=shlex.split(commands[0])
+    suffix=['--policy',str(policy)]+(['--apply'] if apply else [])
+    require(argv[-len(suffix):]==suffix,'Installed archive owner policy differs')
+
+
+def disk_command(action):
+    from scripts import launch_pool, program_launch
+    native=json.loads(subprocess.check_output(['storage-tier','adaptive','status'],timeout=60))
+    uid=native['observation']['pool']['pool_uuid']
+    if program_launch.DEFAULT.is_file():
+        catalog=program_launch.validate(program_launch.load(program_launch.DEFAULT))
+        pool=launch_pool.status(catalog)['pools'].get(uid)
+    else:
+        pool=None
+    route=disk_route(native,pool)
+    if action=='status':return {**native,'dispatch':route}
+    if action=='plan':return {**native['plan'],'dispatch':route}
+    output={'status':'HELD','completion_verified':False,'readback':'rebalance disk status','dispatch':route}
+    if route['action']=='OBSERVE_NATIVE_TIMER':
+        # Revalidation can require an exact prior receipt. The native watcher
+        # owns its deadline and checks it under its lock. Do not fire another run.
+        policies=[n['archive_watch_policy'] for n in catalog['nodes'].values() if n.get('archive_watch_policy')
+                  and (n.get('observed_pool') or {}).get('pool_uuid')==uid]
+        require(len(policies)==1,'Expected one registered primary archive policy')
+        check_owner_unit('omc-hoh-storage.service',policies[0],False)
+        running=subprocess.run(['systemctl','--user','is-active','--quiet','omc-hoh-storage.timer'],timeout=10)
+        output['status']='SCHEDULED_BY_OWNER' if running.returncode==0 else 'CHECK_OWNER_TIMER'
+    elif route['action']=='CHECK_NATIVE':
+        unit={'storage_tier':'storage-tier-adaptive.service','secondary_archive':'omc-journal-archive.service'}[route['owner']]
+        if pool and pool.get('secondary_journal_owner'):
+            from deploy import guest_backup, journal_archive_cycle
+            binding=next(b for n in catalog['nodes'].values() for b in [n.get('physical_pool') or n.get('observed_pool')]
+                         if b and b['pool_uuid']==uid)
+            registration=launch_pool.read_claims(binding)['journal_owner']
+            policy=Path(registration['path'])
+            enrolled=journal_archive_cycle.read_policy(policy)
+            require(enrolled['pool_uuid']==uid and journal_archive_cycle.fingerprint(enrolled)==registration['sha256'],
+                    'Archive enrollment changed')
+            if route['owner']=='secondary_archive':
+                check_owner_unit(unit,policy,True)
+            else:
+                local=Path('/etc/machine-id').read_text().strip()
+                for guest in enrolled['guests']:
+                    if guest['machine']==local:
+                        guard=guest_backup.probe(enrolled['pve'],guest['kind'],guest['id'],guest['slot'],guest['volume'])
+                        if guard['status']!='CLEAR':
+                            return {**output,'dispatch':{**route,'action':'HOLD','reason':guard['status'],'guest_guard':guard}}
+        subprocess.run(['systemctl','--user','start','--no-block',unit],check=True,timeout=15)
+        output.update(status='REQUEST_ACCEPTED',requested_unit=unit)
+    return output
+
+
 def main(argv=None):
     argv = list(sys.argv[1:] if argv is None else argv)
     if argv[:1] == ["plan"]:
@@ -294,7 +383,7 @@ def main(argv=None):
         actions.add_parser(action)
     submit = actions.add_parser("submit", help="Submit a ranked proposal for native admission")
     submit.add_argument("--proposal", type=Path, required=True)
-    actions.add_parser("start", help="Request the existing guarded storage-tier service")
+    actions.add_parser("start", help="Request the eligible archive owner or report its existing recovery")
     init = sub.add_parser("init")
     for name in ("cycle", "owner", "operation", "runtime-state", "feedback", "registry", "state",
                  "observations", "config", "service-uid", "gpu-uuid"):
@@ -318,11 +407,8 @@ def main(argv=None):
         elif args.command == "observe-disks":
             output = observe_disks(args.catalog, args.registry, args.observations, args.out)
         elif args.command == "disk":
-            if args.action == "start":
-                subprocess.run(["systemctl", "--user", "start", "--no-block", "storage-tier-adaptive.service"],
-                               check=True, timeout=15)
-                output = {"status": "REQUEST_ACCEPTED", "completion_verified": False,
-                          "readback": "rebalance disk status"}
+            if args.action in ("status","plan","start"):
+                output=disk_command(args.action)
             else:
                 command = ["storage-tier", "adaptive", args.action]
                 if args.action == "submit":
