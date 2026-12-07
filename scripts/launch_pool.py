@@ -297,6 +297,7 @@ def journal_owner(binding, policy_path, expected=None):
                    'accounted_since':state.get('accounted_since'),'confirmed_source_bytes':state.get('confirmed_source_bytes'),
                    'held_files':len(state.get('held_files',{}))}
     if state.get('last_backup_reassessment'):view['last_backup_reassessment']=state['last_backup_reassessment']
+    if effect.get('retired_by_kind'):view['last_effect_by_kind']=effect['retired_by_kind']
     if mode not in ('STALE','BACKOFF'):
         if last.get('backup_waits'):
             view['backup_waits']=last['backup_waits']

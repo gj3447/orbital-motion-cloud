@@ -24,7 +24,7 @@ else:
 
 SSH=['ssh','-T','-o','BatchMode=yes','-o','StrictHostKeyChecking=yes','-o','ConnectTimeout=8',
      '-o','ServerAliveInterval=10','-o','ServerAliveCountMax=3']
-PRESERVE={'JOURNAL_INTEGRITY_FAILED','SOURCE_NOT_SEALED'}
+PRESERVE={'JOURNAL_INTEGRITY_FAILED','SOURCE_NOT_SEALED','BUNDLE_INELIGIBLE','BUNDLE_DIGEST_MISMATCH','BUNDLE_MANIFEST_MISMATCH'}
 
 
 def need(ok,why):
@@ -67,6 +67,8 @@ def read_policy(path):
              and g.get('root_source') and g.get('volume_uuid'),
              'Invalid guest binding')
         ids.add(g['id'])
+        if 'release_inputs' in g:
+            need(g['release_inputs'] is True and g['kind']=='vm','Release inputs need an enrolled VM')
         need(g['kind']!='ct' or g['ssh']==p['pve'],'CT access must use its host')
     need(len({g['machine'] for g in p['guests']})==len(ids),'Duplicate journal source')
     return p
@@ -89,7 +91,7 @@ def stalled(p):
 
 def native(p,g,action,request):
     code=(HERE/'journal_archive_owner.py').read_text()
-    storage=action in ('store','readback','capacity')
+    storage=action in ('store','readback','capacity','export-bundle')
     prefix=['sudo','-n'] if storage or g['kind']=='vm' else ['pct','exec',str(g['id']),'--']
     host=p['nas'] if storage else g['ssh']
     return cmd(host,[*prefix,'/usr/bin/python3','-ISB','-c',code,action,json.dumps(request,separators=(',',':'))])
@@ -115,7 +117,8 @@ def physical(policy,guest=None):
 
 def request(p,g,row=None):
     return {'machine':g['machine'],'root_source':g['root_source'],'root_fsid':g['root_fsid'],'age':p['age'],'file':row,
-            'stores':p['stores'],'reserve':p['reserve'],'rate':p['rate'],'archive_cap':p['archive_cap']}
+            'stores':p['stores'],'reserve':p['reserve'],'rate':p['rate'],'archive_cap':p['archive_cap'],
+            'release_inputs':g.get('release_inputs',False)}
 
 
 def archive_one(p,g,row):
@@ -134,6 +137,7 @@ def archive_one(p,g,row):
                 except subprocess.TimeoutExpired:src.kill();src.wait()
         need(src.returncode==0 and proc.returncode==0,'Journal copy failed: '+(src.stderr.read()+proc.stderr).decode(errors='replace')[-400:])
     receipt=json.loads(proc.stdout)
+    if row.get('kind')=='hoh-release-input' and receipt=={'status':'BUNDLE_MANIFEST_MISMATCH'}:return receipt
     need(receipt['status']=='TWO_COPIES_VERIFIED' and receipt['bytes']==row['id'][2]
          and re.fullmatch('[a-f0-9]{64}',receipt['sha256'])
          and receipt['volumes']==[s['uuid'] for s in p['stores']],'Invalid readback receipt')
@@ -149,6 +153,8 @@ def finish(p,g,entry,replaying):
         need(saved=={'status':'VERIFIED','sha256':q['sha256']},'Recovered copies did not match')
     presence=json.loads(call(native(p,g,'stat',q)))['status']
     if presence=='ABSENT':return {'status':'ALREADY_ABSENT','allocated':0}
+    if presence=='CHANGED' and entry['file'].get('kind')=='hoh-release-input':
+        return {'status':'NEW_GENERATION_PRESERVED','allocated':0}
     need(presence=='MATCH','Journal path now identifies a different file')
     with guest_backup.mutation_guard(p['pve'],g['kind'],g['id'],g['slot'],g['volume']):
         return json.loads(call(native(p,g,'retire',q),timeout=90))
@@ -234,6 +240,7 @@ def _cycle(p,state,path,apply,inspect_guest):
     unavailable={}
     waiting={}
     count=0;retired=0;processed=0;scanned=0
+    by_kind={}
     while True:
         pressure=stalled(p)
         if pressure:
@@ -266,17 +273,27 @@ def _cycle(p,state,path,apply,inspect_guest):
             # A previous call may already have retired the exact source. Recheck
             # both durable copies before relying on that absence on restart.
             result=finish(p,g,intent,replaying)
+            if result['status'] in ('BUNDLE_INELIGIBLE','NEW_GENERATION_PRESERVED','BUNDLE_IN_USE'):
+                if result['status']=='BUNDLE_IN_USE':
+                    state.setdefault('busy_inputs',{})[fingerprint([g['machine'],intent['file']])]=time.time()+300
+                state.update(intent=None);write(path,state)
+                return {'status':'RESCAN_SOURCE','guest':g['id']}
             need(result['status'] in ('RETIRED','ALREADY_ABSENT'),'Source retirement not confirmed')
             retired+=result.get('allocated',0);processed+=intent['file']['id'][2];count+=1
             if result['status']=='RETIRED':
+                kind=intent['file'].get('kind','journal')
+                subtotal=by_kind.setdefault(kind,{'files':0,'source_bytes':0})
+                subtotal['files']+=1;subtotal['source_bytes']+=result['allocated']
                 state.setdefault('accounted_since',time.time())
                 state['confirmed_files']=state.get('confirmed_files',0)+1
                 state['confirmed_source_bytes']=state.get('confirmed_source_bytes',0)+result['allocated']
-            state.update(intent=None,last_file={'guest':g['id'],'name':intent['file']['name'],
+            state.update(intent=None,last_file={'guest':g['id'],'name':intent['file']['name'],'kind':intent['file'].get('kind','journal'),
                          'sha256':receipt['sha256'],'result':result['status']})
             write(path,state)
             if selected is None:selected=(g,[])
         if selected is None:
+            busy={k:v for k,v in state.get('busy_inputs',{}).items() if v>time.time()}
+            if 'busy_inputs' in state:state['busy_inputs']=busy
             for g in p['guests']:
                 try:
                     inspect_guest(g)
@@ -290,9 +307,10 @@ def _cycle(p,state,path,apply,inspect_guest):
                     unavailable[str(g['id'])]=str(error)[:240]
                     continue
                 rows=[r for r in rows if r['id'][2]<=p['batch']
-                      and fingerprint([g['machine'],r]) not in state.get('held_files',{})]
+                      and fingerprint([g['machine'],r]) not in state.get('held_files',{})
+                      and fingerprint([g['machine'],r]) not in busy]
                 if rows:selected=(g,rows);break
-            if selected is None:return {'status':'SOURCE_UNAVAILABLE' if unavailable else 'WAIT_FOR_BACKUP' if waiting else 'NO_ARCHIVED_SEGMENTS',
+            if selected is None:return {'status':'SOURCE_UNAVAILABLE' if unavailable else 'WAIT_FOR_BACKUP' if waiting else 'WAITING_UPLOAD' if busy else 'NO_ARCHIVED_SEGMENTS',
                                        'before':before,'unavailable_sources':unavailable,'backup_waits':waiting}
         g,rows=selected
         if not rows or scanned>=32 or processed+rows[0]['id'][2]>p['batch']:break
@@ -312,7 +330,7 @@ def _cycle(p,state,path,apply,inspect_guest):
     need(before['size']==after['size'],'Pool capacity changed during measurement')
     return {'status':'MEASURED' if after['percent']<before['percent'] else 'NO_NET_DECREASE',
             'guest':g['id'],'files':count,'source_allocated_bytes_retired':retired,'before':before,'after':after,
-            'unavailable_sources':unavailable,'backup_waits':waiting}
+            'unavailable_sources':unavailable,'backup_waits':waiting,'retired_by_kind':by_kind}
 
 
 def fingerprint(p):
@@ -341,7 +359,31 @@ def observe_alternatives(policy_file,p):
 def main():
     parser=argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--policy',type=Path,required=True);parser.add_argument('--apply',action='store_true')
+    parser.add_argument('--restore-bundle',metavar='ARCHIVE_NAME')
+    parser.add_argument('--guest',type=int);parser.add_argument('--output',type=Path)
+    parser.add_argument('--copy',choices=['primary','secondary'],default='primary')
     args=parser.parse_args();p=read_policy(args.policy)
+    if args.restore_bundle:
+        name=args.restore_bundle
+        match=re.fullmatch(r'hoh-[a-f0-9]{40}-([a-f0-9]{64})\.tar\.gz',name)
+        need(match and args.output and not args.apply and args.guest is not None,'Specify guest and a new restore output')
+        g=next(g for g in p['guests'] if g['id']==args.guest and g.get('release_inputs'))
+        output=args.output.absolute()
+        need(output.parent.resolve()==output.parent and not os.path.lexists(output),'Use a new direct output path')
+        q=request(p,g,{'name':name});q['copy']=args.copy
+        fd,tmp=tempfile.mkstemp(dir=output.parent)
+        try:
+            with os.fdopen(fd,'w+b') as f:
+                subprocess.run(native(p,g,'export-bundle',q),stdout=f,check=True,timeout=360)
+                f.flush();os.fsync(f.fileno());f.seek(0)
+                need(hashlib.file_digest(f,'sha256').hexdigest()==match[1],'Restored bytes differ')
+            os.link(tmp,output)
+            parent=os.open(output.parent,os.O_DIRECTORY)
+            try:os.fsync(parent)
+            finally:os.close(parent)
+        finally:Path(tmp).unlink(missing_ok=True)
+        print(json.dumps({'status':'RESTORED','sha256':match[1],'bytes':output.stat().st_size}));return
+    need(args.guest is None and args.output is None,'Missing --restore-bundle')
     path=args.policy.with_name('state.json')
     with args.policy.with_name('cycle.lock').open('a') as lock:
         fcntl.flock(lock,fcntl.LOCK_EX|fcntl.LOCK_NB)

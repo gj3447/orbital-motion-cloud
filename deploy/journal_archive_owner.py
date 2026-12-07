@@ -6,15 +6,20 @@ import json
 import os
 from pathlib import Path
 import re
+import signal
 import stat
 import subprocess
 import sys
+import tarfile
 import tempfile
 import time
 
 MIB = 1024**2
 NAME = re.compile(r'(?:system|user-[0-9]+)@[0-9a-f]{32}-[0-9a-f]{16}-[0-9a-f]{16}\.journal\Z')
 MAX_FILE = 256*MIB
+BUNDLE = re.compile(r'hoh-([a-f0-9]{40})-([a-f0-9]{64})\.tar\.gz\Z')
+RELEASES = Path('/srv/hoh-main/native')
+INSTALLED = Path('/opt/hoh-native/releases')
 
 
 class UnsealedJournal(ValueError):
@@ -26,12 +31,16 @@ def need(ok, why):
         raise ValueError(why)
 
 
-def owner(request):
+def check_guest(request):
     machine = Path('/etc/machine-id').read_text().strip()
     need(re.fullmatch('[0-9a-f]{32}',machine) and machine==request['machine'], 'Source machine changed')
-    root = Path('/var/log/journal')/machine
     actual=subprocess.check_output(['findmnt','-n','-o','SOURCE','--mountpoint','/'],text=True,timeout=8).strip()
     need(actual==request['root_source'] and os.statvfs('/').f_fsid==request['root_fsid'],'Source root filesystem changed')
+    return machine
+
+
+def owner(request):
+    root = Path('/var/log/journal')/check_guest(request)
     need(root.resolve()==root and root.is_dir() and root.stat().st_dev==os.stat('/').st_dev
          and root.stat().st_uid==0 and not root.stat().st_mode & 0o022, 'Journal is not on the registered guest root')
     return root
@@ -46,6 +55,82 @@ def archived(info, age):
             and 0<info.st_size<=MAX_FILE and info.st_mtime<=time.time()-age)
 
 
+def direct_root(path):
+    st=path.lstat()
+    need(path.resolve()==path and stat.S_ISDIR(st.st_mode) and st.st_uid==0
+         and not st.st_mode&0o022 and st.st_dev==os.stat('/').st_dev,'Release directory changed')
+
+
+def release_json(path):
+    with os.fdopen(os.open(path,os.O_RDONLY|os.O_NOFOLLOW|os.O_NONBLOCK),'rb') as f:
+        st=os.fstat(f.fileno())
+        need(stat.S_ISREG(st.st_mode) and st.st_uid==0 and not st.st_mode&0o022 and st.st_size<=1024**2,
+             'Unexpected release metadata')
+        return json.load(f)
+
+
+def protected_releases():
+    current=release_json(RELEASES/'current.json')['commit']
+    need(re.fullmatch('[a-f0-9]{40}',current),'Current release identity missing')
+    direct_root(RELEASES/current)
+    receipt=release_json(RELEASES/current/'receipt.json')
+    need(receipt['commit']==current,'Current release receipt differs')
+    return {current,(receipt.get('previous') or {}).get('commit')}
+
+
+def bundle_row(directory,protected,age):
+    commit=directory.name
+    if not re.fullmatch('[a-f0-9]{40}',commit) or commit in protected:return None
+    direct_root(directory)
+    receipt_file=directory/'receipt.json'
+    receipt=release_json(receipt_file)
+    if receipt.get('commit')!=commit or receipt.get('status')!='DONE_ROLLBACK_RETAINED':return None
+    digest=receipt['archiveSha256'];manifest=receipt['manifestSha256']
+    need(all(re.fullmatch('[a-f0-9]{64}',v) for v in (digest,manifest)),'Invalid native digest')
+    info=(directory/'bundle.tar.gz').lstat()
+    cutoff=time.time()-max(age,7*86400)
+    if (not archived(info,max(age,7*86400)) or stat.S_IMODE(info.st_mode)!=0o600 or
+            info.st_dev!=directory.stat().st_dev or max(info.st_ctime,receipt_file.stat().st_mtime)>cutoff):return None
+    return {'kind':'hoh-release-input','name':f'hoh-{commit}-{digest}.tar.gz','id':identity(info),
+            'allocated':info.st_blocks*512,'manifest_sha256':manifest}
+
+
+def bundle_inventory(request):
+    direct_root(RELEASES)
+    protected=protected_releases();rows=[]
+    for directory in RELEASES.iterdir():
+        try:row=bundle_row(directory,protected,request['age'])
+        except FileNotFoundError:continue
+        if row:rows.append(row)
+    return rows
+
+
+def is_bundle(request):
+    row=request.get('file') or {}
+    if 'kind' not in row:return False
+    need(row['kind']=='hoh-release-input' and request.get('release_inputs') is True
+         and BUNDLE.fullmatch(row['name']) and re.fullmatch('[a-f0-9]{64}',row['manifest_sha256']),
+         'Unregistered release input')
+    return True
+
+
+def stored_name(name):
+    return NAME.fullmatch(name) or BUNDLE.fullmatch(name)
+
+
+def installed_manifest_matches(commit,digest):
+    directory=INSTALLED/commit
+    try:
+        direct_root(directory)
+        fd=os.open(directory/'bundle.json',os.O_RDONLY|os.O_NOFOLLOW|os.O_NONBLOCK)
+        with os.fdopen(fd,'rb') as file:
+            st=os.fstat(fd)
+            return (stat.S_ISREG(st.st_mode) and st.st_uid==0 and not st.st_mode&0o022 and st.st_size<=8*MIB
+                    and stream_digest(file)==digest and identity(os.fstat(fd))==identity(st))
+    except FileNotFoundError:
+        return False
+
+
 def inventory(request):
     root=owner(request)
     found=[]
@@ -54,6 +139,7 @@ def inventory(request):
             st=file.lstat()
             if archived(st,request['age']):
                 found.append({'name':file.name,'id':identity(st),'allocated':st.st_blocks*512})
+    if request.get('release_inputs') is True:found.extend(bundle_inventory(request))
     return sorted(found,key=lambda row:(row['id'][3],row['name']))
 
 
@@ -83,8 +169,93 @@ def stream_digest(stream, sink=None):
     return digest.hexdigest()
 
 
+def bundle_source(request,action):
+    check_guest(request);direct_root(RELEASES)
+    row=request['file']
+    commit,digest=BUNDLE.fullmatch(row['name']).groups()
+    directory=RELEASES/commit
+    direct_root(directory)
+    path=directory/'bundle.tar.gz'
+    parked=directory/('.omc-retiring-'+digest)
+    replay=os.path.lexists(parked)
+    pinned=parked if replay else path
+    if action=='stat':
+        try:actual=identity(pinned.lstat())
+        except FileNotFoundError:return {'status':'ABSENT'}
+        same=actual[:4]==row['id'][:4] if replay else actual==row['id']
+        need(not replay or same,'Retained release input identity differs')
+        return {'status':'MATCH' if same else 'CHANGED'}
+    with contextlib.ExitStack() as locks:
+        if action=='retire':
+            lock=locks.enter_context(os.fdopen(os.open(RELEASES/'release.lock',os.O_RDONLY|os.O_NOFOLLOW),'rb'))
+            try:fcntl.flock(lock,fcntl.LOCK_EX|fcntl.LOCK_NB)
+            except BlockingIOError:return {'status':'BUNDLE_IN_USE'}
+        protected=protected_releases()
+        receipt=release_json(directory/'receipt.json')
+        if (commit in protected or (directory/'receipt.json').stat().st_mtime>time.time()-max(7*86400,request['age'])
+                or receipt.get('status')!='DONE_ROLLBACK_RETAINED' or
+                (receipt.get('commit'),receipt.get('archiveSha256'),receipt.get('manifestSha256'))
+                !=(commit,digest,row['manifest_sha256']) or not installed_manifest_matches(commit,row['manifest_sha256'])):
+            if replay:raise ValueError('Retained release needs owner reconciliation')
+            if action in ('verify','retire'):return {'status':'BUNDLE_INELIGIBLE'}
+            raise ValueError('Release eligibility changed')
+        flags=os.O_RDWR if action=='retire' else os.O_RDONLY
+        with os.fdopen(os.open(pinned,flags|os.O_NOFOLLOW|os.O_NONBLOCK),'rb') as f:
+            st=os.fstat(f.fileno());initial=identity(st)
+            need(archived(st,max(7*86400,request['age'])) and stat.S_IMODE(st.st_mode)==0o600 and
+                 (initial[:4]==row['id'][:4] if replay else initial==row['id']),'Release input changed')
+            if action=='retire':
+                need(request['sha256']==digest,'Receipt differs from the native archive digest')
+                previous=signal.signal(signal.SIGIO,lambda *_:None)
+                locks.callback(signal.signal,signal.SIGIO,previous)
+                try:fcntl.fcntl(f,fcntl.F_SETLEASE,fcntl.F_WRLCK)
+                except BlockingIOError:return {'status':'BUNDLE_IN_USE'}
+            actual=stream_digest(f,sys.stdout.buffer if action=='stream' else None)
+            if actual!=digest and action=='verify':return {'status':'BUNDLE_DIGEST_MISMATCH'}
+            need(actual==digest and identity(os.fstat(f.fileno()))==initial and identity(pinned.lstat())==initial,
+                 'Release upload digest or inode changed')
+            if action=='stream':return None
+            if action=='verify':return {'status':'VERIFIED'}
+            need(action=='retire','Unknown release action')
+            if not replay:
+                os.rename(path,parked);sync_dir(directory)
+            # A new upload at the original name is never unlinked. A parked
+            # inode can be retried after a crash using the original receipt.
+            if (identity(parked.lstat())[:4]!=initial[:4] or
+                    fcntl.fcntl(f,fcntl.F_GETLEASE)!=fcntl.F_WRLCK):
+                if not os.path.lexists(path):
+                    os.link(parked,path,follow_symlinks=False);parked.unlink();sync_dir(directory)
+                raise ValueError('Release upload changed at retirement')
+            parked.unlink();sync_dir(directory)
+            return {'status':'RETIRED','allocated':st.st_blocks*512,'sha256':digest}
+
+
+def verify_bundle(path,row):
+    commit=BUNDLE.fullmatch(row['name'])[1]
+    files={};seen=set();manifest=None;total=0
+    with tarfile.open(path,'r|gz') as archive:
+        for member in archive:
+            name=member.name;relative=Path(name)
+            need(name not in seen and len(seen)<50000 and name==str(relative) and not relative.is_absolute()
+                 and '..' not in relative.parts and not member.mode&0o7000,'Unexpected bundle member')
+            seen.add(name)
+            if member.isdir():continue
+            total+=member.size
+            need(member.isfile() and total<=2*1024**3 and (name!='bundle.json' or member.size<=8*MIB),
+                 'Unexpected bundle payload')
+            with archive.extractfile(member) as stream:
+                if name=='bundle.json':
+                    raw=stream.read()
+                    need(hashlib.sha256(raw).hexdigest()==row['manifest_sha256'],'Restored manifest differs')
+                    manifest=json.loads(raw)
+                else:files[name]=stream_digest(stream)
+    need(manifest and manifest.get('release')==commit and manifest.get('files')==files,
+         'Restored bundle files differ from the release manifest')
+
+
 def source(request,action):
     if action=='inventory':return inventory(request)
+    if is_bundle(request):return bundle_source(request,action)
     if action=='stat':
         root=owner(request);name=request['file']['name'];need(NAME.fullmatch(name),'Unexpected source name')
         try:info=(root/name).lstat()
@@ -111,12 +282,16 @@ def sync_dir(path):
     finally:os.close(fd)
 
 
-def directories(request, *, inspect_only=False):
-    need(re.fullmatch('[0-9a-f]{32}',request['machine']) and (inspect_only or NAME.fullmatch(request['file']['name'])),'Invalid archive identity')
+def directories(request, *, inspect_only=False, read_index=None):
+    need(re.fullmatch('[0-9a-f]{32}',request['machine']) and
+         (inspect_only or is_bundle(request) or NAME.fullmatch(request['file']['name'])),'Invalid archive identity')
     result=[]
     devices=set()
     exports=[Path(line.split()[0]).resolve() for line in subprocess.check_output(['exportfs','-s'],text=True,timeout=8).splitlines() if line.strip()]
-    for item in request['stores']:
+    stores=request['stores']
+    need(len(stores)==2 and stores[0]['uuid']!=stores[1]['uuid'],'Two different archive UUIDs required')
+    for index,item in enumerate(stores):
+        if read_index is not None and index!=read_index:continue
         mount=Path(item['mount'])
         need(mount.is_absolute() and mount.resolve()==mount and os.path.ismount(mount),'Archive storage absent')
         volume=subprocess.check_output(['findmnt','-n','-o','UUID','--mountpoint',str(mount)],text=True,timeout=10).strip()
@@ -139,8 +314,7 @@ def directories(request, *, inspect_only=False):
             need(stat.S_ISDIR(st.st_mode) and path.resolve()==path and st.st_uid==0 and not st.st_mode&0o077
                  and st.st_dev==mount.stat().st_dev,'Archive directory is not private on the selected disk')
         result.append(root/request['machine'])
-    need(len(result)==2 and len(devices)==2 and
-         request['stores'][0]['uuid']!=request['stores'][1]['uuid'],'Two independent archive filesystems required')
+    need(len(result)==len(devices)==(2 if read_index is None else 1),'Independent archive filesystems required')
     return result
 
 
@@ -152,7 +326,7 @@ def destination_capacity(request):
         total=0
         if directory.exists():
             for child in directory.iterdir():
-                if NAME.fullmatch(child.name):
+                if stored_name(child.name):
                     st=child.lstat()
                     need(stat.S_ISREG(st.st_mode),'Unexpected archive entry')
                     total+=st.st_size
@@ -188,7 +362,7 @@ def store(request):
                 if re.fullmatch(r'\.pending-[a-z0-9_]{8}\.journal',child.name):
                     need(stat.S_ISREG(st.st_mode) and st.st_uid==0 and not st.st_mode&0o077,'Unrecognized pending file')
                     child.unlink()
-                elif NAME.fullmatch(child.name):
+                elif stored_name(child.name):
                     need(stat.S_ISREG(st.st_mode),'Unexpected archive entry')
                     total+=st.st_size
             need(total+(0 if target.exists() else size)<=request['archive_cap'],'Journal archive quota reached')
@@ -207,9 +381,16 @@ def store(request):
         by_target={target:tmp for target,tmp,_ in pending}
         for target in targets:
             need(check_copy(by_target.get(target,target),size)==digest.hexdigest(),'Archive readback differs')
-        checked=subprocess.run(['journalctl','--no-pager','--verify','--file='+str(by_target.get(targets[0],targets[0]))],
-                               stdout=subprocess.DEVNULL,stderr=subprocess.PIPE,timeout=120)
-        need(checked.returncode==0,'Archive reader could not verify the copied segment')
+        restored=by_target.get(targets[0],targets[0])
+        if is_bundle(request):
+            need(digest.hexdigest()==BUNDLE.fullmatch(name)[2],'Stored bundle differs from the deployment receipt')
+            try:verify_bundle(restored,request['file'])
+            except (ValueError,EOFError,tarfile.TarError):
+                return {'status':'BUNDLE_MANIFEST_MISMATCH'}
+        else:
+            checked=subprocess.run(['journalctl','--no-pager','--verify','--file='+str(restored)],
+                                   stdout=subprocess.DEVNULL,stderr=subprocess.PIPE,timeout=120)
+            need(checked.returncode==0,'Archive reader could not verify the copied segment')
         for target,tmp,_ in pending:os.link(tmp,target)
         for d in dirs:sync_dir(d)
         return {'status':'TWO_COPIES_VERIFIED','sha256':digest.hexdigest(),'bytes':total,
@@ -224,13 +405,27 @@ def readback(request):
     return {'status':'VERIFIED','sha256':request['sha256']}
 
 
+def export_bundle(request):
+    name=request['file']['name'];match=BUNDLE.fullmatch(name)
+    need(request.get('release_inputs') is True and match and request['copy'] in ('primary','secondary'),'Unknown bundle copy')
+    idx=0 if request['copy']=='primary' else 1
+    directory,=directories(request,inspect_only=True,read_index=idx)
+    with os.fdopen(os.open(directory/name,os.O_RDONLY|os.O_NOFOLLOW|os.O_NONBLOCK),'rb') as f:
+        st=os.fstat(f.fileno())
+        need(stat.S_ISREG(st.st_mode) and st.st_uid==0 and not st.st_mode&0o077 and 0<st.st_size<=MAX_FILE,
+             'Unexpected stored bundle')
+        need(stream_digest(f,sys.stdout.buffer)==match[2] and identity(os.fstat(f.fileno()))==identity(st),
+             'Exported bundle differs')
+
+
 def main():
     os.umask(0o077)
     need(os.geteuid()==0,'Native journal owner required')
     action,request=sys.argv[1],json.loads(sys.argv[2])
-    need(action in ('capacity','store','readback','inventory','stat','verify','stream','retire'),'Unknown archive action')
+    need(action in ('capacity','store','readback','export-bundle','inventory','stat','verify','stream','retire'),'Unknown archive action')
     try:
-        value=destination_capacity(request) if action=='capacity' else store(request) if action=='store' else readback(request) if action=='readback' else source(request,action)
+        if action=='export-bundle':value=export_bundle(request)
+        else:value=destination_capacity(request) if action=='capacity' else store(request) if action=='store' else readback(request) if action=='readback' else source(request,action)
     except UnsealedJournal:
         if action!='verify':raise
         value={'status':'SOURCE_NOT_SEALED'}

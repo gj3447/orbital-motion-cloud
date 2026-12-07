@@ -18,6 +18,10 @@ ERRORS=(OSError,ValueError,KeyError,TypeError,StopIteration,subprocess.Subproces
 
 def journal_rows(policy, state):
     held=state.get('held_files',{})
+    try:
+        pressure=journals.stalled(policy)
+    except ERRORS:
+        pressure={'observation':'UNAVAILABLE'}
     rows=[]
     for guest in policy['guests']:
         row={'owner':'journal','guest':guest['id'],'source_volume':guest['volume_uuid'],
@@ -36,13 +40,19 @@ def journal_rows(policy, state):
             journals.physical(policy,guest)
             inventory=json.loads(journals.call(journals.native(policy,guest,'inventory',request),timeout=45))
             row['observed_source_bytes']=sum(f['allocated'] for f in inventory)
-            row['status']='INVENTORIED'
+            row['status']='WAITING_HOST_HEADROOM' if pressure else 'INVENTORIED'
+            row['observed_bytes_by_kind']={}
+            if pressure:row['host_full_avg10']=pressure
             checked=0;files_checked=0
             for f in inventory:
                 op=journals.fingerprint([guest['machine'],f])
-                item={'id':op,'source_allocated_bytes':f['allocated'],'copy_bytes':f['id'][2]}
+                kind=f.get('kind','journal')
+                row['observed_bytes_by_kind'][kind]=row['observed_bytes_by_kind'].get(kind,0)+f['allocated']
+                item={'id':op,'kind':kind,'source_allocated_bytes':f['allocated'],'copy_bytes':f['id'][2]}
                 row['candidates'].append(item)
                 if op in held:item['status']=held[op];continue
+                if pressure:item['status']='WAITING_HOST_HEADROOM';continue
+                if state.get('busy_inputs',{}).get(op,0)>time.time():item['status']='WAITING_UPLOAD';continue
                 if item['copy_bytes']>policy['batch']:item['status']='EXCEEDS_BATCH';continue
                 if files_checked>=32 or checked+item['copy_bytes']>policy['batch']:
                     item['status']='UNVERIFIED_IN_THIS_BATCH';continue

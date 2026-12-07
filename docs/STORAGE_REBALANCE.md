@@ -1,5 +1,18 @@
 # OMC 저장소 압력과 실제 회수 경계
 
+## VM 전체를 옮기기 어려울 때 배포 입력만 분리하기
+
+HOH 배포를 맡은 VM의 게스트 등록에 `"release_inputs": true`를 지정하면 기존 보관 타이머가 `/srv/hoh-main/native/<commit>/bundle.tar.gz`도 검사한다. 배포의 stage 단계는 이 입력을 업로드하고 실행 번들을 펼친다. 서비스와 rollback은 펼친 코드 및 별도의 프로필을 사용한다. 현재판·직전판, 미완료 배포, 보존 기간 이내의 입력은 SSD에 둔다. 완료 영수증과 원본이 모두 최소 7일을 지났고 commit·아카이브·manifest 지문이 맞는 입력이 대상이다.
+
+두 사본을 각 디스크에서 다시 읽고, tar 안의 모든 일반 파일을 원래 배포 manifest로 확인한다. 원본을 반납할 때 게스트의 백업 잠금, HOH 배포 잠금, 파일의 독점 lease, 세대와 SHA-256을 다시 확인한다. 원본의 업로드 경로에서 빠진 파일은 두 NAS 보관소의 root 전용 디렉터리에서 `hoh-<commit>-<archiveSha256>.tar.gz`로 찾을 수 있다. 이름의 두 값은 원래 배포 영수증에 있다. 다음 명령은 선택한 사본을 새 경로로 복원하고 전체 지문을 재검사한다.
+
+```sh
+python3 deploy/journal_archive_cycle.py --policy "$HOME/.config/omc/journal-archive/policy.json" \
+  --guest 100 --restore-bundle "$ARCHIVE_NAME" --copy secondary --output "$NEW_PRIVATE_FILE"
+```
+
+`omc trinity capacity`의 `observed_bytes_by_kind`에는 후보 종류별 SSD 할당량이 담긴다. 호스트의 메모리·I/O 대기율이 높으면 목록과 예상량까지만 반환하고 무거운 해시 검증과 이전은 다음 회차로 미룬다. `omc launch pool-status`의 `last_effect_by_kind`에서 마지막 회차에 실제 반납한 파일을 확인한다. 물리 풀 감소량은 호스트의 후속 표본에서 별도로 확인한다.
+
 ## 보관 후보가 부족할 때의 닫힌 저널 회수
 
 운영 CLI는 `launch pool-journal-owner`로 결속한 정책 지문과 진행 중 의도, 최근 회차·물리 표본을 `launch pool-status`에서 보여 준다. 이 조회로 보관기를 추가 실행하거나 후보 바이트를 새 작업의 여유로 계상하지 않는다.
