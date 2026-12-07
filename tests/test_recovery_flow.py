@@ -95,6 +95,20 @@ class RecoveryFlowTests(unittest.TestCase):
                 req={'policy':hashlib.sha256(raw).hexdigest(),'runner':hashlib.sha256(b'').hexdigest(),
                      'mode':mode,'name':name,**args}
                 return subprocess.run([sys.executable,'-I','-c',code,json.dumps(req),d],capture_output=True,check=False)
+            download=store.parent/'native-npm/_cacache'
+            (download/'content-v2').mkdir(parents=True);(download/'index-v5').mkdir()
+            (download/'content-v2/blob').write_text('rebuildable')
+            unrelated=store.parent/'private/_cacache'
+            (unrelated/'content-v2').mkdir(parents=True);(unrelated/'index-v5').mkdir()
+            listing=json.loads(call('list').stdout)
+            self.assertIn('cache/native-npm/_cacache',listing)
+            self.assertNotIn('cache/private/_cacache',listing)
+            self.assertNotEqual(call('copy',name='cache/private/_cacache').returncode,0)
+            copy=call('copy',name='cache/native-npm/_cacache')
+            self.assertEqual(copy.returncode,0,copy.stderr)
+            self.assertEqual(call('retire',name='cache/native-npm/_cacache',
+                                  sha256=hashlib.sha256(copy.stdout).hexdigest()).returncode,0)
+            self.assertFalse(download.exists());self.assertTrue(unrelated.is_dir())
             first=call('copy');self.assertEqual(first.returncode,0,first.stderr)
             sha=hashlib.sha256(first.stdout).hexdigest()
             self.assertFalse(json.loads(call('retirement-intent',sha256=sha).stdout)['intent'])

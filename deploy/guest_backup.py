@@ -66,12 +66,13 @@ def observe(kind, guest, slot, volume):
         return {**result,'lock':lock,'status':'GUEST_UNAVAILABLE','reason':'OTHER_GUEST_LOCK'}
     node=socket.gethostname().split('.')[0]
     tasks=json.loads(subprocess.check_output(['pvesh','get','/nodes/'+node+'/tasks','--source','active',
-                      '--typefilter','vzdump','--output-format','json'],text=True,timeout=12))
+                      '--typefilter','vzdump','--limit','256','--output-format','json'],text=True,timeout=12))
     for task in tasks:
         if matched_worker(task,node,guest,kind):
             return {**result,'lock':lock,'upid':task['upid'],
                     'status':'WAIT_FOR_BACKUP' if lock else 'GUEST_UNAVAILABLE',
                     'reason':'ACTIVE_GUEST_BACKUP' if lock else 'BACKUP_WORKER_STILL_ACTIVE'}
+    if len(tasks)>=256:return {**result,'status':'GUEST_UNAVAILABLE','reason':'INCOMPLETE_BACKUP_TASK_LIST'}
     if lock:return {**result,'lock':lock,'status':'GUEST_UNAVAILABLE','reason':'UNCONFIRMED_BACKUP'}
     return {**result,'status':'CLEAR'}
 

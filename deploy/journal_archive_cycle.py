@@ -162,32 +162,47 @@ def cycle(p,state,path,apply):
     need(set(old)<=set(str(g['id']) for g in p['guests']),'Waited-on guest is no longer enrolled')
     waiting=dict(old)
     resumed={}
-    for g in p['guests']:
+    confirmed={}
+    def inspect_guest(g):
         key=str(g['id'])
-        if key not in old:continue
-        saved=old[key]
-        need(saved['pool_uuid']==p['pool_uuid'] and saved['volume']==g['volume']
-             and saved['volume_uuid']==g['volume_uuid'],'Guest binding changed while waiting for backup')
         try:
             sample=physical(p,g)
-        except guest_backup.GuestHeld:
-            continue
+        except guest_backup.GuestHeld as hold:
+            if hold.evidence['status']=='WAIT_FOR_BACKUP':
+                confirmed[key]=hold.evidence
+                waiting[key]={**hold.evidence,'volume_uuid':g['volume_uuid'],'pool_uuid':p['pool_uuid']}
+                resumed.pop(key,None)
+            else:confirmed.pop(key,None)
+            raise
         except (OSError,ValueError,KeyError,StopIteration,subprocess.SubprocessError):
-            continue
-        resumed[key]={'upid':saved['upid'],'pool_uuid':sample['uuid'],'volume_uuid':g['volume_uuid'],
-                      'rechecked_at':sample['at'],'percent':sample['percent']}
-        del waiting[key]
+            confirmed.pop(key,None)
+            raise
+        confirmed.pop(key,None)
+        if key in waiting:
+            resumed[key]={'upid':waiting.pop(key)['upid'],'pool_uuid':sample['uuid'],'volume_uuid':g['volume_uuid'],
+                          'rechecked_at':sample['at'],'percent':sample['percent']}
+        return sample
+    for g in p['guests']:
+        saved=old.get(str(g['id']))
+        if not saved:continue
+        need(saved['pool_uuid']==p['pool_uuid'] and saved['volume']==g['volume']
+             and saved['volume_uuid']==g['volume_uuid'],'Guest binding changed while waiting for backup')
+        try:inspect_guest(g)
+        except (OSError,ValueError,KeyError,StopIteration,subprocess.SubprocessError):pass
     try:
-        result=_cycle(p,state,path,apply)
+        result=_cycle(p,state,path,apply,inspect_guest)
     except guest_backup.GuestHeld as hold:
-        e=hold.evidence
-        result=({'status':'WAIT_FOR_BACKUP','backup_waits':{str(e['guest']):e}}
-                if e['status']=='WAIT_FOR_BACKUP' else
-                {'status':'SOURCE_UNAVAILABLE','unavailable_sources':{str(e['guest']):e['reason']}})
-    guests={str(g['id']):g for g in p['guests']}
-    for key,e in result.get('backup_waits',{}).items():
-        waiting[key]={**e,'pool_uuid':p['pool_uuid'],'volume_uuid':guests[key]['volume_uuid']}
-        resumed.pop(key,None)
+        e=hold.evidence;key=str(e['guest'])
+        if e['status']=='WAIT_FOR_BACKUP':
+            confirmed[key]=e
+            waiting[key]={**e,'volume_uuid':next(g['volume_uuid'] for g in p['guests'] if g['id']==e['guest']),
+                          'pool_uuid':p['pool_uuid']}
+            resumed.pop(key,None)
+            result={'status':'WAIT_FOR_BACKUP'}
+        else:
+            confirmed.pop(key,None)
+            result={'status':'SOURCE_UNAVAILABLE','unavailable_sources':{key:e['reason']}}
+    if confirmed:result['backup_waits']=confirmed
     if result.get('backup_waits'):
         result['confirmed_retirements_this_tick']=state.get('confirmed_files',0)-starting_count
         result['confirmed_retired_bytes_this_tick']=state.get('confirmed_source_bytes',0)-starting_bytes
@@ -199,7 +214,7 @@ def cycle(p,state,path,apply):
     return result
 
 
-def _cycle(p,state,path,apply):
+def _cycle(p,state,path,apply,inspect_guest):
     health=json.loads(call([p['omc'],'launch','pool-status']))['pools'][p['pool_uuid']]
     need(health.get('capacity_bytes') and health.get('reason')!='POOL_METADATA_PRESSURE','Missing pool evidence or metadata pressure')
     if state.get('intent'):
@@ -227,7 +242,7 @@ def _cycle(p,state,path,apply):
         intent=state.get('intent')
         if intent:
             g=ids[intent['guest']]
-            physical(p,g)
+            inspect_guest(g)
             if not apply:return {'status':'PENDING_READBACK','guest':g['id']}
             receipt=intent.get('verified')
             replaying=receipt is not None
@@ -246,7 +261,7 @@ def _cycle(p,state,path,apply):
                     if selected is not None and scanned<32:continue
                     return {'status':'PRESERVED_INELIGIBLE_JOURNAL','guest':g['id'],'file':intent['file']['name']}
                 intent['verified']=receipt;write(path,state)
-            if physical(p,g)['percent']<=target:
+            if inspect_guest(g)['percent']<=target:
                 return {'status':'TARGET_REACHED_OR_PRESSURE_CLEARED','before':before}
             # A previous call may already have retired the exact source. Recheck
             # both durable copies before relying on that absence on restart.
@@ -264,7 +279,7 @@ def _cycle(p,state,path,apply):
         if selected is None:
             for g in p['guests']:
                 try:
-                    physical(p,g)
+                    inspect_guest(g)
                     rows=json.loads(call(native(p,g,'inventory',request(p,g)),timeout=45))
                 except guest_backup.GuestHeld as hold:
                     if hold.evidence['status']=='WAIT_FOR_BACKUP':
@@ -283,17 +298,17 @@ def _cycle(p,state,path,apply):
         if not rows or scanned>=32 or processed+rows[0]['id'][2]>p['batch']:break
         if not apply:return {'status':'READY','guest':g['id'],'candidate_files':len(rows),
                              'source_bytes':sum(r['allocated'] for r in rows),'before':before}
-        if physical(p,g)['percent']<=target:break
+        if inspect_guest(g)['percent']<=target:break
         row=rows.pop(0);scanned+=1
         state.update(policy=fingerprint(p),intent={'guest':g['id'],'file':row});write(path,state)
     if count:
-        physical(p,g)
+        inspect_guest(g)
         if g['kind']=='ct':
             call(cmd(p['pve'],['pct','fstrim',str(g['id']),'--ignore-mountpoints','1']),timeout=180)
         else:
             call(cmd(g['ssh'],['sudo','-n','fstrim','/']),timeout=180)
     if count==0:return {'status':'PRESERVED_INELIGIBLE_JOURNAL','guest':g['id']}
-    after=physical(p,g)
+    after=inspect_guest(g)
     need(before['size']==after['size'],'Pool capacity changed during measurement')
     return {'status':'MEASURED' if after['percent']<before['percent'] else 'NO_NET_DECREASE',
             'guest':g['id'],'files':count,'source_allocated_bytes_retired':retired,'before':before,'after':after,
@@ -347,6 +362,9 @@ def main():
             if result.get('files'):state['last_effect']=result
             state.update(last=result,failure=None,retry_after=0,next_check=time.time()+
                          (1800 if result['status'] in ('NO_NET_DECREASE','NO_ARCHIVED_SEGMENTS') else 0))
+            write(path,state)
+        elif args.apply and (result.get('backup_waits') or result.get('reassessed_after_backup')):
+            state['last']=result
             write(path,state)
         print(json.dumps(result))
 

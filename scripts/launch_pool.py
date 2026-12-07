@@ -302,7 +302,8 @@ def journal_owner(binding, policy_path, expected=None):
             view['backup_waits']=last['backup_waits']
             view['confirmed_retirements_this_tick']=last.get('confirmed_retirements_this_tick')
             view['confirmed_retired_bytes_this_tick']=last.get('confirmed_retired_bytes_this_tick')
-            if last.get('status')=='WAIT_FOR_BACKUP':view['status']='WAIT_FOR_BACKUP'
+            if last.get('status') in ('WAIT_FOR_BACKUP','WAITING_HOST_HEADROOM','COOLDOWN','WAITING_PRIMARY_OWNER'):
+                view['status']='WAIT_FOR_BACKUP'
         elif last.get('status')=='SOURCE_UNAVAILABLE':view['status']='SOURCE_UNAVAILABLE'
         if last.get('unavailable_sources'):view['unavailable_sources']=last['unavailable_sources']
     alternatives=path.with_name('placement-status.json')

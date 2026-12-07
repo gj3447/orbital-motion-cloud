@@ -78,6 +78,25 @@ class JournalTierTests(unittest.TestCase):
         self.assertEqual(self.actions.count('retire'),1)
         self.assertIsNone(state['intent'])
 
+    def test_timer_keeps_backup_visible_during_host_pressure_and_rechecks_after_unlock(self):
+        saved={'status':'WAIT_FOR_BACKUP','guest':307,'upid':'original','volume':self.guest['volume'],
+               'volume_uuid':'lv','pool_uuid':'pool'}
+        state={'backup_waits':{'307':saved}}
+        hold=cycle.guest_backup.GuestHeld(saved)
+        def observe(p,g=None):
+            if g:raise hold
+            return {'size':1000,'percent':94,'uuid':'pool','at':100}
+        with patch.object(cycle,'physical',side_effect=observe),patch.object(cycle,'stalled',return_value={'io':18}):
+            result=cycle.cycle(self.p,state,self.path,True)
+        self.assertEqual(result['status'],'WAITING_HOST_HEADROOM')
+        self.assertEqual(result['backup_waits']['307']['upid'],'original')
+        self.assertEqual(result['confirmed_retirements_this_tick'],0)
+        self.health['reclaim_to_ceiling_bytes']=0
+        result=cycle.cycle(self.p,state,self.path,True)
+        self.assertEqual(result['reassessed_after_backup']['307']['volume_uuid'],'lv')
+        self.assertFalse(state['backup_waits'])
+        self.assertEqual(self.actions,[])
+
     def test_primary_recovery_or_cleared_pressure_does_not_start_copy(self):
         self.health['archive_owners']['native']['status']='RUNNING'
         self.assertEqual(cycle.cycle(self.p,{},self.path,True)['status'],'WAITING_PRIMARY_OWNER')

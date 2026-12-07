@@ -54,7 +54,7 @@ with ExitStack() as stack:
         try: os.fsync(fd)
         finally: os.close(fd)
     def allowed(name):
-        return re.fullmatch(r'runtime-[0-9a-f]{20}|browser-[0-9.]+-axe-[0-9.]+/(apt|debs)|npm/_cacache',name)
+        return re.fullmatch(r'runtime-[0-9a-f]{20}|browser-[0-9.]+-axe-[0-9.]+/(apt|debs)|npm/_cacache|cache/(?:npm|native-npm|npm-native)/_cacache',name)
     if r['mode']=='staged':
         import runpy,tarfile
         native=runpy.run_path(p['runner'])
@@ -91,14 +91,20 @@ with ExitStack() as stack:
         for p in cache.glob('browser-*-axe-*'):
             if not (p/'complete.json').is_file():continue
             choices.extend(q for q in (p/'apt',p/'debs') if q.is_dir() and q.resolve()==q)
-        downloads=cache/'npm/_cacache'
-        if (downloads.resolve()==downloads and (downloads/'content-v2').is_dir()
-                and (downloads/'index-v5').is_dir()):choices.append(downloads)
-        choices.sort(key=lambda p:(p.name.startswith('runtime-'),p.stat().st_mtime))
-        print(json.dumps([str(p.relative_to(cache)) for p in choices]))
+        ids=[(str(path.relative_to(cache)),path) for path in choices]
+        for name in ('npm/_cacache','cache/npm/_cacache','cache/native-npm/_cacache','cache/npm-native/_cacache'):
+            base=cache.parent.parent if name.startswith('cache/') else cache
+            downloads=base/name
+            if (downloads.resolve()==downloads and (downloads/'content-v2').is_dir() and
+                    (downloads/'index-v5').is_dir()):
+                ids.append((name,downloads))
+        ids.sort(key=lambda item:(item[1].name.startswith('runtime-'),item[1].stat().st_mtime,item[0]))
+        print(json.dumps([name for name,_ in ids]))
     else:
-        name=r['name']; path=cache/name
+        name=r['name']
         check(allowed(name),'Unknown cache entry')
+        base=cache.parent.parent if name.startswith('cache/') else cache
+        path=base/name
         replay=False
         if r['mode'] in ('retire','resume-retire'):
             sha=r['sha256']
@@ -125,12 +131,12 @@ with ExitStack() as stack:
         if not replay:
             check(path.is_dir() and path.resolve()==path and path.stat().st_dev==cache.stat().st_dev,
                   'Cache binding differs')
-            if name=='npm/_cacache':
+            if name.endswith('/_cacache'):
                 check((path/'content-v2').is_dir() and (path/'index-v5').is_dir(),'Unknown npm download cache')
             elif '/' in name: check((path.parent/'complete.json').is_file(),'Browser installation unfinished')
             else: check((path/'bundle.json').is_file(),'Missing sealed runtime manifest')
         argv=['tar','--sort=name','--format=pax','--pax-option=exthdr.name=%d/PaxHeaders/%f,delete=atime,delete=ctime',
-              '--acls','--xattrs','--numeric-owner','--one-file-system','-C',str(cache),'-cf','-',name]
+              '--acls','--xattrs','--numeric-owner','--one-file-system','-C',str(base),'-cf','-',name]
         if r['mode']=='copy':
             subprocess.run(argv,check=True)
         elif r['mode'] in ('retire','resume-retire'):
