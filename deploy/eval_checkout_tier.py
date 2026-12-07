@@ -321,6 +321,23 @@ def link_artifact_input(workspace, identity):
     return build['bytes']
 
 
+def check_remaining(original, sealed):
+    """Following a partial unlink, every surviving entry must still belong to the verified snapshot."""
+    for folder,dirs,files in os.walk(original,followlinks=False):
+        for name in dirs+files:
+            old=Path(folder)/name;kept=sealed/old.relative_to(original)
+            a=old.lstat();b=kept.lstat()
+            need((a.st_mode,a.st_uid,a.st_gid)==(b.st_mode,b.st_uid,b.st_gid),'Remaining source metadata differs')
+            def attributes(path):
+                return {k:os.getxattr(path,k,follow_symlinks=False) for k in os.listxattr(path,follow_symlinks=False)}
+            need(attributes(old)==attributes(kept),'Remaining source attributes differ')
+            if stat.S_ISREG(a.st_mode):
+                need(a.st_size==b.st_size and a.st_mtime_ns==b.st_mtime_ns and file_hash(old)==file_hash(kept),
+                     'Remaining source bytes changed')
+            elif stat.S_ISLNK(a.st_mode):need(os.readlink(old)==os.readlink(kept),'Remaining source link differs')
+            else:need(stat.S_ISDIR(a.st_mode),'Special remaining source entry')
+
+
 def transfer(req,key):
     reg=req['registration'];cold_binding(reg);uid=pwd.getpwnam('hoh-ci').pw_uid
     part=req['part'];need(part in ('whole','repo'),'Invalid checkout part')
@@ -330,12 +347,13 @@ def transfer(req,key):
     staging=COLD/'snapshots'/('.incoming-'+part+'-'+key)
     parked=src.parent/'.omc-checkout-original'
     receipt=COLD/'intents'/(key+'.json')
-    row=None
+    row=None; resumed_retirement=False
     with owner_lock(req) as policy:
         identity=record(key);need(identity,'Only verified successful HOH acceptance checkouts qualify')
         need(src.parent.resolve()==src.parent and src.parent.stat().st_dev==ROOT.stat().st_dev,'Foreign checkout workspace')
         if receipt.exists():
             row=read(receipt);need(row['identity']==identity and row['part']==part and row['volume']==reg['fs_uuid'],'Checkout receipt binding changed')
+            resumed_retirement=row['phase']=='RETIRING'
             if row['phase'] in ('VERIFIED','RETIRING','COMPLETE') and 'snapshot_uuid' not in row:
                 need(dest.resolve()==dest and readonly(dest) and inventory(dest,uid)==row['verified'],'Legacy snapshot differs')
                 row['snapshot_uuid']=snapshot_id(dest);write(receipt,row)
@@ -361,7 +379,8 @@ def transfer(req,key):
             proof=inventory(src,uid,witness=witness)
         except ValueError as error:
             return {'phase':'INELIGIBLE','reason':str(error)}
-        need(shutil.disk_usage(COLD).free>=RESERVE+proof['bytes'],'Cold filesystem reserve')
+        if shutil.disk_usage(COLD).free<RESERVE+proof['bytes']:
+            raise ColdUnavailable('Cold filesystem reserve')
         row={'schema':'omc-cold-checkout/1','identity':identity,'part':part,'volume':reg['fs_uuid'],'phase':'COPYING',
              'source_witness':witness.hexdigest(),'inode':src.stat().st_ino,'device':src.stat().st_dev,'verified':proof,'started_at':time.time()}
         with owner_lock(req):
@@ -381,16 +400,23 @@ def transfer(req,key):
                     subprocess.run(['btrfs','subvolume','snapshot',str(prior),str(staging)],check=True,stdout=sys.stderr)
                 else:
                     subprocess.run(['btrfs','subvolume','create',str(staging)],check=True,stdout=sys.stderr)
-                    os.chown(staging,uid,pwd.getpwnam('hoh-ci').pw_gid)
             need(staging.resolve()==staging and not staging.is_symlink(),'Indirect staging subvolume')
             if not readonly(staging):
                 account=pwd.getpwnam('hoh-ci')
+                os.chown(staging,uid,account.pw_gid,follow_symlinks=False)
                 subprocess.run(['setpriv','--reuid',str(uid),'--regid',str(account.pw_gid),'--clear-groups',
                                 '--no-new-privs','rsync','-aHAXSxc','--delete','--bwlimit=32768','--',str(src)+'/',str(staging)+'/'],
                                check=True,stdout=sys.stderr,timeout=600)
                 subprocess.run(['btrfs','property','set','-ts',str(staging),'ro','true'],check=True)
+            try:
+                need(inventory(staging,uid)==proof,'Cold snapshot does not match the source')
+            except (ValueError,OSError):
+                # Only the unpublished staging subvolume can be repaired by the next rsync.
+                subprocess.run(['btrfs','property','set','-ts',str(staging),'ro','false'],check=True)
+                raise
             os.rename(staging,dest);fsync_dir(dest.parent)
-        need(dest.resolve()==dest and readonly(dest) and inventory(dest,uid)==proof,'Cold snapshot changed')
+        else:
+            need(dest.resolve()==dest and readonly(dest) and inventory(dest,uid)==proof,'Cold snapshot changed')
         subprocess.run(['sync','-f',str(dest)],check=True)
         row.update(phase='VERIFIED',snapshot_uuid=snapshot_id(dest));write(receipt,row)
     if req['action']=='copy':return row
@@ -408,8 +434,8 @@ def transfer(req,key):
             need(src.is_symlink() and src.readlink()==dest and parked.is_dir() and not parked.is_symlink(),
                  'Checkout cutover uncertain')
             need((parked.stat().st_dev,parked.stat().st_ino)==(row['device'],row['inode']),'Parked checkout identity changed')
-            no_mount(parked);no_readers(parked)
             try:
+                no_mount(parked);no_readers(parked)
                 unchanged=(source_witness(parked)==row['source_witness'] if 'source_witness' in row else inventory(parked,uid)==proof)
                 need(unchanged and readonly(dest) and snapshot_id(dest)==row['snapshot_uuid'],'Cutover bytes differ')
             except (ValueError,OSError):
@@ -422,7 +448,9 @@ def transfer(req,key):
         if os.path.lexists(parked):
             st=parked.lstat()
             need(stat.S_ISDIR(st.st_mode) and (st.st_dev,st.st_ino)==(row['device'],row['inode']),'Changed retirement directory')
-            no_mount(parked);no_readers(parked);shutil.rmtree(parked);fsync_dir(parked.parent)
+            no_mount(parked);no_readers(parked)
+            if resumed_retirement:check_remaining(parked,dest)
+            shutil.rmtree(parked);fsync_dir(parked.parent)
         if part=='repo': row['sealed_input_reference_bytes']=link_artifact_input(workspace,identity)
         (ROOT/'storage-accounting.json').unlink(missing_ok=True)
         row.update(phase='COMPLETE',finished_at=time.time());write(receipt,row)

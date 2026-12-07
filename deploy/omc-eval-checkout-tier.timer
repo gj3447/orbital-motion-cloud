@@ -2,7 +2,7 @@
 Description=Review the previous HOH working set after the last maintenance round
 
 [Timer]
-OnBootSec=20min
+OnActiveSec=20min
 OnUnitInactiveSec=20min
 RandomizedDelaySec=90s
 

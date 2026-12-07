@@ -290,7 +290,7 @@ def archive(catalog_path, apply, required_bytes=None):
     if apply and catalog_path is not None and (Path(catalog_path).parent/'eval-checkout-tier.json').exists():
         from deploy import eval_checkout_tier as tier
         try:
-            moved=tier.recover(Path(catalog_path),True,requested=required_bytes)
+            moved=tier.recover(Path(catalog_path),True,requested=needed)
         except tier.OwnerBusy:
             return {'status':'WAIT_OWNER_IDLE'}
         except tier.ColdUnavailable:
