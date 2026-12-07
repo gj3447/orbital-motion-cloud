@@ -104,7 +104,8 @@ my $class=$kind eq 'ct' ? 'PVE::LXC::Config' : 'PVE::QemuConfig';
 $class->lock_config_shared($id,2,sub {
     my $conf=$class->load_config($id);
     die "guest locked or disk changed" if $conf->{lock} || (split /,/,($conf->{$slot}//''))[0] ne $volume;
-    $|=1; print "GUARDED\n"; scalar <STDIN>;
+    $SIG{ALRM}=sub { die "configuration guard expired" };
+    alarm 120; $|=1; print "GUARDED\n"; scalar <STDIN>; alarm 0;
 });
 '''
 
@@ -124,6 +125,8 @@ def mutation_guard(host, kind, guest, slot, volume):
                 require_clear(host,*target)
                 raise GuestHeld({**binding(*target),'status':'GUEST_UNAVAILABLE','reason':'CONFIG_GUARD_UNAVAILABLE'})
             yield
+            if worker.poll() is not None:
+                raise GuestHeld({**binding(*target),'status':'GUEST_UNAVAILABLE','reason':'CONFIG_GUARD_LOST'})
         finally:
             worker.stdin.close()
             try: worker.wait(timeout=5)

@@ -157,6 +157,8 @@ def finish(p,g,entry,replaying):
 def cycle(p,state,path,apply):
     # Keep the actual waited-on identities, even if another guest made progress that round.
     old=state.get('backup_waits',{})
+    starting_count=state.get('confirmed_files',0)
+    starting_bytes=state.get('confirmed_source_bytes',0)
     need(set(old)<=set(str(g['id']) for g in p['guests']),'Waited-on guest is no longer enrolled')
     waiting=dict(old)
     resumed={}
@@ -186,6 +188,9 @@ def cycle(p,state,path,apply):
     for key,e in result.get('backup_waits',{}).items():
         waiting[key]={**e,'pool_uuid':p['pool_uuid'],'volume_uuid':guests[key]['volume_uuid']}
         resumed.pop(key,None)
+    if result.get('backup_waits'):
+        result['confirmed_retirements_this_tick']=state.get('confirmed_files',0)-starting_count
+        result['confirmed_retired_bytes_this_tick']=state.get('confirmed_source_bytes',0)-starting_bytes
     if resumed:result['reassessed_after_backup']=resumed
     if apply and (waiting!=old or resumed):
         state['backup_waits']=waiting

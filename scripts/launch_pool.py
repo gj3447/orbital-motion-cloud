@@ -300,6 +300,8 @@ def journal_owner(binding, policy_path, expected=None):
     if mode not in ('STALE','BACKOFF'):
         if last.get('backup_waits'):
             view['backup_waits']=last['backup_waits']
+            view['confirmed_retirements_this_tick']=last.get('confirmed_retirements_this_tick')
+            view['confirmed_retired_bytes_this_tick']=last.get('confirmed_retired_bytes_this_tick')
             if last.get('status')=='WAIT_FOR_BACKUP':view['status']='WAIT_FOR_BACKUP'
         elif last.get('status')=='SOURCE_UNAVAILABLE':view['status']='SOURCE_UNAVAILABLE'
         if last.get('unavailable_sources'):view['unavailable_sources']=last['unavailable_sources']

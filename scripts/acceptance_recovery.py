@@ -3,6 +3,7 @@ import json
 import subprocess
 import os
 import stat
+import time
 
 from .resource_judgment import recovery_decision, retained_shortfall
 from . import cluster_owner
@@ -39,7 +40,7 @@ def candidate(catalog, memory, prefer, on):
     return False
 
 
-def prepare(catalog_path, *, name, on, input_path, existing, pinned):
+def prepare(catalog_path, *, name, on, input_path, existing, pinned, evidence=None):
     launch.require(name == 'hoh-ci-acceptance' and on == renew_eval_python.NODE and not existing and not pinned,
                    'Owner recovery requires a fresh unticketed HOH evaluation request')
     launch.require(catalog_path.resolve() == launch.DEFAULT.resolve(), 'Recovery requires the installed owner catalog')
@@ -50,12 +51,14 @@ def prepare(catalog_path, *, name, on, input_path, existing, pinned):
                    all(c in '0123456789abcdef' for c in request['revision']), 'Expected immutable staged HOH input')
     catalog=launch.validate(launch.load(catalog_path))
     node=catalog['nodes'][on]
+    renewed=False
     try:
         cluster_owner.query(node)
     except launch.AdmissionBlocked as exc:
         changed=exc.diagnostic.get('code')=='INTERPRETER_CHANGED'
         if recovery_decision(None,interpreter_changed=changed)!='VERIFY_SIGNED_RUNTIME':raise
         renew_eval_python.renew(catalog_path,True)
+        renewed=True
     current=launch.validate(launch.load(catalog_path))
     node=current['nodes'][on]
     pending=archive_eval_cache.settle_pending(node,False)
@@ -63,10 +66,20 @@ def prepare(catalog_path, *, name, on, input_path, existing, pinned):
         archive_eval_cache.settle_pending(node,True)
     measured=json.loads(subprocess.check_output(archive_eval_cache.remote(node,'measure'),timeout=270))
     next_step=recovery_decision(retained_shortfall(measured,current['programs'][name]['max_disk_bytes']))
+    if evidence is not None:
+        evidence.update(schema='omc-hoh-admission-observation/1', node=on, input=request,
+                        observed_at=time.time(), requested_bytes=current['programs'][name]['max_disk_bytes'],
+                        measurement=measured, decision=next_step, interpreter_renewed=renewed,
+                        pending_receipts=len(pending['pending']), capacity_recovery=False)
     if next_step=='TARGET_SATISFIED':return current
     launch.require(next_step=='EVALUATE_OWNER_STEP','Unverified native retained capacity')
     staged=json.loads(subprocess.check_output(archive_eval_cache.remote(node,'staged',**request), timeout=300))
     launch.require(staged=={'verified':True,**request}, 'Staged input readback differs')
     result=archive_eval_cache.archive(catalog_path,True)
     launch.require(result['status']=='CAPACITY_AVAILABLE','Verified cache recovery left insufficient room')
+    if evidence is not None:
+        after=result.get('after',result)
+        launch.require(retained_shortfall(after,current['programs'][name]['max_disk_bytes']) is False,
+                       'Capacity recovery has no qualifying native readback')
+        evidence.update(capacity_recovery=True,after={k:after[k] for k in ('limit','retained')},rechecked_at=time.time())
     return launch.validate(launch.load(catalog_path))

@@ -230,6 +230,7 @@ def _relocate(source, apply, *, pool_before=None):
                             and stat.S_ISDIR(current.st_mode),'Quarantine identity changed')
                     start=time.monotonic()
                     for child in children:
+                        require(child.parent==parked and not child.is_symlink(),'Unexpected parked subtree')
                         shutil.rmtree(child)
                         if time.monotonic()-start>=1:break
                     else:

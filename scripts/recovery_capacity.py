@@ -88,11 +88,12 @@ def cold_row():
     if guard['status']!='CLEAR':
         return {**row,'status':guard['status'],'guest_guard':guard}
     row.update(status='INVENTORIED',observed_source_bytes=0)
-    launch.require(cold.LEGACY.resolve()==cold.LEGACY and cold.LEGACY.stat().st_uid==os.getuid(),'Legacy owner changed')
+    launch.require(cold.LEGACY.resolve()==cold.LEGACY and cold.LEGACY.stat().st_uid==os.getuid() and
+                   cold.LEGACY.stat().st_dev==cold.SYSTEM_ROOT.stat().st_dev,'Legacy owner changed')
     for path in sorted(cold.LEGACY.iterdir()):
         if not re.fullmatch(r'tmp[a-zA-Z0-9_]{8}',path.name):continue
         st=path.lstat()
-        if not stat.S_ISDIR(st.st_mode) or st.st_nlink<=2 or time.time()-st.st_mtime<86400:continue
+        if not stat.S_ISDIR(st.st_mode) or st.st_dev!=cold.SYSTEM_ROOT.stat().st_dev or st.st_nlink<=2 or time.time()-st.st_mtime<86400:continue
         try:cold.scratch_scope(path)
         except (ValueError,sqlite3.Error):continue
         info=cold.inventory(path,content=False,with_allocation=True)
@@ -142,7 +143,7 @@ def report(catalog=None):
     rows=[]
     for owner in view.get('archive_owners',{}).values():
         rows.append({'owner':'hoh_primary','status':owner['status'],'ready_source_bytes':0,
-                     'observed_source_bytes':0 if owner['status']=='NO_ELIGIBLE_DATA' else None,
+                     'observed_source_bytes':owner.get('prefilter_allocated_bytes'),'measurement_scope':'PREFILTER_SNAPSHOT',
                      'prefilter_allocated_bytes':owner.get('prefilter_allocated_bytes'),
                      'candidate_count':owner.get('candidate_count'),'eligibility_reason':owner.get('eligibility_reason'),
                      'destination':{'status':'NATIVE_ARCHIVE_READBACK_REQUIRED'}})

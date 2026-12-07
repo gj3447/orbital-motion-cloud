@@ -67,6 +67,7 @@ class JournalTierTests(unittest.TestCase):
         with patch.object(cycle,'physical',side_effect=lambda p,g=None: (_ for _ in ()).throw(held) if g else {'size':1000,'percent':94}):
             waiting=cycle.cycle(self.p,state,self.path,True)
         self.assertEqual(waiting['status'],'WAIT_FOR_BACKUP')
+        self.assertEqual(waiting['confirmed_retirements_this_tick'],0)
         self.assertEqual(state['intent']['file'],self.row)
         self.assertEqual(self.actions,[])
         with patch.object(cycle,'archive_one') as copy:

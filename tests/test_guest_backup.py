@@ -1,5 +1,3 @@
-import json
-import os
 from pathlib import Path
 import tempfile
 import unittest
@@ -24,6 +22,6 @@ class BackupEvidenceTests(unittest.TestCase):
         for lock,active,expected in [('backup',True,'WAIT_FOR_BACKUP'),('backup',False,'GUEST_UNAVAILABLE'),
                                      (None,True,'GUEST_UNAVAILABLE'),('migrate',True,'GUEST_UNAVAILABLE'),(None,False,'CLEAR')]:
             config='rootfs: local-lvm:vm-307-disk-0,size=208G\n'+('lock: '+lock if lock else '')
-            with self.subTest(lock=lock,active=active), patch.object(guest.subprocess,'check_output',side_effect=[config,'[{}]']), \
-                 patch.object(guest,'matched_worker',side_effect=lambda *args: active and args[0].update(upid='active') is None):
+            with self.subTest(lock=lock,active=active), patch.object(guest.subprocess,'check_output',side_effect=[config,'[{"upid":"job"}]']), \
+                 patch.object(guest,'matched_worker',return_value=active):
                 self.assertEqual(guest.observe(*guest.CT307)['status'],expected)

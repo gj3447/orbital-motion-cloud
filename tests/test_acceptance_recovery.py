@@ -45,8 +45,12 @@ class RecoveryTests(unittest.TestCase):
                      patch.object(recovery.cluster_owner,'query'), patch.object(archive_eval_cache,'settle_pending',return_value={'pending':[]}), \
                      patch.object(archive_eval_cache,'remote',return_value=[]), \
                      patch.object(recovery.subprocess,'check_output',side_effect=responses), \
-                     patch.object(archive_eval_cache,'archive',return_value={'status':'CAPACITY_AVAILABLE'}) as archive:
-                    self.assertEqual(recovery.prepare(path,name=name,on=node,input_path=inp,existing=False,pinned=False),catalog)
+                     patch.object(archive_eval_cache,'archive',return_value={'status':'CAPACITY_AVAILABLE','after':{'retained':4,'limit':10}}) as archive:
+                    proof={}
+                    self.assertEqual(recovery.prepare(path,name=name,on=node,input_path=inp,existing=False,pinned=False,evidence=proof),catalog)
+                    self.assertEqual(proof['measurement'],{'limit':10,'retained':used})
+                    self.assertEqual(proof['capacity_recovery'],bool(expected_calls))
+                    self.assertEqual(proof['input'],request)
                     self.assertEqual(archive.call_count,expected_calls)
 
     def test_metadata_match_does_not_establish_verified_bytes(self):

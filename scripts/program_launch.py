@@ -1681,7 +1681,7 @@ def fresh_dispatch_result(adapter, result, sent_at, observed_at, elapsed):
 
 def run(c, name, root, key, input_path=None, memory=None, on=None, prefer='auto', planner=plan, executor=execute,
         expected_input_sha256=None, *, timing_runs=(), expected_stdout_sha256=None, plan_ticket=None,
-        rollout_scope_sha256=None, recover_preworker=False):
+        rollout_scope_sha256=None, recover_preworker=False, admission_preflight=None):
     if plan_ticket is not None:
         on, memory, expected_input_sha256, expected_stdout_sha256 = bind_plan_ticket(
             c, name, plan_ticket, input_path, memory, on, prefer, timing_runs,
@@ -1709,6 +1709,10 @@ def run(c, name, root, key, input_path=None, memory=None, on=None, prefer='auto'
             request['expected_stdout_sha256'] = expected_stdout_sha256
         if plan_ticket is not None:
             request['plan_ticket_sha256'] = plan_ticket['sha256']
+        proof=admission_preflight
+        if admission_preflight is not None:
+            require(name=='hoh-ci-acceptance' and admission_preflight['input']==json.loads(data),
+                    'Submission input differs from native admission preflight')
         record = directory / 'run.json'
         # Capture before durable intent or WAITING state.  Existing records
         # retain their original digest and are never reclassified using a later
@@ -1739,6 +1743,7 @@ def run(c, name, root, key, input_path=None, memory=None, on=None, prefer='auto'
                 require(rollout_scope_sha256 in (None, prior_scope), 'Prior rollout ledger changed')
                 rollout_scope_sha256 = prior_scope
             request['catalog_sha256']=old['request']['catalog_sha256']
+            proof=old.get('admission_preflight')
             refusals=list(old.get('prestart_refusals',[]))[-16:]
         state_capacity(root, p['max_output_bytes'] + len(data) + 65536)
         # Only confirmed non-starts may defer a candidate. UNKNOWN attempts
@@ -1763,6 +1768,7 @@ def run(c, name, root, key, input_path=None, memory=None, on=None, prefer='auto'
         value = {'schema': 'omc-program-run/1', 'run_id': key, 'request': request, 'plan': decision,
                  'status': decision['status'], 'updated_at': time.time(),
                  'lifecycle': lifecycle_trace(input_elapsed, bool(input_path), request['input_sha256'])}
+        if proof is not None:value['admission_preflight']=proof
         if plan_ticket is not None:
             value['consumed_plan_ticket'] = plan_ticket
             require(not decision['selected'] or decision['status'] == 'READY' and decision['selected'] == on,
@@ -2274,6 +2280,7 @@ def main(argv=None):
             ticket = load_plan_ticket(saved_plan) if saved_plan is not None else None
             key = a.id or uuid.uuid4().hex
             print('OMC run: ' + key, file=sys.stderr, flush=True)
+            preflight=None
             if a.action=='run' and a.name=='hoh-ci-acceptance':
                 from . import acceptance_recovery
                 existing=(state/token(key)).exists()
@@ -2283,8 +2290,9 @@ def main(argv=None):
                     acceptance_recovery.candidate(c,a.memory,a.prefer,a.on))
                 if explicit or automatic:
                     require(a.input is not None, 'Staged input required for owner recovery')
+                    preflight={'trigger':'EXPLICIT' if explicit else 'AUTOMATIC_ENROLLMENT'}
                     c=acceptance_recovery.prepare(a.catalog,name=a.name,on=a.on or 'inspect-eval-01',
-                                                  input_path=a.input,existing=existing,pinned=ticket is not None)
+                                                  input_path=a.input,existing=existing,pinned=ticket is not None,evidence=preflight)
             elif getattr(a,'recover_admission',False):
                 raise ValueError('Recovery requires the registered HOH acceptance program')
             if a.action == 'exec':
@@ -2301,6 +2309,7 @@ def main(argv=None):
                 value = run(c, a.name, state, key, a.input, a.memory, a.on, a.prefer,
                             timing_runs=getattr(a, 'timing_run', ()),
                             expected_stdout_sha256=getattr(a, 'expected_stdout_sha256', None),
+                            **({'admission_preflight':preflight} if preflight is not None else {}),
                             **({'plan_ticket': ticket} if ticket is not None else {}),
                             **({'recover_preworker': True} if getattr(a, 'recover_preworker', False) else {}))
                 if value['status'] != 'WAITING' or time.monotonic() + 30 > deadline: break
