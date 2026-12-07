@@ -7,6 +7,7 @@ import re
 import selectors
 import shlex
 import socket
+import stat
 import subprocess
 import sys
 
@@ -69,12 +70,47 @@ def observe(kind, guest, slot, volume):
                       '--typefilter','vzdump','--limit','256','--output-format','json'],text=True,timeout=12))
     for task in tasks:
         if matched_worker(task,node,guest,kind):
-            return {**result,'lock':lock,'upid':task['upid'],
+            evidence={**result,'lock':lock,'upid':task['upid'],
                     'status':'WAIT_FOR_BACKUP' if lock else 'GUEST_UNAVAILABLE',
                     'reason':'ACTIVE_GUEST_BACKUP' if lock else 'BACKUP_WORKER_STILL_ACTIVE'}
+            if kind=='ct' and lock=='backup':
+                issue=backup_staging_issue(task,guest)
+                if issue:evidence['backup_issue']=issue
+            return evidence
     if len(tasks)>=256:return {**result,'status':'GUEST_UNAVAILABLE','reason':'INCOMPLETE_BACKUP_TASK_LIST'}
     if lock:return {**result,'lock':lock,'status':'GUEST_UNAVAILABLE','reason':'UNCONFIRMED_BACKUP'}
     return {**result,'status':'CLEAR'}
+
+
+def backup_staging_issue(task,guest):
+    # Read only the current worker's guest log. Multi-guest task logs can
+    # contain errors for a different guest and file paths are private.
+    try:
+        name='/var/log/vzdump/lxc-'+str(guest)+'.log'
+        for fd in (Path('/proc')/str(task['pid'])/'fd').iterdir():
+            try:
+                if os.readlink(fd)!=name:continue
+            except FileNotFoundError:continue
+            with fd.open('rb') as stream:
+                info=os.fstat(stream.fileno())
+                if not stat.S_ISREG(info.st_mode) or info.st_uid!=0:return None
+                return classify_staging_log(stream,info.st_size)
+    except (OSError,KeyError):pass
+    return None
+
+
+def classify_staging_log(stream,size):
+    header=stream.read(16384)
+    if (b'INFO: backup mode: suspend' not in header or
+            b'INFO: temporary directory is on NFS, disabling xattr and acl support' not in header):
+        return None
+    stream.seek(max(0,size-32768))
+    errors=sum(b'ERROR: rsync: ' in line and b'] chown "' in line and
+               line.endswith(b'failed: Operation not permitted (1)') for line in stream.read(32768).splitlines())
+    if errors>=2:
+        return {'code':'NFS_STAGING_OWNERSHIP_ERRORS','mode':'suspend','sampled_chown_errors':errors,
+                'next_action':'CHECK_POSIX_STAGING_CAPACITY_AND_OWNERSHIP'}
+    return None
 
 
 def probe(host, kind, guest, slot, volume):

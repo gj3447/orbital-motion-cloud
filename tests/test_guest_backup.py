@@ -1,4 +1,5 @@
 from pathlib import Path
+from io import BytesIO
 import tempfile
 import unittest
 from unittest.mock import patch
@@ -6,6 +7,18 @@ from deploy import guest_backup as guest
 
 
 class BackupEvidenceTests(unittest.TestCase):
+    def test_repeated_nfs_staging_errors_are_scoped_and_bounded(self):
+        header=(b'INFO: backup mode: suspend\n'
+                b'INFO: temporary directory is on NFS, disabling xattr and acl support\n')
+        error=b'ERROR: rsync: [receiver] chown "/private/path" failed: Operation not permitted (1)\n'
+        def inspect(data):return guest.classify_staging_log(BytesIO(data),len(data))
+        issue=inspect(header+b'x'*65536+b'\n'+error*2)
+        self.assertEqual(issue['code'],'NFS_STAGING_OWNERSHIP_ERRORS')
+        self.assertEqual(issue['sampled_chown_errors'],2)
+        self.assertNotIn('/private',str(issue))
+        for data in (header+error,error*3,header+error*2+b'x'*65536):
+            self.assertIsNone(inspect(data))
+
     def test_group_job_needs_same_process_and_guest_file(self):
         with tempfile.TemporaryDirectory() as tmp:
             proc=Path(tmp);p=proc/'17';(p/'fd').mkdir(parents=True)

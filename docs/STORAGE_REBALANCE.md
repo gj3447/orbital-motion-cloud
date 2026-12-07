@@ -15,6 +15,8 @@ python3 deploy/journal_archive_cycle.py --policy "$HOME/.config/omc/journal-arch
 
 ## 보관 후보가 부족할 때의 닫힌 저널 회수
 
+`omc launch pool-status`의 `backup_waits`는 백업 중인 게스트별로 표시한다. 컨테이너가 suspend 모드로 전환되어 NFS 임시 디렉터리를 쓰고, 같은 백업 프로세스가 현재 쓰는 게스트 로그에서 소유권 설정 오류가 반복되면 `backup_issue.code`가 `NFS_STAGING_OWNERSHIP_ERRORS`다. 백업 담당자는 임시 파일시스템의 가용량, 숫자 UID·GID, ACL·확장 속성 보존과 복원을 확인한다. 백업 잠금은 원래 작업이 끝나고 게스트·볼륨 식별을 재검사한 뒤 풀린 것으로 판정한다.
+
 운영 CLI는 `launch pool-journal-owner`로 결속한 정책 지문과 진행 중 의도, 최근 회차·물리 표본을 `launch pool-status`에서 보여 준다. 이 조회로 보관기를 추가 실행하거나 후보 바이트를 새 작업의 여유로 계상하지 않는다.
 
 저널 정책 옆에 소유자 전용 `placement-owner.json`을 등록하면 같은 타이머가 기존 LVM 자동 확장의 설정·여유 extent와 복구 시험의 판정을 다시 읽는다. 필드는 `pool_uuid`, Proxmox의 `/etc/omc/capacity-trial-<id>.json` 경로인 `policy`, 해당 파일의 `sha256`이다. `secondary_journal_owner.placement_alternatives`에서 실제로 옮겨야 하는 바이트와, 사용량이 그대로일 때 추가해야 하는 풀 용량을 각각 조회한다. 목적지가 서비스 검증에 실패하면 시험 VM만 정지한다. `--retire-trial`로 검증 기록과 원래 백업을 확인한 뒤 해당 시험 VM·디스크만 반납할 수 있다.
