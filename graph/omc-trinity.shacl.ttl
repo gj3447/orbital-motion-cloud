@@ -106,3 +106,16 @@ o:ArchiveObservationShape a sh:NodeShape ; sh:targetClass o:ArchiveObservation ;
   sh:property [ sh:path o:sourceAllocatedBytesRetired ; sh:maxCount 1 ; sh:datatype xsd:integer ; sh:minInclusive 0 ] ;
   sh:property [ sh:path o:admissionGapBytes ; sh:maxCount 1 ; sh:datatype xsd:integer ; sh:minInclusive 0 ] ;
   sh:property [ sh:path o:includesBatch ; sh:class o:ArchiveObservation ] .
+
+o:CheckoutSyncShape a sh:NodeShape ;
+  sh:targetNode <omc:trinity:observation/20261207/hoh-graph-main-sync> ; sh:class o:CheckoutSyncObservation ;
+  sh:property [ sh:path [ sh:inversePath o:observations ] ; sh:hasValue o:knowledge ] ;
+  sh:property [ sh:path o:verifiedObservation ; sh:class o:RetentionObservation ; sh:hasValue <omc:trinity:observation/20261207/hoh-retention> ; sh:maxCount 1 ] ;
+  sh:property [ sh:path o:authority ; sh:hasValue "SYSTEM_OBSERVATION" ; sh:maxCount 1 ] ;
+  sh:property [ sh:path o:observedAt ; sh:datatype xsd:dateTime ; sh:minCount 1 ; sh:maxCount 1 ] ;
+  sh:property [ sh:path [ sh:inversePath rdfs:seeAlso ] ; sh:hasValue <omc:trinity:observation/20261207/hoh-retention> ] ;
+  sh:property [ sh:path o:publishedGraph ; sh:nodeKind sh:IRI ; sh:minCount 1 ; sh:maxCount 1 ] ;
+  sh:property [ sh:path o:previousRevision ; sh:nodeKind sh:IRI ; sh:minCount 1 ; sh:maxCount 1 ; sh:disjoint o:localRevision ] ;
+  sh:property [ sh:path o:localRevision ; sh:nodeKind sh:IRI ; sh:minCount 1 ; sh:maxCount 1 ; sh:equals o:remoteRevision ] ;
+  sh:property [ sh:path o:preservedModifiedFiles ; sh:datatype xsd:integer ; sh:minInclusive 0 ; sh:minCount 1 ; sh:maxCount 1 ] ;
+  sh:property [ sh:path prov:wasDerivedFrom ; sh:class o:PrivateReceipt ; sh:minCount 1 ; sh:maxCount 1 ] .

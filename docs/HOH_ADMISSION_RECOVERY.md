@@ -85,7 +85,7 @@ omc trinity retained-growth --baseline first-sample.json
 기존 삼위일체 그래프의 `recovery_flow`에서 성부의 주기별 보관 조정, 성자의 입장 판단, 성령의 실행별 계측·체크아웃 이전을 조회한다. 같은 영역의 `observations`에는 당시 DW 평가 VM의 사건과 검증 실행이 연결돼 있다. `rdfs:seeAlso`는 HOH 참여(`hoh`), 작업 배치(`launch`), 저장소 재입장(`recovery`), 물리 풀 입장(`disk`)의 기존 책임 분류로 이어진다. 메모리 압박과 서비스 부하 분산의 판단 기준은 각각 `trinity show memory`, `trinity show routing`에서 조회한다.
 
 ```sh
-python3 cli.py trinity show recovery_flow | jq '.observations[] | {growthAttribution, submission, coldStorage}'
+python3 cli.py trinity show recovery_flow | jq '.observations[] | select(.type == "RetentionObservation") | {growthAttribution, submission, coldStorage}'
 ```
 
 01:37–02:00 UTC에 보관량이 1,011,601,259바이트 증가했다. `hoh-spirit-2fa2f7a-build-01`의 소스·산출물, 공용 캐시와 입력 등을 대조한 뒤 59,436바이트가 미귀속으로 남았다. 복구 뒤 별도 요청 `hoh-retained-growth-789f535-20261207`은 4GiB 입장 기준과 브라우저 검사 49개를 통과했다. 이전 후 기존 경로에서 소스 파일 247개의 해시도 일치했다.
@@ -99,3 +99,9 @@ python3 cli.py trinity show recovery_flow |
   jq -r '.observations[] | select(.id == "omc:trinity:observation/20261207/hoh-retention") | .. | objects | select(.type == "PrivateReceipt") | "\(.sha256)  \(.fileName)"' |
   (cd "${EVIDENCE_DIR:?}" && sha256sum --check --strict)
 ```
+
+### 공유 main에 반영된 판본
+
+복구 실측은 커밋 `2c0a028`에 기록됐다. 2026-12-07 08:59:16 UTC에 공유 `main`은 `5e0e666`에서 `60a02f7`로 19커밋 전진해 당시 원격과 일치했다. 원격과 겹친 파일 2개를 포함해 미커밋 수정 20개의 내용과 권한을 대조했다. 이때 스테이징된 파일과 충돌 파일은 각각 0개였다.
+
+`python3 cli.py trinity show knowledge`의 `observations`에서 당시 양쪽 커밋과 게시된 그래프를 조회할 수 있다. `verifiedObservation`은 위 HOH 실측을 가리킨다. 이후 도입한 [Git 게시와 기본 작업 폴더 절차](agent-rules/OWNER.md#git-handoff)로 현재 원격과의 차이를 확인한다.

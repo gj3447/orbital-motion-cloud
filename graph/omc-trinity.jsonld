@@ -81,6 +81,7 @@
       "observations": [
         {
           "id": "omc:trinity:observation/20261207/hoh-retention",
+          "rdfs:seeAlso": {"id": "omc:trinity:observation/20261207/hoh-graph-main-sync"},
           "type": "RetentionObservation",
           "label": "HOH 평가 VM의 보관량 증가와 4GiB 신규 요청 검증",
           "authority": "SYSTEM_OBSERVATION",
@@ -410,6 +411,47 @@
         {"id":"omc:trinity:market/execution_measure.invoke","type":"Part","role":"bhgman:trinity:spirit","path":"scripts/execution_measure.py","symbol":"invoke","label":"등록 실행 프로필의 시간·결과 측정에 쓸 프로그램을 호출한다."}
       ]},
     {"id":"omc:trinity:knowledge","type":"Area","workItem":["urn:omc:development-plan:d08"],"label":"정의·근거·개발 구조와 검증","commands":["architecture","development","definition","philosophy","knowledge","check","identity","show","trinity"],"question":"이 주장과 구현 경계가 어느 판본과 원문에 근거하는가?","program":"omc:program:resource-verdicts","controllerGroup":"knowledge","decisionPart":"omc:trinity:knowledge/omc_definitions._expected_source_authority",
+      "observations": [
+        {
+          "id": "omc:trinity:observation/20261207/hoh-graph-main-sync",
+          "type": "CheckoutSyncObservation",
+          "label": "HOH 복구 기록을 공유 main에 반영한 결과",
+          "authority": "SYSTEM_OBSERVATION",
+          "observedAt": "2026-12-07T08:59:16Z",
+          "verifiedObservation": {
+            "id": "omc:trinity:observation/20261207/hoh-retention"
+          },
+          "publishedGraph": {
+            "id": "https://github.com/gj3447/orbital-motion-cloud/blob/2c0a0288a9f19cf35c19d1ac9736b7766fddcfa7/graph/omc-trinity.jsonld"
+          },
+          "branch": "refs/heads/main",
+          "remoteBranch": "refs/remotes/origin/main",
+          "previousRevision": {
+            "id": "https://github.com/gj3447/orbital-motion-cloud/commit/5e0e666fe82e16536365101b4bcab4f3275b5805"
+          },
+          "localRevision": {
+            "id": "https://github.com/gj3447/orbital-motion-cloud/commit/60a02f7c86def1fff4d4de8c181668eecc5bf150"
+          },
+          "remoteRevision": {
+            "id": "https://github.com/gj3447/orbital-motion-cloud/commit/60a02f7c86def1fff4d4de8c181668eecc5bf150"
+          },
+          "advancedCommits": 19,
+          "preservedModifiedFiles": 20,
+          "overlappingPaths": [
+            "docs/STORAGE_REBALANCE.md",
+            "scripts/program_launch.py"
+          ],
+          "preservationCheck": "SHA256_AND_FILE_MODE",
+          "stagedFiles": 0,
+          "conflictedFiles": 0,
+          "source": {
+            "id": "urn:sha256:3be9abf18d408eddcff4c23e2cdd78c625f132705cc6c50d9d419ae01aff174c",
+            "type": "PrivateReceipt",
+            "fileName": "sync.json",
+            "sha256": "3be9abf18d408eddcff4c23e2cdd78c625f132705cc6c50d9d419ae01aff174c"
+          }
+        }
+      ],
       "parts": [
         {"id":"omc:trinity:knowledge/omc_definitions._expected_source_authority","type":"Part","role":"bhgman:trinity:son","path":"scripts/omc_definitions.py","symbol":"_expected_source_authority","label":"원문 경로에서 사용자 발언·출처 문서·AI 해석을 분류한다."},
         {"id":"omc:trinity:knowledge/graph_checks.check_all","type":"Part","role":"bhgman:trinity:father","path":"scripts/graph_checks.py","symbol":"check_all","label":"등록된 소유 검사기를 모으고 각 결과와 전체 실패를 집계한다."},
