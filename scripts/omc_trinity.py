@@ -329,10 +329,14 @@ def main(argv=None):
     diagnose.add_argument('--catalog', type=Path)
     sub.add_parser('recovery', help='Inspect recovery decisions and outstanding receipts without applying effects').add_argument('--catalog',type=Path)
     sub.add_parser('recovery-sources', help='List recovery research sources or verify a local copy').add_argument('--directory',type=Path)
+    sub.add_parser('capacity', help='Read candidate bytes and destination checks for the enrolled pool').add_argument('--catalog',type=Path)
     args = parser.parse_args(argv)
     try:
         model = load()
-        if args.action == 'recovery-sources':
+        if args.action == 'capacity':
+            from .recovery_capacity import report
+            result=report(args.catalog)
+        elif args.action == 'recovery-sources':
             result = recovery_sources(model,args.directory)
         elif args.action == 'recovery':
             result = recovery_status(args.catalog)

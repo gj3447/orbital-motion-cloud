@@ -37,9 +37,9 @@ def host_view(locator):
     need(pin==locator['sha256'] and p['pool_uuid']==locator['pool_uuid'] and p['schema']=='omc-pve-capacity-trial/1',
          'Trial policy or pool changed')
     def run(*args):return subprocess.check_output(args,text=True,timeout=15).strip()
-    lv=next(r for r in json.loads(run('lvs','--reportformat','json','--units','b','--nosuffix','-o',
-            'vg_name,lv_name,lv_uuid,lv_size,data_percent,lv_profile,seg_monitor,vg_extent_size,vg_free'))['report'][0]['lv']
-            if r['lv_uuid']==p['pool_uuid'])
+    volumes=json.loads(run('lvs','--reportformat','json','--units','b','--nosuffix','-o',
+            'vg_name,lv_name,lv_uuid,pool_lv,lv_size,data_percent,lv_profile,seg_monitor,vg_extent_size,vg_free'))['report'][0]['lv']
+    lv=next(r for r in volumes if r['lv_uuid']==p['pool_uuid'])
     profile=['--metadataprofile',lv['lv_profile']] if lv['lv_profile'] else []
     policy=run('lvmconfig','--type','full',*profile,'activation/thin_pool_autoextend_threshold','activation/thin_pool_autoextend_percent')
     values={k:int(v) for k,v in re.findall(r'(thin_pool_autoextend_[a-z]+)\s*=\s*(\d+)',policy)}
@@ -64,6 +64,14 @@ def host_view(locator):
                 observed['status']='NATIVE_DRY_RUN_ACCEPTED' if proc.returncode==0 else 'NATIVE_DRY_RUN_UNAVAILABLE'
     path=Path(p['root'])/'qualification.json'
     trial={'source_vm':p['source'],'trial_vm':p['trial'],'target_storage':p['target'],'phase':'AWAITING_NATIVE_EVIDENCE'}
+    source=next((r for r in volumes if r['lv_uuid']==p.get('source_lv_uuid') and
+                 r['pool_lv']==lv['lv_name'] and r['vg_name']==lv['vg_name']),None)
+    if source is not None:
+        # Thin-LV gauges include shared extents; this is an optimistic estimate, not a release credit.
+        percent=Decimal(source['data_percent'])
+        need(0<=percent<=100,'Invalid source LV measurement')
+        trial.update(source_volume=p['source_volume'],source_volume_uuid=source['lv_uuid'],
+                     source_allocated_estimate_bytes=int(Decimal(source['lv_size'])*percent/100))
     if path.exists():
         s=private_json(path,0);need(s['policy']==pin,'Foreign trial evidence')
         reasons=list(s.get('reasons',[]))

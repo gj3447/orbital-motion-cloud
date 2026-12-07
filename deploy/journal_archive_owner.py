@@ -111,9 +111,10 @@ def sync_dir(path):
     finally:os.close(fd)
 
 
-def directories(request):
-    need(re.fullmatch('[0-9a-f]{32}',request['machine']) and NAME.fullmatch(request['file']['name']),'Invalid archive identity')
+def directories(request, *, inspect_only=False):
+    need(re.fullmatch('[0-9a-f]{32}',request['machine']) and (inspect_only or NAME.fullmatch(request['file']['name'])),'Invalid archive identity')
     result=[]
+    devices=set()
     exports=[Path(line.split()[0]).resolve() for line in subprocess.check_output(['exportfs','-s'],text=True,timeout=8).splitlines() if line.strip()]
     for item in request['stores']:
         mount=Path(item['mount'])
@@ -121,22 +122,43 @@ def directories(request):
         volume=subprocess.check_output(['findmnt','-n','-o','UUID','--mountpoint',str(mount)],text=True,timeout=10).strip()
         need(volume==item['uuid'] and volume, 'Archive volume identity changed')
         fs=os.statvfs(mount)
-        need(fs.f_bavail*fs.f_frsize >= request['reserve']+request['file']['id'][2], 'Archive reserve exhausted')
+        devices.add(mount.stat().st_dev)
+        if not inspect_only:
+            need(fs.f_bavail*fs.f_frsize >= request['reserve']+request['file']['id'][2], 'Archive reserve exhausted')
         root=mount/'omc-private-journal-archive'
         need(not any(root.is_relative_to(export) or export.is_relative_to(root) for export in exports),
              'Journal archive must remain outside NFS exports')
         for path in (root,root/request['machine']):
-            try:
-                path.mkdir(mode=0o700)
-                sync_dir(path.parent)
-            except FileExistsError:pass
+            if inspect_only and not os.path.lexists(path):continue
+            if not inspect_only:
+                try:
+                    path.mkdir(mode=0o700)
+                    sync_dir(path.parent)
+                except FileExistsError:pass
             st=path.lstat()
             need(stat.S_ISDIR(st.st_mode) and path.resolve()==path and st.st_uid==0 and not st.st_mode&0o077
                  and st.st_dev==mount.stat().st_dev,'Archive directory is not private on the selected disk')
         result.append(root/request['machine'])
-    need(len(result)==2 and result[0].stat().st_dev!=result[1].stat().st_dev and
+    need(len(result)==2 and len(devices)==2 and
          request['stores'][0]['uuid']!=request['stores'][1]['uuid'],'Two independent archive filesystems required')
     return result
+
+
+def destination_capacity(request):
+    """Measure identity, reserve and per-machine quota without creating an archive directory."""
+    stores=[]
+    for item,directory in zip(request['stores'],directories(request,inspect_only=True)):
+        fs=os.statvfs(item['mount'])
+        total=0
+        if directory.exists():
+            for child in directory.iterdir():
+                if NAME.fullmatch(child.name):
+                    st=child.lstat()
+                    need(stat.S_ISREG(st.st_mode),'Unexpected archive entry')
+                    total+=st.st_size
+        stores.append({'volume':item['uuid'],'free_after_reserve_bytes':max(0,fs.f_bavail*fs.f_frsize-request['reserve']),
+                       'quota_remaining_bytes':max(0,request['archive_cap']-total)})
+    return {'status':'TWO_DESTINATIONS_OBSERVED','stores':stores}
 
 
 def check_copy(path,size):
@@ -206,9 +228,9 @@ def main():
     os.umask(0o077)
     need(os.geteuid()==0,'Native journal owner required')
     action,request=sys.argv[1],json.loads(sys.argv[2])
-    need(action in ('store','readback','inventory','stat','verify','stream','retire'),'Unknown archive action')
+    need(action in ('capacity','store','readback','inventory','stat','verify','stream','retire'),'Unknown archive action')
     try:
-        value=store(request) if action=='store' else readback(request) if action=='readback' else source(request,action)
+        value=destination_capacity(request) if action=='capacity' else store(request) if action=='store' else readback(request) if action=='readback' else source(request,action)
     except UnsealedJournal:
         if action!='verify':raise
         value={'status':'SOURCE_NOT_SEALED'}

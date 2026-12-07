@@ -89,7 +89,7 @@ def stalled(p):
 
 def native(p,g,action,request):
     code=(HERE/'journal_archive_owner.py').read_text()
-    storage=action in ('store','readback')
+    storage=action in ('store','readback','capacity')
     prefix=['sudo','-n'] if storage or g['kind']=='vm' else ['pct','exec',str(g['id']),'--']
     host=p['nas'] if storage else g['ssh']
     return cmd(host,[*prefix,'/usr/bin/python3','-ISB','-c',code,action,json.dumps(request,separators=(',',':'))])

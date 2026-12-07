@@ -245,6 +245,15 @@ def archive_observation(binding, policy_path):
             'last_completed_id':last.get('id'),'last_phase':last.get('phase'),
             'last_source_allocated_bytes_retired':last.get('source_allocated_bytes_retired'),
             'dispatcher':'EXISTING_ARCHIVE_OWNER'}
+    if recent and state['status']=='NO_ELIGIBLE_DATA':
+        # Preserve the scan's scope: its pre-filter fingerprint can contain more objects
+        # than the owner's actionable set and cannot be credited as ready capacity.
+        fingerprint=state.get('no_eligible_fingerprint') or {}
+        candidate=fingerprint.get('candidate_allocated_bytes')
+        if type(candidate) is int and 0<=candidate<LIMIT:
+            result['prefilter_allocated_bytes']=candidate
+        result['candidate_count']=state.get('candidates')
+        result['eligibility_reason']=str(state.get('reason',''))[:180]
     # A later wait or a new running operation can retain the previous receipt.
     # Only a completed cycle pairs its input inventory with that cycle's output.
     if recent and state['status'] == 'COMPLETE' and not result['operation'] and last.get('phase') == 'COMPLETE':

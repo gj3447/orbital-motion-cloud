@@ -52,14 +52,15 @@ def mount_binding():
     return parent
 
 
-def inventory(root, *, content):
+def inventory(root, *, content, with_allocation=False):
     digest = hashlib.sha256()
-    total = count = 0
+    total = count = allocated = 0
     root_stat = root.lstat()
     pending = [root]
     while pending:
         path = pending.pop()
         st = path.lstat()
+        allocated += st.st_blocks*512
         rel = path.relative_to(root).as_posix()
         require(st.st_dev == root_stat.st_dev and st.st_uid == os.getuid() and
                 (stat.S_ISDIR(st.st_mode) or (stat.S_ISREG(st.st_mode) and st.st_nlink == 1)),
@@ -80,7 +81,8 @@ def inventory(root, *, content):
                 after = path.stat()
                 require(st.st_ctime_ns == after.st_ctime_ns and st.st_ino == after.st_ino, 'File changed during read')
         digest.update(json.dumps(item, ensure_ascii=True).encode()+b'\n')
-    return {'sha256':digest.hexdigest(), 'bytes':total, 'files':count}
+    return {'sha256':digest.hexdigest(), 'bytes':total, 'files':count,
+            **({'allocated_bytes':allocated} if with_allocation else {})}
 
 
 def exchange(left, right):
