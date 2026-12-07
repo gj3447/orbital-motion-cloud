@@ -2897,12 +2897,19 @@
    "authority": "SECONDARY_AI",
    "observes": "urn:omc:development-plan:plan:20261110",
    "progress": "PARTIAL",
-   "observedOn": "2026-11-23",
-   "summary": "HOH 실장비 비교 후, 별도 WSL 검증에서 보정 두 건의 예측이 후속 실행에 쓰이고 실측과 연결되는 것까지 확인했다. 연구 홈에는 조건과 측정 결과를 기록한다. 작업별 남은 수용 조건은 각 관측에 표시한다.",
+   "observedOn": "2026-12-07",
+   "summary": "11월 23일 관측. HOH 실장비 비교 후, 별도 WSL 검증에서 보정 두 건의 예측이 후속 실행에 쓰이고 실측과 연결되는 것까지 확인했다. 12월 6일에는 지정 피어 입력으로 서명된 4 TEST_CREDIT 단일 지급과 반납을 확인했다. D04 고정 HOH 작업은 별도 회차로 미제출이었다. 12월 7일 Git 감사에서 공개 원격에 없는 33개 커밋의 로컬 복원을 확인했다. 비공개 원격 보관은 승인 대기다.",
    "evidence": [
     "urn:omc:development-plan:source:obs-checks",
     "urn:omc:development-plan:source:plan-doc",
-    "urn:omc:development-plan:source:mobility-doc"
+    "urn:omc:development-plan:source:mobility-doc",
+    "urn:omc:development-plan:source:p2p-catalog-20261018",
+    "urn:omc:development-plan:source:p2p-mhc-git-handoff-20261207",
+    "urn:omc:development-plan:source:signed-corpus-settlement-20261206",
+    "urn:omc:development-plan:source:d04-worker-readback-20261206",
+    "urn:omc:development-plan:source:d04-interpreter-recovery-20261206",
+    "urn:omc:development-plan:source:git-origin-audit-20261207",
+    "urn:omc:development-plan:source:git-bundle-restore-20261207"
    ],
    "blockedBy": [],
    "attributedTo": "urn:omc:agent:codex"
@@ -5702,6 +5709,63 @@
    "sha256": "f4ccdee67581015d3d67d46eb16b9badaf468aa18e840e5e726306bbf41b5aad",
    "bytes": 4393,
    "locator": "고정 회차의 작업기 선결 조건. 이전·현재 패키지 바이트 확보, 공유 원장 미종결 건과 인터프리터 결속 확인 대기."
+  },
+  {
+   "id": "urn:omc:development-plan:source:p2p-catalog-20261018",
+   "type": "SourceArtifact",
+   "label": "OMC P2P 연구 카탈로그의 논문·오픈소스·명세 판본",
+   "authority": "SECONDARY_AI",
+   "sourceKind": "OWNER_DOCUMENT",
+   "sourceStatus": "PINNED_BYTES",
+   "path": "records/2026-10-18/p2p-blockchain/catalog.json",
+   "sha256": "4622ebbef6afbf2638e8f73503d3b86165eea833af0b30135c74e21aea42d879",
+   "bytes": 50185
+  },
+  {
+   "id": "urn:omc:development-plan:source:p2p-mhc-git-handoff-20261207",
+   "type": "SourceArtifact",
+   "label": "P2P·MHC 시험 범위와 Git 이력 보존 인계",
+   "authority": "SECONDARY_AI",
+   "sourceKind": "OWNER_DOCUMENT",
+   "sourceStatus": "PINNED_BYTES",
+   "path": "records/2026-12-07/p2p-mhc-git/README.md",
+   "sha256": "299a75a20c28a571c11fccf58d95b0423360066ddbe704f6b81be02fe521d577",
+   "bytes": 4326
+  },
+  {
+   "id": "urn:omc:development-plan:source:git-origin-audit-20261207",
+   "type": "SourceArtifact",
+   "label": "공개 origin과 두 main의 도달성 감사",
+   "authority": "SECONDARY_AI",
+   "sourceKind": "LIVE_OBSERVATION",
+   "sourceStatus": "POINT_IN_TIME",
+   "observedOn": "2026-12-07",
+   "command": "OMC 루트에서 python3 ../THE_GREAT_FLOW/scripts/integrate.py repo-audit --repo . --repo ../THE_GREAT_FLOW",
+   "locator": "records/2026-12-07/p2p-mhc-git/README.md#git-preservation",
+   "result": "감사 당시 OMC 5e0e666과 인역강 4681f318의 main은 각각 원격과 앞섬 0·뒤처짐 0이었다. OMC 원격 브랜치 3개에 없는 고유 커밋 33개가 로컬 브랜치 16개에 걸쳐 있었다. 인역강은 0개였다."
+  },
+  {
+   "id": "urn:omc:development-plan:source:git-bundle-restore-20261207",
+   "type": "SourceArtifact",
+   "label": "로컬 번들의 빈 저장소 복원 및 도달성 검증",
+   "authority": "SECONDARY_AI",
+   "sourceKind": "LIVE_OBSERVATION",
+   "sourceStatus": "POINT_IN_TIME",
+   "observedOn": "2026-12-07",
+   "locator": "records/2026-12-07/p2p-mhc-git/README.md#git-preservation",
+   "command": "git bundle verify, 빈 bare 저장소에 git fetch, git for-each-ref와 git rev-list --all로 스냅숏 대조, git fsck --full --no-dangling",
+   "result": "브랜치 끝 16개 일치, 스냅숏의 미게시 커밋 33개 전부 도달, 객체 검사 통과. 비공개 원격 게시 승인 대기."
+  },
+  {
+   "id": "urn:omc:development-plan:question:git-preservation-20261207",
+   "type": "CompetencyQuestion",
+   "label": "12월 7일 계획 인계에서 공개 원격 도달성과 로컬 복원을 각각 어떤 관측으로 확인했는가?",
+   "authority": "SECONDARY_AI",
+   "sparql": "PREFIX mp: <https://gj3447.github.io/orbital_motion_cloud/memory-plan/v1/> PREFIX dp: <https://gj3447.github.io/orbital_motion_cloud/development-plan/v1/> PREFIX xsd: <http://www.w3.org/2001/XMLSchema#> SELECT DISTINCT ?id WHERE { ?observation dp:observes ?plan ; mp:evidence ?id . ?plan a mp:Plan . ?id a mp:SourceArtifact ; dp:sourceKind \"LIVE_OBSERVATION\" ; dp:sourceStatus \"POINT_IN_TIME\" ; dp:locator \"records/2026-12-07/p2p-mhc-git/README.md#git-preservation\" ; dp:observedOn \"2026-12-07\"^^xsd:date . }",
+   "expectedIds": [
+    "urn:omc:development-plan:source:git-origin-audit-20261207",
+    "urn:omc:development-plan:source:git-bundle-restore-20261207"
+   ]
   }
  ]
 }
