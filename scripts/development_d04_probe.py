@@ -45,11 +45,15 @@ def interpreter_digest(node, ssh):
     return match[1].decode("ascii")
 
 
-def owner_identity(node, hash_python, read_worker, *, read_status=None):
+def require_wsl_route(node):
     if (node["uid"] != HOST or node["authority"] != "Dimension Walker" or node["adapter"] != "cluster-job"
             or node["wsl_distribution"] != "OMC-CI" or node["python"] != "/usr/bin/python3"
             or len(node["ssh"]) != 1 or not re.fullmatch("[0-9a-f]{64}", node["python_sha256"])):
         raise ValueError("Expected enrolled D04 WSL runtime")
+
+
+def owner_identity(node, hash_python, read_worker, *, read_status=None):
+    require_wsl_route(node)
     observed = hash_python(node)
     result = {"host_uid": HOST, "enrolled_policy_sha256": node["policy_sha256"],
               "expected_python_sha256": node["python_sha256"], "observed_python_sha256": observed}

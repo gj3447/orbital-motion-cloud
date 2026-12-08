@@ -1,0 +1,11 @@
+[Unit]
+Description=Resume the registered D04 owner check and reconcile its original run ID
+ConditionPathExists=%h/CD/orbital_motion_cloud/.local/ops/development-resume-loop/d04-follow.json
+
+[Service]
+Type=oneshot
+ExecStart=%h/CD/THE_GREAT_FLOW/.cache/graph-engineering/.venv/bin/python -B %h/.local/state/omc/resource-source/scripts/d04_resume.py --retry
+UMask=0077
+MemoryMax=256M
+TasksMax=48
+TimeoutStartSec=180

@@ -1,0 +1,13 @@
+[Unit]
+Description=Wake D04 recovery when its owner registration or an original run record changes
+
+[Path]
+PathChanged=%h/CD/orbital_motion_cloud/.local/launch/catalog.json
+PathChanged=%h/CD/orbital_motion_cloud/.local/launch/runs/hoh-paper-archive-166deab-public/run.json
+PathChanged=%h/CD/orbital_motion_cloud/.local/launch/runs/d04-test-credit-20261126-01/run.json
+PathChanged=%h/CD/HOH/.usl/local/feedback-20261110/remote/d04-test-credit-20261126-01/result.json
+PathChanged=%h/.local/state/omc/resource-source
+Unit=omc-d04-resume.service
+
+[Install]
+WantedBy=default.target

@@ -1,0 +1,10 @@
+[Unit]
+Description=Check for missed local D04 changes and retry transient owner reads
+
+[Timer]
+OnStartupSec=2min
+OnUnitInactiveSec=15min
+Unit=omc-d04-resume.service
+
+[Install]
+WantedBy=timers.target

@@ -10,6 +10,8 @@ Copyright (c) 2026 **MetaHumotonic Open Source Foundation Initiative contributor
 
 고정 HOH 작업의 배치·정산을 재개할 때는 `python3 cli.py development bhgman d04 --probe`로 WSL 원장 조회, HOH 검증기, 입장, MHC 단일 지급의 선행 조건을 확인한다. WSL Python이 달라지면 출력의 `request_review`에서 검증기 교체에 영향받는 원래 요청 ID와 다음 조치를 읽는다. `python3 cli.py development query d04-owner-recovery`는 [개발 그래프](graph/development-plan.jsonld)에 기록된 소유 단계와 관측 출처를 반환한다.
 
+운영 D04 감시 상태는 `python3 scripts/d04_resume.py --status`로 읽는다. `omc-d04-resume.path`가 등록된 WSL 카탈로그와 두 실행 ID의 로컬 기록 변경을 감지한다. 타이머는 15분마다 누락된 변경을 확인한다. 인터프리터 불일치가 계속될 때는 시간당 최대 한 번 비특권 해시를 비교하고, 값이 달라졌을 때 기존 개발 루프를 재개한다. 일시적인 조회 실패는 같은 조건에서 최대 세 번 다시 확인한다. 원래 요청의 종료는 등록 소유자의 신선한 상태, 요청 해시와 반납 영수증으로 확인한다. 그 뒤 고정 HOH 작업의 검증기·입장 또는 기존 실행 결과를 대조한다. D04 결과와 일치하는 기존 MHC 원장이 `RUNNING` 또는 `VERIFIED`이면 소유 CLI로 10 TEST_CREDIT 단일 지급과 재호출 잔액을 검증한다. 신규 제출과 시험금 예약은 원래 HOH·MHC 실행 절차에서 처리한다.
+
 > 땅 끝 까지 흘러라 입체 운행 구름 이여
 
 사용자 원문과 이어진 시구는 [2026-10-22 기록](records/2026-10-22/flow-to-earths-end/README.md)에 보존한다. [작업 원칙](docs/OMC_OPERATING_PRINCIPLE.md)은 이 뜻을 실제 관측·판단·실행·결과 반영으로 이어가기 위한 지침이며, `AGENTS.md`에서 작업 시작 시 읽도록 연결한다.
