@@ -16,6 +16,9 @@ class ResumeTests(unittest.TestCase):
         self.seed = self.root / "seed.json"
         self.catalog = self.root / "catalog.json"
         self.graph = self.root / "graph.jsonld"
+        original_dir = self.root / "runs" / watch.ORIGINAL
+        original_dir.mkdir(parents=True)
+        (original_dir / "run.json").write_text(json.dumps({"run_id": watch.ORIGINAL, "status": "START_INTENT"}))
         self.inputs = {"owner": "one", "original": "intent", "campaign": "none", "graph": "g"}
         self.node = {"uid": watch.probe.HOST, "adapter": "cluster-job", "authority": "Dimension Walker",
                      "wsl_distribution": "OMC-CI", "python": "/usr/bin/python3", "python_sha256": "a"*64,
@@ -80,7 +83,7 @@ class ResumeTests(unittest.TestCase):
         self.node["runner_sha256"] = "a"*64
         catalog = {"nodes": {watch.ALIAS: self.node}}
         directory = self.root / "runs" / watch.ORIGINAL
-        directory.mkdir(parents=True)
+        directory.mkdir(parents=True, exist_ok=True)
         record = {"status": "START_INTENT", "run_id": watch.ORIGINAL}
         (directory/"run.json").write_text(json.dumps(record))
         evidence = {"owner_status_verified": True, "host_uid": watch.probe.HOST,
@@ -106,7 +109,7 @@ class ResumeTests(unittest.TestCase):
 
     def test_native_output_publishes_only_with_confirmed_release(self):
         directory = self.root / "runs" / watch.ORIGINAL
-        directory.mkdir(parents=True)
+        directory.mkdir(parents=True, exist_ok=True)
         expected = {"host_uid": watch.probe.HOST, "key": watch.ORIGINAL, "request_sha256": watch.REQUEST,
                     "policy_sha256": "b"*64, "python_sha256": "c"*64, "runner_sha256": "d"*64,
                     "input_sha256": "e"*64}
@@ -127,6 +130,24 @@ class ResumeTests(unittest.TestCase):
         self.assertEqual((directory/"stdout").read_text(),"verified output")
         self.assertEqual(json.loads((directory/"run.json").read_bytes())["status"],"SUCCEEDED")
 
+    def test_offline_handoff_requires_the_pretransport_binding_and_input(self):
+        directory = self.root / "runs" / watch.ORIGINAL
+        data = b"original input"
+        expected = {"host_uid":watch.probe.HOST,"key":watch.ORIGINAL,"request_sha256":watch.REQUEST,
+                    "input_sha256":watch.launch.sha(data)}
+        binding = {"schema":"omc-native-request-binding/1","adapter":"cluster-job","expected":expected,"output_limit":8192}
+        record = {"run_id":watch.ORIGINAL,"status":"SUCCEEDED","request":{"input_sha256":expected["input_sha256"]},
+                  "native_request_binding":binding,"owner_receipt":{**expected,"status":"SUCCEEDED","returncode":0,
+                                                                  "termination":{"confirmed":True,"cgroup_empty":True}}}
+        with self.assertRaises(FileNotFoundError):
+            watch.original_handoff(record, directory)
+        watch.owner_receipt.persist(directory, binding)
+        (directory/"input").write_bytes(data)
+        self.assertEqual(watch.original_handoff(record,directory),"SUCCEEDED")
+        (directory/"input").write_bytes(b"different")
+        with self.assertRaises(ValueError):
+            watch.original_handoff(record,directory)
+
     def test_settled_checkpoint_stops_all_owner_calls(self):
         self.cycle()
         report = json.loads(self.checkpoint.read_bytes())
@@ -135,6 +156,17 @@ class ResumeTests(unittest.TestCase):
         self.sampling.reset_mock()
         self.assertEqual(self.cycle()["outcome"], "D04_SETTLED")
         self.sampling.assert_not_called()
+
+    def test_separate_reader_result_keeps_its_status_when_primary_is_held(self):
+        directory = self.root / "runs" / watch.ORIGINAL
+        (directory / "run.json").write_text(json.dumps({"run_id":watch.ORIGINAL,"status":"FAILED"}))
+        report = self.observe(self.graph, "d04", probe=True, after=self.seed)
+        with patch.object(watch,"original_handoff",return_value="FAILED"), patch.object(watch,"reconcile_original") as run:
+            result, _ = watch.next_step(self.catalog,self.inputs,report)
+            self.assertEqual(result, {"outcome":"WAITING_INTERPRETER_REVISION","originalOutcome":"ORIGINAL_FAILED"})
+            run.assert_not_called()
+        with patch.object(watch,"original_handoff",return_value="EFFECT_UNKNOWN"):
+            self.assertEqual(watch.next_step(self.catalog,self.inputs,report)[0], {"outcome":"ORIGINAL_EFFECT_UNKNOWN"})
 
     def test_worker_mismatch_cannot_advance_admission(self):
         report = self.observe(self.graph, "d04", probe=True, after=self.seed)

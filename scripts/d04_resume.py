@@ -79,6 +79,17 @@ def terminal_receipt(record, directory, request_sha=REQUEST):
     return "EFFECT_UNKNOWN" if receipt.get("effect_status") == "UNKNOWN" else receipt["status"]
 
 
+def original_handoff(record, directory):
+    """An offline handoff must still match the original outbound request saved before transport."""
+    binding = owner_receipt.from_record(record, "cluster-job", directory)
+    outbound = directory / ("native-request-" + launch.digest(binding) + ".json")
+    launch.require(json.loads(read_regular(outbound, 8192)) == binding
+                   and binding["expected"]["request_sha256"] == REQUEST
+                   and launch.sha(read_regular(directory / "input", 512*1024)) == binding["expected"]["input_sha256"],
+                   "Separate reader result lacks matching original outbound evidence")
+    return terminal_receipt(record, directory)
+
+
 def reconcile_original(catalog_path, inputs, observation):
     evidence = observation.get("evidence", {})
     if observation.get("status") != "MATCH" or evidence.get("owner_status_verified") is not True:
@@ -178,6 +189,10 @@ def campaign_readback(catalog_path, inputs, worker):
                 record = load_run(directory.parent, probe.RUN)
     if record["status"] != "SUCCEEDED":
         return {"outcome": "D04_OWNER_RUN_" + record["status"]}, False
+    return historical_campaign(catalog_path)
+
+
+def historical_campaign(catalog_path):
     if not (ARTIFACTS / "result.json").is_file():
         return {"outcome": "D04_AWAITING_HOH_ARTIFACTS"}, False
     proof = feedback_evidence.audit(catalog_path.parent / "runs" / probe.RUN, ARTIFACTS)
@@ -192,21 +207,35 @@ def campaign_readback(catalog_path, inputs, worker):
 
 
 def next_step(catalog_path, inputs, report):
+    runs = catalog_path.parent / "runs"
+    directory = launch.run_directory(runs, ORIGINAL, create=False)
+    original = load_run(runs, ORIGINAL)
+    # A registered separate reader can publish a validated result in this same local
+    # ledger while the primary execution owner is unavailable. Keep that evidence.
+    closed = None
+    if original["status"] in TERMINAL:
+        closed = original_handoff(original, directory)
+        if closed == "EFFECT_UNKNOWN":
+            return {"outcome": "ORIGINAL_EFFECT_UNKNOWN"}, False
+        submitted = load_run(runs, probe.RUN, optional=True)
+        if submitted and submitted["status"] == "SUCCEEDED" and (ARTIFACTS / "result.json").is_file():
+            detail, transient = historical_campaign(catalog_path)
+            return {**detail, "originalOutcome": "ORIGINAL_" + closed}, transient
     obs = report["observations"].get(OWNER_STEP)
     if obs is None:
         obs = probe.observe(owner_route=True)
-    outcome = reconcile_original(catalog_path, inputs, obs)
-    detail = {"outcome": outcome}
-    transient = obs["status"] == "UNKNOWN" or outcome in {"RECHECK_OWNER_AND_INTENT", "WAITING_ORIGINAL_TERMINATION"}
-    if outcome in {"ORIGINAL_" + status for status in TERMINAL}:
-        worker = probe.observe()
-        if worker["status"] == "MATCH":
-            detail, transient = campaign_readback(catalog_path, inputs, worker)
-        else:
-            detail = {"outcome": worker["reason"]}
-            transient = worker["status"] == "UNKNOWN"
-        detail["originalOutcome"] = outcome
-    return detail, transient
+    if closed and obs["status"] != "MATCH":
+        return {"outcome": obs["reason"], "originalOutcome": "ORIGINAL_" + closed}, obs["status"] == "UNKNOWN"
+    outcome = "ORIGINAL_" + closed if closed else reconcile_original(catalog_path, inputs, obs)
+    if outcome not in {"ORIGINAL_" + status for status in TERMINAL}:
+        return {"outcome": outcome}, (obs["status"] == "UNKNOWN" or outcome in {
+            "RECHECK_OWNER_AND_INTENT", "WAITING_ORIGINAL_TERMINATION"})
+    worker = probe.observe()
+    if worker["status"] == "MATCH":
+        detail, transient = campaign_readback(catalog_path, inputs, worker)
+    else:
+        detail, transient = {"outcome": worker["reason"]}, worker["status"] == "UNKNOWN"
+    return {**detail, "originalOutcome": outcome}, transient
 
 
 def cycle(checkpoint, catalog_path, graph, *, seed=None, retry=False):
