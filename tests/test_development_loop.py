@@ -1,5 +1,6 @@
 import copy
 import json
+import time
 from pathlib import Path
 from tempfile import TemporaryDirectory
 import unittest
@@ -105,6 +106,7 @@ class DevelopmentLoopTests(unittest.TestCase):
                 "wsl_distribution": "OMC-CI", "python": "/usr/bin/python3", "ssh": ["enrolled-host"],
                 "python_sha256": "a"*64, "policy_sha256": "b"*64, "runner_sha256": "c"*64}
         status = Mock(return_value={"schema": "omc-cluster-status/1", "host_uid": probe.HOST,
+                                   "observed_at_epoch": time.time(),
                                    **{k: node[k] for k in ("policy_sha256", "python_sha256", "runner_sha256")}})
         worker = Mock()
         def read(hashes):
@@ -112,13 +114,40 @@ class DevelopmentLoopTests(unittest.TestCase):
             return probe.classify_owner({**receipt, "request_review": {}})
         self.assertEqual(read(["d"*64])["status"], "WAITING")
         status.assert_not_called()
-        self.assertEqual(read(["a"*64, "a"*64])["status"], "MATCH")
+        observed_at = time.time() - 25
+        status.return_value["observed_at_epoch"] = observed_at
+        result = read(["a"*64, "a"*64])
+        self.assertEqual((result["status"], result["evidence"]["valid_until_epoch"]), ("MATCH", observed_at + 30))
+        status.return_value["observed_at_epoch"] = time.time() - 86400
+        with self.assertRaisesRegex(ValueError, "stale"):
+            read(["a"*64, "a"*64])
+        status.return_value["observed_at_epoch"] = time.time()
         with self.assertRaises(ValueError):
             read(["a"*64, "d"*64])
         status.return_value["runner_sha256"] = "e"*64
         with self.assertRaises(ValueError):
             read(["a"*64])
         worker.assert_not_called()
+
+    def test_unsettled_original_request_and_parallel_rollout_need_different_evidence(self):
+        from scripts import development_d04_probe as probe, owner_receipt
+        node = {"uid": probe.HOST, "policy_sha256": "a"*64, "runner_sha256": "b"*64, "python_sha256": "c"*64}
+        native = {"key": "uncertain", "task": "fixed-task", "policy_sha256": node["policy_sha256"],
+                  "runner_sha256": node["runner_sha256"], "archive_sha256": "d"*64, "revision": "e"*40,
+                  "memory_bytes": 128*1024**2, "timeout_seconds": 60}
+        binding = owner_receipt.bind(node, native, "f"*64, "cluster-job")
+        record = {"run_id": native["key"], "request": {"input_sha256": "f"*64}, "native_request_binding": binding}
+        review = {"originalCatalog": {"binding": {"requestMatches": True, "node": node}},
+                  "input": {"status": "MATCH"}, "originalOwner": {"uid": probe.HOST, "adapter": "cluster-job"}}
+        with TemporaryDirectory() as folder:
+            result = probe.original_recovery(record, Path(folder), review)
+            self.assertEqual(result["action"], "RECONCILE_SAME_ID_ON_ENROLLED_OWNER")
+            self.assertFalse(result["terminal_receipt_verified"])
+            self.assertFalse(result["ledger_scope_recorded"])
+            self.assertEqual(result["original_request_sha256"], binding["expected"]["request_sha256"])
+            review["input"]["status"] = "MISMATCH"
+            self.assertEqual(probe.original_recovery(record, Path(folder), review)["action"],
+                             "RECOVER_ORIGINAL_REQUEST_BINDING")
 
     def test_d04_drift_stops_before_worker_read_and_preserves_cursor_evidence(self):
         from scripts import development_d04_probe as probe

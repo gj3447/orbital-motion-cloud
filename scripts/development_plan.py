@@ -18,7 +18,8 @@ COMMON = {"id", "type", "label", "authority"}
 BINDING_COUNTS = ("comparedRequests", "originalMatches", "runnerChangeMatches", "metadataControlMatches")
 RETAINED_CAPACITY_FIELDS = ("retainedBytes", "retainedLimitBytes", "reservedBytes",
                             "requestBytes", "reclaimShortfallBytes")
-INTERPRETER_FIELDS = ("runId", "hostUid", "expectedPythonSha256", "observedPythonSha256", "ownerStatusVerified")
+INTERPRETER_FIELDS = ("runId", "hostUid", "expectedPythonSha256", "observedPythonSha256", "ownerStatusVerified",
+                      "ownerStatusObservedAtMs", "ownerStatusCheckedAtMs")
 SOURCE_PROJECTION_FIELDS = ("label", "authority", "sourceStatus", "observedOn", "path", "locator",
                             "quote", "command", "result", "sha256", "freshnessSeconds",
                             "registryRepository", "mainModuleRevision", *BINDING_COUNTS, *RETAINED_CAPACITY_FIELDS, *INTERPRETER_FIELDS)
@@ -259,6 +260,10 @@ def model_check(model):
             and type(n.get("ownerStatusVerified")) is bool
             and (not n["ownerStatusVerified"] or n["expectedPythonSha256"]==n["observedPythonSha256"]),
             "Invalid D04 interpreter observation")
+    if n["ownerStatusVerified"] or any(k in n for k in ("ownerStatusObservedAtMs", "ownerStatusCheckedAtMs")):
+     seen,checked=n.get("ownerStatusObservedAtMs"),n.get("ownerStatusCheckedAtMs")
+     require(type(seen) is int and type(checked) is int and seen>0 and 0<=checked-seen<=30000,
+             "D04 native status needs fresh owner observation and readback times")
    if any(key in n for key in BINDING_COUNTS):
     require(n.get("sourceKind")=="LIVE_OBSERVATION" and all(type(n.get(k)) is int for k in BINDING_COUNTS)
             and all(0 <= n[k] <= n["comparedRequests"] for k in BINDING_COUNTS), "Invalid binding comparison counts")

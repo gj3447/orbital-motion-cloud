@@ -421,7 +421,7 @@ dp:RecommendationShape a sh:NodeShape ; sh:targetClass dp:RouteOption ;
          [ sh:property [ sh:path dp:conflictsWith ; sh:maxCount 0 ] ] ) .
 
 dp:D04InterpreterObservationShape a sh:NodeShape ;
- sh:targetSubjectsOf dp:expectedPythonSha256, dp:observedPythonSha256, dp:ownerStatusVerified ;
+ sh:targetSubjectsOf dp:expectedPythonSha256, dp:observedPythonSha256, dp:ownerStatusVerified, dp:ownerStatusObservedAtMs, dp:ownerStatusCheckedAtMs ;
  sh:class mp:SourceArtifact ;
  sh:property [ sh:path dp:sourceKind ; sh:hasValue "LIVE_OBSERVATION" ] ;
  sh:property [ sh:path dp:sourceStatus ; sh:hasValue "POINT_IN_TIME" ] ;
@@ -429,6 +429,14 @@ dp:D04InterpreterObservationShape a sh:NodeShape ;
  sh:property [ sh:path dp:hostUid ; sh:hasValue "host:windows-metahumo-wsl" ; sh:maxCount 1 ] ;
  sh:property [ sh:path dp:expectedPythonSha256 ; sh:minCount 1 ; sh:maxCount 1 ; sh:datatype xsd:string ; sh:pattern "^[0-9a-f]{64}$" ] ;
  sh:property [ sh:path dp:ownerStatusVerified ; sh:minCount 1 ; sh:maxCount 1 ; sh:datatype xsd:boolean ] ;
+ sh:property [ sh:path dp:ownerStatusObservedAtMs ; sh:maxCount 1 ; sh:datatype xsd:integer ; sh:minExclusive 0 ] ;
+ sh:property [ sh:path dp:ownerStatusCheckedAtMs ; sh:maxCount 1 ; sh:datatype xsd:integer ; sh:minExclusive 0 ] ;
+ sh:sparql [ sh:prefixes dp:DiagnosisPrefixes ; sh:message "D04 native status needs fresh owner observation and readback times." ;
+  sh:select """SELECT $this WHERE {
+    { $this dp:ownerStatusVerified true } UNION { $this dp:ownerStatusObservedAtMs|dp:ownerStatusCheckedAtMs ?time }
+    FILTER NOT EXISTS { $this dp:ownerStatusObservedAtMs ?seen ; dp:ownerStatusCheckedAtMs ?checked .
+                        FILTER(?checked >= ?seen && ?checked - ?seen <= 30000) }
+  }""" ] ;
  sh:sparql [ sh:prefixes dp:DiagnosisPrefixes ; sh:message "Native status requires the enrolled interpreter." ;
   sh:select """SELECT $this WHERE { $this dp:ownerStatusVerified true ; dp:expectedPythonSha256 ?old ; dp:observedPythonSha256 ?actual . FILTER(?old != ?actual) }""" ] ;
  sh:property [ sh:path dp:observedPythonSha256 ; sh:minCount 1 ; sh:maxCount 1 ; sh:datatype xsd:string ; sh:pattern "^[0-9a-f]{64}$" ] .

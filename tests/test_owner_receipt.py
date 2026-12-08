@@ -2,6 +2,7 @@ import base64
 import copy
 import hashlib
 import json
+import subprocess
 from pathlib import Path
 import tempfile
 import unittest
@@ -37,6 +38,48 @@ class ReceiptBindingTests(unittest.TestCase):
                 with patch.object(module,'query',return_value=raw):
                     result=module.reconcile(node,record,Path(folder))
                 self.assertEqual(result['status'],'SUCCEEDED');self.assertEqual((Path(folder)/'stdout').read_text(),'ok')
+
+    def test_updated_wsl_reader_must_reconcile_the_original_terminal_receipt(self):
+        node, record, receipt = self.fixture('cluster-job')
+        host = 'host:windows-metahumo-wsl'
+        original = record['plan']['candidates'][0]['observation']['owner_identity']
+        original['host_uid'] = receipt['host_uid'] = record['native_request_binding']['expected']['host_uid'] = host
+        node.update(uid=host, python_sha256='1'*64, policy_sha256='2'*64, ssh=['test-host'],
+                    wsl_distribution='OMC-CI', python='/usr/bin/python3', runner='/worker', config='/policy')
+        reader = {'host_uid': host, **{k: node[k] for k in ('python_sha256', 'policy_sha256', 'runner_sha256')}}
+        released = {'confirmed': True, 'cgroup_empty': True,
+                    'unit': {'LoadState': 'loaded', 'ActiveState': 'inactive', 'MainPID': '0'}}
+        receipt.update(current_owner=reader, enforcement='SYSTEMD_CGROUP', termination=released)
+
+        def recover(directory, changes):
+            reply = {**receipt, **changes}
+            transport = subprocess.CompletedProcess([], 0, json.dumps(reply).encode(), b'')
+            with patch.object(cluster_owner.subprocess, 'run', return_value=transport):
+                return cluster_owner.reconcile(node, copy.deepcopy(record), directory)
+
+        failures = [
+            {'current_owner': original}, {'policy_sha256': reader['policy_sha256']},
+            {'request_sha256': '9'*64}, {'key': 'different-id'}, {'returncode': 5},
+            {'termination': None}, {'termination': {**released, 'confirmed': False}},
+            {'termination': {**released, 'cgroup_empty': False}},
+            {'termination': {**released, 'unit': {'LoadState': 'loaded', 'ActiveState': 'active', 'MainPID': '42'}}},
+        ]
+        with tempfile.TemporaryDirectory() as temp:
+            directory = Path(temp)
+            for changes in failures:
+                with self.subTest(changes=changes), self.assertRaises(ValueError):
+                    recover(directory, changes)
+                self.assertEqual(list(directory.iterdir()), [])
+            self.assertEqual(recover(directory, {'status': 'RUNNING'})['status'], 'UNKNOWN')
+            self.assertEqual(list(directory.iterdir()), [])
+            self.assertEqual(recover(directory, {})['status'], 'SUCCEEDED')
+            self.assertEqual((directory/'stdout').read_text(), 'ok')
+            reboot = {'confirmed': True, 'method': 'BOOT_CHANGED_AND_UNIT_ABSENT',
+                      'previous_boot_id': '12345678-1234-1234-1234-123456789abc',
+                      'current_boot_id': '87654321-1234-1234-1234-123456789abc', 'unit': {'LoadState': 'not-found'}}
+            stopped = recover(directory, {'status': 'FAILED', 'reason': 'HOST_REBOOT', 'effect_status': 'UNKNOWN',
+                                          'termination': reboot, 'boot_id': reboot['previous_boot_id']})
+            self.assertEqual((stopped['status'], stopped['owner_receipt']['effect_status']), ('FAILED', 'UNKNOWN'))
 
     def test_every_request_binding_mismatch_is_rejected_before_writing_output(self):
         for adapter,module in [('cluster-job',cluster_owner),('windows-job',windows_owner)]:

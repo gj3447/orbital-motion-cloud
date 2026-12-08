@@ -4138,7 +4138,8 @@
    "evidence": [
     "urn:omc:development-plan:source:obs-d04-test-credit-20261126",
     "urn:omc:development-plan:source:d04-interpreter-recovery-20261206",
-    "urn:omc:development-plan:source:d04-user-budget-20261206"
+    "urn:omc:development-plan:source:d04-user-budget-20261206",
+    "urn:omc:development-plan:source:d04-reconcile-review-20261208"
    ],
    "attributedTo": "urn:omc:agent:codex"
   },
@@ -5803,7 +5804,8 @@
    "actor": "urn:omc:memory-plan:owner:omc",
    "evidence": [
     "urn:omc:development-plan:source:d04-interpreter-recovery-20261206",
-    "urn:omc:development-plan:source:d04-owner-preflight-20261208"
+    "urn:omc:development-plan:source:d04-owner-preflight-20261208",
+    "urn:omc:development-plan:source:d04-reconcile-review-20261208"
    ],
    "detail": "WSL 보안 패키지 갱신 후 원래 소유 실행기가 Python 판본을 거절했다. 이 경로에서는 같은 ID의 이전 실행·종료를 확인할 수 없다.",
    "attributedTo": "urn:omc:agent:codex"
@@ -5819,18 +5821,19 @@
    "asOf": "2026-12-08",
    "affectedOperation": "WSL 원래 작업 ID 조회, D04 고정 회차 입장 전 기존 효과 대조",
    "symptom": "등록된 Python과 비특권 해시 조회값이 달라 설치 검증기 재측정 전에 멈췄다.",
-   "nextCheck": "영향받는 요청의 원래 판본과 입력을 조회하고 미종결 ID를 보존한다. WSL 소유자가 지원하는 결속 복구 후 정상 status와 원래 ID를 재조회한다.",
-   "clearWhen": "등록 인터프리터와 실제 바이트가 일치하고 등록된 호스트·정책·실행기로 정상 원장을 다시 조회할 수 있다.",
+   "nextCheck": "보안 업데이트 판본으로 원래 원장을 읽을 소유 경로를 등록·복구한다. 신선한 status를 확인하고 미종결 요청은 원래 ID·전송 결속으로 reconcile한다. 종료 증거가 불명확하면 미결로 보존한다.",
+   "clearWhen": "등록 인터프리터와 실제 바이트가 일치하고 신선한 상태 조회가 해당 호스트·정책·실행기에서 확인된다. 원래 실행의 결과와 정책 전환에 필요한 증거는 해당 ID에서 별도로 확인한다.",
    "evidence": [
     "urn:omc:development-plan:source:d04-interpreter-recovery-20261206",
-    "urn:omc:development-plan:source:d04-owner-preflight-20261208"
+    "urn:omc:development-plan:source:d04-owner-preflight-20261208",
+    "urn:omc:development-plan:source:d04-reconcile-review-20261208"
    ],
    "attributedTo": "urn:omc:agent:codex"
   },
   {
    "id": "urn:omc:development-plan:resolution-step:d04-owner-route",
    "type": "ResolutionStep",
-   "label": "OMC가 WSL 원장의 등록 인터프리터와 조회 경로를 복구",
+   "label": "OMC가 WSL에 등록된 조회 경로의 응답을 확인",
    "authority": "SECONDARY_AI",
    "assignedTo": "urn:omc:memory-plan:owner:omc",
    "requiresStep": [
@@ -5838,10 +5841,11 @@
    ],
    "stepKind": "TECHNICAL",
    "stepState": "WAITING_OWNER",
-   "completion": "원래 요청의 원장과 정책 결속을 보존하는 소유자 복구를 확인한다. 등록된 Python과 설치 바이트가 일치하고 같은 소유 실행기의 status가 호스트·정책·실행기 판본에 일치해야 한다.",
+   "completion": "등록된 Python과 설치 바이트 및 WSL 호스트·정책·실행기 판본이 일치하고, 조회 시점 30초 이내의 소유 status를 확인한다. 기존 실행의 종료는 해당 ID의 원래 요청 결속과 소유 영수증으로 따로 대조한다.",
    "evidence": [
     "urn:omc:development-plan:source:d04-interpreter-recovery-20261206",
-    "urn:omc:development-plan:source:d04-owner-preflight-20261208"
+    "urn:omc:development-plan:source:d04-owner-preflight-20261208",
+    "urn:omc:development-plan:source:d04-reconcile-review-20261208"
    ],
    "attributedTo": "urn:omc:agent:codex",
    "resumeProbe": "d04-owner-route"
@@ -5856,6 +5860,18 @@
     "urn:omc:development-plan:resolution-step:d04-owner-route",
     "urn:omc:development-plan:source:d04-owner-preflight-20261208"
    ]
+  },
+  {
+   "id": "urn:omc:development-plan:source:d04-reconcile-review-20261208",
+   "type": "SourceArtifact",
+   "label": "WSL 원래 요청 결속과 판본 변경 후 같은 ID 복구의 반례 대조",
+   "authority": "SECONDARY_AI",
+   "sourceKind": "OWNER_DOCUMENT",
+   "sourceStatus": "PINNED_BYTES",
+   "path": "records/2026-12-08/d04-reconcile/README.md",
+   "sha256": "f7bbc188c77a42b1da2f858e3bde47407b425c147858fe1241af8ea91c1c4145",
+   "bytes": 4727,
+   "locator": "WSL 실측과 저장된 요청, 정상 종료·모순된 종료·과거 표본 검증, 소유 조회 경로 복구 순서"
   }
  ]
 }

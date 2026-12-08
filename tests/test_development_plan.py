@@ -222,6 +222,12 @@ class DevelopmentPlanTests(unittest.TestCase):
   source["ownerStatusVerified"]=True
   with self.assertRaisesRegex(ValueError,"interpreter observation"):p.model_check(self.model)
   source["observedPythonSha256"]=source["expectedPythonSha256"]
+  with self.assertRaisesRegex(ValueError,"fresh owner observation"):p.model_check(self.model)
+  source.update(ownerStatusObservedAtMs=1796693730000,ownerStatusCheckedAtMs=1796693760001)
+  bad=p.shape_check(Graph().parse(data=json.dumps(self.model),format="json-ld"))
+  self.assertFalse(bad["conforms"])
+  self.assertIn("fresh owner observation",bad["report"])
+  source["ownerStatusCheckedAtMs"]-=1
   self.assertIn(step["id"],p.model_check(self.model))
   source["runId"]="a-different-campaign"
   with self.assertRaisesRegex(ValueError,"interpreter observation"):p.model_check(self.model)
@@ -459,7 +465,7 @@ class DevelopmentPlanTests(unittest.TestCase):
    for n in self.model["@graph"]:
     for path in ([n["path"]] if "path" in n else [])+n.get("targetPaths",[]):
      target=root/"repo"/path;target.parent.mkdir(parents=True,exist_ok=True);shutil.copyfile(p.ROOT/path,target)
-   self.assertEqual(p.verify_sources(self.model,root/"repo")["pinned"],27)
+   self.assertEqual(p.verify_sources(self.model,root/"repo")["pinned"],28)
    (root/"repo"/source["path"]).write_text("입운구는 다른 것이다\n")
    with self.assertRaisesRegex(ValueError,"Source bytes changed"):p.verify_sources(self.model,root/"repo")
    shutil.copyfile(p.ROOT/source["path"],root/"repo"/source["path"]);(root/"repo/scripts/rebalance.py").unlink()

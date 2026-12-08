@@ -55,12 +55,17 @@ def owner_identity(node, hash_python, read_worker, *, read_status=None):
               "expected_python_sha256": node["python_sha256"], "observed_python_sha256": observed}
     if observed == node["python_sha256"]:
         if read_status is not None:
+            from scripts.cluster_owner import require_fresh_observation
+
             status = read_status(node)
             if (status.get("schema") != "omc-cluster-status/1" or status.get("host_uid") != HOST
                     or any(status.get(key) != node[key] for key in ("policy_sha256", "runner_sha256", "python_sha256"))
                     or hash_python(node) != observed):
                 raise ValueError("Owner changed during status readback")
+            require_fresh_observation(status)
+            result["owner_status_checked_at_epoch"] = time.time()
             result["owner_status_verified"] = True
+            result["owner_status_observed_at_epoch"] = status["observed_at_epoch"]
             return result
         worker = read_worker(node)
         if (worker["host_uid"] != HOST or worker["policy_sha256"] != node["policy_sha256"]
@@ -111,13 +116,41 @@ def classify(receipt, local_sha):
     return {"status": status, "reason": reason, "evidence": evidence}
 
 
+def original_recovery(record, directory, review):
+    """Show the available evidence for same-ID reconciliation, separately from a two-run rollout."""
+    from scripts import owner_receipt
+
+    scope = record.get("owner_ledger_scope_sha256")
+    scope_recorded = (record.get("owner_ledger_scope_schema") == "omc-cluster-ledger-scope/1"
+                      and isinstance(scope, str) and re.fullmatch("[0-9a-f]{64}", scope) is not None)
+    result = {"ledger_scope_recorded": scope_recorded, "terminal_receipt_verified": False}
+    if (review["originalCatalog"]["binding"].get("requestMatches") is not True
+            or review["input"]["status"] != "MATCH"
+            or review.get("originalOwner") != {"uid": HOST, "adapter": "cluster-job"}):
+        return {**result, "action": "RECOVER_ORIGINAL_REQUEST_BINDING"}
+    try:
+        binding = owner_receipt.from_record(record, "cluster-job", directory)
+        expected = binding["expected"]
+        node = review["originalCatalog"]["binding"]["node"]
+        if (binding.get("legacy_receipt") or expected["host_uid"] != HOST
+                or any(expected[k] != node[k] for k in ("policy_sha256", "runner_sha256", "python_sha256"))
+                or not re.fullmatch("[0-9a-f]{64}", expected["request_sha256"])):
+            raise ValueError("Original request identity differs")
+        # A native request describes what was sent. The owner supplies the outcome.
+        return {**result, "action": "RECONCILE_SAME_ID_ON_ENROLLED_OWNER",
+                "original_request_sha256": expected["request_sha256"]}
+    except (KeyError, OSError, ValueError, TypeError):
+        return {**result, "action": "RECOVER_ORIGINAL_REQUEST_BINDING"}
+
+
 def review_requests(impact, catalog, runs, launch, review):
     """Keep the local original ID and next owner action. Never probe or replay a queued job."""
     rows = []
     pending = [(group, key) for group in ("unsettled", "affected_waiting") for key in sorted(impact[group])]
     # The consumer bounds its child report to 64 KiB. Keep all counts and the complete set digest.
     for group, key in pending[:16]:
-        record = launch.saved_run_record(launch.run_directory(runs, key, create=False))
+        directory = launch.run_directory(runs, key, create=False)
+        record = launch.saved_run_record(directory)
         request = record["request"]
         alias = record.get("node") or request.get("on") or "windows-metahumo-wsl"
         result = review(catalog, runs, request["program"], key, alias)
@@ -127,6 +160,8 @@ def review_requests(impact, catalog, runs, launch, review):
             row.update(next_action=result["nextAction"], local_status=result["record"]["status"],
                        input_status=result["input"]["status"],
                        original_request_matches=result["originalCatalog"]["binding"].get("requestMatches"))
+            if group == "unsettled":
+                row["native_recovery"] = original_recovery(record, directory, result)
         rows.append(row)
     return {"requests": rows, "omitted": len(pending) - len(rows)}
 
@@ -140,9 +175,19 @@ def classify_owner(receipt):
     same = evidence["expected_python_sha256"] == evidence["observed_python_sha256"]
     if same != (receipt.get("owner_status_verified") is True):
         raise ValueError("Interpreter or native owner status unverified")
+    if same:
+        seen = receipt["owner_status_observed_at_epoch"]
+        checked = receipt["owner_status_checked_at_epoch"]
+        if not 0 <= checked - seen <= 30:
+            raise ValueError("Owner status expired during readback")
+        evidence["owner_status_observed_at_ms"] = int(seen * 1000)
+        evidence["owner_status_checked_at_ms"] = int(checked * 1000)
+        evidence["valid_until_epoch"] = seen + 30
     return {"status": "MATCH" if same else "WAITING",
             "reason": "ENROLLED_OWNER_RESPONDED" if same else "WAITING_INTERPRETER_REVISION",
-            "evidence": {"run_id": RUN, **evidence}}
+            "evidence": {"run_id": RUN, **evidence,
+                         "owner_status_verified": same,
+                         "next_owner_action": "REVIEW_ORIGINAL_REQUESTS" if same else "RESTORE_ENROLLED_WSL_READER"}}
 
 
 def observe(*, owner_route=False):
@@ -163,7 +208,8 @@ def observe(*, owner_route=False):
         receipt = json.loads(raw)
         result = classify_owner(receipt) if owner_route else classify(receipt, local_sha)
         result["evidence"]["rollout_impact"] = receipt["rollout_impact"]
-        result["evidence"]["valid_until_epoch"] = sampled + 30
+        evidence = result["evidence"]
+        evidence["valid_until_epoch"] = min(sampled + 30, evidence.get("valid_until_epoch", sampled + 30))
         return result
     except (OSError, ValueError, KeyError, TypeError, subprocess.SubprocessError) as error:
         return {"status": "UNKNOWN", "reason": "D04_OWNER_UNOBSERVED" if owner_route else "D04_WORKER_UNOBSERVED",

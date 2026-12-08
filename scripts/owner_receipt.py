@@ -164,8 +164,51 @@ def verify_legacy_cluster_terminal(raw, binding):
             'Live native terminal receipt differs from the saved wire receipt')
 
 
+def verify_cluster_terminal(raw, expected):
+    """Distinguish a terminal execution from a reply that only identifies the job."""
+    if raw.get('status') not in {'SUCCEEDED', 'FAILED', 'CANCELLED'}:
+        return
+    if raw['status'] == 'SUCCEEDED':
+        require(type(raw.get('returncode')) is int and raw['returncode'] == 0,
+                'Successful cluster receipt needs exit code zero')
+    termination = raw.get('termination')
+    if 'termination' in raw:
+        require(isinstance(termination, dict) and termination.get('confirmed') is True
+                and ('cgroup_empty' not in termination or termination['cgroup_empty'] is True),
+                'Cluster termination not confirmed')
+
+    # A newly enrolled reader may return the old execution pins in the same response.
+    # On WSL this is a systemd job. Older replies without release evidence cannot close it.
+    current = raw.get('current_owner')
+    if expected.get('host_uid') != 'host:windows-metahumo-wsl' or current is None:
+        return
+    require(isinstance(current, dict) and current.get('host_uid') == expected['host_uid'],
+            'Current WSL reader differs from the original host')
+    if all(current.get(key) == expected[key] for key in ('policy_sha256', 'runner_sha256', 'python_sha256')):
+        return
+    require(raw.get('enforcement') == 'SYSTEMD_CGROUP' and isinstance(termination, dict),
+            'Changed WSL reader needs original systemd termination evidence')
+    unit = termination.get('unit')
+    require(isinstance(unit, dict), 'Original WSL unit observation missing')
+    if termination.get('method') == 'BOOT_CHANGED_AND_UNIT_ABSENT':
+        require(raw['status'] == 'FAILED' and raw.get('reason') == 'HOST_REBOOT'
+                and raw.get('effect_status') == 'UNKNOWN' and unit.get('LoadState') == 'not-found'
+                and raw.get('boot_id') and termination.get('previous_boot_id') == raw['boot_id']
+                and termination.get('current_boot_id') and termination['current_boot_id'] != raw['boot_id'],
+                'Unconfirmed WSL reboot outcome')
+        return
+    unit_ended = (unit.get('LoadState') == 'loaded' and unit.get('ActiveState') in {'failed', 'inactive'}
+                  and unit.get('MainPID') == '0')
+    unit_absent = (unit.get('LoadState') == 'not-found'
+                   and bool(raw.get('unit_identity') or raw.get('client_wait_completed') is True))
+    require(termination.get('cgroup_empty') is True and (unit_ended or unit_absent),
+            'Original WSL unit and cgroup release unconfirmed')
+
+
 def verify(raw,binding):
     for key,expected in binding['expected'].items():
         require(raw.get(key)==expected,'Native request/result mismatch: '+key)
+    if binding.get('adapter') == 'cluster-job':
+        verify_cluster_terminal(raw, binding['expected'])
     limit=binding['output_limit'];require(type(limit) is int and 0<limit<=8*1024**2,'Native output limit')
     return limit
