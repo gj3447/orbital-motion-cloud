@@ -5805,7 +5805,9 @@
    "evidence": [
     "urn:omc:development-plan:source:d04-interpreter-recovery-20261206",
     "urn:omc:development-plan:source:d04-owner-preflight-20261208",
-    "urn:omc:development-plan:source:d04-reconcile-review-20261208"
+    "urn:omc:development-plan:source:d04-reconcile-review-20261208",
+    "urn:omc:development-plan:source:d04-hoh-original-readback-20261203",
+    "urn:omc:development-plan:source:d04-installed-reconciliation-20261208"
    ],
    "detail": "WSL 보안 패키지 갱신 후 원래 소유 실행기가 Python 판본을 거절했다. 이 경로에서는 같은 ID의 이전 실행·종료를 확인할 수 없다.",
    "attributedTo": "urn:omc:agent:codex"
@@ -5826,7 +5828,9 @@
    "evidence": [
     "urn:omc:development-plan:source:d04-interpreter-recovery-20261206",
     "urn:omc:development-plan:source:d04-owner-preflight-20261208",
-    "urn:omc:development-plan:source:d04-reconcile-review-20261208"
+    "urn:omc:development-plan:source:d04-reconcile-review-20261208",
+    "urn:omc:development-plan:source:d04-hoh-original-readback-20261203",
+    "urn:omc:development-plan:source:d04-installed-reconciliation-20261208"
    ],
    "attributedTo": "urn:omc:agent:codex"
   },
@@ -5845,7 +5849,9 @@
    "evidence": [
     "urn:omc:development-plan:source:d04-interpreter-recovery-20261206",
     "urn:omc:development-plan:source:d04-owner-preflight-20261208",
-    "urn:omc:development-plan:source:d04-reconcile-review-20261208"
+    "urn:omc:development-plan:source:d04-reconcile-review-20261208",
+    "urn:omc:development-plan:source:d04-hoh-original-readback-20261203",
+    "urn:omc:development-plan:source:d04-installed-reconciliation-20261208"
    ],
    "attributedTo": "urn:omc:agent:codex",
    "resumeProbe": "d04-owner-route"
@@ -5872,6 +5878,28 @@
    "sha256": "f7bbc188c77a42b1da2f858e3bde47407b425c147858fe1241af8ea91c1c4145",
    "bytes": 4727,
    "locator": "WSL 실측과 저장된 요청, 정상 종료·모순된 종료·과거 표본 검증, 소유 조회 경로 복구 순서"
+  },
+  {
+   "id": "urn:omc:development-plan:source:d04-hoh-original-readback-20261203",
+   "type": "SourceArtifact",
+   "label": "HOH 원래 작업에서 보존한 WSL 동일 ID 조회의 파일 부재 응답",
+   "authority": "SECONDARY_AI",
+   "sourceKind": "LIVE_OBSERVATION",
+   "sourceStatus": "POINT_IN_TIME",
+   "observedOn": "2026-12-03",
+   "command": "HOH 166deabc362d091826d2f8bd30efaebbbb168c79의 .usl/local/paper-archive에서 wsl-public-reconcile.json, resume.json, wsl-public-input.json을 읽어 OMC 원요청과 대조",
+   "result": "HOH의 09:07 UTC 재개 기록은 hoh-paper-archive-166deab-public을 명시한다. 같은 ID의 WSL 조회 응답 파일(09:03 UTC, SHA-256 29cbc708ee142e03b27ee49661b32eb5f75d809f2ff50154b70f08edc99a500e)은 원격 run.json 부재로 REJECTED였다. HOH 입력과 OMC 원요청 입력의 SHA-256은 ec1e092abb09505ed01e5c04784efa28eab1bfa03c884efba628c98099cca00e로 일치한다. 응답은 당시 관측이다. 이후 효과와 현재 종료 여부는 미확인이며 D04 회차의 과거 효과도 별도로 조회해야 한다."
+  },
+  {
+   "id": "urn:omc:development-plan:source:d04-installed-reconciliation-20261208",
+   "type": "SourceArtifact",
+   "label": "운영 omc launch의 동일 ID 검증기 배포와 원래 로컬 원장 재조회",
+   "authority": "SECONDARY_AI",
+   "sourceKind": "LIVE_OBSERVATION",
+   "sourceStatus": "POINT_IN_TIME",
+   "observedOn": "2026-12-08",
+   "command": "deploy/activate_resource_release.py --apply 이후 omc launch check, omc launch show hoh-paper-archive-166deab-public, systemctl --user show omc-ops-controller.service, 등록 판본의 owner_receipt.verify",
+   "result": "운영 자원 CLI를 96ca99f에서 게시 판본 20658cc7f211f33c2f7085cf99a2623e282e4fe9로 전환했다. 원래 로컬 원장 결속을 다시 읽었고 클러스터 종료 영수증 351건 대조가 통과했다. 기존 요청은 START_INTENT이며 원래 전송 해시는 35a2bf31292b96e3b80f202b33fabb4a5bdea747a056fe45b8e10191adc789c8이다. 전환 후 감독기는 active/running, 카탈로그 검사는 VALID였다. WSL 원격 실행·지급 승인은 이 관측으로 바뀌지 않는다."
   }
  ]
 }
