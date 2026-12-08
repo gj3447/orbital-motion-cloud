@@ -57,7 +57,7 @@ class DevelopmentLoopTests(unittest.TestCase):
         budget = self.step + "d04-user-budget"
         self.assertNotIn(budget, decisions)
         self.assertIn(budget, d04["verifiedPrerequisites"])
-        self.assertEqual(decisions[self.step + "d04-worker-pin"], "OWNER_EVIDENCE")
+        self.assertEqual(decisions[self.step + "d04-owner-route"], "OWNER_EVIDENCE")
         readback = next(row for row in d04["deferred"] if row["id"] == self.step + "d04-settlement-readback")
         self.assertIn(self.step + "d04-admission", readback["unmet"])
         source = plan.NS + "source:signed-corpus-settlement-20261206"
@@ -86,17 +86,39 @@ class DevelopmentLoopTests(unittest.TestCase):
             probe.classify({**receipt, "host_uid": "host:other"}, probe.EXPECTED)
         with self.assertRaises(ValueError):
             probe.classify({**receipt, "policy_sha256": ""}, probe.EXPECTED)
-        reader = Mock(return_value=matched)
-        report = loop.assess(self.model, "d04", probe=True, reader=reader)
-        reader.assert_called_once_with("d04-feedback-worker")
+        owner = self.step + "d04-owner-route"
         worker = self.step + "d04-worker-pin"
-        self.assertEqual(report["reviewSteps"], [worker])
-        self.assertIn(worker, report["groups"]["WAITING_OWNER"])
+        reader = Mock(return_value={"status": "MATCH", "reason": "ENROLLED_OWNER_RESPONDED", "evidence": {}})
+        report = loop.assess(self.model, "d04", probe=True, reader=reader)
+        reader.assert_called_once_with("d04-owner-route")
+        self.assertEqual(report["reviewSteps"], [owner])
+        self.assertIn(worker, report["groups"]["WAITING_DEPENDENCY"])
         self.assertIn(self.step + "d04-admission", report["groups"]["WAITING_DEPENDENCY"])
         self.assertEqual(report["workloadsSubmitted"], 0)
         other = probe.classify({**receipt, "worker_sha256": "e"*64}, probe.EXPECTED)
         self.assertNotEqual(loop.signal({"check": "d04-feedback-worker", **wrong}),
                             loop.signal({"check": "d04-feedback-worker", **other}))
+
+    def test_owner_route_requires_native_status_and_a_stable_interpreter(self):
+        from scripts import development_d04_probe as probe
+        node = {"uid": probe.HOST, "authority": "Dimension Walker", "adapter": "cluster-job",
+                "wsl_distribution": "OMC-CI", "python": "/usr/bin/python3", "ssh": ["enrolled-host"],
+                "python_sha256": "a"*64, "policy_sha256": "b"*64, "runner_sha256": "c"*64}
+        status = Mock(return_value={"schema": "omc-cluster-status/1", "host_uid": probe.HOST,
+                                   **{k: node[k] for k in ("policy_sha256", "python_sha256", "runner_sha256")}})
+        worker = Mock()
+        def read(hashes):
+            receipt = probe.owner_identity(node, Mock(side_effect=hashes), worker, read_status=status)
+            return probe.classify_owner({**receipt, "request_review": {}})
+        self.assertEqual(read(["d"*64])["status"], "WAITING")
+        status.assert_not_called()
+        self.assertEqual(read(["a"*64, "a"*64])["status"], "MATCH")
+        with self.assertRaises(ValueError):
+            read(["a"*64, "d"*64])
+        status.return_value["runner_sha256"] = "e"*64
+        with self.assertRaises(ValueError):
+            read(["a"*64])
+        worker.assert_not_called()
 
     def test_d04_drift_stops_before_worker_read_and_preserves_cursor_evidence(self):
         from scripts import development_d04_probe as probe

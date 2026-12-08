@@ -18,13 +18,14 @@ COMMON = {"id", "type", "label", "authority"}
 BINDING_COUNTS = ("comparedRequests", "originalMatches", "runnerChangeMatches", "metadataControlMatches")
 RETAINED_CAPACITY_FIELDS = ("retainedBytes", "retainedLimitBytes", "reservedBytes",
                             "requestBytes", "reclaimShortfallBytes")
+INTERPRETER_FIELDS = ("runId", "hostUid", "expectedPythonSha256", "observedPythonSha256", "ownerStatusVerified")
 SOURCE_PROJECTION_FIELDS = ("label", "authority", "sourceStatus", "observedOn", "path", "locator",
                             "quote", "command", "result", "sha256", "freshnessSeconds",
-                            "registryRepository", "mainModuleRevision", *BINDING_COUNTS, *RETAINED_CAPACITY_FIELDS)
+                            "registryRepository", "mainModuleRevision", *BINDING_COUNTS, *RETAINED_CAPACITY_FIELDS, *INTERPRETER_FIELDS)
 FIELDS = {
  "prov:SoftwareAgent": set(),
  "Owner": {"repository"},
- "SourceArtifact": {"sourceKind","sourceStatus","path","sha256","bytes","locator","quote","command","observedOn","result","freshnessSeconds","registryRepository","mainModuleRevision",*BINDING_COUNTS,*RETAINED_CAPACITY_FIELDS},
+ "SourceArtifact": {"sourceKind","sourceStatus","path","sha256","bytes","locator","quote","command","observedOn","result","freshnessSeconds","registryRepository","mainModuleRevision",*BINDING_COUNTS,*RETAINED_CAPACITY_FIELDS,*INTERPRETER_FIELDS},
  "DefinitionElement": {"elementKind","developmentScope","derivedFrom"},
  "ExistingWork": {"graphPath","externalPlan","externalIds","identityMerge"},
  "WorkItem": {"status","relationshipStatus","ordinal","assignedTo","dependsOn","realizes","delegatesTo","evidence","derivedFrom","attributedTo","executionClass","targetPaths","inputContract","expectsOutput","requiresOutput","acceptance","budget","onFailure","stopWhen","userDecision","implementationUnits"},
@@ -61,6 +62,7 @@ BASIS_KINDS = {"REPRODUCED","OBSERVED_GATE","CAUSE_UNKNOWN","EVIDENCE_GAP","DECI
 TIME_SCOPES = {"AS_OF_RECORD","HISTORICAL_ONLY"}
 RESOLUTION_KINDS = {"TECHNICAL","USER_DECISION"}
 RESUME_PROBES = {
+ NS+"resolution-step:d04-owner-route": ("d04-owner-route", "urn:omc:memory-plan:owner:omc"),
  NS+"resolution-step:d04-worker-pin": ("d04-feedback-worker", "urn:omc:memory-plan:owner:hoh"),
  NS+"resolution-step:d01-d05-paired-accounting-readiness": ("dev01-storage-canary-admission", "urn:omc:memory-plan:owner:omc"),
  NS+"resolution-step:d02-fresh-capacity-readback": ("wsl-retained-2g", "urn:omc:memory-plan:owner:omc"),
@@ -250,6 +252,13 @@ def model_check(model):
    used_sources.update(n["evidence"])
   if kind=="SourceArtifact":
    status=n.get("sourceStatus")
+   if any(key in n for key in INTERPRETER_FIELDS):
+    require(n.get("sourceKind")=="LIVE_OBSERVATION" and status=="POINT_IN_TIME"
+            and n.get("runId")=="d04-test-credit-20261126-01" and n.get("hostUid")=="host:windows-metahumo-wsl"
+            and all(isinstance(n.get(k),str) and re.fullmatch(r"[0-9a-f]{64}",n[k]) for k in ("expectedPythonSha256", "observedPythonSha256"))
+            and type(n.get("ownerStatusVerified")) is bool
+            and (not n["ownerStatusVerified"] or n["expectedPythonSha256"]==n["observedPythonSha256"]),
+            "Invalid D04 interpreter observation")
    if any(key in n for key in BINDING_COUNTS):
     require(n.get("sourceKind")=="LIVE_OBSERVATION" and all(type(n.get(k)) is int for k in BINDING_COUNTS)
             and all(0 <= n[k] <= n["comparedRequests"] for k in BINDING_COUNTS), "Invalid binding comparison counts")
@@ -455,6 +464,9 @@ def resolution_check(rows, nodes, observed, used_sources):
   if state in {"VERIFIED","EXHAUSTED"}:
    require(proof in step["evidence"],"Verified resolution step proof")
    source=nodes[proof]
+   if uid==NS+"resolution-step:d04-owner-route" and state=="VERIFIED":
+    require(source.get("ownerStatusVerified") is True and source.get("runId")=="d04-test-credit-20261126-01",
+            "D04 owner recovery needs verified native status for its campaign")
    if kind=="USER_DECISION":
     require(source["authority"]=="USER_PRIMARY","Verified user decision lacks user proof")
    else:

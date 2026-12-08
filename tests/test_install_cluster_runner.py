@@ -55,6 +55,26 @@ class RunnerRolloutImpactTests(unittest.TestCase):
         self.assertEqual(result['already_mismatched'], [])
         self.assertEqual(self.catalog, original)
 
+    def test_feedback_only_preserves_unrelated_pinned_route_but_runner_replacement_does_not(self):
+        from scripts.rollout_impact import feedback_impact
+        self.catalog['nodes']['wsl'].update(python='/bin/python3', python_sha256='1'*64, state_root='/owner')
+        self.save(self.run_record('only-eval', 'shared-test', on='eval'))
+        self.save(self.run_record('only-wsl', 'shared-test', on='wsl'))
+        self.save(self.run_record('any-node', 'shared-test'))
+        self.save(self.run_record('legacy', 'eval-test', on='eval', legacy=True))
+        uncertain = self.run_record('unsettled', 'shared-test', status='START_INTENT', on='wsl')
+        uncertain['execution_host_uid'] = 'host:wsl'
+        self.save(uncertain)
+        policy = feedback_impact(self.catalog, 'wsl', self.runs)
+        self.assertEqual(policy['affected_waiting'], ['any-node', 'legacy', 'only-wsl'])
+        self.assertEqual(policy['unsettled'], ['unsettled'])
+        stage = feedback_impact(self.catalog, 'wsl', self.runs, fix_stage_capacity=True)
+        self.assertIn('only-eval', stage['affected_waiting'])
+        # Adding a profile to the requested feedback program changes that program on every node.
+        self.catalog['programs']['hoh-feedback-browser'] = copy.deepcopy(self.catalog['programs']['eval-test'])
+        self.save(self.run_record('changed-program', 'hoh-feedback-browser', on='eval'))
+        self.assertIn('changed-program', feedback_impact(self.catalog, 'wsl', self.runs)['affected_waiting'])
+
     def test_legacy_catalog_binding_and_prior_mismatch_are_distinct(self):
         self.save(self.run_record('legacy', 'eval-test', on='eval', legacy=True))
         stale = self.run_record('stale', 'shared-test')

@@ -8,6 +8,8 @@ Copyright (c) 2026 **MetaHumotonic Open Source Foundation Initiative contributor
 
 [비행기맨 기반 개발 분류](docs/OMC_TRINITY.md)에서 성부(실행 구조), 성자(도메인 지식·판정), 성령(실행·관측 도구)이 맡는 부분을 찾을 수 있다. `omc trinity list --role 성자`는 판정 코드의 위치를, `omc trinity show disk`는 한 작업에 연결된 세 책임을 보여 준다.
 
+고정 HOH 작업의 배치·정산을 재개할 때는 `python3 cli.py development bhgman d04 --probe`로 WSL 원장 조회, HOH 검증기, 입장, MHC 단일 지급의 선행 조건을 확인한다. WSL Python이 달라지면 출력의 `request_review`에서 검증기 교체에 영향받는 원래 요청 ID와 다음 조치를 읽는다. `python3 cli.py development query d04-owner-recovery`는 [개발 그래프](graph/development-plan.jsonld)에 기록된 소유 단계와 관측 출처를 반환한다.
+
 > 땅 끝 까지 흘러라 입체 운행 구름 이여
 
 사용자 원문과 이어진 시구는 [2026-10-22 기록](records/2026-10-22/flow-to-earths-end/README.md)에 보존한다. [작업 원칙](docs/OMC_OPERATING_PRINCIPLE.md)은 이 뜻을 실제 관측·판단·실행·결과 반영으로 이어가기 위한 지침이며, `AGENTS.md`에서 작업 시작 시 읽도록 연결한다.

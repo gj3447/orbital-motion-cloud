@@ -18,6 +18,7 @@ import sys
 ROOT=Path(__file__).resolve().parents[1]
 sys.path.insert(0,str(ROOT))
 from deploy.upgrade_cluster_archive import owner_command
+from scripts.rollout_impact import catalog_change_impact
 from scripts import cluster_owner,program_launch as launch
 
 INSTALL='''
@@ -74,55 +75,7 @@ def rollout_impact(catalog, node_name, runs):
         if profile and profile['argv'][1] == current['runner']:
             profile['argv'][1] = node['runner']
 
-    affected, uncertain, previously_mismatched = [], [], []
-    require = launch.require
-    require(runs.absolute().resolve() == runs.absolute(), 'Launch state must be a direct path')
-    require(not runs.exists() or runs.is_dir(), 'Launch state must be a directory')
-    catalog_sha256 = launch.digest(catalog)
-    directories = sorted(runs.iterdir()) if runs.exists() else []
-    for directory in directories:
-        require(not directory.is_symlink(), 'Indirect launch directory')
-        if not directory.is_dir():
-            continue
-        path = directory / 'run.json'
-        require(not path.is_symlink(), 'Indirect launch record')
-        if not path.exists():
-            continue
-        require(path.is_file(), 'Launch record must be a regular file')
-        require(path.stat().st_size <= 4 * 1024**2, 'Oversized launch record')
-        record = launch.load(path)
-        run_id, status = record['run_id'], record['status']
-        require(record['schema'] == 'omc-program-run/1' and
-                launch.NAME.fullmatch(run_id) and path.parent.name == run_id, 'Unexpected launch record')
-        if status in {'SUCCEEDED', 'FAILED', 'CANCELLED'}:
-            continue
-        if status != 'WAITING' and (record.get('node') == node_name or
-                                    record.get('execution_host_uid') == current['uid']):
-            uncertain.append(run_id)
-            continue
-        request = record['request']
-        program, on = request['program'], request.get('on')
-        p = catalog['programs'].get(program)
-        if not p or p['kind'] != 'batch' or (on and on not in p['profiles']):
-            continue
-
-        previous_binding = launch.execution_binding(catalog, program, on)
-        future_binding = launch.execution_binding(future, program, on)
-        if previous_binding == future_binding and 'binding_schema' in request:
-            continue
-        latest = {**request, 'program_sha256': launch.digest(p), 'catalog_sha256': catalog_sha256,
-                  'binding_schema': 'omc-launch-intent/2', 'execution_binding_sha256': previous_binding}
-        if not launch.same_intent(request, latest):
-            previously_mismatched.append(run_id)
-            continue
-        if status == 'WAITING':
-            affected.append(run_id)
-        else:
-            uncertain.append(run_id)
-    return {'node': node_name, 'status': 'PENDING_REQUESTS' if affected or uncertain else 'CLEAR_AT_OBSERVATION',
-            'affected_waiting': affected, 'unsettled': uncertain,
-            'already_mismatched': previously_mismatched,
-            'scope': 'PROSPECTIVE_LOCAL_REQUEST_IMPACT; OWNER_STATE_NOT_CHECKED'}
+    return catalog_change_impact(catalog, future, node_name, runs)
 
 
 def main():

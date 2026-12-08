@@ -11,7 +11,7 @@ import subprocess
 import sys
 ROOT=Path(__file__).resolve().parents[1]
 sys.path.insert(0,str(ROOT))
-from deploy.install_cluster_runner import rollout_impact
+from scripts.rollout_impact import feedback_catalog, feedback_impact
 from scripts import program_launch as launch,cluster_owner
 from scripts.feedback_dispatch import dispatcher_source
 
@@ -84,16 +84,16 @@ def main():
  a=ap.parse_args();require=launch.require
  require(not (a.apply and a.impact_only),'Choose one feedback extension mode')
  c=launch.validate(launch.load(launch.DEFAULT));original=copy.deepcopy(c);n=c['nodes'][a.node]
- impact=rollout_impact(c,a.node,launch.DEFAULT.parent/'runs')
+ require(not a.fix_stage_capacity or a.node=='windows-metahumo-wsl','Stage repair is defined for the WSL owner only')
+ impact=feedback_impact(c, a.node, launch.DEFAULT.parent/'runs', fix_stage_capacity=a.fix_stage_capacity)
  if a.impact_only:
-  require(a.worker is None and not a.fix_stage_capacity,'Impact-only does not read or install a worker')
+  require(a.worker is None,'Impact-only does not read or install a worker')
   print(json.dumps(impact));return
  require(a.worker is not None,'Worker is required unless --impact-only')
  raw=a.worker.read_bytes()
  require(len(raw)<64*1024 and n['authority']=='Dimension Walker' and n['adapter']=='cluster-job','Bounded personal worker')
  # A comparison route must name its physical machine; an unknown one cannot pair with another host.
  require(bool(n.get('physical_host_uid')),'Physical host required')
- require(not a.fix_stage_capacity or a.node=='windows-metahumo-wsl','Stage repair is defined for the WSL owner only')
  require(impact['status']=='CLEAR_AT_OBSERVATION','Local requests would be stranded or need reconciliation; inspect --impact-only')
  before=cluster_owner.query(n);require(before['active']==0,'Existing owner busy')
  payload={'config':n['config'],'host_uid':n['uid'],'expected_policy':n['policy_sha256'],'worker':base64.b64encode(raw).decode(),'worker_sha256':hashlib.sha256(raw).hexdigest()}
@@ -112,8 +112,9 @@ def main():
  with launch.DEFAULT.with_suffix('.lock').open('a') as lock:
   fcntl.flock(lock,fcntl.LOCK_EX)
   require(launch.load(launch.DEFAULT)==original,'Catalog changed before install')
-  require(rollout_impact(c,a.node,launch.DEFAULT.parent/'runs')['status']=='CLEAR_AT_OBSERVATION',
+  require(feedback_impact(c, a.node, launch.DEFAULT.parent/'runs', fix_stage_capacity=a.fix_stage_capacity)['status']=='CLEAR_AT_OBSERVATION',
           'Pending local requests appeared before install; inspect --impact-only')
+  launch.capture_catalog_snapshot(launch.DEFAULT.parent, original)
   r=subprocess.run(owner_command(n,loader),input=json.dumps(payload).encode(),capture_output=True,timeout=45)
   require(r.returncode==0,'Extension failed: '+r.stderr.decode(errors='replace')[-1000:])
   outcome=json.loads(r.stdout)
@@ -122,17 +123,11 @@ def main():
   suffix='' if a.node=='windows-metahumo-wsl' else '-'+a.node
   repair=launch.DEFAULT.parent/('feedback-install-'+payload['worker_sha256']+suffix+'.json');launch.atomic(repair,outcome);repair.chmod(0o600)
   require(launch.load(launch.DEFAULT)==original,'Catalog changed after remote install; reconcile stored outcome')
-  n['policy_sha256']=outcome['policy_sha256']
-  if a.fix_stage_capacity:
-   old_runner=n['runner'];n.update(runner=outcome['runner'],runner_sha256=outcome['runner_sha256'])
-   for program in c['programs'].values():
-    profile=program.get('profiles',{}).get('windows-metahumo-wsl')
-    if profile and profile['argv'][1]==old_runner:profile['argv'][1]=n['runner']
-  program=c['programs'].setdefault('hoh-feedback-browser',{'kind':'batch','memory_bytes':3*1024**3,'timeout_seconds':1200,'max_disk_bytes':2*1024**3,'max_output_bytes':8*1024**2,'stdin':'workload-data',
-   'profiles':{},'source_ref':'HOH:backend/docs/FEEDBACK_CONTROLS.md'})
-  # Adding a node keeps every other node's profile: the program is the same on each route.
-  program['profiles'][a.node]={'argv':[n['python'],n['runner'],'--task','feedback-browser'],'cwd':n['state_root'],'executable_sha256':n['python_sha256']}
-  launch.validate(c)
+  c = feedback_catalog(c, a.node, outcome['policy_sha256'],
+                       runner=outcome['runner'] if a.fix_stage_capacity else None,
+                       runner_sha256=outcome['runner_sha256'] if a.fix_stage_capacity else None)
+  n = c['nodes'][a.node]
+  launch.capture_catalog_snapshot(launch.DEFAULT.parent, c)
   backup=launch.DEFAULT.with_name('catalog.before-feedback-'+launch.digest(original)[:12]+'.json')
   if not backup.exists():launch.atomic(backup,original)
   launch.atomic(launch.DEFAULT,c)

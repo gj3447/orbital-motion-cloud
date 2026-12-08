@@ -356,7 +356,7 @@ dp:DevelopmentResumeProbeShape a sh:NodeShape ;
  sh:class dp:ResolutionStep ;
  sh:property [ sh:path dp:stepKind ; sh:hasValue "TECHNICAL" ] ;
  sh:property [ sh:path dp:resumeProbe ; sh:minCount 1 ; sh:maxCount 1 ;
-               sh:in ( "eval-wsl-3g" "hoh-deadline-worker" "wsl-retained-2g" "wsl-w08-rollout" "dev01-storage-canary-admission" "d04-feedback-worker" ) ] ;
+               sh:in ( "eval-wsl-3g" "hoh-deadline-worker" "wsl-retained-2g" "wsl-w08-rollout" "dev01-storage-canary-admission" "d04-feedback-worker" "d04-owner-route" ) ] ;
  sh:sparql [
   sh:prefixes dp:DiagnosisPrefixes ;
   sh:message "Resume probe must use one allowed resolution-step and probe pair." ;
@@ -366,6 +366,7 @@ dp:DevelopmentResumeProbeShape a sh:NodeShape ;
           !($this = <urn:omc:development-plan:resolution-step:d01-d05-stage-cap-correction> && ?probe = "hoh-deadline-worker" && ?owner = <urn:omc:memory-plan:owner:hoh>) &&
           !($this = <urn:omc:development-plan:resolution-step:d02-fresh-capacity-readback> && ?probe = "wsl-retained-2g" && ?owner = <urn:omc:memory-plan:owner:omc>) &&
           !($this = <urn:omc:development-plan:resolution-step:d02-parallel-closeout> && ?probe = "wsl-w08-rollout" && ?owner = <urn:omc:memory-plan:owner:omc>) &&
+          !($this = <urn:omc:development-plan:resolution-step:d04-owner-route> && ?probe = "d04-owner-route" && ?owner = <urn:omc:memory-plan:owner:omc>) &&
           !($this = <urn:omc:development-plan:resolution-step:d04-worker-pin> && ?probe = "d04-feedback-worker" && ?owner = <urn:omc:memory-plan:owner:hoh>) &&
           !($this = <urn:omc:development-plan:resolution-step:d05-eval-ready> && ?probe = "eval-wsl-3g" && ?owner = <urn:omc:memory-plan:owner:omc>))
   }""" ] .
@@ -418,3 +419,26 @@ dp:RouteOptionShape a sh:NodeShape ; sh:targetClass dp:RouteOption ;
 dp:RecommendationShape a sh:NodeShape ; sh:targetClass dp:RouteOption ;
  sh:or ( [ sh:property [ sh:path dp:optionStatus ; sh:not [ sh:in ( "RECOMMENDED" ) ] ] ]
          [ sh:property [ sh:path dp:conflictsWith ; sh:maxCount 0 ] ] ) .
+
+dp:D04InterpreterObservationShape a sh:NodeShape ;
+ sh:targetSubjectsOf dp:expectedPythonSha256, dp:observedPythonSha256, dp:ownerStatusVerified ;
+ sh:class mp:SourceArtifact ;
+ sh:property [ sh:path dp:sourceKind ; sh:hasValue "LIVE_OBSERVATION" ] ;
+ sh:property [ sh:path dp:sourceStatus ; sh:hasValue "POINT_IN_TIME" ] ;
+ sh:property [ sh:path dp:runId ; sh:hasValue "d04-test-credit-20261126-01" ; sh:maxCount 1 ] ;
+ sh:property [ sh:path dp:hostUid ; sh:hasValue "host:windows-metahumo-wsl" ; sh:maxCount 1 ] ;
+ sh:property [ sh:path dp:expectedPythonSha256 ; sh:minCount 1 ; sh:maxCount 1 ; sh:datatype xsd:string ; sh:pattern "^[0-9a-f]{64}$" ] ;
+ sh:property [ sh:path dp:ownerStatusVerified ; sh:minCount 1 ; sh:maxCount 1 ; sh:datatype xsd:boolean ] ;
+ sh:sparql [ sh:prefixes dp:DiagnosisPrefixes ; sh:message "Native status requires the enrolled interpreter." ;
+  sh:select """SELECT $this WHERE { $this dp:ownerStatusVerified true ; dp:expectedPythonSha256 ?old ; dp:observedPythonSha256 ?actual . FILTER(?old != ?actual) }""" ] ;
+ sh:property [ sh:path dp:observedPythonSha256 ; sh:minCount 1 ; sh:maxCount 1 ; sh:datatype xsd:string ; sh:pattern "^[0-9a-f]{64}$" ] .
+
+dp:D04OwnerRecoveryProofShape a sh:NodeShape ;
+ sh:targetSubjectsOf dp:resumeProbe ;
+ sh:sparql [ sh:prefixes dp:DiagnosisPrefixes ; sh:message "D04 owner recovery needs verified native status for its campaign." ;
+  sh:select """SELECT $this WHERE {
+    $this dp:resumeProbe "d04-owner-route" ; dp:stepState "VERIFIED" .
+    FILTER NOT EXISTS { $this dp:proof ?source .
+      ?source dp:runId "d04-test-credit-20261126-01" ; dp:hostUid "host:windows-metahumo-wsl" ;
+              dp:ownerStatusVerified true ; dp:expectedPythonSha256 ?pin ; dp:observedPythonSha256 ?pin . }
+  }""" ] .

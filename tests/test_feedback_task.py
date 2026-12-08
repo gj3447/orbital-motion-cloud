@@ -111,7 +111,7 @@ class FeedbackInstallTests(unittest.TestCase):
    'programs':{}}
   with patch.object(feedback.launch,'load',return_value=catalog), \
        patch.object(feedback.launch,'validate',side_effect=lambda value:value), \
-       patch.object(feedback,'rollout_impact',return_value={'status':'PENDING_REQUESTS','affected_waiting':['old-id'],'unsettled':[]}), \
+       patch.object(feedback,'feedback_impact',return_value={'status':'PENDING_REQUESTS','affected_waiting':['old-id'],'unsettled':[]}), \
        patch.object(feedback.cluster_owner,'query') as query, \
        patch('sys.argv',['configure_feedback_task.py','--node','wsl','--worker',str(worker),'--apply']):
    with self.assertRaisesRegex(ValueError,'stranded'):
@@ -125,7 +125,7 @@ class FeedbackInstallTests(unittest.TestCase):
   expected={'node':'wsl','status':'PENDING_REQUESTS','affected_waiting':['old-id'],'unsettled':[]}
   with patch.object(feedback.launch,'load',return_value=catalog), \
        patch.object(feedback.launch,'validate',side_effect=lambda value:value), \
-       patch.object(feedback,'rollout_impact',return_value=expected), \
+       patch.object(feedback,'feedback_impact',return_value=expected), \
        patch.object(feedback.cluster_owner,'query') as query, \
        patch('sys.argv',['configure_feedback_task.py','--node','wsl','--impact-only']), \
        contextlib.redirect_stdout(output):

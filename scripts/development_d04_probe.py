@@ -45,7 +45,7 @@ def interpreter_digest(node, ssh):
     return match[1].decode("ascii")
 
 
-def owner_identity(node, hash_python, read_worker):
+def owner_identity(node, hash_python, read_worker, *, read_status=None):
     if (node["uid"] != HOST or node["authority"] != "Dimension Walker" or node["adapter"] != "cluster-job"
             or node["wsl_distribution"] != "OMC-CI" or node["python"] != "/usr/bin/python3"
             or len(node["ssh"]) != 1 or not re.fullmatch("[0-9a-f]{64}", node["python_sha256"])):
@@ -54,6 +54,14 @@ def owner_identity(node, hash_python, read_worker):
     result = {"host_uid": HOST, "enrolled_policy_sha256": node["policy_sha256"],
               "expected_python_sha256": node["python_sha256"], "observed_python_sha256": observed}
     if observed == node["python_sha256"]:
+        if read_status is not None:
+            status = read_status(node)
+            if (status.get("schema") != "omc-cluster-status/1" or status.get("host_uid") != HOST
+                    or any(status.get(key) != node[key] for key in ("policy_sha256", "runner_sha256", "python_sha256"))
+                    or hash_python(node) != observed):
+                raise ValueError("Owner changed during status readback")
+            result["owner_status_verified"] = True
+            return result
         worker = read_worker(node)
         if (worker["host_uid"] != HOST or worker["policy_sha256"] != node["policy_sha256"]
                 or hash_python(node) != observed):
@@ -103,27 +111,62 @@ def classify(receipt, local_sha):
     return {"status": status, "reason": reason, "evidence": evidence}
 
 
-def observe():
+def review_requests(impact, catalog, runs, launch, review):
+    """Keep the local original ID and next owner action. Never probe or replay a queued job."""
+    rows = []
+    pending = [(group, key) for group in ("unsettled", "affected_waiting") for key in sorted(impact[group])]
+    # The consumer bounds its child report to 64 KiB. Keep all counts and the complete set digest.
+    for group, key in pending[:16]:
+        record = launch.saved_run_record(launch.run_directory(runs, key, create=False))
+        request = record["request"]
+        alias = record.get("node") or request.get("on") or "windows-metahumo-wsl"
+        result = review(catalog, runs, request["program"], key, alias)
+        row = {"group": group, "run_id": key, "node": alias, "program": request["program"],
+               "review_status": result["status"], "catalog_sha256": request["catalog_sha256"]}
+        if result["status"] == "REVIEWED":
+            row.update(next_action=result["nextAction"], local_status=result["record"]["status"],
+                       input_status=result["input"]["status"],
+                       original_request_matches=result["originalCatalog"]["binding"].get("requestMatches"))
+        rows.append(row)
+    return {"requests": rows, "omitted": len(pending) - len(rows)}
+
+
+def classify_owner(receipt):
+    evidence = {key: receipt[key] for key in ("host_uid", "enrolled_policy_sha256", "expected_python_sha256",
+                                              "observed_python_sha256", "request_review")}
+    if evidence["host_uid"] != HOST or not all(re.fullmatch("[0-9a-f]{64}", evidence[k])
+            for k in ("enrolled_policy_sha256", "expected_python_sha256", "observed_python_sha256")):
+        raise ValueError("Invalid registered WSL identity")
+    same = evidence["expected_python_sha256"] == evidence["observed_python_sha256"]
+    if same != (receipt.get("owner_status_verified") is True):
+        raise ValueError("Interpreter or native owner status unverified")
+    return {"status": "MATCH" if same else "WAITING",
+            "reason": "ENROLLED_OWNER_RESPONDED" if same else "WAITING_INTERPRETER_REVISION",
+            "evidence": {"run_id": RUN, **evidence}}
+
+
+def observe(*, owner_route=False):
     from .rebalance_corpus import read_bytes
 
     try:
         source = active_source(ROOT)
         worker = ROOT.parent / "HOH/scripts/feedback-cluster-worker.py"
-        local_sha = hashlib.sha256(read_bytes(worker, limit=64*1024)).hexdigest()
+        local_sha = None if owner_route else hashlib.sha256(read_bytes(worker, limit=64*1024)).hexdigest()
         # Use the catalog's enrolled reader even when the shared coding checkout is behind.
         sampled = time.time()
-        raw = subprocess.check_output([sys.executable, "-E", "-s", "-B", str(Path(__file__).resolve())], cwd=source,
+        raw = subprocess.check_output([sys.executable, "-E", "-s", "-B", str(Path(__file__).resolve()),
+                                       "owner" if owner_route else "worker"], cwd=source,
                                       stderr=subprocess.PIPE, timeout=40)
-        if len(raw) > 64*1024 or active_source(ROOT) != source or hashlib.sha256(
-                read_bytes(worker, limit=64*1024)).hexdigest() != local_sha:
+        if len(raw) > 64*1024 or active_source(ROOT) != source or (not owner_route and hashlib.sha256(
+                read_bytes(worker, limit=64*1024)).hexdigest() != local_sha):
             raise ValueError("Worker or active resource source changed during observation")
         receipt = json.loads(raw)
-        result = classify(receipt, local_sha)
+        result = classify_owner(receipt) if owner_route else classify(receipt, local_sha)
         result["evidence"]["rollout_impact"] = receipt["rollout_impact"]
         result["evidence"]["valid_until_epoch"] = sampled + 30
         return result
     except (OSError, ValueError, KeyError, TypeError, subprocess.SubprocessError) as error:
-        return {"status": "UNKNOWN", "reason": "D04_WORKER_UNOBSERVED",
+        return {"status": "UNKNOWN", "reason": "D04_OWNER_UNOBSERVED" if owner_route else "D04_WORKER_UNOBSERVED",
                 "detail": type(error).__name__, "evidence": {"run_id": RUN}}
 
 
@@ -133,11 +176,18 @@ if __name__ == "__main__":
         raise SystemExit("Expected the enrolled resource source as working directory")
     sys.path.insert(0, str(source))
     from scripts import cluster_owner, program_launch
-    from deploy.install_cluster_runner import rollout_impact
+    from scripts import versioned_rollout
+    # This script's directory supplies the preview model. The enrolled release supplies the catalog reader.
+    from rollout_impact import feedback_impact
     catalog = program_launch.validate(program_launch.load(program_launch.DEFAULT))
     node = catalog["nodes"]["windows-metahumo-wsl"]
+    owner_route = sys.argv[1:] == ["owner"]
     receipt = owner_identity(node, lambda n: interpreter_digest(n, program_launch.SSH),
-                             cluster_owner.feedback_worker_identity)
-    receipt["rollout_impact"] = impact_summary(rollout_impact(catalog, "windows-metahumo-wsl",
-                                                              program_launch.DEFAULT.parent / "runs"))
+                             cluster_owner.feedback_worker_identity,
+                             read_status=cluster_owner.query if owner_route else None)
+    runs = program_launch.DEFAULT.parent / "runs"
+    impact = feedback_impact(catalog, "windows-metahumo-wsl", runs)
+    receipt["rollout_impact"] = impact_summary(impact)
+    if owner_route:
+        receipt["request_review"] = review_requests(impact, catalog, runs, program_launch, versioned_rollout.review)
     print(json.dumps(receipt))

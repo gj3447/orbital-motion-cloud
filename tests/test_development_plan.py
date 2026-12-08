@@ -42,7 +42,7 @@ class DevelopmentPlanTests(unittest.TestCase):
   self.assertEqual(work["historicalPaths"][0]["exhausted"],[p.NS+"resolution-step:d02-census-readback"])
   d04=p.resolutions(self.model,"d04")["items"][0]["paths"][0]
   self.assertNotIn(p.NS+"resolution-step:d04-user-budget",d04["waitingOn"])
-  self.assertIn(p.NS+"resolution-step:d04-worker-pin",d04["waitingOn"])
+  self.assertIn(p.NS+"resolution-step:d04-owner-route",d04["waitingOn"])
   self.assertFalse(d04["goalVerified"])
   shared=set()
   for path in work["paths"]:
@@ -185,15 +185,15 @@ class DevelopmentPlanTests(unittest.TestCase):
  def test_real_plan_has_exact_answers_and_is_not_execution(self):
   result=p.check(self.model)
   self.assertEqual(result["status"],"PASS")
-  self.assertEqual(result["shacl"]["targets"],{"work":8,"implementation":5,"definition":13,"existing":3,"role":5,"observation":9,"blocker":20,"diagnosis":20,"resolutionPath":20,"resolutionStep":60,"option":5,"handoff":1})
+  self.assertEqual(result["shacl"]["targets"],{"work":8,"implementation":5,"definition":13,"existing":3,"role":5,"observation":9,"blocker":21,"diagnosis":21,"resolutionPath":20,"resolutionStep":61,"option":5,"handoff":1})
   self.assertEqual({k:result["roles"][k] for k in ("roles","externalWorks","externalPaths")},{"roles":5,"externalWorks":29,"externalPaths":20})
-  self.assertEqual(result["questions"],28)
+  self.assertEqual(result["questions"],29)
   self.assertEqual(result["verifiedOutputs"],[p.NS+"d08"])
   self.assertEqual(result["delegatedWork"],12)
   self.assertEqual(result["execution"],"NOT_STARTED")
   self.assertFalse(result["runtimeEffects"])
   self.assertEqual([x["id"] for x in p.questions(self.model,"unrealized")[0]["answers"]],[p.NS+"def:dw-view",p.NS+"def:philosophy"])
-  self.assertEqual([x["id"] for x in p.questions(self.model,"blocked")[0]["answers"]],[p.NS+s for s in ("d01","d02","d03","d05","d07","d08")])
+  self.assertEqual([x["id"] for x in p.questions(self.model,"blocked")[0]["answers"]],[p.NS+s for s in ("d01","d02","d03","d04","d05","d07","d08")])
   self.assertEqual([x["id"] for x in p.questions(self.model,"recommended-route")[0]["answers"]],[p.NS+"option:dev01-after-d01"])
   self.assertEqual([x["id"] for x in p.questions(self.model,"implementation-ready")[0]["answers"]],[p.NS+"d01",p.NS+"d02"])
   self.assertEqual([x["id"] for x in p.questions(self.model,"implementation-focus")[0]["answers"]],[p.NS+"d02"])
@@ -206,8 +206,25 @@ class DevelopmentPlanTests(unittest.TestCase):
                     p.NS+"resolution-step:d01-d05-stage-cap-correction",
                     p.NS+"resolution-step:d02-fresh-capacity-readback",
                     p.NS+"resolution-step:d02-parallel-closeout",
+                    p.NS+"resolution-step:d04-owner-route",
                     p.NS+"resolution-step:d04-worker-pin",
                     p.NS+"resolution-step:d05-eval-ready"])
+
+ def test_d04_interpreter_mismatch_cannot_become_verified_owner_recovery(self):
+  from rdflib import Graph
+  step=self.node("resolution-step:d04-owner-route")
+  source=self.node("source:d04-owner-preflight-20261208")
+  step.update(stepState="VERIFIED",proof=source["id"])
+  with self.assertRaisesRegex(ValueError,"verified native status"):p.model_check(self.model)
+  bad=p.shape_check(Graph().parse(data=json.dumps(self.model),format="json-ld"))
+  self.assertFalse(bad["conforms"])
+  self.assertIn("D04 owner recovery",bad["report"])
+  source["ownerStatusVerified"]=True
+  with self.assertRaisesRegex(ValueError,"interpreter observation"):p.model_check(self.model)
+  source["observedPythonSha256"]=source["expectedPythonSha256"]
+  self.assertIn(step["id"],p.model_check(self.model))
+  source["runId"]="a-different-campaign"
+  with self.assertRaisesRegex(ValueError,"interpreter observation"):p.model_check(self.model)
 
  def test_resume_probe_is_limited_to_the_registered_read_only_step_pairs(self):
   d01=self.node("resolution-step:d01-d05-stage-cap-correction")
@@ -294,8 +311,8 @@ class DevelopmentPlanTests(unittest.TestCase):
 
  def test_blocker_diagnosis_questions_and_negative_cases(self):
   result=p.check(self.model)
-  self.assertEqual(result["shacl"]["targets"]["diagnosis"],20)
-  self.assertEqual(result["questions"],28)
+  self.assertEqual(result["shacl"]["targets"]["diagnosis"],21)
+  self.assertEqual(result["questions"],29)
   nodes=p.model_check(self.model)
   diagnoses=[n for n in nodes.values() if n["type"]=="BlockerDiagnosis"]
   by_basis={}
@@ -368,7 +385,7 @@ class DevelopmentPlanTests(unittest.TestCase):
   self.assertEqual(next(r for r in rows if r["work"]==p.NS+"d05")["progress"],"PARTIAL")
   for change,error in [
     (lambda: self.node("observation:d02").update(progress="DONE"),"Unproven completion"),
-    (lambda: self.node("observation:d04").update(progress="BLOCKED"),"Blocked without a blocker"),
+    (lambda: self.node("observation:d04").update(blockedBy=[],progress="BLOCKED"),"Blocked without a blocker"),
     (lambda: (self.model["@graph"].remove(self.node("observation:d06")),self.node("question:status")["expectedIds"].remove(p.NS+"observation:d06")),"Status coverage"),
     (lambda: self.model["@graph"].append(dict(self.node("observation:d06"),id=p.NS+"observation:d06-again")),"More than one current observation"),
     (lambda: self.node("observation:d02").update(observes=p.NS+"blocker:route-choice"),"reversed observes"),

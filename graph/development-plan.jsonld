@@ -1688,7 +1688,8 @@
     "urn:omc:development-plan:resolution-step:d02-fresh-capacity-readback",
     "urn:omc:development-plan:resolution-step:d02-parallel-closeout",
     "urn:omc:development-plan:resolution-step:d04-worker-pin",
-    "urn:omc:development-plan:resolution-step:d05-eval-ready"
+    "urn:omc:development-plan:resolution-step:d05-eval-ready",
+    "urn:omc:development-plan:resolution-step:d04-owner-route"
    ]
   },
   {
@@ -2754,9 +2755,9 @@
    "label": "D04 관측",
    "authority": "SECONDARY_AI",
    "observes": "urn:omc:development-plan:d04",
-   "progress": "PARTIAL",
-   "observedOn": "2026-11-29",
-   "summary": "WSL 등록 정책에서 디스패처와 그 대상 파일을 모두 확인했다. 실제 검증기는 51f0f0b4…, HOH/MHC 기대 판본은 ea097246…다. D04 한 회의 사용자 승인과 일치한 견적·결과·지급·반납은 미확인이다.",
+   "progress": "BLOCKED",
+   "observedOn": "2026-12-08",
+   "summary": "WSL 1회·1,200초·10 TEST_CREDIT 예산은 이미 승인됐다. 등록 Python과 현재 바이트가 달라 원래 실행기 조회가 막혔다. 검증기 단독 교체는 대기 5건·미종결 1건에 영향을 준다. 고정 HOH 검증기의 일치와 이 ID의 단일 지급·반납은 미확인이다.",
    "evidence": [
     "urn:omc:development-plan:source:obs-mhc",
     "urn:omc:development-plan:source:obs-hoh-test-credit",
@@ -2764,9 +2765,14 @@
     "urn:omc:development-plan:source:resolution-readback-20261128",
     "urn:omc:development-plan:source:d04-worker-pin-readback-20261129",
     "urn:omc:development-plan:source:d04-effective-feedback-dispatch-20261129",
-    "urn:omc:development-plan:source:mac-dedicated-ci-chu-phases-20261129"
+    "urn:omc:development-plan:source:mac-dedicated-ci-chu-phases-20261129",
+    "urn:omc:development-plan:source:d04-interpreter-recovery-20261206",
+    "urn:omc:development-plan:source:d04-user-budget-20261206",
+    "urn:omc:development-plan:source:d04-owner-preflight-20261208"
    ],
-   "blockedBy": [],
+   "blockedBy": [
+    "urn:omc:development-plan:blocker:d04-owner-interpreter"
+   ],
    "attributedTo": "urn:omc:agent:codex",
    "verificationGaps": [
     "urn:omc:development-plan:blocker:mhc-uncommitted"
@@ -3195,7 +3201,8 @@
    "authority": "SECONDARY_AI",
    "forWork": "urn:omc:development-plan:d04",
    "addresses": [
-    "urn:omc:development-plan:blocker:mhc-uncommitted"
+    "urn:omc:development-plan:blocker:mhc-uncommitted",
+    "urn:omc:development-plan:blocker:d04-owner-interpreter"
    ],
    "goalStep": "urn:omc:development-plan:resolution-step:d04-settlement-readback",
    "evidence": [
@@ -3752,11 +3759,11 @@
    "authority": "SECONDARY_AI",
    "assignedTo": "urn:omc:memory-plan:owner:hoh",
    "requiresStep": [
-    "urn:omc:development-plan:resolution-step:d02-impact-inventory"
+    "urn:omc:development-plan:resolution-step:d04-owner-route"
    ],
    "stepKind": "TECHNICAL",
    "stepState": "WAITING_OWNER",
-   "completion": "등록 인터프리터와 실제 WSL 파일이 일치하고, HOH가 고정한 정산 검증기와 설치 바이트를 OMC와 MHC가 같은 값으로 읽는다. 정책 전환은 D02의 원래 요청별 결속·재개 증거를 보존한다.",
+   "completion": "복구된 소유 경로에서 HOH 고정 검증기와 설치된 실제 검증기 바이트가 같은지 대조한다. 교체가 필요하면 원래 요청별 결속과 재개 경로를 보존한다.",
    "evidence": [
     "urn:omc:development-plan:source:obs-d04-test-credit-20261126",
     "urn:omc:development-plan:source:route-worker-readback-20261129",
@@ -4127,9 +4134,11 @@
    ],
    "stepKind": "TECHNICAL",
    "stepState": "WAITING_OWNER",
-   "completion": "정산 binding과 일치한 고정 archive·revision·worker pin이 stage 전에 검증되고 WSL owner가 admission을 수용한다.",
+   "completion": "같은 D04 ID의 기존 OMC·HOH·MHC 효과부터 원래 원장에서 대조한다. 미확정이면 같은 ID로 재조회한다. 미사용 회차만 고정 archive·revision·worker·계약 및 현재 WSL 자원 입장을 확인한 뒤 제출한다.",
    "evidence": [
-    "urn:omc:development-plan:source:obs-d04-test-credit-20261126"
+    "urn:omc:development-plan:source:obs-d04-test-credit-20261126",
+    "urn:omc:development-plan:source:d04-interpreter-recovery-20261206",
+    "urn:omc:development-plan:source:d04-user-budget-20261206"
    ],
    "attributedTo": "urn:omc:agent:codex"
   },
@@ -4231,7 +4240,8 @@
     "urn:omc:development-plan:d03",
     "urn:omc:development-plan:d05",
     "urn:omc:development-plan:d07",
-    "urn:omc:development-plan:d08"
+    "urn:omc:development-plan:d08",
+    "urn:omc:development-plan:d04"
    ]
   },
   {
@@ -5765,6 +5775,86 @@
    "expectedIds": [
     "urn:omc:development-plan:source:git-origin-audit-20261207",
     "urn:omc:development-plan:source:git-bundle-restore-20261207"
+   ]
+  },
+  {
+   "id": "urn:omc:development-plan:source:d04-owner-preflight-20261208",
+   "type": "SourceArtifact",
+   "label": "고정 D04 WSL의 등록·실제 Python과 검증기 단독 교체 영향",
+   "authority": "SECONDARY_AI",
+   "sourceKind": "LIVE_OBSERVATION",
+   "sourceStatus": "POINT_IN_TIME",
+   "observedOn": "2026-12-08",
+   "command": "python3 cli.py development bhgman d04 --probe",
+   "runId": "d04-test-credit-20261126-01",
+   "hostUid": "host:windows-metahumo-wsl",
+   "expectedPythonSha256": "a92f0f95e883390c7256b2e441484aac06b1002dbe1d924141a77c8d82f96223",
+   "observedPythonSha256": "e50d468e8b0adfb05733f5b87b3cff34829c4a8c1aea50c865aa8bdfe4bb150f",
+   "result": "01:36 UTC 등록 Python과 실물 해시 불일치. 실행기 전체를 바꿀 때의 대기 6건 중 평가 VM 고정 요청 1건은 검증기 단독 교체에 영향이 없다. 01:45 UTC 단독 교체 영향은 대기 5건·미종결 1건이다. 기존 요청 SHA-256과 동일한 카탈로그 495d6278844c738dd284d19aa51f15d3b4a23d02d557b7653338d7b9d90df33f 및 bea9303bb025bd0a900e756dc003666661e7c60d65adf25aec0120445bdea423를 소유 저장소에서 복원·재조회했다. 대기 5건 모두 원래 입장 재확인, hoh-paper-archive-166deab-public은 원래 ID의 소유 영수증 재조회가 필요하다. D04 원격 효과는 미확인이며 이번 제출·지급은 0건이다.",
+   "ownerStatusVerified": false
+  },
+  {
+   "id": "urn:omc:development-plan:blocker:d04-owner-interpreter",
+   "type": "Blocker",
+   "label": "WSL 소유 실행기의 등록 Python 불일치",
+   "authority": "SECONDARY_AI",
+   "blockerKind": "OWNER_BOUNDARY",
+   "needsUserDecision": false,
+   "actor": "urn:omc:memory-plan:owner:omc",
+   "evidence": [
+    "urn:omc:development-plan:source:d04-interpreter-recovery-20261206",
+    "urn:omc:development-plan:source:d04-owner-preflight-20261208"
+   ],
+   "detail": "WSL 보안 패키지 갱신 후 원래 소유 실행기가 Python 판본을 거절했다. 이 경로에서는 같은 ID의 이전 실행·종료를 확인할 수 없다.",
+   "attributedTo": "urn:omc:agent:codex"
+  },
+  {
+   "id": "urn:omc:development-plan:diagnosis:d04-owner-interpreter",
+   "type": "BlockerDiagnosis",
+   "label": "원래 WSL 원장 조회가 멈추는 지점",
+   "authority": "SECONDARY_AI",
+   "diagnoses": "urn:omc:development-plan:blocker:d04-owner-interpreter",
+   "basisKind": "OBSERVED_GATE",
+   "timeScope": "AS_OF_RECORD",
+   "asOf": "2026-12-08",
+   "affectedOperation": "WSL 원래 작업 ID 조회, D04 고정 회차 입장 전 기존 효과 대조",
+   "symptom": "등록된 Python과 비특권 해시 조회값이 달라 설치 검증기 재측정 전에 멈췄다.",
+   "nextCheck": "영향받는 요청의 원래 판본과 입력을 조회하고 미종결 ID를 보존한다. WSL 소유자가 지원하는 결속 복구 후 정상 status와 원래 ID를 재조회한다.",
+   "clearWhen": "등록 인터프리터와 실제 바이트가 일치하고 등록된 호스트·정책·실행기로 정상 원장을 다시 조회할 수 있다.",
+   "evidence": [
+    "urn:omc:development-plan:source:d04-interpreter-recovery-20261206",
+    "urn:omc:development-plan:source:d04-owner-preflight-20261208"
+   ],
+   "attributedTo": "urn:omc:agent:codex"
+  },
+  {
+   "id": "urn:omc:development-plan:resolution-step:d04-owner-route",
+   "type": "ResolutionStep",
+   "label": "OMC가 WSL 원장의 등록 인터프리터와 조회 경로를 복구",
+   "authority": "SECONDARY_AI",
+   "assignedTo": "urn:omc:memory-plan:owner:omc",
+   "requiresStep": [
+    "urn:omc:development-plan:resolution-step:d02-impact-inventory"
+   ],
+   "stepKind": "TECHNICAL",
+   "stepState": "WAITING_OWNER",
+   "completion": "원래 요청의 원장과 정책 결속을 보존하는 소유자 복구를 확인한다. 등록된 Python과 설치 바이트가 일치하고 같은 소유 실행기의 status가 호스트·정책·실행기 판본에 일치해야 한다.",
+   "evidence": [
+    "urn:omc:development-plan:source:d04-interpreter-recovery-20261206",
+    "urn:omc:development-plan:source:d04-owner-preflight-20261208"
+   ],
+   "attributedTo": "urn:omc:agent:codex",
+   "resumeProbe": "d04-owner-route"
+  },
+  {
+   "id": "urn:omc:development-plan:question:d04-owner-recovery",
+   "type": "CompetencyQuestion",
+   "label": "고정 D04 작업에서 HOH 검증기 확인 전에 복구할 OMC 단계와 인터프리터 불일치의 출처는?",
+   "authority": "SECONDARY_AI",
+   "sparql": "PREFIX dp: <https://gj3447.github.io/orbital_motion_cloud/development-plan/v1/> PREFIX mp: <https://gj3447.github.io/orbital_motion_cloud/memory-plan/v1/> SELECT DISTINCT ?id WHERE { <urn:omc:development-plan:resolution-step:d04-worker-pin> dp:requiresStep ?step . ?step mp:assignedTo <urn:omc:memory-plan:owner:omc> ; mp:evidence ?source . ?source dp:runId \"d04-test-credit-20261126-01\" ; dp:hostUid \"host:windows-metahumo-wsl\" ; dp:expectedPythonSha256 ?enrolled ; dp:observedPythonSha256 ?actual . FILTER(?enrolled != ?actual) VALUES ?role { \"step\" \"source\" } BIND(IF(?role = \"step\", ?step, ?source) AS ?id) }",
+   "expectedIds": [
+    "urn:omc:development-plan:resolution-step:d04-owner-route",
+    "urn:omc:development-plan:source:d04-owner-preflight-20261208"
    ]
   }
  ]
