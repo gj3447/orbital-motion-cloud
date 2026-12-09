@@ -35,6 +35,8 @@ FIELDS = {
  "ImplementationUnit": {"implementsWork","unitOwner","unitDependsOn","implementationStatus","targetPaths","completion","evidence","attributedTo"},
  "ResolutionPath": {"forWork","addresses","goalStep","evidence","attributedTo","pathState"},
  "ResolutionStep": {"assignedTo","requiresStep","stepKind","stepState","decisionFor","completion","evidence","proof","attributedTo","resumeProbe"},
+ "VerificationPlan": {"asOf","status","runtimeEffects","verificationKind","hostUid","subjectKey","subjectSha256","inputSha256","caseName","caseTimeoutMs","preparationId","packageLockSha256","archiveSha256","relatedWork","addresses","relatedSteps","goalCheck","bindingSource","assignedTo","budget","inputContract","successCondition","guidance","evidence","attributedTo"},
+ "VerificationCheck": {"forVerification","requiresCheck","assignedTo","nextCheck","requiredFields","completion","onFailure","recheckWhen","guidance","evidence","attributedTo"},
  "ResolutionAssessment": {"assesses","asOf","checkDifficulty","closureDifficulty","nextCheck","reason","recheckWhen","guidance","evidence","attributedTo"},
  "RepositoryHandoff": {"relatedWork","ownerRepository","expectedModuleRevision","stepState","completion","evidence","proof","attributedTo"},
  "OutputContract": {"status","expectedProducer","assignedTo","requiredFields"},
@@ -49,7 +51,8 @@ FIELDS = {
  "BlockerDiagnosis": {"diagnoses","basisKind","timeScope","asOf","affectedOperation","symptom","mechanism","comparisonEvidence","nextCheck","clearWhen","evidence","attributedTo"},
  "RouteOption": {"forWork","optionStatus","host","reason","addresses","conflictsWith","decidedBy","attributedTo"},
 }
-REFS = {"continuationPolicy":"ContinuationPolicy","requiredCriteria":"AcceptanceCriterion","requiredHandoffs":"RepositoryHandoff",
+REFS = {"goalCheck":"VerificationCheck","forVerification":"VerificationPlan","requiresCheck":"VerificationCheck",
+ "bindingSource":"SourceArtifact","relatedSteps":"ResolutionStep","continuationPolicy":"ContinuationPolicy","requiredCriteria":"AcceptanceCriterion","requiredHandoffs":"RepositoryHandoff",
  "requiredUnits":"ImplementationUnit","transitions":"LoopTransition","reviewOwner":"Owner","assignedTo":"Owner","dependsOn":"WorkItem","realizes":"DefinitionElement","delegatesTo":"ExistingWork",
  "acceptance":"AcceptanceCriterion","evidence":"SourceArtifact","expectsOutput":"OutputContract","requiresOutput":"OutputContract",
  "expectedProducer":"WorkItem","workItems":"WorkItem","derivedFrom":"SourceArtifact","attributedTo":"prov:SoftwareAgent","owner":"Owner",
@@ -350,6 +353,9 @@ def model_check(model):
  else:
   require(not any(n["type"] in {"ResolutionPath","ResolutionStep"} for n in rows),"Resolution context missing")
  assessment_check(rows,nodes,context,used_sources)
+ if not __package__ and str(ROOT) not in sys.path:sys.path.insert(0,str(ROOT))
+ from scripts import development_focus
+ development_focus.validate(nodes,context,used_sources)
  require({n["id"] for n in rows if n["type"]=="SourceArtifact"}==used_sources,"Unused source")
  return nodes
 
@@ -559,13 +565,17 @@ def resolution_check(rows, nodes, observed, used_sources):
 
 def verify_sources(model, root=ROOT):
  """Compare pinned bytes and live paths with the working tree."""
+ nodes=model_check(model)
+ from scripts import development_focus
+ bindings=development_focus.binding_groups(nodes)
  pinned=live=0
- for n in model_check(model).values():
+ for n in nodes.values():
   if n["type"]=="SourceArtifact" and n["sourceKind"]!="OWNER_REVIEW" and n["sourceStatus"] not in {"INLINE_QUOTE","POINT_IN_TIME"}:
    target=root/n["path"]
    if n["sourceStatus"]=="PINNED_BYTES":
     raw=target.read_bytes()
     require(len(raw)==n["bytes"] and hashlib.sha256(raw).hexdigest()==n["sha256"],"Source bytes changed: "+n["path"])
+    if n["id"] in bindings:development_focus.match_bindings(raw,bindings[n["id"]])
     pinned+=1
    else:
     require(target.is_file(),"Source missing: "+n["path"]);live+=1
@@ -682,6 +692,9 @@ def shape_check(data, shapes=ROOT/SHAPES, *, diagnosis_profile=True, resolution_
   targets["terminalPlan"]=len(set(data.subjects(RDF.type,URIRef(MP+"Plan"))))
  else:
   schema.remove((URIRef(VOCAB+"TerminalOutputShape"),SH.targetClass,URIRef(MP+"Plan")))
+ for name,kind in (("verificationPlan","VerificationPlan"),("verificationCheck","VerificationCheck")):
+  count=len(set(data.subjects(RDF.type,URIRef(VOCAB+kind))))
+  if count:targets[name]=count
  assessment_count=len(set(data.subjects(RDF.type,URIRef(VOCAB+"ResolutionAssessment"))))
  if assessment_count:targets["assessment"]=assessment_count
  if not diagnosis_profile:
@@ -1029,7 +1042,7 @@ def development(model):
 
 def main():
  parser=argparse.ArgumentParser(description=__doc__)
- parser.add_argument("command",choices=["check","query","show","status","development","roadmap","triage","diagnose","resolve","remaining","continue","loop","bhgman","acceptance","export"])
+ parser.add_argument("command",choices=["check","query","show","status","development","roadmap","triage","focus","diagnose","resolve","remaining","continue","loop","bhgman","acceptance","export"])
  parser.add_argument("name",nargs="?")
  parser.add_argument("--graph",type=Path,default=ROOT/GRAPH)
  parser.add_argument("--probe",action="store_true",help="Read registered owner evidence for the loop frontier")
@@ -1070,6 +1083,10 @@ def main():
  elif args.command=="query":value=questions(model,args.name)
  elif args.command=="status":value=status(model)
  elif args.command=="diagnose":value=diagnose(model,args.name)
+ elif args.command=="focus":
+  if not __package__:sys.path.insert(0,str(ROOT))
+  from scripts.development_focus import focus
+  value=focus(model,args.name)
  elif args.command=="triage":
   if not __package__:sys.path.insert(0,str(ROOT))
   from scripts.development_triage import triage

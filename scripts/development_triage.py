@@ -8,6 +8,7 @@ def triage(model, name=None):
     nodes = plan.model_check(model)
     resolved = plan.resolutions(model, name, nodes=nodes)
     ratings = {n["assesses"]: n for n in nodes.values() if n["type"] == "ResolutionAssessment"}
+    designs = [n for n in nodes.values() if n["type"] == "VerificationPlan"]
     issues = {}
     for work in resolved["items"]:
         paths = {p["id"]: p for p in work["paths"]}
@@ -38,6 +39,9 @@ def triage(model, name=None):
     counts = {axis: Counter() for axis in ("checkDifficulty", "closureDifficulty")}
     source_ids = set()
     for issue in issues.values():
+        affected_work = {w["id"] for w in issue["workItems"]}
+        issue["verificationPlans"] = sorted(p["id"] for p in designs if issue["id"] in p["addresses"]
+                                            and affected_work.intersection(p["relatedWork"]))
         source_ids.update(issue["evidence"])
         rating = ratings.get(issue["id"])
         state = "UNASSESSED"

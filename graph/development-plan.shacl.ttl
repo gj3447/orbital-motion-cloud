@@ -570,3 +570,74 @@ dp:AssessmentShape a sh:NodeShape ; sh:targetClass dp:ResolutionAssessment ;
 
 dp:SingleAssessmentShape a sh:NodeShape ; sh:targetObjectsOf dp:assesses ;
  sh:property [ sh:path [ sh:inversePath dp:assesses ] ; sh:maxCount 1 ; sh:class dp:ResolutionAssessment ] .
+
+dp:VerificationDesignShape a sh:NodeShape ; sh:targetClass dp:VerificationPlan, dp:VerificationCheck ;
+ sh:property [ sh:path dp:authority ; sh:hasValue "SECONDARY_AI" ; sh:maxCount 1 ] ;
+ sh:property [ sh:path mp:assignedTo ; sh:class mp:Owner ; sh:minCount 1 ; sh:maxCount 1 ] ;
+ sh:property [ sh:path prov:wasAttributedTo ; sh:class prov:SoftwareAgent ; sh:minCount 1 ; sh:maxCount 1 ] ;
+ sh:property [ sh:path mp:evidence ; sh:class mp:SourceArtifact ; sh:minCount 1 ] ;
+ sh:property [ sh:path rdfs:seeAlso ; sh:nodeKind sh:IRI ; sh:pattern "^https://" ; sh:minCount 1 ] ;
+ sh:property [ sh:path dp:stepState ; sh:maxCount 0 ] ;
+ sh:property [ sh:path dp:proof ; sh:maxCount 0 ] .
+
+dp:VerificationPlanShape a sh:NodeShape ; sh:targetClass dp:VerificationPlan ;
+ sh:property [ sh:path dp:asOf ; sh:datatype xsd:date ; sh:minCount 1 ; sh:maxCount 1 ] ;
+ sh:property [ sh:path dp:status ; sh:hasValue "PROPOSED" ; sh:maxCount 1 ] ;
+ sh:property [ sh:path dp:runtimeEffects ; sh:hasValue false ; sh:maxCount 1 ] ;
+ sh:property [ sh:path dp:relatedWork ; sh:class mp:WorkItem ; sh:minCount 1 ] ;
+ sh:property [ sh:path dp:addresses ; sh:class dp:Blocker ; sh:minCount 1 ] ;
+ sh:property [ sh:path dp:relatedSteps ; sh:class dp:ResolutionStep ; sh:minCount 1 ] ;
+ sh:property [ sh:path dp:goalCheck ; sh:class dp:VerificationCheck ; sh:minCount 1 ; sh:maxCount 1 ] ;
+ sh:property [ sh:path dp:bindingSource ; sh:class mp:SourceArtifact ; sh:minCount 1 ; sh:maxCount 1 ;
+   sh:node [ sh:property [ sh:path dp:sourceStatus ; sh:hasValue "PINNED_BYTES" ] ;
+             sh:property [ sh:path dp:sourceKind ; sh:hasValue "OWNER_DOCUMENT" ] ] ] ;
+ sh:property [ sh:path dp:hostUid ; sh:minLength 1 ; sh:minCount 1 ; sh:maxCount 1 ] ;
+ sh:property [ sh:path dp:subjectKey ; sh:minLength 1 ; sh:minCount 1 ; sh:maxCount 1 ] ;
+ sh:property [ sh:path dp:subjectSha256 ; sh:pattern "^[0-9a-f]{64}$" ; sh:minCount 1 ; sh:maxCount 1 ] ;
+ sh:property [ sh:path dp:budget ; sh:minLength 1 ; sh:minCount 1 ; sh:maxCount 1 ] ;
+ sh:property [ sh:path dp:inputContract ; sh:minLength 1 ; sh:minCount 1 ; sh:maxCount 1 ] ;
+ sh:property [ sh:path dp:successCondition ; sh:minLength 1 ; sh:minCount 1 ; sh:maxCount 1 ] ;
+ sh:property [ sh:path dp:verificationKind ; sh:minCount 1 ; sh:maxCount 1 ] ;
+ sh:xone (
+   [ sh:property [ sh:path dp:verificationKind ; sh:hasValue "ORIGINAL_REQUEST" ] ;
+     sh:property [ sh:path dp:inputSha256 ; sh:pattern "^[0-9a-f]{64}$" ; sh:minCount 1 ; sh:maxCount 1 ] ;
+     sh:property [ sh:path dp:caseName ; sh:maxCount 0 ], [ sh:path dp:caseTimeoutMs ; sh:maxCount 0 ],
+                 [ sh:path dp:preparationId ; sh:maxCount 0 ], [ sh:path dp:packageLockSha256 ; sh:maxCount 0 ],
+                 [ sh:path dp:archiveSha256 ; sh:maxCount 0 ] ]
+   [ sh:property [ sh:path dp:verificationKind ; sh:hasValue "FOCUSED_VITEST" ] ;
+     sh:property [ sh:path dp:inputSha256 ; sh:maxCount 0 ] ;
+     sh:property [ sh:path dp:subjectKey ; sh:pattern "\\.test\\.ts:[1-9][0-9]*$" ] ;
+     sh:property [ sh:path dp:caseName ; sh:minLength 1 ; sh:minCount 1 ; sh:maxCount 1 ] ;
+     sh:property [ sh:path dp:caseTimeoutMs ; sh:datatype xsd:integer ; sh:minInclusive 1 ; sh:minCount 1 ; sh:maxCount 1 ] ;
+     sh:property [ sh:path dp:preparationId ; sh:minLength 1 ; sh:minCount 1 ; sh:maxCount 1 ] ;
+     sh:property [ sh:path dp:packageLockSha256 ; sh:pattern "^[0-9a-f]{64}$" ; sh:minCount 1 ; sh:maxCount 1 ] ;
+     sh:property [ sh:path dp:archiveSha256 ; sh:pattern "^[0-9a-f]{64}$" ; sh:minCount 1 ; sh:maxCount 1 ] ] ) ;
+ sh:sparql [ sh:prefixes dp:DiagnosisPrefixes ; sh:message "Verification work and conditions differ." ;
+   sh:select """SELECT $this WHERE {
+     { $this dp:relatedWork ?work . FILTER NOT EXISTS { $this dp:addresses ?b .
+         ?obs dp:observes ?work ; (dp:blockedBy|dp:verificationGaps|dp:historicalBlockers) ?b } }
+     UNION
+     { $this dp:addresses ?b . FILTER NOT EXISTS { $this dp:relatedWork ?work .
+         ?obs dp:observes ?work ; (dp:blockedBy|dp:verificationGaps|dp:historicalBlockers) ?b } }
+   }""" ] ;
+ sh:sparql [ sh:prefixes dp:DiagnosisPrefixes ; sh:message "Verification goal or binding source belongs outside this plan." ;
+   sh:select """SELECT $this WHERE {
+     $this dp:goalCheck ?goal ; dp:bindingSource ?source .
+     FILTER (NOT EXISTS { ?goal dp:forVerification $this } || NOT EXISTS { $this mp:evidence ?source })
+   }""" ] .
+
+dp:VerificationCheckShape a sh:NodeShape ; sh:targetClass dp:VerificationCheck ;
+ sh:property [ sh:path dp:forVerification ; sh:class dp:VerificationPlan ; sh:minCount 1 ; sh:maxCount 1 ] ;
+ sh:property [ sh:path dp:requiresCheck ; sh:class dp:VerificationCheck ] ;
+ sh:property [ sh:path dp:nextCheck ; sh:minLength 1 ; sh:minCount 1 ; sh:maxCount 1 ] ;
+ sh:property [ sh:path dp:requiredFields ; sh:datatype xsd:string ; sh:minLength 1 ; sh:minCount 1 ] ;
+ sh:property [ sh:path dp:completion ; sh:minLength 1 ; sh:minCount 1 ; sh:maxCount 1 ] ;
+ sh:property [ sh:path dp:onFailure ; sh:minLength 1 ; sh:minCount 1 ; sh:maxCount 1 ] ;
+ sh:property [ sh:path dp:recheckWhen ; sh:minLength 1 ; sh:minCount 1 ; sh:maxCount 1 ] ;
+ sh:sparql [ sh:prefixes dp:DiagnosisPrefixes ; sh:message "Verification check cycle, cross-plan dependency or unreachable check." ;
+   sh:select """SELECT $this WHERE {
+     $this dp:forVerification ?plan .
+     FILTER (EXISTS { $this dp:requiresCheck+ $this } ||
+             EXISTS { $this dp:requiresCheck/dp:forVerification ?other . FILTER(?plan != ?other) } ||
+             NOT EXISTS { ?plan dp:goalCheck/dp:requiresCheck* $this })
+   }""" ] .

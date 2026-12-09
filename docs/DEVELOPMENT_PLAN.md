@@ -108,6 +108,34 @@ D01–D07 담당자는 자신의 저장소에 `omc-owner-acceptance/1` 판정을
 
 `omc development query easy-first-checks`와 `omc development query hard-closeouts`는 해당 등급의 현재 대상 UID를 반환한다. WSL 판독·요청 보존을 먼저 풀면 D02의 직접 소비자인 D03·D04·D06이 진행할 수 있다. 병행할 기술 작업은 dev-01 준비본의 호환성 검증이다. 이번에는 npm 잠금 파일의 SHA-512로 캐시 원본 세 개를 검증하고 Vitest·TypeScript·esbuild의 다섯 파일 내용을 대조했다. 5/5개가 일치했다. 설치 시 소유자 전용 모드가 적용되어 원본 0755·0644가 각각 0700·0600이었다. 전체 설치 파일과 현재 서비스 계정에서의 목표 검사 결과는 여전히 미확인이다. 각 항목의 `recheckWhen`에 적힌 입력이 바뀔 때 같은 ID를 다시 판정한다. [선행 연구](https://github.com/gj3447/the-great-flow/blob/a7114275feed6fac34627971fdb8132d86899774/data/research-organization/omc-post-closeout-bottlenecks-20261209/HOW_TO.md)
 
+## 먼저 검증할 원래 요청 한 건과 Vitest 한 건
+
+`omc development focus wsl-original-id`와 `omc development focus dev01-focused-vitest`로 대상, 소유자, 선행 확인, 통과 증거 및 재개 조건을 읽는다. 인수 없이 호출하면 두 설계를 함께 출력한다. `omc development triage d02` 등의 `verificationPlans`에서 해당 병목과 연결된 설계 UID를 찾는다. 각 설계의 `subjectSha256`은 WSL에서 원래 전송 요청의 정규 JSON 해시, Vitest에서 고정 테스트 파일 원본의 해시다. [두 대상의 입력 결속](../records/2026-12-09/focused-verification/inputs.json)
+
+### WSL 기존 원장 판독
+
+원래 요청은 `hoh-paper-archive-166deab-public`이다. 전송 전 결속에 보관된 요청 해시 `35a2bf31…`와 실제 전송 요청을 같은 방식으로 해시한 값, 입력 파일의 해시 `ec1e092a…`가 일치했다. 로컬 원장은 `START_INTENT`였고 전송 응답은 비어 있었다. 12월 9일 07:51 UTC 등록 경로의 읽기 전용 관측은 `WAITING_INTERPRETER_REVISION`을 반환했다. 단건의 원격 종결 여부는 미확인이다. [기존 요청에 대한 소유 프로토콜과 반례](../records/2026-12-08/d04-reconcile/README.md)
+
+1. 입력과 현재 판독기를 병행 확인한다. OMC는 원래 ID·호스트·입력·전송 요청 해시를 고정한다. 소유자는 보안 업데이트된 Python에 대해 같은 호스트·배포판·원장에 접근하는 경로와 정책·runner의 결속을 등록한다. Windows 쪽 `wsl --list --verbose`, `wsl --status`는 인벤토리 확인에 쓴다. 소유자가 확인한 게스트 바이트와 30초 이내 native 상태가 실제 판독 조건이다. [Microsoft WSL 기본 명령](https://learn.microsoft.com/en-us/windows/wsl/basic-commands) · [SLSA 판본 검증 원칙](https://slsa.dev/spec/v1.2/verifying-artifacts)
+2. 두 확인이 끝나면 같은 ID를 조회한다. 현재 판독자 판본과 원래 실행 영수증에 결속된 판본을 따로 대조한다. 응답 누락, 실행 중, 요청 해시 불일치 또는 종료·반납 미확인은 미결이다. 같은 효과를 다시 제출하는 비용과 중복 위험을 피하기 위해 원래 ID의 새 소유 증거를 기다린다. [AWS의 요청 ID 및 재시도 설계](https://aws.amazon.com/builders-library/making-retries-safe-with-idempotent-APIs/)
+3. 원래 요청에 맞는 종결 영수증을 확인한 뒤 승인된 소유 카탈로그의 `launch reconcile`로 같은 ID의 로컬 출력과 원장을 조정한다. 같은 ID를 재조회해 원래 실행의 종결 영수증 부분·출력 바이트의 해시와 성공 또는 실패 상태가 유지되고 추가 효과가 0건이면 **이 한 건의 판독**을 닫는다. W08의 미결 요청 처리와 D04의 시험 지급에는 각각의 기존 수용 조건이 적용된다.
+
+### dev-01 준비본으로 목표 사례 판독
+
+고정 아카이브의 `backend/ts/test/program-feed-chat-turns.test.ts:159`에서 전체 이름 `archives completed turns without losing replay identities, lineage or stable pagination`과 파일 SHA-256 `0d093b0a…`를 확인했다. 사례 제한은 5,000 ms다. 준비본 `feedback-verify-deps-20261129-01`은 잠금 파일·Node 판본 및 254개 패키지 메타데이터가 일치하고, 최근 대조한 다섯 파일 내용이 원본과 일치한다. 준비 작업기 판본이 다르며 종결된 bulk/tmpfs 회차에서는 목표 검사가 미측정이다. [준비본·예산·종결 원문](../records/2026-12-09/d01-d05-handoff/placement-closeout.json)
+
+1. HOH가 고정 대상과 준비본을 대조한 뒤 **준비본 검증과 단건 계약**을 병행한다. 내용 해시·파일 모드·링크·플랫폼 모듈·서비스 계정·작업기 결속을 확인한다. 깨끗한 격리 작업공간에 복원해 쓰며, 호환성 확인이 실패하면 준비 단계에서 다시 만든다. `npm ci`는 설치 시작 전에 기존 `node_modules`를 제거하므로 복원 뒤 목표 검사 경로에서 이 단계를 되풀이하면 준비본이 사라진다. [npm ci](https://docs.npmjs.com/cli/v11/commands/npm-ci/) · [SLSA 산출물 검증](https://slsa.dev/spec/v1.2/verifying-artifacts)
+2. 새 ID·실행 범위·예산·5초 사례 제한을 HOH가 고정하고 dev-01의 신선한 입장을 확인한다. 부모 총시한에서 준비와 검증, 감독 종료와 결과 회수 시간을 따로 확보한다. 앞선 설치 단계는 남은 860.369초를 배정받고 미게시 파일에 860.425초 시간 초과를 남겼다. 기존 bulk `-01`은 비교 불가로 종결됐고 tmpfs `-02`는 미발급이다. [gRPC의 남은 마감 전파](https://grpc.io/docs/guides/deadlines/)
+3. 승인된 소비 작업기에서 `backend/ts`를 기준으로 고정 Node가 실행할 **명령 인자 예시**는 아래와 같다. 출력 경로는 해당 회차의 수집 영역에 둔다. HOH가 실제 채택한 작업기와 명령을 결속해야 실행할 수 있다. [Vitest 4 파일·행 필터](https://v4.vitest.dev/guide/filtering) · [Vitest 4 JSON 리포터](https://v4.vitest.dev/guide/reporters)
+
+```text
+./node_modules/vitest/vitest.mjs run test/program-feed-chat-turns.test.ts:159 --maxWorkers=1 --testTimeout=5000 --retry=0 --reporter=json --outputFile=<회차별-수집경로>/vitest.json
+```
+
+파일·전체 이름이 맞는 사례가 **실제 1회 실행되어 통과**해야 한다. 파일의 다른 사례가 필터링돼 skipped로 표시될 수 있다. 목표 자체가 skipped/todo인 경우, 0건 선택, 다른 이름만 통과한 경우, 재시도 성공은 보류한다. 승인된 단건 run ID로 회수한 JSON 바이트의 해시와 선언값, 프로세스 종료 코드 0, native 종료·예약 반납을 대조한다. 실패해도 회수와 반납을 진행하고, 보고서 또는 영수증 누락은 미확정으로 보존한다. 단건 통과·두 호스트 비교·비용 예측용 성공 표본 두 건은 각각 다른 측정이다.
+
+`VerificationPlan.goalCheck`는 최종 확인 하나, `VerificationCheck.forVerification`은 소속 설계 하나를 가리킨다. `requiresCheck`는 같은 설계 안의 직접 선행 확인들이다. `relatedSteps`로 읽는 기존 운영 상태는 맥락이며, `completion`과 `requiredFields`는 담당자가 대조할 기준이다. `omc development query focused-verification-starts`와 `omc development query focused-verification-goals`는 시작점과 종점을 UID로 돌려준다. 설계를 조회해도 상위 문제의 해결 상태나 권한은 바뀌지 않는다.
+
 ## bulk 회차 종결과 다음 비교의 조건
 
 06:02 UTC에 공유 실행기의 입장 잠금 안에서 감독과 자식 PID의 소멸, systemd 범위 종료, native 영수증 부재를 재확인했다. 승인된 예약 한 건을 원본 그대로 보관했고, 다시 조회한 원장의 해당 예약은 0건이었다. 3 GiB RAM·2 GiB 저장소 예약이 반납됐다. HOH는 기존 `-01`과 단회 허가를 보존한 채 비교를 `CLOSED_INCONCLUSIVE`로 종결했다. 실제 실행 결과는 `UNKNOWN`, `-02`는 `UNISSUED`, 유효 성능 표본은 0건이다. 종결을 재호출해도 원장의 해시는 같았다. [원장·예약 대조 기록](../records/2026-12-09/d01-d05-handoff/placement-closeout.json)

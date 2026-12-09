@@ -1,0 +1,47 @@
+{
+  "schema": "omc-verification-inputs/1",
+  "observedOn": "2026-12-09",
+  "bindings": {
+    "urn:omc:development-plan:verification:wsl-original-id": {
+      "verificationKind": "ORIGINAL_REQUEST",
+      "hostUid": "host:windows-metahumo-wsl",
+      "subjectKey": "hoh-paper-archive-166deab-public",
+      "subjectSha256": "35a2bf31292b96e3b80f202b33fabb4a5bdea747a056fe45b8e10191adc789c8",
+      "inputSha256": "ec1e092abb09505ed01e5c04784efa28eab1bfa03c884efba628c98099cca00e"
+    },
+    "urn:omc:development-plan:verification:dev01-focused-vitest": {
+      "verificationKind": "FOCUSED_VITEST",
+      "hostUid": "host:dev-01",
+      "subjectKey": "backend/ts/test/program-feed-chat-turns.test.ts:159",
+      "subjectSha256": "0d093b0ad5afc3b21a728e1967a5158cd2a10f43cc8b7beebd3725c237af6b75",
+      "caseName": "archives completed turns without losing replay identities, lineage or stable pagination",
+      "caseTimeoutMs": 5000,
+      "preparationId": "feedback-verify-deps-20261129-01",
+      "packageLockSha256": "ae03183e55d61c973dfe5b71fe343deb1ad5e3adb04de26f82a8e8306d0e5947",
+      "archiveSha256": "4f6aea7a8c108ae19c791e7175c08dacdd785803abdacc18baf45a9106de66e5"
+    }
+  },
+  "observations": {
+    "urn:omc:development-plan:verification:wsl-original-id": {
+      "localState": "START_INTENT",
+      "nativeAdapter": "cluster-job",
+      "originalPolicySha256": "2bda6142a7856ae65daca88e205f90ae62be7106c088e073d7fb8d26ef4749e5",
+      "originalRunnerSha256": "bb42fd38074d4cbea44d7eee6d1959c0f6d04b9435157152612bcbc90dc0044c",
+      "originalPythonSha256": "a92f0f95e883390c7256b2e441484aac06b1002dbe1d924141a77c8d82f96223",
+      "catalogSha256": "762e92592a70d1f58cdfd8dc6e55538eda9ff0f615b698801f6fa43a398a1960",
+      "wireStdoutBytes": 0,
+      "wireStderrBytes": 0,
+      "remoteOutcome": "UNKNOWN"
+    },
+    "urn:omc:development-plan:verification:dev01-focused-vitest": {
+      "baseCommit": "8767780de62339c2c26a23a6865d378ea41fc4e8",
+      "candidateDigest": "f70d7cb44e68aa8ca51a41aba29735033ffce29b34daf2f73ae6cb9c61417825",
+      "nodeVersion": "v24.21.0",
+      "nodeSha256": "7fde7b8afa198da66257f42ee2001d874c7355631e6d1579a5fb5ef1f246df4c",
+      "preparationWorkerSha256": "ea097246e3e74158cc2fb4e3b4263eef8db71f4e056c7a49b56867cc6a9c3b61",
+      "lastCampaignWorkerSha256": "3b5e184bbdabac0c64188d11d86f5cd4a4edf7a58b88f4fa4f9c79ca383e2911",
+      "previousCampaignStatus": "CLOSED_INCONCLUSIVE",
+      "targetOutcomeInClosedPair": "UNMEASURED"
+    }
+  }
+}
