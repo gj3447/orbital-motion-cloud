@@ -178,6 +178,10 @@
   "registryRepository": {
    "@id": "dp:registryRepository",
    "@type": "@id"
+  },
+  "terminalOutputs": {
+   "@id": "dp:terminalOutputs",
+   "@type": "@id"
   }
  },
  "@graph": [
@@ -1717,7 +1721,12 @@
    ],
    "attributedTo": "urn:omc:agent:claude",
    "scope": "OWNER_LOCAL_PLAN",
-   "description": "정의 색인의 기술 요소를 요청→선택→배치·실행→검증→정산→반영의 순환으로 읽고, 기존 메모리·작업 이동 계획을 재사용해 빈 구간만 새 작업으로 둔 순서. 질의 결과는 구조상 순서이며 실행 허가나 자원 예약이 아니다."
+   "description": "정의 색인의 기술 요소를 요청→선택→배치·실행→검증→정산→반영의 순환으로 읽고, 기존 메모리·작업 이동 계획을 재사용해 빈 구간만 새 작업으로 둔 순서. 질의 결과는 구조상 순서이며 실행 허가나 자원 예약이 아니다.",
+   "terminalOutputs": [
+    "urn:omc:development-plan:output:d06",
+    "urn:omc:development-plan:output:d07",
+    "urn:omc:development-plan:output:d08"
+   ]
   },
   {
    "id": "urn:omc:development-plan:source:obs-memory",
@@ -5947,6 +5956,44 @@
    "observedOn": "2026-12-09",
    "command": "python3 cli.py development bhgman d02 --probe; omc launch plan hoh-feedback-browser --on windows-metahumo-wsl --memory 3G --input <W08 원래 입력>",
    "result": "고정 입력 c6651030…의 계획이 WAITING, 미선택, 예약 0을 반환했다. 등록된 경로의 거절 코드는 EXECUTOR_IDENTITY / INTERPRETER_CHANGED이며 소유자 상태는 미검증이다. D02 저장량은 미측정이고 12월 4일 표본은 만료됐다. WSL 정책과 검증된 인터프리터의 조회 경로를 복구한 뒤 같은 요청의 5분 이내 완전 표본을 확인한다."
+  },
+  {
+   "id": "urn:omc:development-plan:question:terminal-outputs",
+   "type": "CompetencyQuestion",
+   "label": "이 계획 안에서 후속 작업에 인계되지 않는 최종 산출물은?",
+   "authority": "SECONDARY_AI",
+   "sparql": "PREFIX mp: <https://gj3447.github.io/orbital_motion_cloud/memory-plan/v1/> PREFIX dp: <https://gj3447.github.io/orbital_motion_cloud/development-plan/v1/> SELECT DISTINCT ?id WHERE { ?plan a mp:Plan ; dp:terminalOutputs ?id ; dp:workItems ?producer . ?producer mp:expectsOutput ?id . FILTER NOT EXISTS { ?plan dp:workItems ?next . ?next mp:requiresOutput ?id } }",
+   "expectedIds": [
+    "urn:omc:development-plan:output:d06",
+    "urn:omc:development-plan:output:d07",
+    "urn:omc:development-plan:output:d08"
+   ]
+  },
+  {
+   "id": "urn:omc:development-plan:question:baseline-output-consumers",
+   "type": "CompetencyQuestion",
+   "label": "D02의 기준 실행 산출물을 직접 받아야 하는 작업은?",
+   "authority": "SECONDARY_AI",
+   "sparql": "PREFIX mp: <https://gj3447.github.io/orbital_motion_cloud/memory-plan/v1/> PREFIX dp: <https://gj3447.github.io/orbital_motion_cloud/development-plan/v1/> SELECT DISTINCT ?id WHERE { ?plan a mp:Plan ; dp:workItems <urn:omc:development-plan:d02>, ?id . <urn:omc:development-plan:d02> mp:expectsOutput ?out . ?id mp:requiresOutput ?out . }",
+   "expectedIds": [
+    "urn:omc:development-plan:d03",
+    "urn:omc:development-plan:d04",
+    "urn:omc:development-plan:d06"
+   ]
+  },
+  {
+   "id": "urn:omc:development-plan:question:participation-upstream",
+   "type": "CompetencyQuestion",
+   "label": "외부 참여 산출물 D07을 만들기 위해 직간접으로 필요한 선행 작업은?",
+   "authority": "SECONDARY_AI",
+   "sparql": "PREFIX mp: <https://gj3447.github.io/orbital_motion_cloud/memory-plan/v1/> PREFIX dp: <https://gj3447.github.io/orbital_motion_cloud/development-plan/v1/> SELECT DISTINCT ?id WHERE { ?plan a mp:Plan ; dp:terminalOutputs <urn:omc:development-plan:output:d07> ; dp:workItems ?id . <urn:omc:development-plan:output:d07> mp:expectedProducer/mp:dependsOn+ ?id . }",
+   "expectedIds": [
+    "urn:omc:development-plan:d01",
+    "urn:omc:development-plan:d02",
+    "urn:omc:development-plan:d03",
+    "urn:omc:development-plan:d04",
+    "urn:omc:development-plan:d05"
+   ]
   }
  ]
 }

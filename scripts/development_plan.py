@@ -37,7 +37,7 @@ FIELDS = {
  "OutputContract": {"status","expectedProducer","assignedTo","requiredFields"},
  "AcceptanceCriterion": {"status","successCondition","negativeCases","proof","reviewContractSha256"},
  "CompetencyQuestion": {"sparql","expectedIds"},
- "Plan": {"status","executionStatus","runtimeEffects","recordedAt","workItems","derivedFrom","attributedTo","scope","description"},
+ "Plan": {"status","executionStatus","runtimeEffects","recordedAt","workItems","terminalOutputs","derivedFrom","attributedTo","scope","description"},
  "RoleBoundary": {"owner","checkout","responsibilities","excludes","ownsPaths","derivedFrom"},
  "StatusObservation": {"observes","progress","observedOn","summary","evidence","blockedBy","verificationGaps","historicalBlockers","attributedTo"},
  "Blocker": {"blockerKind","needsUserDecision","actor","evidence","detail","attributedTo"},
@@ -48,7 +48,7 @@ REFS = {"assignedTo":"Owner","dependsOn":"WorkItem","realizes":"DefinitionElemen
  "acceptance":"AcceptanceCriterion","evidence":"SourceArtifact","expectsOutput":"OutputContract","requiresOutput":"OutputContract",
  "expectedProducer":"WorkItem","workItems":"WorkItem","derivedFrom":"SourceArtifact","attributedTo":"prov:SoftwareAgent","owner":"Owner",
  "implementationUnits":"ImplementationUnit","implementsWork":"WorkItem","unitOwner":"Owner","unitDependsOn":"ImplementationUnit",
- "goalStep":"ResolutionStep","requiresStep":"ResolutionStep","proof":"SourceArtifact","decisionFor":"Blocker",
+ "terminalOutputs":"OutputContract","goalStep":"ResolutionStep","requiresStep":"ResolutionStep","proof":"SourceArtifact","decisionFor":"Blocker",
  "relatedWork":"WorkItem",
  "blockedBy":"Blocker","verificationGaps":"Blocker","historicalBlockers":"Blocker","forWork":"WorkItem","addresses":"Blocker","conflictsWith":"SourceArtifact","actor":"Owner","decidedBy":"SourceArtifact",
  "diagnoses":"Blocker","comparisonEvidence":"SourceArtifact"}
@@ -160,6 +160,13 @@ def model_check(model):
   require(out.get("expectedProducer")==w["id"] and out.get("assignedTo")==w["assignedTo"],"Output producer mismatch")
   require(set(w["requiresOutput"])=={nodes[d]["expectsOutput"] for d in w["dependsOn"]},"Input handoff differs from dependencies")
   visit(w["id"])
+ if "terminalOutputs" in context or "terminalOutputs" in plan:
+  require(context.get("terminalOutputs")=={"@id":"dp:terminalOutputs","@type":"@id"},
+          "Terminal outputs must be IRI references")
+  produced={w["expectsOutput"] for w in works}
+  consumed={uid for w in works for uid in w["requiresOutput"]}
+  require(isinstance(plan.get("terminalOutputs"),list) and plan["terminalOutputs"]
+          and set(plan["terminalOutputs"])==produced-consumed,"Plan terminal output coverage")
  require(len([n for n in rows if n["type"]=="OutputContract"])==len(works),"Output coverage")
  require(len({w["acceptance"] for w in works})==len(works),"Acceptance reuse")
  # One role per owner. Its checkout is where its writer works; nothing else does.
@@ -229,7 +236,9 @@ def model_check(model):
     require(n.get("status")=="NOT_EVALUATED" and "proof" not in n and "reviewContractSha256" not in n,
             "Unmeasured acceptance")
   if kind=="ExistingWork":
-   require(n.get("identityMerge") is False and n.get("externalIds") and isinstance(n.get("externalPlan"),str),"Existing work reference")
+   ids=n.get("externalIds")
+   require(n.get("identityMerge") is False and isinstance(ids,list) and ids and all(isinstance(uid,str) for uid in ids)
+           and len(ids)==len(set(ids)) and isinstance(n.get("externalPlan"),str),"Existing work reference")
   if kind=="RepositoryHandoff":
    related=n.get("relatedWork")
    require(isinstance(related,list) and related,"Repository handoff related work")
@@ -509,18 +518,42 @@ def verify_sources(model, root=ROOT):
    for path in n["targetPaths"]:
     require(not Path(path).is_absolute() and (root/path).is_file(),"Target missing: "+path)
  return {"pinned":pinned,"live":live}
+def delegated_work(nodes, root):
+ """Resolve each delegation in its owner graph. Retain original IDs, owners and file revision."""
+ graphs = {}
+ result = {}
+ for ref in (n for n in nodes.values() if n["type"] == "ExistingWork"):
+  path = Path(ref["graphPath"])
+  require(not path.is_absolute() and ".." not in path.parts, "Delegated graph path")
+  if path not in graphs:
+   raw = (root / path).read_bytes()
+   external = json.loads(raw, object_pairs_hook=unique_object)["@graph"]
+   index = {row["id"]:row for row in external}
+   require(len(index) == len(external), "Duplicate delegated graph identity")
+   graphs[path] = index, hashlib.sha256(raw).hexdigest()
+  other, revision = graphs[path]
+  owner_plan = other.get(ref["externalPlan"], {})
+  require("Plan" in kinds(owner_plan), "Delegated plan missing: " + ref["externalPlan"])
+  # The mobility plan enumerates members. The memory plan scopes its work to a
+  # single plan document; multiple plans without explicit membership are ambiguous.
+  members = owner_plan.get("workItems")
+  if members is None:
+   require(sum("Plan" in kinds(n) for n in other.values()) == 1, "Ambiguous delegated plan membership")
+  else:
+   require(isinstance(members, list) and all(isinstance(uid, str) for uid in members), "Delegated plan membership list")
+  works = []
+  for uid in ref["externalIds"]:
+   work = other.get(uid, {})
+   require("WorkItem" in kinds(work) and (members is None or uid in members), "Delegated work missing: " + uid)
+   works.append({key:work[key] for key in ("id", "label", "assignedTo", "dependsOn")})
+  result[ref["id"]] = {"label":ref["label"], "graphPath":ref["graphPath"], "graphSha256":revision,
+                       "externalPlan":ref["externalPlan"], "identityMerge":ref["identityMerge"], "workItems":works}
+ return result
+
+
 def verify_delegations(model, root=ROOT):
- """A delegated work must still exist, as a work item of the named plan, in the plan it points at."""
- checked=0
- for n in model_check(model).values():
-  if n["type"]!="ExistingWork":continue
-  path=Path(n["graphPath"]);require(not path.is_absolute() and ".." not in path.parts,"Delegated graph path")
-  other={row["id"]:row for row in json.loads((root/path).read_bytes())["@graph"] if isinstance(row,dict) and "id" in row}
-  require("Plan" in kinds(other.get(n["externalPlan"],{})),"Delegated plan missing: "+n["externalPlan"])
-  for uid in n["externalIds"]:
-   require("WorkItem" in kinds(other.get(uid,{})),"Delegated work missing: "+uid)
-   checked+=1
- return checked
+ return sum(len(ref["workItems"]) for ref in delegated_work(model_check(model), root).values())
+
 def verify_roles(model, root=ROOT):
  """Every work in a referenced plan edits only paths of its own owner's role.
 
@@ -583,13 +616,17 @@ def dataset(model):
  model_check(model)
  # No remote contexts, imports or SPARQL SERVICE are accepted by model_check.
  return Graph().parse(data=json.dumps(model),format="json-ld")
-def shape_check(data, shapes=ROOT/SHAPES, *, diagnosis_profile=True, resolution_profile=True, handoff_profile=True):
+def shape_check(data, shapes=ROOT/SHAPES, *, diagnosis_profile=True, resolution_profile=True, handoff_profile=True, terminal_profile=True):
  from rdflib import Graph,URIRef,RDF
  from rdflib.namespace import SH
  from pyshacl import validate
  schema=Graph().parse(shapes,format="turtle")
  targets={name:len(set(data.subjects(RDF.type,URIRef(iri)))) for name,iri in (("work",MP+"WorkItem"),("implementation",VOCAB+"ImplementationUnit"),("definition",VOCAB+"DefinitionElement"),("existing",VOCAB+"ExistingWork"),("role",VOCAB+"RoleBoundary"),
   ("observation",VOCAB+"StatusObservation"),("blocker",VOCAB+"Blocker"),("diagnosis",VOCAB+"BlockerDiagnosis"),("resolutionPath",VOCAB+"ResolutionPath"),("resolutionStep",VOCAB+"ResolutionStep"),("option",VOCAB+"RouteOption"))}
+ if terminal_profile:
+  targets["terminalPlan"]=len(set(data.subjects(RDF.type,URIRef(MP+"Plan"))))
+ else:
+  schema.remove((URIRef(VOCAB+"TerminalOutputShape"),SH.targetClass,URIRef(MP+"Plan")))
  if not diagnosis_profile:
   # Earlier snapshots had blocker records without a diagnosis contract.
   targets.pop("diagnosis")
@@ -654,7 +691,7 @@ def check(model, root=ROOT):
  nodes=model_check(model);shapes=shape_check(
   dataset(model),diagnosis_profile="BlockerDiagnosis" in model["@context"],
   resolution_profile={"ResolutionPath","ResolutionStep"} <= set(model["@context"]),
-  handoff_profile="RepositoryHandoff" in model["@context"])
+  handoff_profile="RepositoryHandoff" in model["@context"],terminal_profile="terminalOutputs" in model["@context"])
  require(shapes["conforms"],shapes["report"])
  return {"status":"PASS","scope":"LOCAL_PLAN_STRUCTURE_RDF_SHACL_EXACT_QUERY_ANSWERS_SOURCE_BYTES_DELEGATED_UIDS_ROLE_PATHS_AND_RECORDED_STATUS; observations are not re-read live","nodes":len(nodes),"shacl":shapes,
   "questions":len(questions(model)),"sources":verify_sources(model,root),
@@ -914,13 +951,15 @@ def development(model):
 
 def main():
  parser=argparse.ArgumentParser(description=__doc__)
- parser.add_argument("command",choices=["check","query","show","status","development","diagnose","resolve","remaining","loop","bhgman","acceptance","export"])
+ parser.add_argument("command",choices=["check","query","show","status","development","roadmap","diagnose","resolve","remaining","loop","bhgman","acceptance","export"])
  parser.add_argument("name",nargs="?")
  parser.add_argument("--graph",type=Path,default=ROOT/GRAPH)
  parser.add_argument("--probe",action="store_true",help="Read registered owner evidence for the loop frontier")
  parser.add_argument("--wait-seconds",type=int,default=0,help="Watch the development loop for a bounded interval")
  parser.add_argument("--after",type=Path,help="Compare with a prior loop JSON report of the same scope")
+ parser.add_argument("--format",choices=["json","mermaid"],help="Output format for the roadmap (default: json)")
  args=parser.parse_args()
+ require(args.format is None or args.command=="roadmap","--format is available for roadmap")
  if args.command in ("loop","bhgman"):
   if args.command=="bhgman":
    require(not (args.wait_seconds or args.after),"Use development loop to watch or resume a cursor")
@@ -938,6 +977,13 @@ def main():
  elif args.command=="resolve":value=resolutions(model,args.name)
  elif args.command=="remaining":value=remaining(model,args.name)
  elif args.command=="acceptance":value=acceptance(model,args.name)
+ elif args.command=="roadmap":
+  require(args.name is None,"roadmap covers the entire plan; use resolve for an individual work item")
+  if not __package__:sys.path.insert(0,str(ROOT))
+  from scripts.development_roadmap import roadmap, mermaid
+  value=roadmap(model)
+  if args.format=="mermaid":
+   print(mermaid(value));return 0
  elif args.command=="development":value=development(model)
  elif args.command=="show":
   nodes=model_check(model);require(NS+str(args.name) in nodes,"Unknown node");value=nodes[NS+args.name]

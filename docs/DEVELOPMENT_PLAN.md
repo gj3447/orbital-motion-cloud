@@ -3,6 +3,22 @@
 2026-11-10 · SECONDARY_AI 설계(Claude). 독자: 사용자와 OMC 작업을 시작하는 담당자.
 **D08의 로컬 변경안은 산출물 검증을 통과했다.** 정의 관계와 공유 KG 발행 결정은 열려 있다. D01–D07의 전체 수용 기준도 미판정이다. 구현한 기능과 남은 개발은 `python3 cli.py development`에서, 장비에서 확인한 결과와 막힌 조건은 `python3 cli.py development status`에서 조회한다.
 
+## 전체 작업 로드맵
+
+`omc development roadmap`은 [정본 JSON-LD](../graph/development-plan.jsonld)에서 D01–D08의 계획을 읽는다. 작업 사이에서는 선행 작업이 만드는 산출물을 후속 작업이 입력으로 받는다. [작업별 담당과 의존도](#순서)를 이 관계로 펼치면 **① D01·D02·D08 → ② D03·D04·D06 → ③ D05 → ④ D07** 순이다. 같은 묶음 안에는 서로의 결과를 기다리는 관계가 없다. D05는 D01·D03을 기다리고, D07은 D04·D05를 기다린다. 실제로 진행 가능한 세부 단계는 `frontier`에서 확인한다.
+
+| 계획의 최종 산출물 | 필요한 선행 작업 | 수용 기준 |
+|---|---|---|
+| D06 도구 효과 비교 결과 | D02 | 앞선 작업에서 생긴 도구가 다음 작업에서 쓰인 근거와, 도구 사용·재배치 유무 네 조건의 비교 결과 |
+| D07 외부 기기의 기여·정산·철회 경로 | D01·D02·D03·D04·D05 | 허용된 기기 한 대의 기여 범위·기간·예산, 정산 및 철회 증거 |
+| D08 정의 변경안 | 독립 작업 | KG 엔티티와 모듈 선언에 대한 변경안, 원문 참조, 사용자 판단이 남은 항목. 현재 로컬 변경안 검증 완료 |
+
+여기서 **최종 산출물**은 이 계획 안에 직접 소비하는 후속 작업이 없는 산출물이다. D01–D05의 중간 산출물도 각각 담당자와 수용 기준이 있다. 예컨대 D02는 기준 작업 ID, 선택한 노드와 근거, 결과 해시, 증거 목록, 예약 반납을 인계한다. D03·D04·D06이 이 산출물을 직접 소비한다.
+
+- `workItems`와 `outputs`에서 담당자, 입력·산출물, 소비 작업, 수용·중단 조건, 관측 시점과 근거를 읽는다. `delegations`에서 메모리 복구·작업 이동 계획에 위임한 12개 작업의 원래 UID, 담당자, 선행 작업, 조회한 파일의 SHA-256을 찾는다.
+- `resolutionPaths`에서 각 막힘의 대안과 목표 단계를, `resolutionSteps`에서 공통 단계의 담당자·선행 단계·통과 증거를 확인한다. `summary`는 활성 경로의 같은 단계 UID를 한 번만 센다. `frontier`는 기록된 준비 상태와 사용자·소유자·자원 대기를 구분한다.
+- `omc development query terminal-outputs`는 최종 산출물을, `query baseline-output-consumers`와 `query participation-upstream`은 각각 D02의 직접 소비자와 D07의 모든 선행 작업을 조회한다. `omc development roadmap --format mermaid`는 작업 간 인계도를, `omc development export`는 정본의 RDF/Turtle을 출력한다. 인계도의 둥근 노드는 최종 산출물을 맡은 작업이다.
+
 ## 12월 9일 전체 개발 현황
 
 활성 해결 경로를 기준으로 `python3 cli.py development loop`의 중복 없는 선행 단계 26개가 검증됐고 27개가 남았다. 남은 단계에는 대안 경로와 사용자 결정도 있다. 등록된 구현 단위 5개 중 4개는 구현됐으며, 일반 배치의 전송·검증·회수 시간을 다음 선택에 반영하는 단위가 진행 중이다. 최상위 수용 판정은 D01–D07이 미판정, D08이 로컬 제안서 검증 완료다. 정의 관계와 공유 KG 발행은 각각 사용자 결정을 기다린다.
@@ -297,14 +313,21 @@ Mac 전용 CI `omc-core-f1c419de4579b9ec`에서 242건 중 240건이 통과했�
 
 ```mermaid
 flowchart LR
-  D01[D01 메모리 안정화] --> D05[D05 리밸런싱 이득 실증]
-  D02[D02 기준 작업 한 바퀴] --> D03[D03 다음 선택에 반영]
-  D02 --> D04[D04 MHC 정산]
-  D02 --> D06[D06 도구 증가 효능]
-  D03 --> D05
-  D04 --> D07[D07 외부 참여]
-  D05 --> D07
-  D08[D08 정의 변경안]
+  w1["D01 장비 메모리 안정화"]
+  w2["D02 기준 작업 한 바퀴: 준비→선택→배치·실행→검증·회수"]
+  w3["D03 실측을 다음 선택에 반영"]
+  w4["D04 같은 작업의 MHC 정산 연결"]
+  w5["D05 리밸런싱·하드웨어별 실행 변형의 이득 실증"]
+  w6(["D06 도구 증가 효능 4조건 비교"])
+  w7(["D07 외부 참여자의 기여·이용 경로"])
+  w8(["D08 정의를 KG와 모듈 선언에 반영하는 변경안"])
+  w2 --> w3
+  w2 --> w4
+  w1 --> w5
+  w3 --> w5
+  w2 --> w6
+  w4 --> w7
+  w5 --> w7
 ```
 
 D01·D02·D08은 선행이 없어 함께 시작할 수 있다. D05와 D06은 사전에 정한 문턱으로 판정하며,
@@ -354,7 +377,7 @@ HOH 체크아웃이 없으면 `NOT_HYDRATED`로 표시하고 통과시킨다.
 
 정본은 [graph/development-plan.jsonld](../graph/development-plan.jsonld)다. 기존 memory-plan/v1의 Plan, WorkItem, Owner,
 SourceArtifact, OutputContract, AcceptanceCriterion, CompetencyQuestion과 OMC·HOH owner UID를 재사용한다.
-새 development-plan/v1 어휘는 아래 셋과 그 속성에 한정한다.
+아래 표는 기초 유형과 관계를 설명한다. 최종 산출물·상황 관측·해결 경로의 계약도 같은 개발 계획 어휘에 속한다.
 
 | 새 유형·관계 | 방향·기수 | 의미 |
 |---|---|---|
@@ -364,6 +387,8 @@ SourceArtifact, OutputContract, AcceptanceCriterion, CompetencyQuestion과 OMC·
 | realizes | WorkItem → DefinitionElement, 1..N | 그 정의를 실제 동작으로 옮기는 데 기여. 완료 증명이 아님 |
 | delegatesTo | WorkItem → ExistingWork, 0..N | 이 작업의 수행을 기존 계획에 맡김 |
 | dependsOn | WorkItem → WorkItem, 0..N | 후속 → 선행. 이 관계만 DAG |
+
+전체 로드맵의 `dp:terminalOutputs`는 Plan에서 OutputContract로 향하는 1개 이상의 IRI다. SHACL은 최종 산출물의 누락·내부 소비, 작업 의존 순환, 선행 작업의 산출물과 인계 입력의 불일치, 산출물 생산자·담당자 불일치를 검사한다. `consumedBy`, 의존 단계 묶음, 직간접 선행 목록은 조회할 때 정본의 관계에서 계산한다.
 
 사용자 원문은 바이트 해시로 고정하거나 인용으로 담고 `USER_PRIMARY`로 둔다. 사용자 인용이 섞인 기록과
 설계 문서는 `SECONDARY_AI`이며 문서는 경로만 확인한다. 다른 계획 그래프는 해시로 묶지 않고,

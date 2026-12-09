@@ -185,9 +185,9 @@ class DevelopmentPlanTests(unittest.TestCase):
  def test_real_plan_has_exact_answers_and_is_not_execution(self):
   result=p.check(self.model)
   self.assertEqual(result["status"],"PASS")
-  self.assertEqual(result["shacl"]["targets"],{"work":8,"implementation":5,"definition":13,"existing":3,"role":5,"observation":9,"blocker":21,"diagnosis":21,"resolutionPath":20,"resolutionStep":61,"option":5,"handoff":1})
+  self.assertEqual(result["shacl"]["targets"],{"work":8,"implementation":5,"definition":13,"existing":3,"role":5,"observation":9,"blocker":21,"diagnosis":21,"resolutionPath":20,"resolutionStep":61,"option":5,"handoff":1,"terminalPlan":1})
   self.assertEqual({k:result["roles"][k] for k in ("roles","externalWorks","externalPaths")},{"roles":5,"externalWorks":29,"externalPaths":20})
-  self.assertEqual(result["questions"],29)
+  self.assertEqual(result["questions"],32)
   self.assertEqual(result["verifiedOutputs"],[p.NS+"d08"])
   self.assertEqual(result["delegatedWork"],12)
   self.assertEqual(result["execution"],"NOT_STARTED")
@@ -323,7 +323,7 @@ class DevelopmentPlanTests(unittest.TestCase):
  def test_blocker_diagnosis_questions_and_negative_cases(self):
   result=p.check(self.model)
   self.assertEqual(result["shacl"]["targets"]["diagnosis"],21)
-  self.assertEqual(result["questions"],29)
+  self.assertEqual(result["questions"],32)
   nodes=p.model_check(self.model)
   diagnoses=[n for n in nodes.values() if n["type"]=="BlockerDiagnosis"]
   by_basis={}
@@ -436,6 +436,79 @@ class DevelopmentPlanTests(unittest.TestCase):
   with self.assertRaisesRegex(ValueError,"identity"):p.model_check(self.model)
   self.model=p.load();self.node("d04")["realizes"]=[p.NS+"d02"]
   with self.assertRaisesRegex(ValueError,"reversed"):p.model_check(self.model)
+ def test_terminal_outputs_cover_all_and_only_plan_endpoints(self):
+  from rdflib import Graph
+  for bad in ([], [p.NS+"output:d06",p.NS+"output:d08"],
+              [p.NS+"output:d02",p.NS+"output:d06",p.NS+"output:d07",p.NS+"output:d08"]):
+   with self.subTest(bad=bad):
+    self.node("plan:20261110")["terminalOutputs"]=bad
+    with self.assertRaisesRegex(ValueError,"terminal output coverage"):p.model_check(self.model)
+  self.node("plan:20261110")["terminalOutputs"]=[p.NS+"output:d02",p.NS+"output:d07",p.NS+"output:d08"]
+  self.node("d04")["requiresOutput"]=[p.NS+"output:d01"]
+  self.node("d05")["dependsOn"].append(p.NS+"d05")
+  raw=Graph().parse(data=json.dumps(self.model),format="json-ld")
+  result=p.shape_check(raw)
+  self.assertFalse(result["conforms"])
+  for message in ("no internal consumer","missing from terminalOutputs","outputs of direct prerequisites","dependency cycle"):
+   self.assertIn(message,result["report"])
+ def test_full_roadmap_links_deliverables_to_work_and_unique_active_steps(self):
+  from scripts.development_roadmap import roadmap, mermaid
+  r=roadmap(self.model)
+  diagram=mermaid(r)
+  self.assertIn("```mermaid\n"+diagram+"\n```",(p.ROOT/"docs/DEVELOPMENT_PLAN.md").read_text())
+  self.assertEqual(diagram.count(" --> "),sum(len(w["dependsOn"]) for w in r["workItems"]))
+  short=lambda uid:uid.rsplit(":",1)[-1]
+  self.assertEqual([[short(uid) for uid in group] for group in r["dependencyLayers"]],
+                   [["d01","d02","d08"],["d03","d04","d06"],["d05"],["d07"]])
+  self.assertEqual({short(row["output"]):set(map(short,row["prerequisiteWork"])) for row in r["terminalDeliverables"]},
+                   {"d06":{"d02"},"d07":{"d01","d02","d03","d04","d05"},"d08":set()})
+  self.assertEqual(list(map(short,r["outputs"][p.NS+"output:d02"]["consumedBy"])),["d03","d04","d06"])
+  shared=p.NS+"resolution-step:d01-d05-paired-accounting-readiness"
+  self.assertEqual(set(map(short,r["resolutionSteps"][shared]["workItems"])),{"d01","d03","d05"})
+  self.assertIn(shared,r["frontier"]["WAITING_RESOURCE"])
+  self.assertNotIn(p.NS+"resolution-step:d02-census-readback",r["resolutionSteps"])
+  self.assertEqual((r["summary"]["activeSteps"],r["summary"]["verifiedSteps"],r["summary"]["remainingSteps"]),(53,26,27))
+  self.assertEqual(r["summary"]["acceptanceStates"],{"NOT_EVALUATED":7,"LOCAL_PROPOSAL_VERIFIED":1})
+  for row in r["workItems"]:
+   self.assertIn(row["assignedTo"],r["owners"])
+   self.assertIn(row["expectsOutput"],r["outputs"])
+   self.assertTrue(set(row["observation"]["evidence"]) <= r["sources"].keys())
+   for condition in row["conditions"]:
+    self.assertTrue(set(condition["evidence"]) <= r["sources"].keys())
+  delegated=r["delegations"][p.NS+"existing:memory"]
+  self.assertEqual([short(w["assignedTo"]) for w in delegated["workItems"]],["orca","omc","chatgpt-api"])
+  self.assertEqual(delegated["graphSha256"],hashlib.sha256((p.ROOT/delegated["graphPath"]).read_bytes()).hexdigest())
+ def test_delegation_needs_membership_and_unambiguous_source_identity(self):
+  refs=[self.node("existing:mobility-feedback"),self.node("existing:memory")]
+  with tempfile.TemporaryDirectory() as temporary:
+   root=Path(temporary)
+   for ref in refs:
+    path=root/ref["graphPath"]
+    path.parent.mkdir(parents=True,exist_ok=True)
+    model=json.loads((p.ROOT/ref["graphPath"]).read_bytes())
+    owner=next(n for n in model["@graph"] if n["id"]==ref["externalPlan"])
+    if "workItems" in owner:
+     owner["workItems"].remove(ref["externalIds"][0])
+     error="Delegated work missing"
+    else:
+     model["@graph"].append(dict(owner,id=owner["id"]+"-other"))
+     error="Ambiguous delegated plan"
+    path.write_text(json.dumps(model))
+    with self.assertRaisesRegex(ValueError,error):
+     p.delegated_work({ref["id"]:ref},root)
+    model["@graph"].append(dict(owner))
+    path.write_text(json.dumps(model))
+    with self.assertRaisesRegex(ValueError,"Duplicate delegated graph identity"):
+     p.delegated_work({ref["id"]:ref},root)
+
+ def test_previous_plan_without_terminal_output_profile_still_validates(self):
+  from scripts.development_roadmap import roadmap
+  del self.model["@context"]["terminalOutputs"]
+  del self.node("plan:20261110")["terminalOutputs"]
+  self.assertIn(p.NS+"d08",p.model_check(self.model))
+  report=roadmap(self.model)
+  self.assertEqual(report["terminalOutputBasis"],"DERIVED_FROM_HANDOFFS")
+  self.assertEqual([r["output"] for r in report["terminalDeliverables"]],[p.NS+"output:"+w for w in ("d06","d07","d08")])
  def test_dependency_cycle_and_missing_handoff_rejected(self):
   self.node("d02")["dependsOn"]=[p.NS+"d05"];self.node("d02")["requiresOutput"]=[p.NS+"output:d05"]
   with self.assertRaisesRegex(ValueError,"cycle"):p.model_check(self.model)

@@ -88,6 +88,38 @@ dp:PlanShape a sh:NodeShape ; sh:targetClass mp:Plan ;
  sh:property [ sh:path dp:recordedAt ; sh:minCount 1 ; sh:maxCount 1 ; sh:datatype xsd:dateTime ] ;
  sh:property [ sh:path dp:workItems ; sh:minCount 1 ; sh:class mp:WorkItem ] .
 
+# Plan-level delivery and handoffs inside the declared plan boundary.
+dp:TerminalOutputShape a sh:NodeShape ; sh:targetClass mp:Plan ;
+ sh:property [ sh:path dp:workItems ; sh:node dp:WorkHandoffShape ] ;
+ sh:property [ sh:path dp:terminalOutputs ; sh:minCount 1 ; sh:nodeKind sh:IRI ; sh:class mp:OutputContract ] ;
+ sh:sparql [ sh:prefixes dp:DiagnosisPrefixes ; sh:message "Terminal outputs must be produced in this plan and have no internal consumer." ;
+  sh:select """SELECT $this WHERE {
+    $this dp:terminalOutputs ?out .
+    FILTER(NOT EXISTS { $this dp:workItems ?work . ?work mp:expectsOutput ?out }
+           || EXISTS { $this dp:workItems ?user . ?user mp:requiresOutput ?out })
+  }""" ] ;
+ sh:sparql [ sh:prefixes dp:DiagnosisPrefixes ; sh:message "An unconsumed plan output is missing from terminalOutputs." ;
+  sh:select """SELECT $this WHERE {
+    $this dp:workItems/mp:expectsOutput ?out .
+    FILTER NOT EXISTS { $this dp:workItems/mp:requiresOutput ?out }
+    FILTER NOT EXISTS { $this dp:terminalOutputs ?out }
+  }""" ] .
+
+dp:WorkHandoffShape a sh:NodeShape ;
+ sh:property [ sh:path mp:expectsOutput ; sh:node dp:OutputProducerShape ] ;
+ sh:property [ sh:path [ sh:inversePath dp:workItems ] ; sh:minCount 1 ; sh:maxCount 1 ; sh:class mp:Plan ] ;
+ sh:property [ sh:path ( mp:dependsOn mp:expectsOutput ) ; sh:equals mp:requiresOutput ;
+               sh:message "Required outputs must equal the outputs of direct prerequisites." ] ;
+ sh:sparql [ sh:prefixes dp:DiagnosisPrefixes ; sh:message "A direct work prerequisite must belong to the same plan." ;
+             sh:select """SELECT $this WHERE { ?plan dp:workItems $this . $this mp:dependsOn ?other .
+                                               FILTER NOT EXISTS { ?plan dp:workItems ?other } }""" ] ;
+ sh:sparql [ sh:prefixes dp:DiagnosisPrefixes ; sh:message "Work dependency cycle." ;
+             sh:select """SELECT $this WHERE { $this mp:dependsOn+ $this }""" ] .
+
+dp:OutputProducerShape a sh:NodeShape ;
+ sh:property [ sh:path [ sh:inversePath mp:expectsOutput ] ; sh:equals mp:expectedProducer ] ;
+ sh:property [ sh:path ( mp:expectedProducer mp:assignedTo ) ; sh:equals mp:assignedTo ] .
+
 dp:SourceShape a sh:NodeShape ; sh:targetClass mp:SourceArtifact ;
  sh:property [ sh:path dp:sourceStatus ; sh:minCount 1 ; sh:maxCount 1 ;
   sh:in ( "PINNED_BYTES" "LIVE_PATH" "INLINE_QUOTE" "POINT_IN_TIME" ) ] ;
