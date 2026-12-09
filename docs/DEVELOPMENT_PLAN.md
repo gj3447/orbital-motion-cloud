@@ -106,7 +106,7 @@ D01–D07 담당자는 자신의 저장소에 `omc-owner-acceptance/1` 판정을
 | D08 정의·발행 | 쉬움 → 사용자 결정 | 두 정의의 공존·대체·판단 보류와 공유 KG 발행 여부를 독립적으로 기록한다. [W3C PROV-O](https://www.w3.org/TR/prov-o/) |
 | 인역강 연구 판본 인계 | 쉬움 → 보통 | 정본과 제안 포함 질의의 분야 UID를 대조한다. 합의한 본류 판본의 정본 질의에서 D01·D05 각각 네 분야가 나와야 한다. [W3C SPARQL](https://www.w3.org/TR/sparql11-query/) · [W3C SHACL](https://www.w3.org/TR/shacl/) |
 
-`omc development query easy-first-checks`와 `omc development query hard-closeouts`는 해당 등급의 현재 대상 UID를 반환한다. WSL 판독·요청 보존을 먼저 풀면 D02의 직접 소비자인 D03·D04·D06이 진행할 수 있다. 병행할 기술 작업은 dev-01 준비본의 호환성 검증이다. 이번에는 npm 잠금 파일의 SHA-512로 캐시 원본 세 개를 검증하고 Vitest·TypeScript·esbuild의 다섯 파일 내용을 대조했다. 5/5개가 일치했다. 설치 시 소유자 전용 모드가 적용되어 원본 0755·0644가 각각 0700·0600이었다. 전체 설치 파일과 현재 서비스 계정에서의 목표 검사 결과는 여전히 미확인이다. 각 항목의 `recheckWhen`에 적힌 입력이 바뀔 때 같은 ID를 다시 판정한다. [선행 연구](https://github.com/gj3447/the-great-flow/blob/a7114275feed6fac34627971fdb8132d86899774/data/research-organization/omc-post-closeout-bottlenecks-20261209/HOW_TO.md)
+`omc development query easy-first-checks`와 `omc development query hard-closeouts`는 해당 등급의 현재 대상 UID를 반환한다. WSL 판독·요청 보존을 먼저 풀면 D02의 직접 소비자인 D03·D04·D06이 진행할 수 있다. 병행할 기술 작업은 dev-01 준비본의 호환성 검증이다. 이번에는 npm 잠금 파일의 SHA-512로 캐시 원본 세 개를 검증하고 Vitest·TypeScript·esbuild의 다섯 파일 내용을 대조했다. 5/5개가 일치했다. 설치 시 소유자 전용 모드가 적용되어 원본 0755·0644가 각각 0700·0600이었다. 이 표본 점검 뒤 현재 서비스 계정의 격리 공간에서 검증한 복원 트리와 목표 사례 결과는 아래 단건 실행 기록에 있다. 각 항목의 `recheckWhen`에 적힌 입력이 바뀔 때 같은 ID를 다시 판정한다. [선행 연구](https://github.com/gj3447/the-great-flow/blob/a7114275feed6fac34627971fdb8132d86899774/data/research-organization/omc-post-closeout-bottlenecks-20261209/HOW_TO.md)
 
 ## 먼저 검증할 원래 요청 한 건과 Vitest 한 건
 
@@ -135,6 +135,18 @@ D01–D07 담당자는 자신의 저장소에 `omc-owner-acceptance/1` 판정을
 파일·전체 이름이 맞는 사례가 **실제 1회 실행되어 통과**해야 한다. 파일의 다른 사례가 필터링돼 skipped로 표시될 수 있다. 목표 자체가 skipped/todo인 경우, 0건 선택, 다른 이름만 통과한 경우, 재시도 성공은 보류한다. 승인된 단건 run ID로 회수한 JSON 바이트의 해시와 선언값, 프로세스 종료 코드 0, native 종료·예약 반납을 대조한다. 실패해도 회수와 반납을 진행하고, 보고서 또는 영수증 누락은 미확정으로 보존한다. 단건 통과·두 호스트 비교·비용 예측용 성공 표본 두 건은 각각 다른 측정이다.
 
 `VerificationPlan.goalCheck`는 최종 확인 하나, `VerificationCheck.forVerification`은 소속 설계 하나를 가리킨다. `requiresCheck`는 같은 설계 안의 직접 선행 확인들이다. `relatedSteps`로 읽는 기존 운영 상태는 맥락이며, `completion`과 `requiredFields`는 담당자가 대조할 기준이다. `omc development query focused-verification-starts`와 `omc development query focused-verification-goals`는 시작점과 종점을 UID로 돌려준다. 설계를 조회해도 상위 문제의 해결 상태나 권한은 바뀌지 않는다.
+
+### 12월 9일 단건 실행 결과
+
+**dev-01 · 통과.** HOH 작업기가 오프라인 잠금 해시와 일치하는 254개 패키지에서 파일 17,071개와 링크 18개를 복원했다. 첫 제출은 저장량 집계 시간 초과로 자식이 시작되기 전에 끝났다. 두 번째 제출에서는 같은 패키지의 두 항목이 동일한 파일 경로로 정규화되어 복원이 멈췄다. 두 패키지에서 실제 중복을 확인하고, 동일 패키지 안에서 바이트와 권한이 모두 같은 항목만 한 번 쓰도록 수정했다. 세 번째 제출에서 목표 사례가 **2.504초에 1회 통과**했다. 사례 제한은 5초, 재시도는 0회였고 다른 15개 사례는 필터링됐다. JSON 5,703바이트를 회수해 SHA-256과 종료 코드 0, 예약 반납을 재확인했다. 저장량 점검을 포함한 누적 사용은 계약 900초 중 323.127초다. [단건 결과·제출별 영수증](../records/2026-12-09/focused-verification/vitest-readback.json)
+
+HOH 전용 브랜치 `codex/focused-vitest-20261209`의 작업기 판본은 `3f5d6d0`이다. 같은 실행의 검증 결과는 등록된 HOH 작업 폴더에서 아래 명령으로 다시 읽는다. D01에서 남은 결정은 이 준비본을 채택해 별도의 성능 비교를 할지 여부다.
+
+```sh
+scripts/focused-vitest.py collect --id d01-focused-vitest-20261209-01-restore-fix
+```
+
+**WSL · 원격 결과 미확인.** 08:48 UTC에 원래 요청·입력 해시가 일치했고, 로컬 상태는 `START_INTENT`였다. 동일 배포판·원장·접근 경로의 로컬 카탈로그 67개와 내용 해시를 검증한 스냅샷 29개가 모두 예전 Python을 가리켰다. 전체 실행기 교체의 영향 조회는 대기 11건과 미종결 1건을 반환했다. 재개 조건은 현재 Python을 같은 원장에 연결한 소유자 판독 등록이다. 등록 후 `hoh-paper-archive-166deab-public`을 같은 ID로 다시 조회한다. [WSL 판독·교체 영향 기록](../records/2026-12-09/focused-verification/wsl-readback.json)
 
 ## bulk 회차 종결과 다음 비교의 조건
 

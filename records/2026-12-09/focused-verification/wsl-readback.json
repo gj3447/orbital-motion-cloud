@@ -1,0 +1,47 @@
+{
+  "schema": "omc-focused-readback/1",
+  "verificationPlan": "urn:omc:development-plan:verification:wsl-original-id",
+  "subjectKey": "hoh-paper-archive-166deab-public",
+  "hostUid": "host:windows-metahumo-wsl",
+  "observedAt": "2026-12-09T08:48:18.439326+00:00",
+  "sourceCommand": "python3 -B cli.py development loop d04 --probe",
+  "localState": "START_INTENT",
+  "originalCatalogSha256": "762e92592a70d1f58cdfd8dc6e55538eda9ff0f615b698801f6fa43a398a1960",
+  "requestSha256": "35a2bf31292b96e3b80f202b33fabb4a5bdea747a056fe45b8e10191adc789c8",
+  "inputSha256": "ec1e092abb09505ed01e5c04784efa28eab1bfa03c884efba628c98099cca00e",
+  "wireStdoutBytes": 0,
+  "wireStderrBytes": 0,
+  "reader": {
+    "status": "WAITING_INTERPRETER_REVISION",
+    "enrolledPythonSha256": "a92f0f95e883390c7256b2e441484aac06b1002dbe1d924141a77c8d82f96223",
+    "observedPythonSha256": "e50d468e8b0adfb05733f5b87b3cff34829c4a8c1aea50c865aa8bdfe4bb150f",
+    "enrolledPolicySha256": "2bda6142a7856ae65daca88e205f90ae62be7106c088e073d7fb8d26ef4749e5",
+    "enrolledRunnerSha256": "bb42fd38074d4cbea44d7eee6d1959c0f6d04b9435157152612bcbc90dc0044c",
+    "scopedCatalogSearch": {
+      "localCatalogFiles": {
+        "examined": 96,
+        "matchingLedgerRoute": 67,
+        "registeredPythonHashes": [
+          "a92f0f95e883390c7256b2e441484aac06b1002dbe1d924141a77c8d82f96223"
+        ]
+      },
+      "verifiedSnapshots": {
+        "examined": 38,
+        "matchingLedgerRoute": 29,
+        "registeredPythonHashes": [
+          "a92f0f95e883390c7256b2e441484aac06b1002dbe1d924141a77c8d82f96223"
+        ]
+      }
+    }
+  },
+  "runnerInstallerImpact": {
+    "status": "PENDING_REQUESTS",
+    "affectedWaiting": 11,
+    "unsettled": 1,
+    "alreadyMismatched": 114
+  },
+  "nativeTerminalReceiptVerified": false,
+  "remoteOutcome": "UNKNOWN",
+  "additionalSubmissions": 0,
+  "resumeWhen": "같은 WSL 배포판·원장의 현재 Python에 결속한 소유자 판독 등록을 확보하면 원래 ID를 조회한다."
+}

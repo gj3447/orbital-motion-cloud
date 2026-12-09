@@ -6368,7 +6368,9 @@
    "needsUserDecision": false,
    "actor": "urn:omc:memory-plan:owner:hoh",
    "evidence": [
-    "urn:omc:development-plan:source:d01-pair-closeout-20261209"
+    "urn:omc:development-plan:source:d01-pair-closeout-20261209",
+    "urn:omc:development-plan:source:focus-vitest-readback-20261209",
+    "urn:omc:development-plan:source:focus-vitest-observation-20261209"
    ],
    "detail": "이전 비교는 CLOSED_INCONCLUSIVE로 종결됐다. 같은 입력의 두 성공 영수증은 없고, 남은 두 번째 ID는 미발급이다. 다음 비교가 필요한지와 독립된 실행 계약은 미결이다.",
    "attributedTo": "urn:omc:agent:codex"
@@ -6384,10 +6386,12 @@
    "asOf": "2026-12-09",
    "affectedOperation": "dev-01 성능 대조와 이를 소비하는 시간 예측",
    "symptom": "새 유효 표본 0건. worker의 미게시 파일에서 backend_npm_ci 시한 만료가 관측됐다.",
-   "nextCheck": "HOH가 목표 검사에 도달할 수 있는 의존성 준비 방법과 비교의 필요성을 검토한다. 새 비교를 채택하면 별도 ID·입력·누적 예산·종료 판정을 고정한다.",
+   "nextCheck": "단건에서 검증된 의존성 복원 방식을 참고해 HOH가 비교 필요성을 판단한다. 비교를 채택하면 별도 ID·입력·누적 예산·종료 판정을 고정한다.",
    "clearWhen": "독립된 비교가 승인되고 같은 조건의 유효 결과와 반납 영수증이 확보된다.",
    "evidence": [
-    "urn:omc:development-plan:source:d01-pair-closeout-20261209"
+    "urn:omc:development-plan:source:d01-pair-closeout-20261209",
+    "urn:omc:development-plan:source:focus-vitest-readback-20261209",
+    "urn:omc:development-plan:source:focus-vitest-observation-20261209"
    ],
    "attributedTo": "urn:omc:agent:codex"
   },
@@ -6489,18 +6493,20 @@
    "asOf": "2026-12-09",
    "checkDifficulty": "MODERATE",
    "closureDifficulty": "HARD",
-   "nextCheck": "기존 준비본의 파일·모드와 현재 작업기·계정의 호환성을 확인할 격리 시험을 설계한다. 설치를 되풀이하는 시험과 목표 Vitest 시험의 예산을 따로 산정한다.",
+   "nextCheck": "격리 복원한 준비본과 단건 통과 영수증을 기준으로 HOH가 비교 필요성을 결정한다. 진행 시 두 조건의 입력·작업기·누적 예산·판정 방법을 별도 계약에 고정한다.",
    "reason": "종결된 이전 비교는 유효 표본 0건이다. 독립된 HOH 계약과 양쪽의 목표 검사·회수·반납이 있어야 다음 비교가 성립한다.",
    "evidence": [
     "urn:omc:development-plan:source:d01-pair-closeout-20261209",
-    "urn:omc:development-plan:source:d01-prepared-files-triage-20261209"
+    "urn:omc:development-plan:source:d01-prepared-files-triage-20261209",
+    "urn:omc:development-plan:source:focus-vitest-readback-20261209",
+    "urn:omc:development-plan:source:focus-vitest-observation-20261209"
    ],
    "guidance": [
     "https://docs.npmjs.com/cli/v11/commands/npm-ci/",
     "https://slsa.dev/spec/v1.2/verifying-artifacts"
    ],
    "attributedTo": "urn:omc:agent:codex",
-   "recheckWhen": "준비본 내용 검증·현재 작업기 시험 결과 또는 별도 비교 계약이 도착할 때"
+   "recheckWhen": "HOH가 비교 필요성을 결정하거나 새 비교 계약 또는 준비본 변경을 등록할 때"
   },
   {
    "id": "urn:omc:development-plan:assessment:wsl-refresh-rollout",
@@ -6515,7 +6521,9 @@
    "reason": "판본을 바꿔도 미결 요청마다 재개·확정 취소·승인된 대체 중 하나를 증명해야 한다. 재호출 때 중복 효과가 생기는지도 확인해야 한다.",
    "evidence": [
     "urn:omc:development-plan:source:w08-original-owner-policy-readback-20261129",
-    "urn:omc:development-plan:source:triage-owner-probes-20261209"
+    "urn:omc:development-plan:source:triage-owner-probes-20261209",
+    "urn:omc:development-plan:source:focus-wsl-readback-20261209",
+    "urn:omc:development-plan:source:focus-wsl-observation-20261209"
    ],
    "guidance": [
     "https://aws.amazon.com/builders-library/making-retries-safe-with-idempotent-APIs/",
@@ -6558,7 +6566,9 @@
    "reason": "일반 계측은 구현됐다. 이 HOH 경로의 종결에는 같은 작업기·입력으로 검증·회수·반납된 두 성공 ID 및 후속 계획의 실제 소비가 필요하다.",
    "evidence": [
     "urn:omc:development-plan:source:d03-chu-dgx-two-measurements-20261129",
-    "urn:omc:development-plan:source:d01-pair-closeout-20261209"
+    "urn:omc:development-plan:source:d01-pair-closeout-20261209",
+    "urn:omc:development-plan:source:focus-vitest-readback-20261209",
+    "urn:omc:development-plan:source:focus-vitest-observation-20261209"
    ],
    "guidance": [
     "https://opentelemetry.io/docs/concepts/signals/traces/"
@@ -6575,11 +6585,13 @@
    "asOf": "2026-12-09",
    "checkDifficulty": "EASY",
    "closureDifficulty": "MODERATE",
-   "nextCheck": "등록 판본과 관측 Python 해시를 대조하고 기존 ID의 마지막 원장 판독 상태를 확인한다.",
+   "nextCheck": "동일 원장을 읽는 현재 Python의 소유자 등록이 도착하면 새 판독자와 원래 요청의 결속을 대조하고 같은 ID의 종결 영수증을 조회한다.",
    "reason": "해시 불일치는 재현된다. 보안 업데이트된 판본에서 읽을 승인된 경로를 소유자가 등록·검증해야 한다.",
    "evidence": [
     "urn:omc:development-plan:source:d04-interpreter-impact-20261209",
-    "urn:omc:development-plan:source:triage-owner-probes-20261209"
+    "urn:omc:development-plan:source:triage-owner-probes-20261209",
+    "urn:omc:development-plan:source:focus-wsl-readback-20261209",
+    "urn:omc:development-plan:source:focus-wsl-observation-20261209"
    ],
    "guidance": [
     "https://learn.microsoft.com/en-us/windows/wsl/basic-commands",
@@ -6801,6 +6813,28 @@
    "sha256": "d597607ccc7a77a74af827e7a06093942883fc71ee8d3618c5a2c27dd106be8e"
   },
   {
+   "id": "urn:omc:development-plan:source:focus-wsl-readback-20261209",
+   "type": "SourceArtifact",
+   "label": "원래 WSL 요청의 판독 경로 대조 결과",
+   "authority": "SECONDARY_AI",
+   "sourceKind": "OWNER_DOCUMENT",
+   "sourceStatus": "PINNED_BYTES",
+   "path": "records/2026-12-09/focused-verification/wsl-readback.json",
+   "bytes": 1996,
+   "sha256": "7de33c5dc2027f6eb4a3ff1c919294d5ad8f231383bbf6040d9ce450fb09897c"
+  },
+  {
+   "type": "SourceArtifact",
+   "label": "원래 WSL 요청의 판독 경로 대조 결과 관측",
+   "authority": "SECONDARY_AI",
+   "id": "urn:omc:development-plan:source:focus-wsl-observation-20261209",
+   "sourceKind": "LIVE_OBSERVATION",
+   "sourceStatus": "POINT_IN_TIME",
+   "command": "python3 -B cli.py development loop d04 --probe",
+   "observedOn": "2026-12-09",
+   "result": "08:48 UTC 원래 요청과 입력 해시가 일치한다. 동일 원장에 대한 등록 Python과 현재 Python이 달라 원격 결과는 UNKNOWN이다. 재제출은 0건이다."
+  },
+  {
    "id": "urn:omc:development-plan:verification:wsl-original-id",
    "type": "VerificationPlan",
    "label": "WSL 기존 요청 한 건의 원장 대조",
@@ -6833,7 +6867,9 @@
    "evidence": [
     "urn:omc:development-plan:source:focus-bound-inputs-20261209",
     "urn:omc:development-plan:source:d04-reconcile-review-20261208",
-    "urn:omc:development-plan:source:triage-owner-probes-20261209"
+    "urn:omc:development-plan:source:triage-owner-probes-20261209",
+    "urn:omc:development-plan:source:focus-wsl-readback-20261209",
+    "urn:omc:development-plan:source:focus-wsl-observation-20261209"
    ],
    "guidance": [
     "https://learn.microsoft.com/en-us/windows/wsl/basic-commands",
@@ -6864,7 +6900,9 @@
    "recheckWhen": "원래 전송 자료 또는 소유자가 검증한 불변 사본을 확보할 때",
    "evidence": [
     "urn:omc:development-plan:source:focus-bound-inputs-20261209",
-    "urn:omc:development-plan:source:d04-reconcile-review-20261208"
+    "urn:omc:development-plan:source:d04-reconcile-review-20261208",
+    "urn:omc:development-plan:source:focus-wsl-readback-20261209",
+    "urn:omc:development-plan:source:focus-wsl-observation-20261209"
    ],
    "guidance": [
     "https://aws.amazon.com/builders-library/making-retries-safe-with-idempotent-APIs/"
@@ -6895,7 +6933,9 @@
    "recheckWhen": "소유자 등록·정책이 바뀌거나 신선한 native 응답이 도착할 때",
    "evidence": [
     "urn:omc:development-plan:source:d04-reconcile-review-20261208",
-    "urn:omc:development-plan:source:triage-owner-probes-20261209"
+    "urn:omc:development-plan:source:triage-owner-probes-20261209",
+    "urn:omc:development-plan:source:focus-wsl-readback-20261209",
+    "urn:omc:development-plan:source:focus-wsl-observation-20261209"
    ],
    "guidance": [
     "https://learn.microsoft.com/en-us/windows/wsl/basic-commands",
@@ -6975,6 +7015,28 @@
    "attributedTo": "urn:omc:agent:codex"
   },
   {
+   "id": "urn:omc:development-plan:source:focus-vitest-readback-20261209",
+   "type": "SourceArtifact",
+   "label": "dev-01 아카이브·재생 단건 복원, 결과 회수 및 반납",
+   "authority": "SECONDARY_AI",
+   "sourceKind": "OWNER_DOCUMENT",
+   "sourceStatus": "PINNED_BYTES",
+   "path": "records/2026-12-09/focused-verification/vitest-readback.json",
+   "bytes": 4242,
+   "sha256": "2d390d74bf6afd550ae12d9190df82e0cc0007fbf51db3b5a1c608c950d0a966"
+  },
+  {
+   "type": "SourceArtifact",
+   "label": "dev-01 아카이브·재생 단건 복원, 결과 회수 및 반납 관측",
+   "authority": "SECONDARY_AI",
+   "id": "urn:omc:development-plan:source:focus-vitest-observation-20261209",
+   "sourceKind": "LIVE_OBSERVATION",
+   "sourceStatus": "POINT_IN_TIME",
+   "command": "scripts/focused-vitest.py collect --id d01-focused-vitest-20261209-01-restore-fix",
+   "observedOn": "2026-12-09",
+   "result": "dev-01에서 지정 사례가 5초 제한 안에 1회 통과했다(2503.841 ms, 재시도 0회). 254개 패키지를 복원했고 회수한 JSON 해시, 종료 코드 0 및 예약 반납이 일치했다. 성능 비교 표본 수는 0건이다."
+  },
+  {
    "id": "urn:omc:development-plan:verification:dev01-focused-vitest",
    "type": "VerificationPlan",
    "label": "dev-01 오프라인 준비본으로 고정 Vitest 한 건 검증",
@@ -7013,7 +7075,9 @@
     "urn:omc:development-plan:source:focus-bound-inputs-20261209",
     "urn:omc:development-plan:source:d01-pair-closeout-20261209",
     "urn:omc:development-plan:source:d01-prepared-files-triage-20261209",
-    "urn:omc:development-plan:source:d01-deadline-campaign-outcomes-20261130"
+    "urn:omc:development-plan:source:d01-deadline-campaign-outcomes-20261130",
+    "urn:omc:development-plan:source:focus-vitest-readback-20261209",
+    "urn:omc:development-plan:source:focus-vitest-observation-20261209"
    ],
    "guidance": [
     "https://docs.npmjs.com/cli/v11/commands/npm-ci/",
@@ -7049,7 +7113,9 @@
    "evidence": [
     "urn:omc:development-plan:source:focus-bound-inputs-20261209",
     "urn:omc:development-plan:source:d01-pair-closeout-20261209",
-    "urn:omc:development-plan:source:d01-prepared-files-triage-20261209"
+    "urn:omc:development-plan:source:d01-prepared-files-triage-20261209",
+    "urn:omc:development-plan:source:focus-vitest-readback-20261209",
+    "urn:omc:development-plan:source:focus-vitest-observation-20261209"
    ],
    "guidance": [
     "https://v4.vitest.dev/guide/filtering",
@@ -7084,7 +7150,9 @@
    "recheckWhen": "새 준비본 해시 또는 작업기 호환성 근거가 생길 때",
    "evidence": [
     "urn:omc:development-plan:source:d01-pair-closeout-20261209",
-    "urn:omc:development-plan:source:d01-prepared-files-triage-20261209"
+    "urn:omc:development-plan:source:d01-prepared-files-triage-20261209",
+    "urn:omc:development-plan:source:focus-vitest-readback-20261209",
+    "urn:omc:development-plan:source:focus-vitest-observation-20261209"
    ],
    "guidance": [
     "https://docs.npmjs.com/cli/v11/commands/npm-ci/",
@@ -7116,7 +7184,9 @@
    "onFailure": "계약이 없거나 준비가 남은 검사·종료 시간을 잠식하면 제출 전 대기한다.",
    "recheckWhen": "새 소유 계약이나 남은 예산에 관한 원장 증거가 도착할 때",
    "evidence": [
-    "urn:omc:development-plan:source:d01-pair-closeout-20261209"
+    "urn:omc:development-plan:source:d01-pair-closeout-20261209",
+    "urn:omc:development-plan:source:focus-vitest-readback-20261209",
+    "urn:omc:development-plan:source:focus-vitest-observation-20261209"
    ],
    "guidance": [
     "https://grpc.io/docs/guides/deadlines/"
@@ -7154,7 +7224,9 @@
    "evidence": [
     "urn:omc:development-plan:source:focus-bound-inputs-20261209",
     "urn:omc:development-plan:source:d01-deadline-campaign-outcomes-20261130",
-    "urn:omc:development-plan:source:d01-pair-closeout-20261209"
+    "urn:omc:development-plan:source:d01-pair-closeout-20261209",
+    "urn:omc:development-plan:source:focus-vitest-readback-20261209",
+    "urn:omc:development-plan:source:focus-vitest-observation-20261209"
    ],
    "guidance": [
     "https://v4.vitest.dev/guide/filtering",
@@ -7192,7 +7264,9 @@
    "recheckWhen": "같은 ID의 검증 가능한 원본 보고서·영수증·반납 자료가 도착할 때",
    "evidence": [
     "urn:omc:development-plan:source:d01-pair-closeout-20261209",
-    "urn:omc:development-plan:source:focus-bound-inputs-20261209"
+    "urn:omc:development-plan:source:focus-bound-inputs-20261209",
+    "urn:omc:development-plan:source:focus-vitest-readback-20261209",
+    "urn:omc:development-plan:source:focus-vitest-observation-20261209"
    ],
    "guidance": [
     "https://v4.vitest.dev/guide/reporters",
