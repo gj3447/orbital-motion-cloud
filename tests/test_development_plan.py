@@ -204,12 +204,74 @@ class DevelopmentPlanTests(unittest.TestCase):
   source=self.node("source:d01-paired-bulk-inventory-timeout-20261203")
   self.assertEqual((source["sourceStatus"],source["path"]),("PINNED_BYTES","records/2026-12-03/d01-placement-comparison/measurement.json"))
 
+ def test_triage_rates_each_open_target_once_and_keeps_difficulty_separate_from_acceptance(self):
+  from scripts.development_triage import triage
+  view=triage(self.model)
+  self.assertEqual(view["total"],13)
+  self.assertEqual(view["checkDifficulty"],{"EASY":11,"MODERATE":2})
+  self.assertEqual(view["closureDifficulty"],{"MODERATE":5,"HARD":6,"USER_DECISION":2})
+  self.assertFalse(view["runtimeEffects"])
+  by_id={r["id"]:r for r in view["items"]}
+  self.assertNotIn(p.NS+"blocker:d01-bulk-terminal-receipt",by_id)
+  shared=by_id[p.NS+"blocker:d01-independent-comparison-contract"]
+  self.assertTrue(set(shared["evidence"]+shared["assessment"]["evidence"])<=view["sources"].keys())
+  self.assertEqual({w["id"] for w in shared["workItems"]},{p.NS+"d01",p.NS+"d03",p.NS+"d05"})
+  d04=triage(self.model,"d04")
+  self.assertEqual({r["id"] for r in d04["items"]},{p.NS+"blocker:d04-owner-interpreter",p.NS+"blocker:mhc-uncommitted"})
+  self.assertEqual(triage(self.model,"d08")["items"][0]["assessment"]["closureDifficulty"],"USER_DECISION")
+  handoff=by_id[p.NS+"handoff:tgf-campaign-research-pin"]
+  self.assertEqual(handoff["clearWhen"],self.node("handoff:tgf-campaign-research-pin")["completion"])
+  for name,axis,level in (("easy-first-checks","checkDifficulty","EASY"),("hard-closeouts","closureDifficulty","HARD")):
+   self.assertEqual({r["id"] for r in p.questions(self.model,name)[0]["answers"]},
+                    {k for k,v in by_id.items() if v["assessment"][axis]==level})
+
+ def test_triage_handles_missing_and_outdated_advice_without_issuing_work(self):
+  from scripts.development_triage import triage
+  rating=self.node("assessment:d08-decision")
+  self.model["@graph"].remove(rating)
+  self.assertEqual(triage(self.model,"d08")["closureDifficulty"],{"UNASSESSED":1})
+  self.node("diagnosis:wsl-refresh-rollout")["asOf"]="2026-12-10"
+  current=triage(self.model,"d02")
+  self.assertEqual(current["closureDifficulty"],{"MODERATE":1,"REVIEW_REQUIRED":1})
+  self.assertFalse(current["runtimeEffects"])
+
+ def test_historical_targets_and_conditions_with_a_verified_alternative_leave_triage(self):
+  from scripts.development_triage import triage
+  self.node("assessment:d04-owner-interpreter")["assesses"]=p.NS+"blocker:d01-bulk-terminal-receipt"
+  # Keep the other D02 capacity path waiting. One evidenced goal is enough for this condition.
+  goal=self.node("resolution-step:d02-fresh-capacity-readback")
+  goal.update(stepState="VERIFIED",proof=goal["evidence"][-1])
+  result=triage(self.model)
+  current={row["id"] for row in result["items"]}
+  self.assertNotIn(p.NS+"blocker:d01-bulk-terminal-receipt",current)
+  self.assertNotIn(p.NS+"blocker:wsl-retained-capacity",current)
+  self.assertIn(p.NS+"blocker:wsl-refresh-rollout",current)
+
+ def test_assessment_rejects_duplicate_wrong_subject_bad_guidance_and_authority(self):
+  import rdflib
+  uid="assessment:d01-independent-comparison-contract"
+  for field,value in (("assesses",p.NS+"d01"),("assesses",p.NS+"blocker:route-choice"),
+                      ("closureDifficulty","USER_DECISION"),("guidance",["informal source"]),
+                      ("authority","USER_PRIMARY")):
+   with self.subTest(field=field,value=value):
+    model=copy.deepcopy(self.model)
+    row=next(n for n in model["@graph"] if n["id"]==p.NS+uid)
+    row[field]=value
+    with self.assertRaises(ValueError):p.model_check(model)
+  self.node(uid)["checkDifficulty"]="VERIFIED"
+  data=rdflib.Graph().parse(data=json.dumps(self.model),format="json-ld")
+  with self.assertRaisesRegex(ValueError,"difficulty"):p.model_check(self.model)
+  shapes=p.shape_check(data)
+  self.assertEqual(shapes["targets"]["assessment"],13)
+  self.assertFalse(shapes["conforms"])
+  self.assertIn("checkDifficulty",shapes["report"])
+
  def test_real_plan_has_exact_answers_and_is_not_execution(self):
   result=p.check(self.model)
   self.assertEqual(result["status"],"PASS")
-  self.assertEqual(result["shacl"]["targets"],{"work":8,"implementation":5,"definition":13,"existing":3,"role":5,"observation":9,"blocker":23,"diagnosis":23,"resolutionPath":21,"resolutionStep":64,"option":5,"handoff":1,"terminalPlan":1,"continuationPolicy":1,"loopTransition":5})
+  self.assertEqual(result["shacl"]["targets"],{"work":8,"implementation":5,"definition":13,"existing":3,"role":5,"observation":9,"blocker":23,"diagnosis":23,"resolutionPath":21,"resolutionStep":64,"option":5,"handoff":1,"terminalPlan":1,"continuationPolicy":1,"loopTransition":5,"assessment":13})
   self.assertEqual({k:result["roles"][k] for k in ("roles","externalWorks","externalPaths")},{"roles":5,"externalWorks":29,"externalPaths":20})
-  self.assertEqual(result["questions"],34)
+  self.assertEqual(result["questions"],36)
   self.assertEqual(result["verifiedOutputs"],[p.NS+"d08"])
   self.assertEqual(result["delegatedWork"],12)
   self.assertEqual(result["execution"],"NOT_STARTED")
@@ -347,7 +409,7 @@ class DevelopmentPlanTests(unittest.TestCase):
  def test_blocker_diagnosis_questions_and_negative_cases(self):
   result=p.check(self.model)
   self.assertEqual(result["shacl"]["targets"]["diagnosis"],23)
-  self.assertEqual(result["questions"],34)
+  self.assertEqual(result["questions"],36)
   nodes=p.model_check(self.model)
   diagnoses=[n for n in nodes.values() if n["type"]=="BlockerDiagnosis"]
   by_basis={}

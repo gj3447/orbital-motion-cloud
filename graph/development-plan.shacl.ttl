@@ -551,3 +551,22 @@ dp:OwnerAcceptedWorkShape a sh:NodeShape ; sh:targetSubjectsOf mp:acceptance ;
     $this mp:acceptance ?criterion ; mp:assignedTo ?owner . ?criterion dp:status "OWNER_ACCEPTED" .
     FILTER NOT EXISTS { ?criterion dp:proof/dp:reviewOwner ?owner }
   }""" ] .
+
+dp:AssessmentShape a sh:NodeShape ; sh:targetClass dp:ResolutionAssessment ;
+ sh:property [ sh:path dp:assesses ; sh:minCount 1 ; sh:maxCount 1 ;
+  sh:or ( [ sh:class dp:Blocker ] [ sh:class dp:RepositoryHandoff ] ) ] ;
+ sh:property [ sh:path dp:authority ; sh:minCount 1 ; sh:maxCount 1 ; sh:hasValue "SECONDARY_AI" ] ;
+ sh:property [ sh:path dp:asOf ; sh:minCount 1 ; sh:maxCount 1 ; sh:datatype xsd:date ] ;
+ sh:property [ sh:path dp:checkDifficulty ; sh:minCount 1 ; sh:maxCount 1 ; sh:in ("EASY" "MODERATE" "HARD") ] ;
+ sh:property [ sh:path dp:closureDifficulty ; sh:minCount 1 ; sh:maxCount 1 ; sh:in ("EASY" "MODERATE" "HARD" "USER_DECISION") ] ;
+ sh:or ( [ sh:not [ sh:property [ sh:path dp:closureDifficulty ; sh:hasValue "USER_DECISION" ] ] ]
+         [ sh:property [ sh:path (dp:assesses dp:needsUserDecision) ; sh:hasValue true ] ] ) ;
+ sh:property [ sh:path dp:nextCheck ; sh:minCount 1 ; sh:maxCount 1 ; sh:datatype xsd:string ; sh:minLength 1 ] ;
+ sh:property [ sh:path dp:recheckWhen ; sh:minCount 1 ; sh:maxCount 1 ; sh:datatype xsd:string ; sh:minLength 1 ] ;
+ sh:property [ sh:path dp:reason ; sh:minCount 1 ; sh:maxCount 1 ; sh:datatype xsd:string ; sh:minLength 1 ] ;
+ sh:property [ sh:path mp:evidence ; sh:minCount 1 ; sh:class mp:SourceArtifact ] ;
+ sh:property [ sh:path prov:wasAttributedTo ; sh:minCount 1 ; sh:maxCount 1 ; sh:class prov:SoftwareAgent ] ;
+ sh:property [ sh:path rdfs:seeAlso ; sh:minCount 1 ; sh:nodeKind sh:IRI ; sh:pattern "^https://" ] .
+
+dp:SingleAssessmentShape a sh:NodeShape ; sh:targetObjectsOf dp:assesses ;
+ sh:property [ sh:path [ sh:inversePath dp:assesses ] ; sh:maxCount 1 ; sh:class dp:ResolutionAssessment ] .

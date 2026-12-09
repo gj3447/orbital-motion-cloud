@@ -65,6 +65,49 @@ D01–D07 담당자는 자신의 저장소에 `omc-owner-acceptance/1` 판정을
 
 인역강 연구 인계는 판본 병합 검사까지 통과했다. 예약 반납 전의 12월 9일 그래프를 연구 모듈의 경로 질의에 넣었을 때 D01·D05가 공통으로 가리키는 전체 저장량 계측 조건의 연구 분야는 각각 0개였다. 후보에 있던 네 분야는 이전 캠페인의 차단 조건을 참조한다. 저장량 계측과 이후 발생한 종료 영수증 누락에 각각 대응하는 OMC의 Turtle 제안을 동일 입력에 더해 시험했다. 같은 차단 조건을 쓰는 네 경로가 모두 정확히 네 분야를 반환했고, 다른 조건의 분야 집합은 유지됐다. 회차 종결 후의 독립 비교 계약에는 활성 경로 세 개(D01·D03·D05)가 연결된다. 연구 모듈 원본은 각각 0개, 해당 조건용 제안과 함께 조회하면 각각 4개였다. 정본 반영은 인역강 소유 인계에 남았다. [검증한 연결 제안](../records/2026-12-09/d01-d05-handoff/research-binding.ttl)
 
+## 병목별 난이도와 재검토 조건
+
+2026년 12월 9일 기준, 활성 경로의 중복 없는 단계는 55개이며 검증 29개·잔여 26개다. 이 단계들이 해결할 고유 조건은 12개이고 저장소 인계가 1건 있다. 예를 들어 D01·D03·D05에서 기다리는 독립 비교 계약은 같은 UID다. WSL 판독기 복구와 구판 요청 처리에는 각각 고유한 통과 기준이 있다.
+
+장부를 여러 번 보아도 같은 문제가 다시 나타나는 이유는 통과시킨 대상이 다르기 때문이다. 예약 반납은 완료됐다. bulk 원장의 비교 불가 종결도 완료됐다. 목표 Vitest와 tmpfs 회차의 유효 성능 표본은 0건이다. 보관 데이터에 대한 확인, 소유자의 실행 가능 판정, 작업 결과의 수용을 따로 집계한다. 시점별 집계의 분모는 활성 대안 경로의 변화에 따라 바뀐다. [종결·의존성 근거](../records/2026-12-09/d01-d05-handoff/placement-closeout.json)
+
+
+| 그래프 판본 | 구현 단위 | 검증 단계 / 활성 단계 | 그때 달라진 점 |
+|---|---:|---:|---|
+| `eb2f4e1` | 4/5 | 26/53 | 전체 재개 계획이 D03 구현 검토를 반환 |
+| `e230070` | 5/5 | 26/53 | 다음 경로 선택이 전송·회수 계측을 소비 |
+| `21e1df8` | 5/5 | 28/53 | dev-01 전체 계측·반납과 HOH 단회 재개 허가 확인 |
+| `f7128a1` | 5/5 | 29/55 | 기존 비교를 판정 불가로 종결하고 독립 비교 경로를 계획에 반영 |
+
+`omc development triage`는 현재 작업 관측에서 `blockedBy`·`verificationGaps`를 따라가고, 조건별 활성 대안의 목표가 이미 검증된 경우를 제외한다. 여기에 대기 중인 `RepositoryHandoff`를 합쳐 UID당 한 번 반환한다. `omc development triage d02`처럼 범위를 좁힐 수 있다. 근거 UID는 출력의 `sources`에서 원문 위치·관측 결과로 역조회한다. 기존 진단이 담당자·근거·종결 조건을 제공하고, `ResolutionAssessment`가 첫 확인과 종결의 난이도, 판단 이유, 다시 볼 조건 및 외부 문서를 연결한다. `assesses`는 판단 하나에서 병목 또는 인계 하나로 향한다. 대상별 판단은 한 판본에 최대 한 개다. 기존 판본이나 새 항목에 판단이 없으면 `UNASSESSED`, 연결된 진단·관측 날짜가 판단보다 새로우면 `REVIEW_REQUIRED`로 표시한다.
+
+| 구분 | 판단 기준 |
+|---|---|
+| 쉬움(`EASY`) | 기존 파일·원장·등록된 읽기 전용 조회로 답을 얻을 수 있다. |
+| 보통(`MODERATE`) | 한 소유 경로의 판본 채택·입장 갱신·설치 검증 또는 범위가 정해진 호환성 시험이 필요하다. |
+| 어려움(`HARD`) | 원래 효과를 보존하는 판본 전환, 여러 소유자의 영수증 또는 통제된 실물 반복 측정이 필요하다. |
+| 사용자 결정(`USER_DECISION`) | 이 차단 조건의 종결 증거는 범위와 판본을 지정한 사용자 원문이다. 이후 기능 수용에는 별도 조건이 있을 수 있다. |
+
+등급은 담당 에이전트가 날짜와 근거를 붙인 공학적 판단이다. 공개 문서는 검증 방법을 뒷받침하며 실제 장비 상태는 소유 관측에서 읽는다. 첫 확인 기준으로 쉬움 11건·보통 2건이다. 종결 기준으로 보통 5건·어려움 6건·사용자 결정 2건이다.
+
+| 대상 | 첫 확인 → 종결 | 다음 행동과 통과 증거 |
+|---|---|---|
+| D02 구판 요청 전환 | 쉬움 → 어려움 | 원래 ID별 결속·상태를 정리한다. 모든 미결 요청의 재개·확정 취소·승인된 대체를 증명하고 재호출 시 중복 효과 0건을 확인한다. [AWS 재시도 원칙](https://aws.amazon.com/builders-library/making-retries-safe-with-idempotent-APIs/) |
+| D02 WSL 보관량 | 쉬움 → 보통 | 소유 표본의 시각과 예약을 읽는다. 같은 정책의 5분 이내 완전 표본에서 2 GiB가 실제로 들어가야 한다. [Microsoft WSL 저장 공간](https://learn.microsoft.com/en-us/windows/wsl/disk-space) |
+| D04 WSL 판독기 | 쉬움 → 보통 | 등록·관측된 Python 해시를 비교한다. 소유자가 현재 판본을 결속하고 원래 원장을 읽는 신선한 상태 응답을 받아야 한다. [WSL 인벤토리](https://learn.microsoft.com/en-us/windows/wsl/basic-commands) · [SLSA 산출물 검증](https://slsa.dev/spec/v1.2/verifying-artifacts) |
+| D01·D03·D05 독립 비교 계약 | 보통 → 어려움 | 기존 준비본의 내용·실행 환경을 현재 작업기와 대조한다. HOH의 별도 입력·예산에서 두 조건의 목표 검사·회수·반납이 확인돼야 한다. [npm ci](https://docs.npmjs.com/cli/v11/commands/npm-ci/) |
+| D03 단계별 실측 | 쉬움 → 어려움 | 보관된 실행 ID와 누락·겹침을 점검한다. 같은 계약에서 적격 성공 ID 두 개를 확보하고 다음 계획이 실제로 소비한 값을 확인한다. [OpenTelemetry 추적](https://opentelemetry.io/docs/concepts/signals/traces/) |
+| D04 시험 정산 | 쉬움 → 어려움 | HOH 성공 영수증과 MHC 견적·키를 대조한다. 고정 실행의 시험 지급은 1회, 재호출 뒤 잔액은 동일하고 자원이 반납돼야 한다. [AWS 멱등성](https://aws.amazon.com/builders-library/making-retries-safe-with-idempotent-APIs/) · [SQLite 커밋](https://www.sqlite.org/atomiccommit.html) |
+| D05 평가 VM 입장 | 쉬움 → 보통 | 등록된 상태 조회에서 연결 오류와 자원 부족을 구분한다. 요청 3 GiB·예비 4 GiB를 지킨 새로운 입장 판정이 필요하다. [요청량 기반 입장 설계 사례](https://kubernetes.io/docs/concepts/configuration/manage-resources-containers/) |
+| D05 dev-01 소유 실행기 설치 | 쉬움 → 보통 | 필요한 설치 범위와 고정 판본을 특정한다. 이 대안을 쓰려면 사용자 결정, 소유자 설치·등록과 입장 확인이 필요하다. [NIST 자원별 접근](https://www.nist.gov/publications/zero-trust-architecture) |
+| D05 물리 경로 선택 | 쉬움 → 어려움 | 후보의 물리 UID와 프로필을 대조한다. 같은 프로필로 서로 다른 물리 호스트 두 곳이 동시에 적격이어야 한다. 이후 D05 수용에는 사전 문턱과 실제 이득을 대조한다. [NIST 블록 설계](https://www.itl.nist.gov/div898/handbook/pri/section3/pri332.htm) |
+| D06 도구 효과 비교 | 보통 → 어려움 | 네 실험 칸과 누락된 과제·모델·예산·독립 평가자를 확인한다. 도구 유무 × 재배치 유무의 비용·성과·후속 재사용 영수증이 필요하다. [NIST 요인 실험](https://www.itl.nist.gov/div898/handbook/pri/section3/pri3331.htm) |
+| D07 공개·위임 범위 | 쉬움 → 사용자 결정 | 합성 예시 세 필드의 공개, 기기 실행 위임 및 철회를 구분해 사용자 원문을 연결한다. [NIST Zero Trust](https://www.nist.gov/publications/zero-trust-architecture) |
+| D08 정의·발행 | 쉬움 → 사용자 결정 | 두 정의의 공존·대체·판단 보류와 공유 KG 발행 여부를 독립적으로 기록한다. [W3C PROV-O](https://www.w3.org/TR/prov-o/) |
+| 인역강 연구 판본 인계 | 쉬움 → 보통 | 정본과 제안 포함 질의의 분야 UID를 대조한다. 합의한 본류 판본의 정본 질의에서 D01·D05 각각 네 분야가 나와야 한다. [W3C SPARQL](https://www.w3.org/TR/sparql11-query/) · [W3C SHACL](https://www.w3.org/TR/shacl/) |
+
+`omc development query easy-first-checks`와 `omc development query hard-closeouts`는 해당 등급의 현재 대상 UID를 반환한다. WSL 판독·요청 보존을 먼저 풀면 D02의 직접 소비자인 D03·D04·D06이 진행할 수 있다. 병행할 기술 작업은 dev-01 준비본의 호환성 검증이다. 이번에는 npm 잠금 파일의 SHA-512로 캐시 원본 세 개를 검증하고 Vitest·TypeScript·esbuild의 다섯 파일 내용을 대조했다. 5/5개가 일치했다. 설치 시 소유자 전용 모드가 적용되어 원본 0755·0644가 각각 0700·0600이었다. 전체 설치 파일과 현재 서비스 계정에서의 목표 검사 결과는 여전히 미확인이다. 각 항목의 `recheckWhen`에 적힌 입력이 바뀔 때 같은 ID를 다시 판정한다. [선행 연구](https://github.com/gj3447/the-great-flow/blob/a7114275feed6fac34627971fdb8132d86899774/data/research-organization/omc-post-closeout-bottlenecks-20261209/HOW_TO.md)
+
 ## bulk 회차 종결과 다음 비교의 조건
 
 06:02 UTC에 공유 실행기의 입장 잠금 안에서 감독과 자식 PID의 소멸, systemd 범위 종료, native 영수증 부재를 재확인했다. 승인된 예약 한 건을 원본 그대로 보관했고, 다시 조회한 원장의 해당 예약은 0건이었다. 3 GiB RAM·2 GiB 저장소 예약이 반납됐다. HOH는 기존 `-01`과 단회 허가를 보존한 채 비교를 `CLOSED_INCONCLUSIVE`로 종결했다. 실제 실행 결과는 `UNKNOWN`, `-02`는 `UNISSUED`, 유효 성능 표본은 0건이다. 종결을 재호출해도 원장의 해시는 같았다. [원장·예약 대조 기록](../records/2026-12-09/d01-d05-handoff/placement-closeout.json)

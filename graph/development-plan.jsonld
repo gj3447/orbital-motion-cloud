@@ -206,6 +206,15 @@
   "reviewOwner": {
    "@id": "dp:reviewOwner",
    "@type": "@id"
+  },
+  "ResolutionAssessment": "dp:ResolutionAssessment",
+  "assesses": {
+   "@id": "dp:assesses",
+   "@type": "@id"
+  },
+  "guidance": {
+   "@id": "rdfs:seeAlso",
+   "@type": "@id"
   }
  },
  "@graph": [
@@ -6426,6 +6435,337 @@
     "urn:omc:development-plan:source:d01-pair-closeout-20261209"
    ],
    "attributedTo": "urn:omc:agent:codex"
+  },
+  {
+   "id": "urn:omc:development-plan:source:d01-prepared-files-triage-20261209",
+   "type": "SourceArtifact",
+   "authority": "SECONDARY_AI",
+   "sourceKind": "LIVE_OBSERVATION",
+   "sourceStatus": "POINT_IN_TIME",
+   "label": "오프라인 준비본 세 패키지의 파일 내용 점검",
+   "observedOn": "2026-12-09",
+   "command": "feedback-verify-deps-20261129-01 준비본의 package-lock.json SHA-256 ae03183e55d61c973dfe5b71fe343deb1ad5e3adb04de26f82a8e8306d0e5947를 확인했다. 각 패키지의 lock.integrity와 프로젝트 npm 캐시 tarball SHA-512를 대조한 뒤 선택한 정규 파일을 메모리에서 읽어 설치 파일과 바이트를 비교했다.",
+   "result": "Vitest 4.1.11의 vitest.mjs·dist/cli.js, TypeScript 5.9.3의 bin/tsc·lib/_tsc.js, @esbuild/linux-x64 0.28.2의 bin/esbuild가 모두 일치했다. 원본 모드 0755/0644, 설치 모드 0700/0600이었다. 설치 트리 전체, 서비스 계정 접근, 목표 Vitest 실행은 이 검사 범위 밖이다."
+  },
+  {
+   "id": "urn:omc:development-plan:source:triage-owner-probes-20261209",
+   "type": "SourceArtifact",
+   "authority": "SECONDARY_AI",
+   "sourceKind": "LIVE_OBSERVATION",
+   "sourceStatus": "POINT_IN_TIME",
+   "label": "등록된 읽기 전용 관측의 현재 대기 사유",
+   "observedOn": "2026-12-09",
+   "command": "omc development loop --probe",
+   "result": "07:09:39 UTC WSL의 D02 보관량 조회와 D04 판독은 WAITING_INTERPRETER_REVISION, W08 원래 ID 입장은 미확인, 평가 VM 조회는 UNKNOWN이었다. 전체 AWAITING_EVIDENCE, 워크로드 제출 0건."
+  },
+  {
+   "id": "urn:omc:development-plan:assessment:d01-independent-comparison-contract",
+   "type": "ResolutionAssessment",
+   "label": "다음 성능 비교에 사용할 독립된 작업·예산 계약 난이도 판단",
+   "authority": "SECONDARY_AI",
+   "assesses": "urn:omc:development-plan:blocker:d01-independent-comparison-contract",
+   "asOf": "2026-12-09",
+   "checkDifficulty": "MODERATE",
+   "closureDifficulty": "HARD",
+   "nextCheck": "기존 준비본의 파일·모드와 현재 작업기·계정의 호환성을 확인할 격리 시험을 설계한다. 설치를 되풀이하는 시험과 목표 Vitest 시험의 예산을 따로 산정한다.",
+   "reason": "종결된 이전 비교는 유효 표본 0건이다. 독립된 HOH 계약과 양쪽의 목표 검사·회수·반납이 있어야 다음 비교가 성립한다.",
+   "evidence": [
+    "urn:omc:development-plan:source:d01-pair-closeout-20261209",
+    "urn:omc:development-plan:source:d01-prepared-files-triage-20261209"
+   ],
+   "guidance": [
+    "https://docs.npmjs.com/cli/v11/commands/npm-ci/",
+    "https://slsa.dev/spec/v1.2/verifying-artifacts"
+   ],
+   "attributedTo": "urn:omc:agent:codex",
+   "recheckWhen": "준비본 내용 검증·현재 작업기 시험 결과 또는 별도 비교 계약이 도착할 때"
+  },
+  {
+   "id": "urn:omc:development-plan:assessment:wsl-refresh-rollout",
+   "type": "ResolutionAssessment",
+   "label": "WSL 실행기 교체 전 기존 판본의 대기 요청 처리 난이도 판단",
+   "authority": "SECONDARY_AI",
+   "assesses": "urn:omc:development-plan:blocker:wsl-refresh-rollout",
+   "asOf": "2026-12-09",
+   "checkDifficulty": "EASY",
+   "closureDifficulty": "HARD",
+   "nextCheck": "보존된 원래 요청 ID별로 구판·신판 결속과 마지막 판독 상태를 펼쳐 미분류·대체 결정 대상을 표시한다.",
+   "reason": "판본을 바꿔도 미결 요청마다 재개·확정 취소·승인된 대체 중 하나를 증명해야 한다. 재호출 때 중복 효과가 생기는지도 확인해야 한다.",
+   "evidence": [
+    "urn:omc:development-plan:source:w08-original-owner-policy-readback-20261129",
+    "urn:omc:development-plan:source:triage-owner-probes-20261209"
+   ],
+   "guidance": [
+    "https://aws.amazon.com/builders-library/making-retries-safe-with-idempotent-APIs/",
+    "https://learn.microsoft.com/en-us/windows/wsl/basic-commands"
+   ],
+   "attributedTo": "urn:omc:agent:codex",
+   "recheckWhen": "원래 ID의 종결·취소 영수증, 명시적 대체 결정 또는 판본 병행 검증 결과가 바뀔 때"
+  },
+  {
+   "id": "urn:omc:development-plan:assessment:wsl-retained-capacity",
+   "type": "ResolutionAssessment",
+   "label": "WSL의 2 GiB 보관 공간 입장 미확인 난이도 판단",
+   "authority": "SECONDARY_AI",
+   "assesses": "urn:omc:development-plan:blocker:wsl-retained-capacity",
+   "asOf": "2026-12-09",
+   "checkDifficulty": "EASY",
+   "closureDifficulty": "MODERATE",
+   "nextCheck": "마지막 소유 표본의 시각·정책·보관량·기존 예약을 읽어 5분 TTL과 2 GiB 요청 계산의 입력이 있는지 확인한다.",
+   "reason": "계산은 단순하지만 신선한 완전 표본은 WSL 소유 판독에 의존한다. 부족하면 소유자가 정리·보존 범위를 선택한다.",
+   "evidence": [
+    "urn:omc:development-plan:source:wsl-retained-census-20261204",
+    "urn:omc:development-plan:source:triage-owner-probes-20261209"
+   ],
+   "guidance": [
+    "https://learn.microsoft.com/en-us/windows/wsl/disk-space"
+   ],
+   "attributedTo": "urn:omc:agent:codex",
+   "recheckWhen": "소유 판독 경로가 복구되거나 같은 정책의 새 완전 표본·예약량 변화가 있을 때"
+  },
+  {
+   "id": "urn:omc:development-plan:assessment:phase-coverage",
+   "type": "ResolutionAssessment",
+   "label": "일반 작업의 전달·검증·회수 단계 계측 공백 난이도 판단",
+   "authority": "SECONDARY_AI",
+   "assesses": "urn:omc:development-plan:blocker:phase-coverage",
+   "asOf": "2026-12-09",
+   "checkDifficulty": "EASY",
+   "closureDifficulty": "HARD",
+   "nextCheck": "현재 적격 후보 ID별로 단계 누락·겹침·회수 해시와 후속 계획이 소비한 ID를 대조한다.",
+   "reason": "일반 계측은 구현됐다. 이 HOH 경로의 종결에는 같은 작업기·입력으로 검증·회수·반납된 두 성공 ID 및 후속 계획의 실제 소비가 필요하다.",
+   "evidence": [
+    "urn:omc:development-plan:source:d03-chu-dgx-two-measurements-20261129",
+    "urn:omc:development-plan:source:d01-pair-closeout-20261209"
+   ],
+   "guidance": [
+    "https://opentelemetry.io/docs/concepts/signals/traces/"
+   ],
+   "attributedTo": "urn:omc:agent:codex",
+   "recheckWhen": "동일 계약의 새 성공 영수증 또는 검증된 회수 파일이 생길 때"
+  },
+  {
+   "id": "urn:omc:development-plan:assessment:d04-owner-interpreter",
+   "type": "ResolutionAssessment",
+   "label": "WSL 소유 실행기의 등록 Python 불일치 난이도 판단",
+   "authority": "SECONDARY_AI",
+   "assesses": "urn:omc:development-plan:blocker:d04-owner-interpreter",
+   "asOf": "2026-12-09",
+   "checkDifficulty": "EASY",
+   "closureDifficulty": "MODERATE",
+   "nextCheck": "등록 판본과 관측 Python 해시를 대조하고 기존 ID의 마지막 원장 판독 상태를 확인한다.",
+   "reason": "해시 불일치는 재현된다. 보안 업데이트된 판본에서 읽을 승인된 경로를 소유자가 등록·검증해야 한다.",
+   "evidence": [
+    "urn:omc:development-plan:source:d04-interpreter-impact-20261209",
+    "urn:omc:development-plan:source:triage-owner-probes-20261209"
+   ],
+   "guidance": [
+    "https://learn.microsoft.com/en-us/windows/wsl/basic-commands",
+    "https://slsa.dev/spec/v1.2/verifying-artifacts"
+   ],
+   "attributedTo": "urn:omc:agent:codex",
+   "recheckWhen": "소유자가 읽기 경로를 재등록하거나 인터프리터·정책·등록 판본이 바뀔 때"
+  },
+  {
+   "id": "urn:omc:development-plan:assessment:mhc-uncommitted",
+   "type": "ResolutionAssessment",
+   "label": "설치된 HOH 작업기와 시험 정산 계약의 판본 불일치 난이도 판단",
+   "authority": "SECONDARY_AI",
+   "assesses": "urn:omc:development-plan:blocker:mhc-uncommitted",
+   "asOf": "2026-12-09",
+   "checkDifficulty": "EASY",
+   "closureDifficulty": "HARD",
+   "nextCheck": "고정 HOH 입력·성공 영수증·설치 작업기·시험 견적의 ID와 판본이 서로 맞는지 기존 기록에서 확인한다.",
+   "reason": "합성 시험을 이미 통과했다. 실제 고정 HOH 회차에서 MHC 단일 지급, 응답 유실 후 같은 잔액과 소유자 반납을 입증해야 한다.",
+   "evidence": [
+    "urn:omc:development-plan:source:d04-effective-feedback-dispatch-20261129"
+   ],
+   "guidance": [
+    "https://aws.amazon.com/builders-library/making-retries-safe-with-idempotent-APIs/",
+    "https://www.sqlite.org/atomiccommit.html"
+   ],
+   "attributedTo": "urn:omc:agent:codex",
+   "recheckWhen": "고정 HOH 성공 영수증과 시험 견적의 판본이 일치하고 같은 키 재호출·반납 결과가 도착할 때"
+  },
+  {
+   "id": "urn:omc:development-plan:assessment:route-choice",
+   "type": "ResolutionAssessment",
+   "label": "dev-01에 동등 HOH 실행 프로필이 없음 난이도 판단",
+   "authority": "SECONDARY_AI",
+   "assesses": "urn:omc:development-plan:blocker:route-choice",
+   "asOf": "2026-12-09",
+   "checkDifficulty": "EASY",
+   "closureDifficulty": "HARD",
+   "nextCheck": "기존 후보 표에서 허용된 물리 호스트 UID, 같은 HOH 프로필 및 검증기 일치 여부를 대조한다.",
+   "reason": "VM 별칭이나 같은 호스트의 메모리 배치는 물리 호스트 두 대 요건을 충족하지 않는다. 두 경로가 같은 조건에서 동시에 적격이어야 한다.",
+   "evidence": [
+    "urn:omc:development-plan:source:obs-dev01-scratch"
+   ],
+   "guidance": [
+    "https://www.itl.nist.gov/div898/handbook/pri/section3/pri332.htm",
+    "https://kubernetes.io/docs/concepts/configuration/manage-resources-containers/"
+   ],
+   "attributedTo": "urn:omc:agent:codex",
+   "recheckWhen": "등록 프로필, 물리 호스트 결속 또는 비교 계획의 적격 후보 집합이 바뀔 때"
+  },
+  {
+   "id": "urn:omc:development-plan:assessment:dev01-owner-root",
+   "type": "ResolutionAssessment",
+   "label": "dev-01 cluster-job owner 설치에 root 필요 난이도 판단",
+   "authority": "SECONDARY_AI",
+   "assesses": "urn:omc:development-plan:blocker:dev01-owner-root",
+   "asOf": "2026-12-09",
+   "checkDifficulty": "EASY",
+   "closureDifficulty": "MODERATE",
+   "nextCheck": "설치·등록에 필요한 범위와 판본을 기존 선택지에서 추려 사용자 결정 항목을 작성한다.",
+   "reason": "이 경로를 쓸 경우 사용자 범위 결정에 이어 소유자의 설치·등록·입장 판독이 필요하다. 다른 허용 경로가 성립하는지도 함께 본다.",
+   "evidence": [
+    "urn:omc:development-plan:source:obs-dev01-access"
+   ],
+   "guidance": [
+    "https://www.nist.gov/publications/zero-trust-architecture"
+   ],
+   "attributedTo": "urn:omc:agent:codex",
+   "recheckWhen": "사용자의 설치 범위 결정 또는 소유자 등록·입장 증거가 도착할 때"
+  },
+  {
+   "id": "urn:omc:development-plan:assessment:eval-vm-capacity",
+   "type": "ResolutionAssessment",
+   "label": "평가 VM이 3 GiB 작업을 입장시키지 못함 난이도 판단",
+   "authority": "SECONDARY_AI",
+   "assesses": "urn:omc:development-plan:blocker:eval-vm-capacity",
+   "asOf": "2026-12-09",
+   "checkDifficulty": "EASY",
+   "closureDifficulty": "MODERATE",
+   "nextCheck": "등록 조회에서 연결 실패와 메모리 예비량 거절을 구분하고 관측 시각을 읽는다.",
+   "reason": "마지막 연결 실패로 현재 메모리 부족을 확정할 수 없다. 소유자가 3 GiB 요청·4 GiB 예비량을 유지한 새 입장 근거와 별도 물리 UID를 제공해야 한다.",
+   "evidence": [
+    "urn:omc:development-plan:source:d05-ct307-vm309-physical-parents-20261129",
+    "urn:omc:development-plan:source:triage-owner-probes-20261209"
+   ],
+   "guidance": [
+    "https://kubernetes.io/docs/concepts/configuration/manage-resources-containers/"
+   ],
+   "attributedTo": "urn:omc:agent:codex",
+   "recheckWhen": "소유 경로가 응답하거나 새로운 자원 관측과 두 후보의 입장 판정이 도착할 때"
+  },
+  {
+   "id": "urn:omc:development-plan:assessment:four-condition-controls",
+   "type": "ResolutionAssessment",
+   "label": "D06 네 조건의 공통 평가 통제 공백 난이도 판단",
+   "authority": "SECONDARY_AI",
+   "assesses": "urn:omc:development-plan:blocker:four-condition-controls",
+   "asOf": "2026-12-09",
+   "checkDifficulty": "MODERATE",
+   "closureDifficulty": "HARD",
+   "nextCheck": "도구 유무와 재배치 유무의 네 조건에 같은 과제·모델·예산·채점 기준을 대응시키고 누락된 소유자 입력을 찾는다.",
+   "reason": "미노출 과제·독립 평가자와 소유 예산이 필요하다. 실제 네 조건에서 비용·점수와 뒤 과제의 도구 재사용 영수증까지 모아야 한다.",
+   "evidence": [
+    "urn:omc:development-plan:source:obs-d06-four-condition-contract-20261126"
+   ],
+   "guidance": [
+    "https://www.itl.nist.gov/div898/handbook/pri/section3/pri3331.htm",
+    "https://developers.google.com/machine-learning/crash-course/overfitting/dividing-datasets"
+   ],
+   "attributedTo": "urn:omc:agent:codex",
+   "recheckWhen": "HOH가 고정한 과제·예산·독립 채점 계약이나 새 조건별 원본 영수증이 도착할 때"
+  },
+  {
+   "id": "urn:omc:development-plan:assessment:d07-decision",
+   "type": "ResolutionAssessment",
+   "label": "외부 공개 범위 결정 난이도 판단",
+   "authority": "SECONDARY_AI",
+   "assesses": "urn:omc:development-plan:blocker:d07-decision",
+   "asOf": "2026-12-09",
+   "checkDifficulty": "EASY",
+   "closureDifficulty": "USER_DECISION",
+   "nextCheck": "합성 예시 세 필드 공개, 기기 실행 위임, 만료·철회를 독립된 선택지로 표시한다.",
+   "reason": "이 조건을 닫는 근거는 공개·신뢰 범위를 지정한 사용자 원문이다. 이후 D07의 실제 접근 및 철회 시험이 남는다.",
+   "evidence": [
+    "urn:omc:development-plan:source:metahumo-p2p-definition"
+   ],
+   "guidance": [
+    "https://www.nist.gov/publications/zero-trust-architecture"
+   ],
+   "attributedTo": "urn:omc:agent:codex",
+   "recheckWhen": "대상 자료·신뢰·철회 범위를 정한 사용자 원문이 생길 때"
+  },
+  {
+   "id": "urn:omc:development-plan:assessment:d08-decision",
+   "type": "ResolutionAssessment",
+   "label": "정의 변경안의 KG 반영 결정 난이도 판단",
+   "authority": "SECONDARY_AI",
+   "assesses": "urn:omc:development-plan:blocker:d08-decision",
+   "asOf": "2026-12-09",
+   "checkDifficulty": "EASY",
+   "closureDifficulty": "USER_DECISION",
+   "nextCheck": "두 정의의 주장 UID·판본 및 공존/대체/보류 선택지와 공유 KG 발행 선택지를 나란히 확인한다.",
+   "reason": "로컬 제안서 검증은 끝났다. 정의 사이 관계와 공유 여부는 각각 사용자 원문으로 결정한다.",
+   "evidence": [
+    "urn:omc:development-plan:source:definition-graph"
+   ],
+   "guidance": [
+    "https://www.w3.org/TR/prov-o/",
+    "https://www.w3.org/TR/vocab-dcat-3/"
+   ],
+   "attributedTo": "urn:omc:agent:codex",
+   "recheckWhen": "정의 관계나 발행 대상·판본에 대한 사용자 원문이 생길 때"
+  },
+  {
+   "id": "urn:omc:development-plan:assessment:tgf-campaign-research-pin",
+   "type": "ResolutionAssessment",
+   "label": "인역강 본류에 D01·D05 연구 모듈 판본 통합 난이도 판단",
+   "authority": "SECONDARY_AI",
+   "assesses": "urn:omc:development-plan:handoff:tgf-campaign-research-pin",
+   "asOf": "2026-12-09",
+   "checkDifficulty": "EASY",
+   "closureDifficulty": "MODERATE",
+   "nextCheck": "게시된 모듈 판본에서 정본 단독 질의와 로컬 제안 포함 질의의 경로별 연구 분야 UID를 비교한다.",
+   "reason": "제안 쪽의 네 분야를 읽는 데 성공했다. 인계 종결에는 소유자가 합의한 본류 판본과 정본 질의 결과가 필요하다.",
+   "evidence": [
+    "urn:omc:development-plan:source:d01-d05-research-binding-proposal-20261209"
+   ],
+   "guidance": [
+    "https://www.w3.org/TR/sparql11-query/",
+    "https://www.w3.org/TR/shacl/"
+   ],
+   "attributedTo": "urn:omc:agent:codex",
+   "recheckWhen": "본류 등록, 소유 모듈의 매핑 또는 합의한 판본이 달라질 때"
+  },
+  {
+   "id": "urn:omc:development-plan:question:easy-first-checks",
+   "type": "CompetencyQuestion",
+   "label": "현재 조건 중 보존된 자료나 등록 조회로 첫 확인을 할 수 있는 것은?",
+   "authority": "SECONDARY_AI",
+   "sparql": "PREFIX dp: <https://gj3447.github.io/orbital_motion_cloud/development-plan/v1/> PREFIX mp: <https://gj3447.github.io/orbital_motion_cloud/memory-plan/v1/> SELECT DISTINCT ?id WHERE { ?rating a dp:ResolutionAssessment ; dp:assesses ?id ; dp:checkDifficulty \"EASY\" ; dp:asOf ?rated . { ?o dp:observes ?work ; (dp:blockedBy|dp:verificationGaps) ?id . ?work a mp:WorkItem . ?finding dp:diagnoses ?id ; dp:asOf ?diagnosed . FILTER NOT EXISTS { ?path dp:forWork ?work ; dp:addresses ?id ; dp:goalStep/dp:stepState \"VERIFIED\" . FILTER NOT EXISTS { ?path dp:pathState \"HISTORICAL\" } } } UNION { ?id a dp:RepositoryHandoff ; dp:stepState \"WAITING_OWNER\" . BIND(?id AS ?finding) } FILTER (!BOUND(?diagnosed) || ?diagnosed <= ?rated) FILTER NOT EXISTS { ?finding mp:evidence/dp:observedOn ?newer . FILTER (?newer > ?rated) } }",
+   "expectedIds": [
+    "urn:omc:development-plan:blocker:d04-owner-interpreter",
+    "urn:omc:development-plan:blocker:d07-decision",
+    "urn:omc:development-plan:blocker:d08-decision",
+    "urn:omc:development-plan:blocker:dev01-owner-root",
+    "urn:omc:development-plan:blocker:eval-vm-capacity",
+    "urn:omc:development-plan:blocker:mhc-uncommitted",
+    "urn:omc:development-plan:blocker:phase-coverage",
+    "urn:omc:development-plan:blocker:route-choice",
+    "urn:omc:development-plan:blocker:wsl-refresh-rollout",
+    "urn:omc:development-plan:blocker:wsl-retained-capacity",
+    "urn:omc:development-plan:handoff:tgf-campaign-research-pin"
+   ]
+  },
+  {
+   "id": "urn:omc:development-plan:question:hard-closeouts",
+   "type": "CompetencyQuestion",
+   "label": "현재 조건 중 소유자 간 조정이나 독립된 실물 시험이 필요한 어려운 종결은?",
+   "authority": "SECONDARY_AI",
+   "sparql": "PREFIX dp: <https://gj3447.github.io/orbital_motion_cloud/development-plan/v1/> PREFIX mp: <https://gj3447.github.io/orbital_motion_cloud/memory-plan/v1/> SELECT DISTINCT ?id WHERE { ?rating a dp:ResolutionAssessment ; dp:assesses ?id ; dp:closureDifficulty \"HARD\" ; dp:asOf ?rated . { ?o dp:observes ?work ; (dp:blockedBy|dp:verificationGaps) ?id . ?work a mp:WorkItem . ?finding dp:diagnoses ?id ; dp:asOf ?diagnosed . FILTER NOT EXISTS { ?path dp:forWork ?work ; dp:addresses ?id ; dp:goalStep/dp:stepState \"VERIFIED\" . FILTER NOT EXISTS { ?path dp:pathState \"HISTORICAL\" } } } UNION { ?id a dp:RepositoryHandoff ; dp:stepState \"WAITING_OWNER\" . BIND(?id AS ?finding) } FILTER (!BOUND(?diagnosed) || ?diagnosed <= ?rated) FILTER NOT EXISTS { ?finding mp:evidence/dp:observedOn ?newer . FILTER (?newer > ?rated) } }",
+   "expectedIds": [
+    "urn:omc:development-plan:blocker:d01-independent-comparison-contract",
+    "urn:omc:development-plan:blocker:four-condition-controls",
+    "urn:omc:development-plan:blocker:mhc-uncommitted",
+    "urn:omc:development-plan:blocker:phase-coverage",
+    "urn:omc:development-plan:blocker:route-choice",
+    "urn:omc:development-plan:blocker:wsl-refresh-rollout"
+   ]
   }
  ]
 }

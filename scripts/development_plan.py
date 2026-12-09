@@ -8,6 +8,7 @@ from pathlib import Path
 import re
 import sys
 import subprocess
+from urllib.parse import urlsplit
 
 ROOT = Path(__file__).resolve().parents[1]
 GRAPH = "graph/development-plan.jsonld"
@@ -34,6 +35,7 @@ FIELDS = {
  "ImplementationUnit": {"implementsWork","unitOwner","unitDependsOn","implementationStatus","targetPaths","completion","evidence","attributedTo"},
  "ResolutionPath": {"forWork","addresses","goalStep","evidence","attributedTo","pathState"},
  "ResolutionStep": {"assignedTo","requiresStep","stepKind","stepState","decisionFor","completion","evidence","proof","attributedTo","resumeProbe"},
+ "ResolutionAssessment": {"assesses","asOf","checkDifficulty","closureDifficulty","nextCheck","reason","recheckWhen","guidance","evidence","attributedTo"},
  "RepositoryHandoff": {"relatedWork","ownerRepository","expectedModuleRevision","stepState","completion","evidence","proof","attributedTo"},
  "OutputContract": {"status","expectedProducer","assignedTo","requiredFields"},
  "AcceptanceCriterion": {"status","successCondition","negativeCases","proof","reviewContractSha256"},
@@ -347,8 +349,36 @@ def model_check(model):
   resolution_check(rows,nodes,observed,used_sources)
  else:
   require(not any(n["type"] in {"ResolutionPath","ResolutionStep"} for n in rows),"Resolution context missing")
+ assessment_check(rows,nodes,context,used_sources)
  require({n["id"] for n in rows if n["type"]=="SourceArtifact"}==used_sources,"Unused source")
  return nodes
+
+def assessment_check(rows, nodes, context, used_sources):
+ """Validate advice after the underlying owner states and proofs have been checked."""
+ assessed=set()
+ for n in (row for row in rows if row["type"]=="ResolutionAssessment"):
+  target=n.get("assesses")
+  require(isinstance(target,str) and target in nodes and nodes[target]["type"] in {"Blocker","RepositoryHandoff"},
+          "Assessment needs a blocker or repository handoff")
+  require(context.get("ResolutionAssessment")=="dp:ResolutionAssessment" and
+          context.get("assesses")=={"@id":"dp:assesses","@type":"@id"} and
+          context.get("guidance")=={"@id":"rdfs:seeAlso","@type":"@id"}, "Assessment IRI context")
+  require(target not in assessed,"Duplicate assessment of one target");assessed.add(target)
+  levels={"EASY","MODERATE","HARD"}
+  require(n.get("checkDifficulty") in levels and n.get("closureDifficulty") in levels|{"USER_DECISION"},
+          "Invalid assessment difficulty")
+  require(n["closureDifficulty"]!="USER_DECISION" or nodes[target].get("needsUserDecision") is True,
+          "Decision-only rating requires a user decision")
+  require(isinstance(n.get("asOf"),str) and date.fromisoformat(n["asOf"]).isoformat()==n["asOf"] and
+          isinstance(n.get("attributedTo"),str) and isinstance(n.get("evidence"),list) and n["evidence"] and
+          all(isinstance(n.get(k),str) and n[k].strip() for k in ("nextCheck","reason","recheckWhen")), "Assessment provenance or rationale")
+  require(all(nodes[uid].get("observedOn",n["asOf"])<=n["asOf"] for uid in n["evidence"]),
+          "Assessment cites evidence from after its date")
+  urls=n.get("guidance")
+  require(isinstance(urls,list) and urls and all(isinstance(u,str) and urlsplit(u).scheme=="https" and
+          urlsplit(u).hostname and not any(c.isspace() for c in u) for u in urls) and len(set(urls))==len(urls),
+          "Assessment needs distinct HTTPS guidance sources")
+  used_sources.update(n["evidence"])
 
 def status_check(rows, nodes, plan, used_sources, diagnosis_profile):
  """Observed state stays beside the plan: it never edits a work's PLANNED status or its acceptance."""
@@ -652,6 +682,8 @@ def shape_check(data, shapes=ROOT/SHAPES, *, diagnosis_profile=True, resolution_
   targets["terminalPlan"]=len(set(data.subjects(RDF.type,URIRef(MP+"Plan"))))
  else:
   schema.remove((URIRef(VOCAB+"TerminalOutputShape"),SH.targetClass,URIRef(MP+"Plan")))
+ assessment_count=len(set(data.subjects(RDF.type,URIRef(VOCAB+"ResolutionAssessment"))))
+ if assessment_count:targets["assessment"]=assessment_count
  if not diagnosis_profile:
   # Earlier snapshots had blocker records without a diagnosis contract.
   targets.pop("diagnosis")
@@ -997,7 +1029,7 @@ def development(model):
 
 def main():
  parser=argparse.ArgumentParser(description=__doc__)
- parser.add_argument("command",choices=["check","query","show","status","development","roadmap","diagnose","resolve","remaining","continue","loop","bhgman","acceptance","export"])
+ parser.add_argument("command",choices=["check","query","show","status","development","roadmap","triage","diagnose","resolve","remaining","continue","loop","bhgman","acceptance","export"])
  parser.add_argument("name",nargs="?")
  parser.add_argument("--graph",type=Path,default=ROOT/GRAPH)
  parser.add_argument("--probe",action="store_true",help="Read registered owner evidence for the loop frontier")
@@ -1038,6 +1070,10 @@ def main():
  elif args.command=="query":value=questions(model,args.name)
  elif args.command=="status":value=status(model)
  elif args.command=="diagnose":value=diagnose(model,args.name)
+ elif args.command=="triage":
+  if not __package__:sys.path.insert(0,str(ROOT))
+  from scripts.development_triage import triage
+  value=triage(model,args.name)
  elif args.command=="resolve":value=resolutions(model,args.name)
  elif args.command=="remaining":value=remaining(model,args.name)
  elif args.command=="acceptance":value=acceptance(model,args.name)
