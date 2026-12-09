@@ -116,7 +116,7 @@ class DevelopmentPlanTests(unittest.TestCase):
   d05=p.resolutions(self.model,"d05")["items"][0]
   budget=p.NS+"resolution-step:d01-d05-new-fixed-budget"
   authorization=p.NS+"resolution-step:d01-d05-user-budget-authorized"
-  root=p.NS+"resolution-step:d01-d05-paired-continuation"
+  root=p.NS+"resolution-step:d01-independent-pair-contract"
   self.assertEqual(d01["paths"][0]["waitingOn"],[root])
   previous_budget = p.NS+"blocker:d01-d05-next-campaign"
   for work in ("d01", "d05"):
@@ -140,10 +140,31 @@ class DevelopmentPlanTests(unittest.TestCase):
   next(n for n in model["@graph"] if n["id"]==p.NS+"resolution:memory-repeat")["pathState"]="ACTIVE"
   with self.assertRaisesRegex(ValueError,"historical blocker"):p.model_check(model)
 
+ def test_closed_placement_keeps_the_old_permit_out_of_the_new_comparison(self):
+  source=self.node("source:d01-pair-closeout-20261209")
+  proof=json.loads((p.ROOT/source["path"]).read_bytes())
+  self.assertEqual(proof["capacity"]["beforeAndArchivedLeaseSha256"],proof["campaign"]["closure"]["leaseSha256"])
+  self.assertEqual(proof["campaign"]["issuedIds"],[proof["runId"]])
+  self.assertEqual(proof["campaign"]["closure"]["status"],"CLOSED_INCONCLUSIVE")
+  self.assertEqual(proof["campaign"]["verifiedPerformanceSamples"],0)
+  diagnosis=proof["dependencyDiagnosis"]
+  self.assertEqual(diagnosis["publishedState"],"RUNNING")
+  self.assertEqual(diagnosis["additionalUnpublishedPhase"]["status"],"TIMEOUT")
+  self.assertFalse(diagnosis["checkoutAndNpmCacheRelocated"])
+  self.assertFalse(diagnosis["existingOfflinePreparation"]["sameWorkerAsTimedOutRun"])
+  self.assertEqual(diagnosis["existingOfflinePreparation"]["matchingInstalledLockEntries"],254)
+  paths=p.resolutions(self.model,"d01")["items"][0]
+  for old in ("d01-next-campaign","d01-successor-campaign"):
+   item=next(row for row in paths["historicalPaths"] if row["id"]==p.NS+"resolution:"+old)
+   self.assertIn(p.NS+"resolution-step:d01-d05-paired-continuation",item["exhausted"])
+  current,=paths["paths"]
+  self.assertNotIn(p.NS+"resolution-step:d01-d05-paired-continuation",current["steps"])
+  self.assertEqual(current["waitingOn"],[p.NS+"resolution-step:d01-independent-pair-contract"])
+
  def test_shared_campaign_has_distinct_measurement_goals_and_scoped_decisions(self):
   uid=lambda name:p.NS+"resolution-step:"+name
-  successor=uid("d01-d05-paired-continuation")
-  d01path=next(r for r in p.resolutions(self.model,"d01")["items"][0]["paths"] if r["id"]==p.NS+"resolution:d01-next-campaign")
+  successor=uid("d01-independent-pair-readback")
+  d01path=next(r for r in p.resolutions(self.model,"d01")["items"][0]["paths"] if r["id"]==p.NS+"resolution:d01-independent-comparison")
   d05path=next(r for r in p.resolutions(self.model,"d05")["items"][0]["paths"] if r["id"]==p.NS+"resolution:d05-next-campaign")
   self.assertEqual(d01path["goal"],successor)
   self.assertEqual(d05path["goal"],uid("d05-compare-physical-routes"))
@@ -164,8 +185,8 @@ class DevelopmentPlanTests(unittest.TestCase):
   self.assertEqual(self.node("diagnosis:d01-storage-canary-cpu-admission")["basisKind"],"OBSERVED_GATE")
   self.assertEqual(self.node("resolution:d01-next-campaign")["goalStep"],uid("d01-d05-paired-continuation"))
   self.assertEqual(self.node("resolution:d01-successor-campaign")["goalStep"],uid("d01-d05-paired-continuation"))
-  self.assertIn(uid("d01-d05-paired-continuation"),self.node("resolution-step:d03-hoh-scratch-next-plan")["requiresStep"])
-  self.assertIn(uid("d01-d05-paired-continuation"),self.node("resolution-step:d05-compare-physical-routes")["requiresStep"])
+  self.assertIn(uid("d01-independent-pair-readback"),self.node("resolution-step:d03-hoh-scratch-next-plan")["requiresStep"])
+  self.assertIn(uid("d01-independent-pair-readback"),self.node("resolution-step:d05-compare-physical-routes")["requiresStep"])
   self.assertEqual(self.node("resolution-step:d03-hoh-scratch-next-plan")["stepState"],"WAITING_RESOURCE")
   self.assertEqual(self.node("resolution-step:d05-compare-physical-routes")["stepState"],"WAITING_RESOURCE")
 
@@ -186,7 +207,7 @@ class DevelopmentPlanTests(unittest.TestCase):
  def test_real_plan_has_exact_answers_and_is_not_execution(self):
   result=p.check(self.model)
   self.assertEqual(result["status"],"PASS")
-  self.assertEqual(result["shacl"]["targets"],{"work":8,"implementation":5,"definition":13,"existing":3,"role":5,"observation":9,"blocker":22,"diagnosis":22,"resolutionPath":20,"resolutionStep":61,"option":5,"handoff":1,"terminalPlan":1,"continuationPolicy":1,"loopTransition":5})
+  self.assertEqual(result["shacl"]["targets"],{"work":8,"implementation":5,"definition":13,"existing":3,"role":5,"observation":9,"blocker":23,"diagnosis":23,"resolutionPath":21,"resolutionStep":64,"option":5,"handoff":1,"terminalPlan":1,"continuationPolicy":1,"loopTransition":5})
   self.assertEqual({k:result["roles"][k] for k in ("roles","externalWorks","externalPaths")},{"roles":5,"externalWorks":29,"externalPaths":20})
   self.assertEqual(result["questions"],34)
   self.assertEqual(result["verifiedOutputs"],[p.NS+"d08"])
@@ -295,7 +316,8 @@ class DevelopmentPlanTests(unittest.TestCase):
   self.assertIn(p.NS+"source:obs-d05-hswm-canary-20261128",recovery["evidence"])
   d01=self.node("observation:d01")
   self.assertEqual(d01["observedOn"],"2026-12-09")
-  self.assertEqual(d01["blockedBy"],[p.NS+"blocker:d01-bulk-terminal-receipt"])
+  self.assertEqual(d01["blockedBy"],[p.NS+"blocker:d01-independent-comparison-contract"])
+  self.assertIn(p.NS+"blocker:d01-bulk-terminal-receipt",d01["historicalBlockers"])
   self.assertIn(p.NS+"blocker:d01-paired-native-inventory",d01["historicalBlockers"])
   self.assertTrue({p.NS+"blocker:d01-storage-canary-cpu-admission",p.NS+"blocker:d01-canary-storage-admission"}
                   <= set(d01["historicalBlockers"]))
@@ -324,7 +346,7 @@ class DevelopmentPlanTests(unittest.TestCase):
 
  def test_blocker_diagnosis_questions_and_negative_cases(self):
   result=p.check(self.model)
-  self.assertEqual(result["shacl"]["targets"]["diagnosis"],22)
+  self.assertEqual(result["shacl"]["targets"]["diagnosis"],23)
   self.assertEqual(result["questions"],34)
   nodes=p.model_check(self.model)
   diagnoses=[n for n in nodes.values() if n["type"]=="BlockerDiagnosis"]
@@ -470,7 +492,7 @@ class DevelopmentPlanTests(unittest.TestCase):
   self.assertEqual(r["resolutionSteps"][shared]["state"], "VERIFIED")
   self.assertNotIn(shared,r["frontier"]["WAITING_RESOURCE"])
   self.assertNotIn(p.NS+"resolution-step:d02-census-readback",r["resolutionSteps"])
-  self.assertEqual((r["summary"]["activeSteps"],r["summary"]["verifiedSteps"],r["summary"]["remainingSteps"]),(53,28,25))
+  self.assertEqual((r["summary"]["activeSteps"],r["summary"]["verifiedSteps"],r["summary"]["remainingSteps"]),(55,29,26))
   self.assertEqual(r["summary"]["acceptanceStates"],{"NOT_EVALUATED":7,"LOCAL_PROPOSAL_VERIFIED":1})
   for row in r["workItems"]:
    self.assertIn(row["assignedTo"],r["owners"])
@@ -546,7 +568,7 @@ class DevelopmentPlanTests(unittest.TestCase):
    for n in self.model["@graph"]:
     for path in ([n["path"]] if "path" in n else [])+n.get("targetPaths",[]):
      target=root/"repo"/path;target.parent.mkdir(parents=True,exist_ok=True);shutil.copyfile(p.ROOT/path,target)
-   self.assertEqual(p.verify_sources(self.model,root/"repo")["pinned"],29)
+   self.assertEqual(p.verify_sources(self.model,root/"repo")["pinned"],30)
    (root/"repo"/source["path"]).write_text("입운구는 다른 것이다\n")
    with self.assertRaisesRegex(ValueError,"Source bytes changed"):p.verify_sources(self.model,root/"repo")
    shutil.copyfile(p.ROOT/source["path"],root/"repo"/source["path"]);(root/"repo/scripts/rebalance.py").unlink()

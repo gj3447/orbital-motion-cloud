@@ -218,7 +218,7 @@ class DevelopmentLoopTests(unittest.TestCase):
         # Recreate the open gate before the canary and the owner's one-shot permit.
         for name, state in (("d01-d05-paired-accounting-readiness", "WAITING_RESOURCE"),
                             ("d01-d05-paired-first-id-retry-contract", "WAITING_OWNER"),
-                            ("d01-d05-paired-continuation", "WAITING_OWNER")):
+                            ("d01-pair-closeout-audit", "WAITING_OWNER")):
             step = self.nodes[self.step + name]
             step["stepState"] = state
             step.pop("proof", None)

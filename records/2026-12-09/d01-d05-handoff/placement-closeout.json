@@ -1,0 +1,115 @@
+{
+  "schema": "omc-d01-placement-closeout/1",
+  "observedOn": "2026-12-09",
+  "authority": "SECONDARY_AI",
+  "runId": "d01-feedback-placement-20261203-01",
+  "leaseId": "1e5f776fcb7e4465bf9564d06060df31",
+  "capacity": {
+    "owner": "storage-guard",
+    "releasedAt": "2026-12-09T06:02:56.973348+00:00",
+    "beforeAndArchivedLeaseSha256": "e2b945c1055071514a90a94ae69c14e7ebbd9dcf14197952747af4c337b34842",
+    "operatorDecisionFileSha256": "de7cf3792a8e251a8eaf2f04c82adf12944feea041ab6cdee83f71e770c2c8e6",
+    "nativeReceiptPresent": false,
+    "activeLeasePresent": false,
+    "recoveredRamReservationBytes": 3221225472,
+    "recoveredDiskReservationBytes": 2147483648,
+    "scope": {
+      "ActiveState": "inactive",
+      "ControlGroup": "",
+      "LoadState": "not-found",
+      "SubState": "dead"
+    }
+  },
+  "campaign": {
+    "ownerRepository": "gj3447/HOH",
+    "controllerRevision": "dee197adec06ae24ec52e3eb9d174e64d7770c75",
+    "ledgerBeforeSha256": "1f4a6153510253691d574b13b3a58049f3af0d87f6114301eef55b36ca3def28",
+    "ledgerAfterSha256": "cf559c61567c36f587c898e0090e353080f428eb70ea980657eeed5332f421f0",
+    "issuedIds": [
+      "d01-feedback-placement-20261203-01"
+    ],
+    "closure": {
+      "capacityReleaseSha256": "83feb690f0ff5812427957ad4e93952095034f820a4b550b60df3201234adfd7",
+      "eligibleForNextSelection": false,
+      "executionOutcome": "UNKNOWN",
+      "leaseId": "1e5f776fcb7e4465bf9564d06060df31",
+      "leaseSha256": "e2b945c1055071514a90a94ae69c14e7ebbd9dcf14197952747af4c337b34842",
+      "permitSha256": "a14a320fe3425bc38fbb1f8fcb0d99fc4cc4ee3f46230c926396dd485fefa02a",
+      "runId": "d01-feedback-placement-20261203-01",
+      "runSha256": "3517b06732cd65901cd3c7bc774c603934f2f840c51484e7962137eed2eef8fe",
+      "secondId": "d01-feedback-placement-20261203-02",
+      "secondIdStatus": "UNISSUED",
+      "status": "CLOSED_INCONCLUSIVE"
+    },
+    "verifiedPerformanceSamples": 0
+  },
+  "dependencyDiagnosis": {
+    "archiveSha256": "4f6aea7a8c108ae19c791e7175c08dacdd785803abdacc18baf45a9106de66e5",
+    "workerSha256": "3b5e184bbdabac0c64188d11d86f5cd4a4edf7a58b88f4fa4f9c79ca383e2911",
+    "programRelease": "634bff23798e26d08e9ca64ba78c103a680275df",
+    "inputSha256": "975f2727cd977e27b438a33544188e27d6e65f75fc79df5a75ddec4c78047fef",
+    "resultSha256": "ab45e38770e5d91462695ec9bb4ae88796fe10287b4d72ddf2305506f9bef4f7",
+    "unpublishedWritingSha256": "0619115baea445f077ae374a2ca27fe856f69e995e739f62e74d6bf1282a0ffb",
+    "publishedState": "RUNNING",
+    "lastPublishedPhase": {
+      "name": "runtime_browser_canary",
+      "stageCapSeconds": 60,
+      "remainingBeforeSeconds": 902.225,
+      "timeoutSeconds": 60.0,
+      "status": "SUCCEEDED",
+      "elapsedSeconds": 32.106,
+      "remainingAfterSeconds": 870.119,
+      "returncode": 0
+    },
+    "additionalUnpublishedPhase": {
+      "name": "backend_npm_ci",
+      "stageCapSeconds": 600,
+      "remainingBeforeSeconds": 860.369,
+      "timeoutSeconds": 860.3687515873462,
+      "status": "TIMEOUT",
+      "elapsedSeconds": 860.425,
+      "remainingAfterSeconds": 0.0,
+      "returncode": null
+    },
+    "placementControls": {
+      "bulk": {
+        "--max-bytes": 2147483648,
+        "--memory-bytes": 0,
+        "--ram-bytes": 3221225472,
+        "--timeout": 1200
+      },
+      "tmpfs": {
+        "--max-bytes": 2080374784,
+        "--memory-bytes": 67108864,
+        "--ram-bytes": 3221225472,
+        "--timeout": 1200
+      }
+    },
+    "tmpfsVariables": [
+      "TMPDIR",
+      "TMP",
+      "TEMP"
+    ],
+    "checkoutAndNpmCacheRelocated": false,
+    "focusedTestOutcome": "UNMEASURED",
+    "existingOfflinePreparation": {
+      "preparationId": "feedback-verify-deps-20261129-01",
+      "nativeReceiptId": "9e0b5c6a361f430983613968c4c5a7e2",
+      "nativeReceiptFileSha256": "6f048ec856334d591f629ed152b7c5942c77dbdb2139e3c8c9ee26713e256f2b",
+      "nativeExitCode": 0,
+      "preparationFileSha256": "21797c632167204f57a826158ee03eb8599ead7085c9661ce804372185cceeb6",
+      "preparationWorkerSha256": "ea097246e3e74158cc2fb4e3b4263eef8db71f4e056c7a49b56867cc6a9c3b61",
+      "sameArchive": true,
+      "packageLockSha256": "ae03183e55d61c973dfe5b71fe343deb1ad5e3adb04de26f82a8e8306d0e5947",
+      "packageJsonSha256": "a3841a3f168a0b95a1d4dc206c0b5d8dfb5c5ce7d2de3db52e8aec07900b0a49",
+      "installedIndexSha256": "80a11a885492fc418556459c67a998e158c79b09a5135e34ca3c340e53c5f0cf",
+      "matchingInstalledLockEntries": 254,
+      "packageVersionMismatches": 0,
+      "sameWorkerAsTimedOutRun": false,
+      "interruptedTreeHasInstalledIndex": false,
+      "evidenceScope": "OFFLINE_PREPARATION_AND_PACKAGE_METADATA_ONLY",
+      "matchingNodeVersion": "v24.21.0",
+      "matchingNodeSha256": "7fde7b8afa198da66257f42ee2001d874c7355631e6d1579a5fb5ef1f246df4c"
+    }
+  }
+}

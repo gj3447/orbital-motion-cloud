@@ -70,8 +70,8 @@ class DevelopmentRemainingTests(unittest.TestCase):
  def test_exhausted_steps_do_not_reappear_when_an_active_path_references_one(self):
   model = copy.deepcopy(self.model)
   path = next(node for node in model["@graph"]
-              if node["id"] == plan.NS + "resolution:d01-next-campaign")
+              if node["id"] == plan.NS + "resolution:d01-independent-comparison")
   path["goalStep"] = plan.NS + "resolution-step:d01-repeat-observation"
-  path["addresses"] = [plan.NS + "blocker:d01-bulk-terminal-receipt"]
+  path["addresses"] = [plan.NS + "blocker:d01-independent-comparison-contract"]
   with self.assertRaisesRegex(ValueError, "exhausted step"):
    plan.remaining(model)

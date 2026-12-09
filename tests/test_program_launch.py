@@ -55,7 +55,7 @@ class LaunchTests(unittest.TestCase):
                 (root/name).mkdir()
             receipt_id = 'b'*32
             receipt = {'schema':'storage-job-receipt/v1', 'id':receipt_id, 'label':l.owner_label('example'),
-                       'project':'project', 'ram_limit_bytes':123, 'budget_bytes':456, 'exit_code':143,
+                       'project':'project', 'ram_limit_bytes':123, 'budget_bytes':456, 'exit_code':143, 'reason':'interrupted',
                        'started_at':'2026-12-09T00:00:01+00:00', 'finished_at':'2026-12-09T00:00:02+00:00'}
             line = json.dumps(receipt)
             (root/'attempt/stderr').write_text(line+'\n')
@@ -64,6 +64,13 @@ class LaunchTests(unittest.TestCase):
             with patch.object(async_phase_evidence, 'SCRATCH_RECEIPTS_ROOT', root/'receipts'):
                 args = (root/'attempt','example','project',123,456,143)
                 l.confirm_recovery_shutdown(*args,begin-1,begin+2)
+                invalid = json.dumps({**receipt, 'exit_code':0})
+                (root/'attempt/stderr').write_text(invalid+'\n')
+                (root/'receipts'/(receipt_id+'.json')).write_text(invalid)
+                with self.assertRaisesRegex(ValueError, 'this attempt'):
+                    l.confirm_recovery_shutdown(*args[:-1],0,begin-1,begin+2)
+                (root/'attempt/stderr').write_text(line+'\n')
+                (root/'receipts'/(receipt_id+'.json')).write_text(line)
                 with self.assertRaisesRegex(ValueError, 'this attempt'):
                     l.confirm_recovery_shutdown(*args,begin+1,begin+2)
                 (root/'leases'/(receipt_id+'.json')).write_text('{}')

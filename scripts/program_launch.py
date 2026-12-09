@@ -1708,6 +1708,8 @@ def confirm_recovery_shutdown(directory, key, project, ram, disk, exit_code, sen
     require(terminal.get('label') == owner_label(key) and terminal.get('project') == project
             and terminal.get('ram_limit_bytes') == ram and terminal.get('budget_bytes') == disk
             and type(terminal.get('exit_code')) is int and terminal['exit_code'] == exit_code
+            and (terminal.get('reason') == 'command completed' or
+                 (terminal.get('reason') == 'interrupted' and exit_code == 128 + signal.SIGTERM))
             and began.tzinfo and ended.tzinfo and sent_at <= began.timestamp() <= ended.timestamp() <= observed_at,
             'Owner shutdown did not produce the terminal receipt for this attempt')
 
