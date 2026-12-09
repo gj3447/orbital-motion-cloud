@@ -292,7 +292,12 @@ class DevelopmentPlanTests(unittest.TestCase):
   recovery=self.node("diagnosis:d05-storage-admission")
   self.assertIn(p.NS+"source:obs-d05-hoh-archive-complete-20261128",recovery["evidence"])
   self.assertIn(p.NS+"source:obs-d05-hswm-canary-20261128",recovery["evidence"])
-  self.assertEqual(self.node("observation:d01")["observedOn"],"2026-12-04")
+  d01=self.node("observation:d01")
+  self.assertEqual(d01["observedOn"],"2026-12-09")
+  self.assertEqual(d01["blockedBy"],[p.NS+"blocker:d01-paired-native-inventory"])
+  self.assertTrue({p.NS+"blocker:d01-storage-canary-cpu-admission",p.NS+"blocker:d01-canary-storage-admission"}
+                  <= set(d01["historicalBlockers"]))
+  self.assertIn(p.NS+"source:d01-canary-inventory-timeout-20261209",d01["evidence"])
   self.assertIn(p.NS+"source:obs-d01-dev01-admission-20261126",self.node("observation:d01")["evidence"])
   self.assertIn(p.NS+"source:obs-d03-lifecycle-20261126",self.node("observation:d03")["evidence"])
   self.assertIn(p.NS+"source:obs-d04-test-credit-20261126",self.node("observation:d04")["evidence"])

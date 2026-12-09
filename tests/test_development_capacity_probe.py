@@ -125,6 +125,23 @@ class DevelopmentCapacityProbeTests(unittest.TestCase):
         return self.probe.classify(plan, catalog, self.probe.FIXED_INPUT_SHA256,
                                    now=now, elapsed=elapsed)
 
+    def test_interpreter_refusal_holds_without_a_capacity_measurement(self):
+        catalog = self.catalog()
+        plan = self.plan(catalog, status="WAITING", eligible=False)
+        row, = plan["candidates"]
+        row["reason"] = "Cluster query failed: Interpreter changed"
+        refusal = {"resource": "EXECUTOR_IDENTITY", "code": "INTERPRETER_CHANGED",
+                   "next_action": "VERIFY_PACKAGE_AND_REENROLL_OWNER", "observation_verified": False}
+        row["owner_admission"] = refusal
+        result = self.classify(plan, catalog)
+        self.assertEqual((result["status"], result["reason"]), ("WAITING", "WAITING_INTERPRETER_REVISION"))
+        self.assertFalse(result["evidence"]["capacity_observed"])
+        self.assertNotIn("retained_storage", result["evidence"])
+        for fields in ({"observation_verified": True}, {"retained_storage": {}}, {"code": "OTHER"}):
+            with self.subTest(fields=fields):
+                row["owner_admission"] = {**refusal, **fields}
+                self.assertEqual(self.classify(plan, catalog)["status"], "UNKNOWN")
+
     def test_exact_fresh_fit_is_the_only_match(self):
         catalog = self.catalog()
         result = self.classify(self.plan(catalog), catalog)

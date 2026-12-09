@@ -42,6 +42,9 @@ def classify(plan, catalog, input_sha256, *, now, elapsed):
         require(row["node"] == NODE and row["host_uid"] == node["uid"], "Capacity route changed")
         ready = plan["status"] == "READY"
         preview = plan["admission_preview"]["status"]
+        evidence = {"program_sha256": launch.digest(program), "execution_binding_sha256": launch.execution_binding(catalog, PROGRAM, NODE),
+                    "host_uid": node["uid"], "policy_sha256": node["policy_sha256"], "input_sha256": input_sha256,
+                    "reservation_created": False, "plan_status": plan["status"], "admission_preview": preview}
         if ready:
             ticket = launch.run_ticket(catalog, PROGRAM, NODE, MEMORY_BYTES, input_sha256, True, None)
             require(plan["selected"] == NODE and row["eligible"] is True and
@@ -56,16 +59,24 @@ def classify(plan, catalog, input_sha256, *, now, elapsed):
             storage = observation["retained_storage"]
         else:
             require(plan["status"] == "WAITING" and plan["selected"] is None and row["eligible"] is False and
-                    "run_ticket" not in plan and preview == "NO_SELECTED_ROUTE" and
-                    row.get("reason") == "Retained owner storage budget",
+                    "run_ticket" not in plan and preview == "NO_SELECTED_ROUTE",
                     "No current owner capacity verdict")
-            storage = row["owner_admission"]["retained_storage"]
+            refusal = row["owner_admission"]
+            if isinstance(refusal, dict) and refusal.get("code") == "INTERPRETER_CHANGED":
+                require(row.get("reason") == "Cluster query failed: Interpreter changed"
+                        and "observation" not in row and refusal.get("resource") == "EXECUTOR_IDENTITY"
+                        and refusal.get("observation_verified") is False
+                        and refusal.get("next_action") == "VERIFY_PACKAGE_AND_REENROLL_OWNER"
+                        and "retained_storage" not in refusal, "Contradictory interpreter refusal")
+                return _result("WAITING", "WAITING_INTERPRETER_REVISION", {
+                    **evidence, "owner_refusal_code": refusal["code"],
+                    "next_owner_action": refusal["next_action"], "capacity_observed": False,
+                })
+            require(row.get("reason") == "Retained owner storage budget", "No current owner capacity verdict")
+            storage = refusal["retained_storage"]
+        evidence["retained_storage"] = storage
         require(storage["schema"] == "omc-retained-storage-preflight/1" and type(storage["requested_disk_bytes"]) is int and
                 storage["requested_disk_bytes"] == DISK_BYTES, "Wrong capacity request")
-        evidence = {"program_sha256": launch.digest(program), "execution_binding_sha256": launch.execution_binding(catalog, PROGRAM, NODE),
-                    "host_uid": node["uid"], "policy_sha256": node["policy_sha256"], "input_sha256": input_sha256,
-                    "reservation_created": False, "plan_status": plan["status"], "admission_preview": preview,
-                    "retained_storage": storage}
         if ready and storage["status"] == "NEEDS_OWNER_MEASUREMENT":
             require(preview == "RECHECK_REQUIRED", "Contradictory measurement request")
             return _result("WAITING", "NEEDS_OWNER_MEASUREMENT", evidence)
