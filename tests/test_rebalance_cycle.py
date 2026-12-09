@@ -64,6 +64,9 @@ class DiskRouteTests(unittest.TestCase):
              patch.object(program_launch,'validate',return_value=catalog),patch.object(launch_pool,'status',return_value={'pools':{'p':self.pool}}), \
              patch.object(cycle.subprocess,'check_output',side_effect=query),patch.object(cycle.subprocess,'run') as run:
             run.return_value.returncode=0
+            with self.assertRaisesRegex(ValueError,'another physical pool'):
+                cycle.disk_command('start',expected_pool='unrelated')
+            run.assert_not_called()
             self.assertEqual(cycle.disk_command('start')['status'],'SCHEDULED_BY_OWNER')
             self.assertEqual(run.call_args.args[0],['systemctl','--user','is-active','--quiet','omc-hoh-storage.timer'])
             catalog['nodes']['observer']['archive_watch_policy']='/other/watch.json'

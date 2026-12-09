@@ -17,8 +17,8 @@
       "label": "implementation",
       "authority": "SOURCE_DOCUMENT",
       "path": "scripts/placement.py",
-      "sha256": "cef027efc1ba574c8023e18231151b22b872e8f4a33ce5e37ca12bbc9d421609",
-      "recorded_on": "2026-11-09"
+      "sha256": "b8d67b1356d51b99135d7ff24cc0ef7d47dd2edb41ec19488c46c0a892c27410",
+      "recorded_on": "2026-12-09"
     },
     {
       "uid": "omc:placement:source:tests",
@@ -26,8 +26,8 @@
       "label": "tests",
       "authority": "SOURCE_DOCUMENT",
       "path": "tests/test_placement.py",
-      "sha256": "c4262d047a8b84082e4820081a5d8138d1d0c0a7a75b4911e851025581eb7bc0",
-      "recorded_on": "2026-11-09"
+      "sha256": "86467337027885aeab3e302f306ddaee3a20d269197198ee30baa46ccfd2db62",
+      "recorded_on": "2026-12-09"
     },
     {
       "uid": "sym:Character:입체운행구름",

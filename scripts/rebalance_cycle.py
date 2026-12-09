@@ -312,15 +312,19 @@ def check_owner_unit(unit,policy,apply):
     require(argv[-len(suffix):]==suffix,'Installed archive owner policy differs')
 
 
-def disk_command(action):
+def disk_command(action, expected_pool=None):
     from scripts import launch_pool, program_launch
     native=json.loads(subprocess.check_output(['storage-tier','adaptive','status'],timeout=60))
     uid=native['observation']['pool']['pool_uuid']
+    if expected_pool is not None:
+        require(uid==expected_pool,'Recovery owner observes another physical pool')
     if program_launch.DEFAULT.is_file():
         catalog=program_launch.validate(program_launch.load(program_launch.DEFAULT))
         pool=launch_pool.status(catalog)['pools'].get(uid)
     else:
         pool=None
+    if expected_pool is not None:
+        require(pool is not None and pool.get('pool_uuid')==expected_pool,'Missing registered recovery pool')
     route=disk_route(native,pool)
     if action=='status':return {**native,'dispatch':route}
     if action=='plan':return {**native['plan'],'dispatch':route}
@@ -379,11 +383,13 @@ def main(argv=None):
         observe.add_argument("--" + field, type=Path, required=True)
     disk = sub.add_parser("disk", help="Use the installed storage-tier owner for registered archives")
     actions = disk.add_subparsers(dest="action", required=True)
-    for action in ("status", "plan", "context"):
-        actions.add_parser(action)
+    for action in ("status", "plan"):
+        actions.add_parser(action).add_argument("--expected-pool", help="Require this registered physical pool UUID")
+    actions.add_parser("context")
     submit = actions.add_parser("submit", help="Submit a ranked proposal for native admission")
     submit.add_argument("--proposal", type=Path, required=True)
-    actions.add_parser("start", help="Request the eligible archive owner or report its existing recovery")
+    actions.add_parser("start", help="Request the eligible archive owner or report its existing recovery").add_argument(
+        "--expected-pool", help="Check the selected physical pool before dispatch")
     init = sub.add_parser("init")
     for name in ("cycle", "owner", "operation", "runtime-state", "feedback", "registry", "state",
                  "observations", "config", "service-uid", "gpu-uuid"):
@@ -400,6 +406,8 @@ def main(argv=None):
                 "disk": {"observe": "rebalance disk status", "plan": "rebalance disk plan",
                          "context": "rebalance disk context", "submit": "rebalance disk submit",
                          "schedule": "rebalance disk start", "readback": "rebalance disk status"},
+                "closed_resource": {"preview": "placement auto", "advance": "placement auto --apply",
+                                    "readback": "placement export-current"},
                 "memory": {"observe": "ops memory status", "step": "ops memory feedback-step",
                            "apply": "ops memory feedback-step --apply"},
                 "batch": {"plan": "launch plan", "dispatch": "launch run", "readback": "launch show"},
@@ -408,7 +416,7 @@ def main(argv=None):
             output = observe_disks(args.catalog, args.registry, args.observations, args.out)
         elif args.command == "disk":
             if args.action in ("status","plan","start"):
-                output=disk_command(args.action)
+                output=disk_command(args.action, args.expected_pool)
             else:
                 command = ["storage-tier", "adaptive", args.action]
                 if args.action == "submit":

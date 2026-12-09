@@ -278,6 +278,11 @@ def semantic(graph):
     return digest(result)
 
 
+def object_key(asset):
+    suffix = hashlib.sha256(asset['resource'].encode()).hexdigest()[:20]
+    return 'omc/objects/' + asset['sha256'] + '/' + suffix
+
+
 def current_placement(host, state):
     """Return the committed OMC->USL locator input; this never invokes USL.
 
@@ -347,6 +352,27 @@ def invariant(before, after, selected):
     for old, new in zip(before['resources'], after['resources'], strict=True):
         if old['id'] not in selected:
             require(old == new, 'Unselected resource changed')
+
+
+def verify_rebind(host, before, rebound, placements):
+    after = rebound['graph']
+    wanted = {row['resource']: row for row in placements}
+    invariant(before, after, wanted)
+    locators = {row['id']: row.get('locator') for row in after['resources']}
+    selections = rebound['bindingReceipt']['selections']
+    require(isinstance(selections, list) and len(selections) == len(wanted) and
+            {row['resource'] for row in selections} == wanted.keys(), 'Binding receipt selection differs')
+    for selection in selections:
+        uid = selection['resource']
+        row = wanted[uid]
+        path = safe_path(host['volumes']['bulk20']['root'], row['key'])
+        locator = 'file://' + socket.gethostname() + str(path)
+        require(locators.get(uid) == locator and selection.get('locator') == locator and
+                selection.get('path') == str(path) and selection.get('relativePath') == row['key'] and
+                selection.get('representation') == row['representation'] and
+                selection.get('expectedDigest') == 'sha256:' + row['sha256'] and
+                selection.get('kind') == 'workspace' and selection.get('relation') == 'working-copy',
+                'Graph or receipt points outside the verified placement')
 
 
 def usl(host, *args):
@@ -457,7 +483,7 @@ def make_plan(host, state, observation, request, now=None):
             remaining[t] -= a['bytes']
         used += cost
         rows.append({'resource': a['resource'], 'representation': a['representation'], 'bytes': a['bytes'], 'sha256': a['sha256'],
-                     'primary': 'bulk20', 'copies': targets, 'key': 'omc/objects/' + a['sha256'] + '/' + hashlib.sha256(a['resource'].encode()).hexdigest()[:20]})
+                     'primary': 'bulk20', 'copies': targets, 'key': object_key(a)})
     value = {'schema': 'omc-placement-plan/1', 'status': 'READY' if rows and not rejected else 'NOT_READY',
              'implementation_digest': implementation_digest(),
              'config_digest': digest(host), 'state_digest': digest(state), 'semantic_digest': semantic(state['graph']),
@@ -499,7 +525,6 @@ def managed_budget(plan):
 
 def apply(host, plan, operation, recover=False, reviewed_implementation=None):
     validate_plan(plan)
-    managed_budget(plan)
     changed_implementation = plan['implementation_digest'] != implementation_digest()
     require(not changed_implementation or (recover and reviewed_implementation == implementation_digest()),
             'Planner/executor implementation changed; recovery needs its explicitly reviewed digest')
@@ -529,6 +554,7 @@ def apply(host, plan, operation, recover=False, reviewed_implementation=None):
             for previous in (directory / 'operations').glob('*/intent.json'):
                 require((previous.parent / 'result.json').is_file(),
                         'Unresolved operation ' + previous.parent.name + '; recover the same key first')
+        managed_budget(plan)
         if changed_implementation:
             atomic(op / ('recovery-' + implementation_digest().split(':')[1] + '.json'),
                    {'original_implementation': plan['implementation_digest'], 'reviewed_implementation': reviewed_implementation,
@@ -601,10 +627,11 @@ def apply(host, plan, operation, recover=False, reviewed_implementation=None):
         atomic(op / 'selections.json', selections)
         rebound = usl(host, 'bind-graph', '--config', str(op / 'host.json'), '--graph', str(op / 'before.json'),
                       '--selections', str(op / 'selections.json'))
-        invariant(current['graph'], rebound['graph'], {r['resource'] for r in plan['placements']})
+        verify_rebind(host, current['graph'], rebound, plan['placements'])
         atomic(op / 'after.json', rebound['graph'])
         checked = usl(host, 'adapt', '--format', 'resource-graph', '--graph', str(op / 'after.json'),
                       '--namespace', 'omc.placement', '--operation', 'check')
+        require(checked['result'].get('valid') is True, 'USL rejected the rebound graph')
         for row in plan['placements']:
             for target in row['copies']:
                 require(stored_pin(host, target, row['key']) == {'bytes': row['bytes'], 'sha256': row['sha256']}, 'Copy changed before commit')
@@ -622,9 +649,80 @@ def apply(host, plan, operation, recover=False, reviewed_implementation=None):
         return result
 
 
+def auto_key(plan):
+    identity = {'schema': 'omc-auto-placement/1', 'state': plan['state_digest'],
+                'config': plan['config_digest'], 'request': plan['request']}
+    return 'auto-' + digest(identity).split(':')[1][:48]
+
+
+def automatic(host, execute=False):
+    """Advance one registered closed snapshot, or read the emergency pool owner's decision."""
+    with locked(host) as directory:
+        state = load(directory / 'state.json')
+        pending = [path for path in (directory / 'operations').glob('*/intent.json')
+                   if not (path.parent / 'result.json').exists()]
+        require(len(pending) <= 1, 'Multiple incomplete operations require owner reconciliation')
+        previous = None
+        if pending:
+            operation = pending[0].parent.name
+            previous = load(pending[0])['plan']
+            validate_plan(previous)
+            if operation != auto_key(previous) or previous['implementation_digest'] != implementation_digest():
+                return {'status': 'OWNER_REVIEW', 'operation': operation}
+        else:
+            bindings = {r['resource']: r for r in current_placement(host, state)['resources']}
+    if previous and state['last_operation'] == operation:
+        return apply(host, previous, operation, recover=True) if execute else {
+            'status': 'RECONCILE_COMMITTED_RECEIPT', 'operation': operation}
+
+    # Disk emergency applies even when the proposed copy goes to a different mount.
+    pool = command(['storage-guard', 'status'])['pool']
+    require(0 <= time.time() - pool['epoch'] <= 300, 'Stale physical pool sample')
+    require(all(type(pool[k]) in (float,int) and 0 <= pool[k] <= 100
+                for k in ('data_percent','metadata_percent')), 'Invalid physical pool sample')
+    if pool['data_percent'] >= 98 or pool['metadata_percent'] >= 80:
+        uid = pool['pool_uuid']
+        require(isinstance(uid, str) and uid, 'Missing physical pool identity')
+        recovery = command([sys.executable, str(ROOT / 'cli.py'), 'rebalance', 'disk',
+                            'start' if execute else 'status', '--expected-pool', uid])
+        route = recovery['dispatch']
+        require(route['pool_uuid'] == uid, 'Recovery owner observes another pool')
+        return {'status': 'POOL_RECOVERY', 'pool_uuid': pool['pool_uuid'], 'data_percent': pool['data_percent'],
+                'owner': route['owner'], 'owner_action': route['action'], 'reason': route['reason'],
+                'dispatch_status': recovery.get('status') if execute else 'PREVIEW',
+                'pending_operation': operation if previous else None, 'space_reclaim_bytes': 0}
+    if previous:
+        return apply(host, previous, operation, recover=True) if execute else {
+            'status': 'RESUME', 'operation': operation}
+    observation = observe(host)
+    ready(host, observation)
+    rejected = []
+    for asset in sorted(host['assets'], key=lambda row: (-row['bytes'], row['resource'])):
+        uid = asset['resource']
+        if asset['data_class'] not in SAFE_CLASSES or asset.get('closed') is not True:
+            continue
+        if bindings[uid]['workspace'] == 'bulk20':
+            require(bindings[uid]['path'] == object_key(asset), 'Stored placement path differs from owner content pin')
+            path = Path(host['volumes']['bulk20']['root']) / object_key(asset)
+            bound = next(row for row in state['graph']['resources'] if row['id'] == uid)
+            require(bound.get('locator') == 'file://' + socket.gethostname() + str(path),
+                    'Stored graph points outside the registered placement')
+            continue
+        request = {'schema': 'omc-placement-request/1', 'resources': [uid], 'backup': True,
+                   'reason': 'Place a registered closed resource with both verified copies'}
+        plan = make_plan(host, state, observation, request)
+        if plan['status'] == 'READY':
+            key = auto_key(plan)
+            return apply(host, plan, key) if execute else {
+                'status': 'READY', 'operation': key, 'resource': uid, 'copies': plan['placements'][0]['copies']}
+        rejected.extend(plan['rejected'])
+    return {'status': 'NO_FEASIBLE_RESOURCE' if rejected else 'NO_PENDING_RESOURCE', 'rejected': rejected}
+
+
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument('--host', required=True, help='Private owner registry; not an AI proposal')
+    parser.add_argument('--host', default=str(ROOT / '.local/placement/host.json'),
+                        help='Private owner registry (default: the registered local placement host)')
     sub = parser.add_subparsers(dest='command', required=True)
     init = sub.add_parser('init'); init.add_argument('--graph', required=True)
     sub.add_parser('observe')
@@ -633,6 +731,8 @@ def main(argv=None):
         run = sub.add_parser(name); run.add_argument('--plan', required=True); run.add_argument('--operation', required=True)
         if name == 'recover': run.add_argument('--reviewed-implementation', help='Exact new code digest after an explicitly reviewed recovery fix')
     sub.add_parser('status')
+    auto = sub.add_parser('auto', help='Select or resume one owner-registered closed resource')
+    auto.add_argument('--apply', action='store_true', help='Commit the verified binding or finish its original receipt')
     sub.add_parser('export-current', help='Read committed placement metadata for a pinned USL consumer; does not read content')
     parser.add_argument('--out', help='Save result JSON atomically')
     args = parser.parse_args(argv)
@@ -646,6 +746,8 @@ def main(argv=None):
             result = make_plan(host, load(Path(host['state_dir']) / 'state.json'), load(args.observation), load(args.request))
         elif args.command in ('apply', 'recover'):
             result = apply(host, load(args.plan), args.operation, args.command == 'recover', getattr(args, 'reviewed_implementation', None))
+        elif args.command == 'auto':
+            result = automatic(host, args.apply)
         elif args.command == 'status':
             state = load(Path(host['state_dir']) / 'state.json')
             result = {'generation': state['generation'], 'state_digest': digest(state),

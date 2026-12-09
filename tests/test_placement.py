@@ -222,6 +222,88 @@ class PlacementFilesystemTests(unittest.TestCase):
         self.root = Path(self.temp.name)
         self.addCleanup(self.temp.cleanup)
 
+    def test_agent_recovers_partial_transfer_without_changing_graph_or_duplicating_copies(self):
+        host, original, obs, _ = fixture()
+        host['state_dir'] = str(self.root/'ledger')
+        host['owner_repository'] = str(self.root)
+        state = current_state(host, original)
+        host['workspaces']['source'] = str(self.root)
+        state_path = Path(host['state_dir'])/'state.json'
+        for alias, volume in host['volumes'].items():
+            folder=self.root/alias;folder.mkdir()
+            volume.update(root=str(folder), provider_root=str(folder), provider_host='test')
+        for asset in host['assets']:
+            asset.update(workspace='source', path=asset['resource']+'.bin')
+            source=self.root/asset['path'];source.write_bytes(asset['resource'].encode())
+            asset.update(p.pin(source))
+        for row,asset in zip(state['bindings']['resources'],host['assets']):
+            row['representations'][0]['digest']='sha256:'+asset['sha256']
+        host['assets'][1]['closed']=False
+        obs['config_digest']=p.digest(host)
+        p.atomic(state_path,state)
+        copies=[]
+        guard={'epoch':1000,'data_percent':90,'metadata_percent':4,'pool_uuid':'p'}
+        def command(argv,**kwargs):
+            if argv[0]=='findmnt':return {'filesystems':[{'fstype':'tmpfs'}]}
+            if argv[0]=='storage-guard':return {'pool':guard}
+            if argv[1].endswith('fleet.py'):return {'parent_ready':True}
+            if argv[2]=='put':
+                source=Path(argv[4]);target=self.root/'bulk20'/argv[5]
+            else:
+                self.assertEqual(argv[2],'get')
+                source=self.root/'bulk20'/argv[3];target=Path(argv[-1])
+            target.parent.mkdir(parents=True,exist_ok=True)
+            target.write_bytes(source.read_bytes());copies.append(str(target))
+            return {**p.pin(target),'mount':{'verified':True}}
+        def stored(host,target,key):
+            f=Path(host['volumes'][target]['root'])/key
+            return p.pin(f) if f.exists() else None
+        fail='locator'
+        def usl(host,action,*args):
+            if action=='adapt':return {'result':{'valid':fail!='check'}}
+            graph=copy.deepcopy(original['graph']);asset=host['assets'][0]
+            key=p.object_key(asset);path=Path(host['volumes']['bulk20']['root'])/key
+            locator=f'file://{p.socket.gethostname()}{path}'
+            graph['resources'][0]['locator']=locator if fail!='locator' else 'file://other/wrong'
+            selection={'resource':asset['resource'],'representation':asset['representation'],'path':str(path),
+                       'relativePath':key,'locator':locator,'expectedDigest':'sha256:'+asset['sha256'],
+                       'kind':'workspace','relation':'working-copy'}
+            return {'graph':graph,'bindingReceipt':{'selections':[selection]}}
+        with patch.object(p,'command',side_effect=command),patch.object(p,'observe',return_value=obs), \
+                patch.object(p,'stored_pin',side_effect=stored),patch.object(p,'usl',side_effect=usl), \
+                patch.object(p,'mount'),patch.object(p.time,'time',return_value=1001):
+            preview=p.automatic(host)
+            self.assertEqual(preview['resource'],'data:a')
+            with self.assertRaisesRegex(p.Refused,'verified placement'):p.automatic(host,True)
+            self.assertEqual(p.load(state_path),state)
+            self.assertEqual(p.automatic(host),{'status':'RESUME','operation':preview['operation']})
+            fail='check'
+            with self.assertRaisesRegex(p.Refused,'USL rejected'):p.automatic(host,True)
+            self.assertEqual(p.load(state_path),state)
+            fail=None
+            result=p.automatic(host,True)
+            self.assertEqual(result['operation'],preview['operation'])
+            self.assertEqual(result['semantic_digest_before'],result['semantic_digest_after'])
+            self.assertEqual(p.automatic(host,True)['status'],'NO_PENDING_RESOURCE')
+            self.assertEqual(p.load(state_path)['generation'],1)
+            self.assertEqual(len(copies),2)
+            self.assertEqual((self.root/'data:a.bin').read_bytes(),b'data:a')
+            self.assertTrue(all(Path(each).read_bytes()==b'data:a' for each in copies))
+
+    def test_emergency_delegates_only_the_observed_pool_and_never_runs_normal_copy(self):
+        host, original, _, _=fixture();host['state_dir']=str(self.root)
+        state=current_state(host,original);p.atomic(self.root/'state.json',state)
+        def respond(argv,**kwargs):
+            if argv[0]=='findmnt':return {'filesystems':[{'fstype':'ext4'}]}
+            if argv[0]=='storage-guard':return {'pool':{'epoch':100,'pool_uuid':'p','data_percent':99,'metadata_percent':4}}
+            self.assertEqual(argv[-3:],['start','--expected-pool','p'])
+            return {'status':'HELD','dispatch':{'pool_uuid':'p','owner':None,'action':'HOLD','reason':'WAIT_FOR_BACKUP'}}
+        with patch.object(p.time,'time',return_value=102),patch.object(p,'command',side_effect=respond), \
+                patch.object(p,'apply',side_effect=AssertionError('ordinary transfer must not start')):
+            output=p.automatic(host,True)
+            self.assertEqual((output['status'],output['reason'],output['space_reclaim_bytes']),('POOL_RECOVERY','WAIT_FOR_BACKUP',0))
+            self.assertEqual(p.load(self.root/'state.json'),state)
+
     def test_same_bytes_pin_and_size_limit(self):
         file = self.root / 'source'; file.write_bytes(b'stored memory')
         self.assertEqual(p.pin(file)['bytes'], 13)
