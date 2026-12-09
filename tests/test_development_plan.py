@@ -207,9 +207,9 @@ class DevelopmentPlanTests(unittest.TestCase):
  def test_triage_rates_each_open_target_once_and_keeps_difficulty_separate_from_acceptance(self):
   from scripts.development_triage import triage
   view=triage(self.model)
-  self.assertEqual(view["total"],13)
-  self.assertEqual(view["checkDifficulty"],{"EASY":11,"MODERATE":2})
-  self.assertEqual(view["closureDifficulty"],{"MODERATE":5,"HARD":6,"USER_DECISION":2})
+  self.assertEqual(view["total"],12)
+  self.assertEqual(view["checkDifficulty"],{"EASY":10,"MODERATE":2})
+  self.assertEqual(view["closureDifficulty"],{"MODERATE":4,"HARD":6,"USER_DECISION":2})
   self.assertFalse(view["runtimeEffects"])
   by_id={r["id"]:r for r in view["items"]}
   self.assertNotIn(p.NS+"blocker:d01-bulk-terminal-receipt",by_id)
@@ -219,8 +219,17 @@ class DevelopmentPlanTests(unittest.TestCase):
   d04=triage(self.model,"d04")
   self.assertEqual({r["id"] for r in d04["items"]},{p.NS+"blocker:d04-owner-interpreter",p.NS+"blocker:mhc-uncommitted"})
   self.assertEqual(triage(self.model,"d08")["items"][0]["assessment"]["closureDifficulty"],"USER_DECISION")
-  handoff=by_id[p.NS+"handoff:tgf-campaign-research-pin"]
-  self.assertEqual(handoff["clearWhen"],self.node("handoff:tgf-campaign-research-pin")["completion"])
+  handoff=self.node("handoff:tgf-campaign-research-pin")
+  self.assertNotIn(handoff["id"],by_id)
+  proof=self.node(handoff["proof"].removeprefix(p.NS))
+  self.assertEqual((handoff["stepState"],proof["mainModuleRevision"]),("VERIFIED",handoff["expectedModuleRevision"]))
+  source=self.node("source:published-comparison-fields-20261209")
+  recorded=json.loads((p.ROOT/source["path"]).read_bytes())
+  self.assertEqual(recorded["publishedModule"],proof["mainModuleRevision"])
+  self.assertEqual({row["work"] for row in recorded["changedPaths"]},{p.NS+"d01",p.NS+"d03",p.NS+"d05"})
+  for row in recorded["changedPaths"]:
+   self.assertEqual({field.rsplit(":",1)[1] for field in row["fields"]},
+                    {"deadlinePropagation","failureLedger","budgetAuthorization","admissionReadback"})
   for name,axis,level in (("easy-first-checks","checkDifficulty","EASY"),("hard-closeouts","closureDifficulty","HARD")):
    self.assertEqual({r["id"] for r in p.questions(self.model,name)[0]["answers"]},
                     {k for k,v in by_id.items() if v["assessment"][axis]==level})
@@ -630,7 +639,7 @@ class DevelopmentPlanTests(unittest.TestCase):
    for n in self.model["@graph"]:
     for path in ([n["path"]] if "path" in n else [])+n.get("targetPaths",[]):
      target=root/"repo"/path;target.parent.mkdir(parents=True,exist_ok=True);shutil.copyfile(p.ROOT/path,target)
-   self.assertEqual(p.verify_sources(self.model,root/"repo")["pinned"],33)
+   self.assertEqual(p.verify_sources(self.model,root/"repo")["pinned"],34)
    (root/"repo"/source["path"]).write_text("입운구는 다른 것이다\n")
    with self.assertRaisesRegex(ValueError,"Source bytes changed"):p.verify_sources(self.model,root/"repo")
    shutil.copyfile(p.ROOT/source["path"],root/"repo"/source["path"]);(root/"repo/scripts/rebalance.py").unlink()

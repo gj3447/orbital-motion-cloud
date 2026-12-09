@@ -31,7 +31,7 @@ class DevelopmentLoopTests(unittest.TestCase):
         self.assertEqual(d02["budget"], self.nodes[d02["id"]]["budget"])
         capacity = next(c for c in d02["conditions"] if c["id"].endswith("wsl-retained-capacity"))
         self.assertEqual(len(capacity["pathIds"]), 2)
-        self.assertEqual(len(result["repositoryHandoffs"]), 1)
+        self.assertEqual(result["repositoryHandoffs"], [])
 
     def test_bhgman_preserves_each_owner_contract_and_shared_frontier(self):
         original = loop.assess(self.model)

@@ -1,0 +1,58 @@
+{
+  "schema": "omc-research-handoff-readback/1",
+  "observedAt": "2026-12-09T09:20:32.649385+00:00",
+  "authority": "SECONDARY_AI",
+  "handoff": "urn:omc:development-plan:handoff:tgf-campaign-research-pin",
+  "hubRevision": "35117bf1fa7f8bfc5a104a29d1b22428b0459659",
+  "registryPath": "graph/research-modules.json",
+  "activeBinding": "research:binding:f2aba0774818461d94945903a9b6d284",
+  "moduleUid": "research:module:ac101851-d39b-4878-ba33-d54692c743c8",
+  "priorExpectedRevision": "b957a2628cff62ab32c5fd794463b503854bae2d",
+  "priorExpectedIsAncestor": true,
+  "previousPublishedModule": "bda049343929deb2df1a65031851dd032b5a3021",
+  "publishedModule": "89ce187c51d91527ea2fb9f9b3e26660248258b4",
+  "omcInputRevision": "494cae69275deb48c810345f2a43f9c496482c14",
+  "command": "python3 -B cli.py development export | <graph-python> -B <module>/resolution_frontier.py",
+  "publication": "PUBLISHED",
+  "queryScope": "PUBLISHED_MODULE_AND_OMC_EXPORT",
+  "activePathCount": 14,
+  "historicalPathCount": 7,
+  "joinRowsBefore": 247,
+  "joinRowsAfter": 412,
+  "changedPaths": [
+    {
+      "path": "urn:omc:development-plan:resolution:d01-independent-comparison",
+      "work": "urn:omc:development-plan:d01",
+      "blocker": "urn:omc:development-plan:blocker:d01-independent-comparison-contract",
+      "fields": [
+        "urn:inyeokgang:omc-executor-rollout:knowledge:admissionReadback",
+        "urn:inyeokgang:omc-executor-rollout:knowledge:budgetAuthorization",
+        "urn:inyeokgang:omc-executor-rollout:knowledge:deadlinePropagation",
+        "urn:inyeokgang:omc-executor-rollout:knowledge:failureLedger"
+      ]
+    },
+    {
+      "path": "urn:omc:development-plan:resolution:d03-async-phases",
+      "work": "urn:omc:development-plan:d03",
+      "blocker": "urn:omc:development-plan:blocker:d01-independent-comparison-contract",
+      "fields": [
+        "urn:inyeokgang:omc-executor-rollout:knowledge:admissionReadback",
+        "urn:inyeokgang:omc-executor-rollout:knowledge:budgetAuthorization",
+        "urn:inyeokgang:omc-executor-rollout:knowledge:deadlinePropagation",
+        "urn:inyeokgang:omc-executor-rollout:knowledge:failureLedger"
+      ]
+    },
+    {
+      "path": "urn:omc:development-plan:resolution:d05-next-campaign",
+      "work": "urn:omc:development-plan:d05",
+      "blocker": "urn:omc:development-plan:blocker:d01-independent-comparison-contract",
+      "fields": [
+        "urn:inyeokgang:omc-executor-rollout:knowledge:admissionReadback",
+        "urn:inyeokgang:omc-executor-rollout:knowledge:budgetAuthorization",
+        "urn:inyeokgang:omc-executor-rollout:knowledge:deadlinePropagation",
+        "urn:inyeokgang:omc-executor-rollout:knowledge:failureLedger"
+      ]
+    }
+  ],
+  "otherPathDataEqual": true
+}

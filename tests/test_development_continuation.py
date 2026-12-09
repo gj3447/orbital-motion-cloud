@@ -39,6 +39,7 @@ class ContinuationTests(unittest.TestCase):
         for uid in self.policy["requiredUnits"]:
             self.nodes[uid]["implementationStatus"] = "IMPLEMENTED"
         handoff, = self.policy["requiredHandoffs"]
+        self.nodes[handoff]["stepState"] = "WAITING_OWNER"
         check = lambda: cont.decide(self.nodes, self.policy, report)
         self.assertFalse(check()["complete"])
         self.nodes[choices[0]["goal"]]["stepState"] = "VERIFIED"
