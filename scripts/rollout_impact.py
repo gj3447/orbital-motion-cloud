@@ -4,6 +4,21 @@ import copy
 from scripts import program_launch as launch
 
 
+def interpreter_catalog(catalog, alias, original, executable, policy):
+    """Rebind the owner's interpreter and every profile that actually invokes it."""
+    result = copy.deepcopy(catalog)
+    node = result['nodes'][alias]
+    launch.require(node == original, 'Competing catalog update')
+    for program in result['programs'].values():
+        profile = program.get('profiles', {}).get(alias)
+        if profile and profile['argv'][0] == original['python']:
+            launch.require(profile['executable_sha256'] == original['python_sha256'],
+                           'Profile has independent interpreter pin')
+            profile['executable_sha256'] = executable
+    node.update(python_sha256=executable, policy_sha256=policy)
+    return launch.validate(result)
+
+
 def feedback_catalog(catalog, alias, policy_sha256, *, runner=None, runner_sha256=None):
     """Use the same profile and node changes for preflight and publication."""
     future = copy.deepcopy(catalog)
@@ -36,6 +51,16 @@ def feedback_impact(catalog, alias, runs, *, fix_stage_capacity=False):
                               runner=node['runner'] + '.next' if fix_stage_capacity else None,
                               runner_sha256=launch.digest({'replaces': node['runner_sha256']}) if fix_stage_capacity else None)
     return catalog_change_impact(catalog, future, alias, runs)
+
+
+def feedback_recovery_impact(catalog, alias, runs, observed_python):
+    node = catalog['nodes'][alias]
+    if observed_python == node['python_sha256']:
+        return 'FEEDBACK_WORKER_UPDATE', feedback_impact(catalog, alias, runs)
+    # Only the owner can publish the resulting policy. This changed digest is for comparison.
+    policy = launch.digest({'replaces': node['policy_sha256'], 'python': observed_python})
+    future = interpreter_catalog(catalog, alias, node, observed_python, policy)
+    return 'INTERPRETER_RENEWAL', catalog_change_impact(catalog, future, alias, runs)
 
 
 def catalog_change_impact(catalog, future, node_name, runs):

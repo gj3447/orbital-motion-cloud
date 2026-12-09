@@ -81,17 +81,8 @@ def attest(node):
 
 
 def rebind(catalog, original, executable, policy):
-    import copy
-    result = copy.deepcopy(catalog)
-    node = result['nodes'][NODE]
-    launch.require(node == original, 'Competing catalog update')
-    for program in result['programs'].values():
-        profile = program.get('profiles', {}).get(NODE)
-        if profile and profile['argv'][0] == original['python']:
-            launch.require(profile['executable_sha256'] == original['python_sha256'], 'Profile has independent interpreter pin')
-            profile['executable_sha256'] = executable
-    node.update(python_sha256=executable, policy_sha256=policy)
-    return launch.validate(result)
+    from scripts.rollout_impact import interpreter_catalog
+    return interpreter_catalog(catalog, NODE, original, executable, policy)
 
 
 def renew(path, apply):

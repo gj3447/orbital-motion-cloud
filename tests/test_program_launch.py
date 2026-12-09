@@ -752,6 +752,36 @@ class LaunchTests(unittest.TestCase):
             self.assertEqual(first['status'], 'WAITING')
             self.assertFalse((Path(directory)/'queued'/'stdout').exists())
 
+    def test_waiting_request_retains_exact_original_input_before_any_dispatch(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            source = root / 'caller-input'
+            source.write_bytes(b'original bytes')
+            runs = root / 'runs'
+            executor = Mock(side_effect=AssertionError('waiting job dispatched'))
+            first = l.run(catalog(), 'hash', runs, 'queued', source, memory=128*l.GIB,
+                          planner=planning, executor=executor)
+            snapshot = runs / 'queued' / 'input'
+            self.assertEqual(first['status'], 'WAITING')
+            self.assertEqual(snapshot.read_bytes(), b'original bytes')
+            self.assertEqual(l.sha(snapshot.read_bytes()), first['request']['input_sha256'])
+            self.assertEqual(snapshot.stat().st_mode & 0o777, 0o600)
+            source.unlink()
+            replay = l.run(catalog(), 'hash', runs, 'queued', snapshot, memory=128*l.GIB,
+                           planner=planning, executor=executor)
+            self.assertEqual(first['request'], replay['request'])
+            source.write_bytes(b'different')
+            with self.assertRaisesRegex(ValueError, 'different request'):
+                l.run(catalog(), 'hash', runs, 'queued', source, memory=128*l.GIB, planner=planning)
+            self.assertEqual(snapshot.read_bytes(), b'original bytes')
+            source.write_bytes(b'original bytes')
+            snapshot.write_bytes(b'conflicting snapshot')
+            with self.assertRaisesRegex(ValueError, 'Launch input snapshot differs'):
+                l.run(catalog(), 'hash', runs, 'queued', source, memory=128*l.GIB,
+                      planner=planning, executor=executor)
+            self.assertEqual(snapshot.read_bytes(), b'conflicting snapshot')
+            executor.assert_not_called()
+
     def test_input_snapshot_and_result_are_replayed(self):
         calls = []
         def executor(argv, cwd, source, directory, timeout, limit):

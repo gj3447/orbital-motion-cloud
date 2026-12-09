@@ -228,7 +228,7 @@ if __name__ == "__main__":
     from scripts import cluster_owner, program_launch
     from scripts import versioned_rollout
     # This script's directory supplies the preview model. The enrolled release supplies the catalog reader.
-    from rollout_impact import feedback_impact
+    from rollout_impact import feedback_recovery_impact
     catalog = program_launch.validate(program_launch.load(program_launch.DEFAULT))
     node = catalog["nodes"]["windows-metahumo-wsl"]
     owner_route = sys.argv[1:] == ["owner"]
@@ -236,8 +236,9 @@ if __name__ == "__main__":
                              cluster_owner.feedback_worker_identity,
                              read_status=cluster_owner.query if owner_route else None)
     runs = program_launch.DEFAULT.parent / "runs"
-    impact = feedback_impact(catalog, "windows-metahumo-wsl", runs)
-    receipt["rollout_impact"] = impact_summary(impact)
+    operation, impact = feedback_recovery_impact(catalog, "windows-metahumo-wsl", runs,
+                                                receipt["observed_python_sha256"])
+    receipt["rollout_impact"] = {"operation": operation, **impact_summary(impact)}
     if owner_route:
         receipt["request_review"] = review_requests(impact, catalog, runs, program_launch, versioned_rollout.review)
     print(json.dumps(receipt))

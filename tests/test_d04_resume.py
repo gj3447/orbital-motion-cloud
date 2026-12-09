@@ -29,6 +29,7 @@ class ResumeTests(unittest.TestCase):
         self.sampling = self.start_patch(watch, "read_inputs", side_effect=lambda *_: (dict(self.inputs), self.node))
         self.start_patch(watch, "scoped_cursor", side_effect=lambda p: json.loads(p.read_bytes()))
         self.sample = self.start_patch(watch.loop, "run", side_effect=self.observe)
+        self.queue_unchanged = self.start_patch(watch, "same_recovery_queue", return_value=True)
         self.digest = self.start_patch(watch.probe, "interpreter_digest", return_value="c"*64)
         self.now = self.start_patch(watch.time, "time", return_value=10000)
 
@@ -64,6 +65,26 @@ class ResumeTests(unittest.TestCase):
         self.assertEqual(self.cycle()["totalObservations"], 16)
         self.inputs["owner"] = "new"
         self.assertEqual(self.cycle()["totalObservations"], 17)
+
+    def test_changed_rollout_obligations_resume_even_with_the_same_interpreter(self):
+        self.assertEqual(self.cycle()["totalObservations"], 15)
+        self.now.return_value += watch.IDENTITY_INTERVAL
+        self.queue_unchanged.return_value = False
+        result = self.cycle()
+        self.assertEqual(result["totalObservations"], 16)
+        self.assertEqual(result["outcome"], "WAITING_INTERPRETER_REVISION")
+        self.queue_unchanged.assert_called_once()
+
+    def test_unreadable_queue_preserves_cursor_until_a_verified_change(self):
+        self.cycle()
+        self.now.return_value += watch.IDENTITY_INTERVAL
+        self.queue_unchanged.side_effect = [OSError("busy"), False]
+        held = self.cycle()
+        self.assertEqual((held["totalObservations"], held["queueCheckError"]), (15, "OSError"))
+        self.now.return_value += watch.IDENTITY_INTERVAL
+        resumed = self.cycle()
+        self.assertEqual(resumed["totalObservations"], 16)
+        self.assertNotIn("queueCheckError", resumed)
 
     def test_transient_retry_budget_survives_timer_and_event_reentry(self):
         with patch.object(watch, "next_step", side_effect=ValueError("owner unavailable")):

@@ -75,6 +75,22 @@ class RunnerRolloutImpactTests(unittest.TestCase):
         self.save(self.run_record('changed-program', 'hoh-feedback-browser', on='eval'))
         self.assertIn('changed-program', feedback_impact(self.catalog, 'wsl', self.runs)['affected_waiting'])
 
+    def test_interpreter_drift_reviews_shared_profiles_on_other_hosts(self):
+        from scripts.rollout_impact import feedback_recovery_impact
+        node = self.catalog['nodes']['wsl']
+        node.update(python='/bin/python3', python_sha256='1'*64, state_root='/owner')
+        self.catalog['programs']['shared-test']['profiles']['wsl']['executable_sha256'] = node['python_sha256']
+        self.save(self.run_record('eval-shared', 'shared-test', on='eval'))
+        self.save(self.run_record('eval-only', 'eval-test', on='eval'))
+        self.save(self.run_record('wsl', 'shared-test', on='wsl'))
+        original = copy.deepcopy(self.catalog)
+        worker, planned = feedback_recovery_impact(self.catalog, 'wsl', self.runs, node['python_sha256'])
+        with patch.object(launch, 'validate', side_effect=lambda c: c):
+            interpreter, updated = feedback_recovery_impact(self.catalog, 'wsl', self.runs, '2'*64)
+        self.assertEqual((worker, planned['affected_waiting']), ('FEEDBACK_WORKER_UPDATE', ['wsl']))
+        self.assertEqual((interpreter, updated['affected_waiting']), ('INTERPRETER_RENEWAL', ['eval-shared', 'wsl']))
+        self.assertEqual(self.catalog, original)
+
     def test_legacy_catalog_binding_and_prior_mismatch_are_distinct(self):
         self.save(self.run_record('legacy', 'eval-test', on='eval', legacy=True))
         stale = self.run_record('stale', 'shared-test')

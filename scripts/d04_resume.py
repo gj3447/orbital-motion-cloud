@@ -14,6 +14,7 @@ if __package__ in (None, ""):
 
 from scripts import cluster_owner, d04_settlement, development_d04_probe as probe, development_loop as loop
 from scripts import development_plan as plan, feedback_evidence, owner_receipt, program_launch as launch
+from scripts import rollout_impact, versioned_rollout
 from scripts.memory_tier import atomic, read_regular
 from scripts.resource_state import location
 
@@ -238,6 +239,18 @@ def next_step(catalog_path, inputs, report):
     return {**detail, "originalOutcome": outcome}, transient
 
 
+def same_recovery_queue(catalog_path, observed_python, previous):
+    """Recheck the local rollover dependencies without polling any of their owners."""
+    catalog = launch.validate(launch.load(catalog_path))
+    runs = catalog_path.parent / "runs"
+    operation, impact = rollout_impact.feedback_recovery_impact(catalog, ALIAS, runs, observed_python)
+    summary = {"operation": operation, **probe.impact_summary(impact)}
+    if summary != previous.get("rollout_impact"):
+        return False
+    rows = probe.review_requests(impact, catalog, runs, launch, versioned_rollout.review)
+    return rows == previous.get("request_review")
+
+
 def cycle(checkpoint, catalog_path, graph, *, seed=None, retry=False):
     with launch.run_lock(checkpoint.with_suffix(".lock")):
         installed = checkpoint.exists()
@@ -253,8 +266,8 @@ def cycle(checkpoint, catalog_path, graph, *, seed=None, retry=False):
         same = installed and state.get("inputs") == before
         retry_due = (retry and state.get("transient") and retries < 3 and now >= state.get("retryAfter", 0))
         if same and not retry_due:
-            # A host-only change has no local file event. Sample just the unprivileged
-            # interpreter digest at most hourly; unchanged bytes never re-run recovery.
+            # A remote package or a dependent job on another host can change while
+            # the D04 files stay fixed. Only re-enter recovery on a changed signal.
             if (not retry or state.get("outcome") != "WAITING_INTERPRETER_REVISION"
                     or now < state["nextIdentityCheck"]):
                 return state
@@ -266,7 +279,15 @@ def cycle(checkpoint, catalog_path, graph, *, seed=None, retry=False):
             except (OSError, ValueError, subprocess.SubprocessError) as exc:
                 seen = None
                 state["identityCheckError"] = type(exc).__name__
-            if seen is None or seen == state.get("observedPython"):
+            evidence = previous["observations"].get(OWNER_STEP, {}).get("evidence", {})
+            changed = seen is not None and seen != state.get("observedPython")
+            if seen is not None and not changed:
+                try:
+                    changed = not same_recovery_queue(catalog_path, seen, evidence)
+                    state.pop("queueCheckError", None)
+                except (OSError, KeyError, ValueError, TypeError) as exc:
+                    state["queueCheckError"] = type(exc).__name__
+            if not changed:
                 atomic(checkpoint, (json.dumps(previous, ensure_ascii=False) + "\n").encode())
                 return state
 

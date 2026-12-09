@@ -1192,7 +1192,7 @@ def _canonical_launch_directory(key):
     return _recovery_common_directory().parent / '.local/launch/runs' / key
 
 
-def _copy_recovery_bytes(path, raw, label):
+def preserve_snapshot_bytes(path, raw, label):
     require(path.parent.is_dir() and not path.parent.is_symlink(), label + ' parent differs')
     if path.exists():
         from .rebalance_corpus import read_bytes
@@ -1298,11 +1298,11 @@ def preworker_recovery(old, directory, request, plan_ticket, permit_raw, permit,
         recovery.mkdir(mode=0o700, exist_ok=True)
         require(recovery.is_dir() and not recovery.is_symlink() and recovery.resolve() == recovery,
                 'Pre-worker recovery archive differs')
-        _copy_recovery_bytes(recovery / 'original-run.json', original_raw, 'Pre-worker recovery original run')
-        _copy_recovery_bytes(recovery / 'original-input', input_raw, 'Pre-worker recovery original input')
-        _copy_recovery_bytes(recovery / 'original-stdout', stdout, 'Pre-worker recovery original stdout')
-        _copy_recovery_bytes(recovery / 'original-stderr', stderr, 'Pre-worker recovery original stderr')
-        _copy_recovery_bytes(recovery / 'permit.json', permit_raw, 'Pre-worker recovery permit')
+        preserve_snapshot_bytes(recovery / 'original-run.json', original_raw, 'Pre-worker recovery original run')
+        preserve_snapshot_bytes(recovery / 'original-input', input_raw, 'Pre-worker recovery original input')
+        preserve_snapshot_bytes(recovery / 'original-stdout', stdout, 'Pre-worker recovery original stdout')
+        preserve_snapshot_bytes(recovery / 'original-stderr', stderr, 'Pre-worker recovery original stderr')
+        preserve_snapshot_bytes(recovery / 'permit.json', permit_raw, 'Pre-worker recovery permit')
         state_path = recovery / 'state.json'
         if state_path.exists():
             require(load(state_path) == state, 'Pre-worker recovery was already consumed')
@@ -1785,18 +1785,18 @@ def run(c, name, root, key, input_path=None, memory=None, on=None, prefer='auto'
                         observation.get('rollout_scope_sha256') == rollout_scope_sha256,
                         'Selected owner differs from rollout ledger')
         scope_arg = {} if rollout_scope_sha256 is None else {'rollout_scope_sha256': rollout_scope_sha256}
-        if not decision['selected']:
-            if recovery is not None:
-                return {**old, 'recovery_preview': decision, 'recovery_permit_sha256': recovery['permit_sha256']}
-            atomic(record, value); return value
-        host = decision['selected']; n = c['nodes'][host]; profile = p['profiles'][host]
-        # Input is snapshotted before intent. Retrying an ambiguous start never launches again.
+        if not decision['selected'] and recovery is not None:
+            return {**old, 'recovery_preview': decision, 'recovery_permit_sha256': recovery['permit_sha256']}
+        # A waiting request needs the same immutable input as a selected one on resume.
         stdin = directory / 'input'
         if input_path and recovery is None:
-            with stdin.open('wb') as f: os.chmod(stdin, 0o600); f.write(data)
+            preserve_snapshot_bytes(stdin, data, 'Launch input snapshot')
         elif recovery is not None:
             require(_recovery_read(stdin, 'Pre-worker recovery original input', 1024**2) == data,
                     'Pre-worker recovery input changed before dispatch')
+        if not decision['selected']:
+            atomic(record, value); return value
+        host = decision['selected']; n = c['nodes'][host]; profile = p['profiles'][host]
         value.update(status='START_INTENT', node=host, execution_host_uid=n['uid'], execution_owner=n['adapter'],
                      memory_enforcement='HARD_CGROUP_LIMIT' if n['adapter'] == 'scratch' else 'OWNER_MEMORY_HIGH_SOFT_LIMIT',
                      reservation_semantics='DELEGATED_TO_MANAGED_SCRATCH' if n['adapter'] == 'scratch' else 'NONE_SOFT_THROTTLING_ONLY')

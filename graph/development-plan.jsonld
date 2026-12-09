@@ -2756,8 +2756,8 @@
    "authority": "SECONDARY_AI",
    "observes": "urn:omc:development-plan:d04",
    "progress": "BLOCKED",
-   "observedOn": "2026-12-08",
-   "summary": "WSL 1회·1,200초·10 TEST_CREDIT 예산은 이미 승인됐다. 등록 Python과 현재 바이트가 달라 원래 실행기 조회가 막혔다. 검증기 단독 교체는 대기 5건·미종결 1건에 영향을 준다. 고정 HOH 검증기의 일치와 이 ID의 단일 지급·반납은 미확인이다.",
+   "observedOn": "2026-12-09",
+   "summary": "승인된 D04 WSL 1회·1,200초·10 TEST_CREDIT의 제출과 지급을 기다린다. 실제 Python이 등록 판본과 달라 원격 조회가 보류됐다. 인터프리터 갱신 영향은 대기 10건·미종결 1건이고, 검증기 단독 교체 영향은 대기 5건·미종결 1건이다. 누락된 입력 두 건을 복원해 11건 모두 원래 입력과 대조했다. 미종결 ID의 실행 결과는 미확인이다.",
    "evidence": [
     "urn:omc:development-plan:source:obs-mhc",
     "urn:omc:development-plan:source:obs-hoh-test-credit",
@@ -2768,7 +2768,8 @@
     "urn:omc:development-plan:source:mac-dedicated-ci-chu-phases-20261129",
     "urn:omc:development-plan:source:d04-interpreter-recovery-20261206",
     "urn:omc:development-plan:source:d04-user-budget-20261206",
-    "urn:omc:development-plan:source:d04-owner-preflight-20261208"
+    "urn:omc:development-plan:source:d04-owner-preflight-20261208",
+    "urn:omc:development-plan:source:d04-interpreter-impact-20261209"
    ],
    "blockedBy": [
     "urn:omc:development-plan:blocker:d04-owner-interpreter"
@@ -5807,7 +5808,8 @@
     "urn:omc:development-plan:source:d04-owner-preflight-20261208",
     "urn:omc:development-plan:source:d04-reconcile-review-20261208",
     "urn:omc:development-plan:source:d04-hoh-original-readback-20261203",
-    "urn:omc:development-plan:source:d04-installed-reconciliation-20261208"
+    "urn:omc:development-plan:source:d04-installed-reconciliation-20261208",
+    "urn:omc:development-plan:source:d04-interpreter-impact-20261209"
    ],
    "detail": "WSL 보안 패키지 갱신 후 원래 소유 실행기가 Python 판본을 거절했다. 이 경로에서는 같은 ID의 이전 실행·종료를 확인할 수 없다.",
    "attributedTo": "urn:omc:agent:codex"
@@ -5820,7 +5822,7 @@
    "diagnoses": "urn:omc:development-plan:blocker:d04-owner-interpreter",
    "basisKind": "OBSERVED_GATE",
    "timeScope": "AS_OF_RECORD",
-   "asOf": "2026-12-08",
+   "asOf": "2026-12-09",
    "affectedOperation": "WSL 원래 작업 ID 조회, D04 고정 회차 입장 전 기존 효과 대조",
    "symptom": "등록된 Python과 비특권 해시 조회값이 달라 설치 검증기 재측정 전에 멈췄다.",
    "nextCheck": "보안 업데이트 판본으로 원래 원장을 읽을 소유 경로를 등록·복구한다. 신선한 status를 확인하고 미종결 요청은 원래 ID·전송 결속으로 reconcile한다. 종료 증거가 불명확하면 미결로 보존한다.",
@@ -5830,7 +5832,8 @@
     "urn:omc:development-plan:source:d04-owner-preflight-20261208",
     "urn:omc:development-plan:source:d04-reconcile-review-20261208",
     "urn:omc:development-plan:source:d04-hoh-original-readback-20261203",
-    "urn:omc:development-plan:source:d04-installed-reconciliation-20261208"
+    "urn:omc:development-plan:source:d04-installed-reconciliation-20261208",
+    "urn:omc:development-plan:source:d04-interpreter-impact-20261209"
    ],
    "attributedTo": "urn:omc:agent:codex"
   },
@@ -5851,7 +5854,8 @@
     "urn:omc:development-plan:source:d04-owner-preflight-20261208",
     "urn:omc:development-plan:source:d04-reconcile-review-20261208",
     "urn:omc:development-plan:source:d04-hoh-original-readback-20261203",
-    "urn:omc:development-plan:source:d04-installed-reconciliation-20261208"
+    "urn:omc:development-plan:source:d04-installed-reconciliation-20261208",
+    "urn:omc:development-plan:source:d04-interpreter-impact-20261209"
    ],
    "attributedTo": "urn:omc:agent:codex",
    "resumeProbe": "d04-owner-route"
@@ -5900,6 +5904,17 @@
    "observedOn": "2026-12-08",
    "command": "deploy/activate_resource_release.py --apply 이후 omc launch check, omc launch show hoh-paper-archive-166deab-public, systemctl --user show omc-ops-controller.service, 등록 판본의 owner_receipt.verify",
    "result": "운영 자원 CLI를 96ca99f에서 게시 판본 20658cc7f211f33c2f7085cf99a2623e282e4fe9로 전환했다. 원래 로컬 원장 결속을 다시 읽었고 클러스터 종료 영수증 351건 대조가 통과했다. 기존 요청은 START_INTENT이며 원래 전송 해시는 35a2bf31292b96e3b80f202b33fabb4a5bdea747a056fe45b8e10191adc789c8이다. 전환 후 감독기는 active/running, 카탈로그 검사는 VALID였다. WSL 원격 실행·지급 승인은 이 관측으로 바뀌지 않는다."
+  },
+  {
+   "id": "urn:omc:development-plan:source:d04-interpreter-impact-20261209",
+   "type": "SourceArtifact",
+   "label": "WSL Python 갱신의 요청별 영향과 대기 입력 두 건의 복구",
+   "authority": "SECONDARY_AI",
+   "sourceKind": "LIVE_OBSERVATION",
+   "sourceStatus": "POINT_IN_TIME",
+   "observedOn": "2026-12-09",
+   "command": "python3 cli.py development bhgman d04 --probe. HOH 원래 interface 입력 및 평가 VM 갱신용 input.json과 OMC 요청에 저장된 SHA-256을 대조한 뒤, 동일 ID의 rollout review로 기본 입력을 재조회.",
+   "result": "00:22 UTC에 등록 Python a92f0f95…와 관측 e50d468e…가 달랐다. 기본 정책과 이 인터프리터를 쓰는 WSL 프로필 9개를 갱신하는 경우 영향은 대기 10건(WSL 5건, 평가 VM에 고정된 공유 프로그램 5건)과 미종결 1건이다. 검증기 단독 교체의 대기 5건은 별도 비교다. 원본 입력이 누락됐던 hoh-eval-renew-500a624-20261206(140바이트, 2274389644438b320ee76525d04b1ecf2e2d0249cf7fe9ce83942e107ab033f5)과 hoh-library-25c18e1-interface-01(142바이트, ac704c8bd94e90bd61b3994c1c11f9addfadcf1ea481a5632f64bb808065eb98)을 원래 요청 해시와 일치하는 소유자 사본으로 복원했다. 11건 모두 원래 카탈로그·입력 대조가 일치했다. hoh-paper-archive-166deab-public의 원격 종료는 미확인이며 이번 조회와 복구의 작업 제출은 0건이다."
   }
  ]
 }
