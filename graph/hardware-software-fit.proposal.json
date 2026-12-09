@@ -56,9 +56,10 @@
       "path": "graph/placement.json",
       "sha256": "19269ad3251d189648e8bc1dd02d4c49f0d784c7992ca6a14772c7a321a57494",
       "bytes": 13973,
-      "revision": null,
+      "revision": "95a3f68e50391b872dc683f413535cbe2fe7809c",
       "recorded_at": "2026-11-09T07:24:51.638765+00:00",
-      "event_time": null
+      "event_time": null,
+      "revision_owner": "gj3447/orbital-motion-cloud"
     },
     {
       "uid": "omc:hardware-fit:source:placement-implementation",
@@ -71,7 +72,8 @@
       "bytes": 39490,
       "revision": "fcaee5241af448f13df878732c3417daf0a3ffef",
       "recorded_at": "2026-11-09T07:24:51.638765+00:00",
-      "event_time": null
+      "event_time": null,
+      "revision_owner": "gj3447/orbital-motion-cloud"
     },
     {
       "uid": "omc:hardware-fit:source:historical-kubernetes",

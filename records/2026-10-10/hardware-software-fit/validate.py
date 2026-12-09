@@ -3,6 +3,7 @@ from pathlib import Path
 import hashlib
 import json
 import re
+import subprocess
 
 ROOT = Path(__file__).resolve().parents[3]
 GRAPH = ROOT / "graph/hardware-software-fit.proposal.json"
@@ -37,7 +38,14 @@ def validate(graph):
             if "path" in n:
                 path = ROOT / n["path"]
                 require(path.resolve().is_relative_to(ROOT) and not path.is_symlink(), "source scope")
-                data = path.read_bytes()
+                if "revision_owner" in n:
+                    require(n["revision_owner"] == "gj3447/orbital-motion-cloud"
+                            and re.fullmatch(r"[a-f0-9]{40}", n.get("revision") or ""),
+                            "owner Git source revision")
+                    data = subprocess.check_output(["git", "--no-replace-objects", "cat-file", "blob",
+                                                    n["revision"] + ":" + n["path"]], cwd=ROOT, timeout=10)
+                else:
+                    data = path.read_bytes()
                 require(hashlib.sha256(data).hexdigest() == n["sha256"], "source digest: " + n["path"])
                 require(len(data) == n["bytes"], "source bytes")
                 require(n["revision"] is None or re.fullmatch(r"[a-f0-9]{40}", n["revision"]), "revision")

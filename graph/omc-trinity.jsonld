@@ -340,7 +340,7 @@
         {"id":"omc:trinity:routing/ops.query","type":"Part","role":"bhgman:trinity:spirit","path":"scripts/ops.py","symbol":"query","label":"Prometheus에서 시각이 있는 관측을 가져온다."},
         {"id":"omc:trinity:routing/ops.haproxy","type":"Part","role":"bhgman:trinity:spirit","path":"scripts/ops.py","symbol":"haproxy","label":"등록 소켓을 통해 HAProxy 상태를 읽거나 가중치를 설정한다."}
       ]},
-    {"id":"omc:trinity:placement","type":"Area","workItem":["urn:omc:development-plan:d02","urn:omc:development-plan:d05"],"label":"CPU·RAM·GPU·망 작업 재배치","commands":["rebalance plan","rebalance execute","request"],"question":"이동비를 고려해도 호환되고 여유 있는 목적지인가?","program":"omc:program:resource-verdicts","controllerGroup":"placement","decisionPart":"omc:trinity:placement/rebalance.make_plan",
+    {"id":"omc:trinity:placement","type":"Area","workItem":["urn:omc:development-plan:d02","urn:omc:development-plan:d05"],"label":"CPU·RAM·GPU·망 작업 재배치","commands":["rebalance plan","rebalance execute","request","placement"],"question":"이동비를 고려해도 호환되고 여유 있는 목적지인가?","program":"omc:program:resource-verdicts","controllerGroup":"placement","decisionPart":"omc:trinity:placement/rebalance.make_plan",
       "parts": [
         {"id":"omc:trinity:placement/rebalance_runtime.apply","type":"Part","role":"bhgman:trinity:father","path":"scripts/rebalance_runtime.py","symbol":"apply","label":"잠금·fence·단계별 영수증으로 예약, 준비, 검증, 커밋 및 롤백을 집행한다."},
         {"id":"omc:trinity:placement/rebalance.validate_assignment","type":"Part","role":"bhgman:trinity:son","path":"scripts/rebalance.py","symbol":"validate_assignment","label":"공유 메모리·GPU·NUMA·망·디스크·이동 예산을 함께 검증한다."},
