@@ -42,7 +42,11 @@ class DevelopmentRemainingTests(unittest.TestCase):
   self.assertEqual(user["readiness"], "WAITING_USER")
   self.assertNotIn(plan.NS + "resolution-step:d01-d05-new-fixed-budget", rows)
   self.assertEqual(plan.resolutions(self.model,"d01")["steps"][plan.NS + "resolution-step:d01-d05-new-fixed-budget"]["state"], "VERIFIED")
-  self.assertIn(plan.NS + "resolution-step:d04-worker-pin", value["groups"]["WAITING_OWNER"])
+  route = plan.NS + "resolution-step:d04-owner-route"
+  worker = plan.NS + "resolution-step:d04-worker-pin"
+  self.assertIn(route, value["groups"]["WAITING_OWNER"])
+  self.assertEqual(rows[worker]["unmet"], [route])
+  self.assertIn(worker, value["groups"]["WAITING_DEPENDENCY"])
   for step in ("d03-two-eligible-attempts", "d03-attested-async-run"):
    self.assertNotIn(plan.NS + "resolution-step:" + step, rows)
    self.assertEqual(plan.resolutions(self.model, "d03")["steps"][plan.NS + "resolution-step:" + step]["state"], "VERIFIED")

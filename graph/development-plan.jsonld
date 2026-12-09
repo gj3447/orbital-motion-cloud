@@ -182,6 +182,30 @@
   "terminalOutputs": {
    "@id": "dp:terminalOutputs",
    "@type": "@id"
+  },
+  "continuationPolicy": {
+   "@id": "dp:continuationPolicy",
+   "@type": "@id"
+  },
+  "requiredCriteria": {
+   "@id": "dp:requiredCriteria",
+   "@type": "@id"
+  },
+  "requiredHandoffs": {
+   "@id": "dp:requiredHandoffs",
+   "@type": "@id"
+  },
+  "requiredUnits": {
+   "@id": "dp:requiredUnits",
+   "@type": "@id"
+  },
+  "transitions": {
+   "@id": "dp:transitions",
+   "@type": "@id"
+  },
+  "reviewOwner": {
+   "@id": "dp:reviewOwner",
+   "@type": "@id"
   }
  },
  "@graph": [
@@ -1726,7 +1750,8 @@
     "urn:omc:development-plan:output:d06",
     "urn:omc:development-plan:output:d07",
     "urn:omc:development-plan:output:d08"
-   ]
+   ],
+   "continuationPolicy": "urn:omc:development-plan:loop:whole-plan"
   },
   {
    "id": "urn:omc:development-plan:source:obs-memory",
@@ -5993,6 +6018,136 @@
     "urn:omc:development-plan:d03",
     "urn:omc:development-plan:d04",
     "urn:omc:development-plan:d05"
+   ]
+  },
+  {
+   "id": "urn:omc:development-plan:source:continuation-request",
+   "type": "SourceArtifact",
+   "label": "전체 완료까지 재개하는 작업 계획에 대한 사용자 요청",
+   "authority": "USER_PRIMARY",
+   "sourceKind": "USER_MESSAGE",
+   "sourceStatus": "INLINE_QUOTE",
+   "quote": [
+    "루프엔지니어링으로 전체 작업 완료될때까지 작업 쭉 이어서 진행할수 잇는 형태로 표준그래프 엔지니어링 기반으로 작업계획 구축 해줄수 있겟냐 ㅇㅇ?"
+   ]
+  },
+  {
+   "id": "urn:omc:development-plan:loop:whole-plan",
+   "type": "ContinuationPolicy",
+   "label": "전체 계획의 재개·완료 정책",
+   "authority": "SECONDARY_AI",
+   "requiredCriteria": [
+    "urn:omc:development-plan:accept:d01",
+    "urn:omc:development-plan:accept:d02",
+    "urn:omc:development-plan:accept:d03",
+    "urn:omc:development-plan:accept:d04",
+    "urn:omc:development-plan:accept:d05",
+    "urn:omc:development-plan:accept:d06",
+    "urn:omc:development-plan:accept:d07",
+    "urn:omc:development-plan:accept:d08"
+   ],
+   "requiredUnits": [
+    "urn:omc:development-plan:unit:fixed-feedback-timing",
+    "urn:omc:development-plan:unit:generic-route-timing",
+    "urn:omc:development-plan:unit:retained-storage-preflight",
+    "urn:omc:development-plan:unit:generic-route-feedback",
+    "urn:omc:development-plan:unit:generic-stage-verification-retrieval-timing"
+   ],
+   "requiredHandoffs": [
+    "urn:omc:development-plan:handoff:tgf-campaign-research-pin"
+   ],
+   "transitions": [
+    "urn:omc:development-plan:transition:ready",
+    "urn:omc:development-plan:transition:observation",
+    "urn:omc:development-plan:transition:acceptance",
+    "urn:omc:development-plan:transition:waiting",
+    "urn:omc:development-plan:transition:complete"
+   ],
+   "pollSeconds": 30,
+   "unchangedLimit": 3,
+   "maxWaitSeconds": 3600,
+   "derivedFrom": [
+    "urn:omc:development-plan:source:plan-doc",
+    "urn:omc:development-plan:source:continuation-request"
+   ],
+   "attributedTo": "urn:omc:agent:codex",
+   "budgetRule": "INHERIT_OWNER_LEDGER",
+   "uncertainEffectRule": "READ_ORIGINAL_OPERATION_ID"
+  },
+  {
+   "id": "urn:omc:development-plan:transition:ready",
+   "type": "LoopTransition",
+   "label": "담당자가 준비된 단계의 원래 입력·예산·중단 조건을 대조하여 수행한다.",
+   "authority": "SECONDARY_AI",
+   "onState": "READY_FOR_OWNER_WORK",
+   "nextAction": "OWNER_WORK",
+   "resumeWhen": "같은 단계의 소유 결과·오류·반납 증거가 생기면 다시 판정한다. 실행 여부가 미상이면 원래 ID부터 재조회한다."
+  },
+  {
+   "id": "urn:omc:development-plan:transition:observation",
+   "type": "LoopTransition",
+   "label": "관측이 일치한 단계의 담당자가 수용 조건과 영수증을 대조한다.",
+   "authority": "SECONDARY_AI",
+   "onState": "REVIEW_OBSERVATION",
+   "nextAction": "VALIDATE_OBSERVATION",
+   "resumeWhen": "담당자가 근거를 확인해 목표 단계를 갱신하거나 관측이 만료되면 재판정한다."
+  },
+  {
+   "id": "urn:omc:development-plan:transition:acceptance",
+   "type": "LoopTransition",
+   "label": "담당 소유자가 산출물·입력 판본과 성공 조건·반례의 근거를 심사한다.",
+   "authority": "SECONDARY_AI",
+   "onState": "REVIEW_ACCEPTANCE",
+   "nextAction": "REVIEW_OUTPUT",
+   "resumeWhen": "소유자가 수용 결과를 발행하거나 기존 판정의 입력·근거가 바뀌면 다시 읽는다."
+  },
+  {
+   "id": "urn:omc:development-plan:transition:waiting",
+   "type": "LoopTransition",
+   "label": "대기 사유별로 필요한 자원 관측, 소유자 영수증 또는 사용자 결정을 기다린다.",
+   "authority": "SECONDARY_AI",
+   "onState": "AWAITING_EVIDENCE",
+   "nextAction": "WAIT_FOR_CHANGE",
+   "resumeWhen": "새 증거·결정·선행 결과가 도착하면 같은 체크포인트로 재개한다. 다른 준비된 단계는 계속 수행한다."
+  },
+  {
+   "id": "urn:omc:development-plan:transition:complete",
+   "type": "LoopTransition",
+   "label": "전체 범위의 수용·조건별 경로·구현·인계가 검증되어 이번 계획을 종료한다.",
+   "authority": "SECONDARY_AI",
+   "onState": "PLAN_COMPLETE",
+   "nextAction": "END",
+   "resumeWhen": "계획 판본이나 소유 판정이 변경된 경우 다음 호출이 전체 조건을 다시 검증한다."
+  },
+  {
+   "id": "urn:omc:development-plan:question:completion-criteria",
+   "type": "CompetencyQuestion",
+   "label": "전체 완료에 필요한 작업별 수용 기준은?",
+   "authority": "SECONDARY_AI",
+   "sparql": "PREFIX dp: <https://gj3447.github.io/orbital_motion_cloud/development-plan/v1/> PREFIX mp: <https://gj3447.github.io/orbital_motion_cloud/memory-plan/v1/> SELECT DISTINCT ?id WHERE { ?plan a mp:Plan ; dp:continuationPolicy/dp:requiredCriteria ?id }",
+   "expectedIds": [
+    "urn:omc:development-plan:accept:d01",
+    "urn:omc:development-plan:accept:d02",
+    "urn:omc:development-plan:accept:d03",
+    "urn:omc:development-plan:accept:d04",
+    "urn:omc:development-plan:accept:d05",
+    "urn:omc:development-plan:accept:d06",
+    "urn:omc:development-plan:accept:d07",
+    "urn:omc:development-plan:accept:d08"
+   ]
+  },
+  {
+   "id": "urn:omc:development-plan:question:continuation-transitions",
+   "type": "CompetencyQuestion",
+   "label": "전체 계획에서 다음 행동을 정하는 전이는?",
+   "authority": "SECONDARY_AI",
+   "sparql": "PREFIX dp: <https://gj3447.github.io/orbital_motion_cloud/development-plan/v1/> PREFIX mp: <https://gj3447.github.io/orbital_motion_cloud/memory-plan/v1/> SELECT DISTINCT ?id WHERE { ?plan a mp:Plan ; dp:continuationPolicy/dp:transitions ?id }",
+   "expectedIds": [
+    "urn:omc:development-plan:transition:ready",
+    "urn:omc:development-plan:transition:observation",
+    "urn:omc:development-plan:transition:acceptance",
+    "urn:omc:development-plan:transition:waiting",
+    "urn:omc:development-plan:transition:complete"
    ]
   }
  ]

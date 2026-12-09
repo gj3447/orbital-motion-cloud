@@ -70,6 +70,12 @@ dp:AcceptanceShape a sh:NodeShape ; sh:targetClass mp:AcceptanceCriterion ;
  sh:or ( [ sh:property [ sh:path dp:status ; sh:hasValue "NOT_EVALUATED" ] ;
            sh:property [ sh:path dp:proof ; sh:maxCount 0 ] ;
            sh:property [ sh:path dp:reviewContractSha256 ; sh:maxCount 0 ] ]
+         [ sh:property [ sh:path dp:status ; sh:hasValue "OWNER_ACCEPTED" ] ;
+           sh:property [ sh:path dp:proof ; sh:minCount 1 ; sh:maxCount 1 ; sh:class mp:SourceArtifact ;
+             sh:node [ sh:property [ sh:path dp:sourceKind ; sh:hasValue "OWNER_REVIEW" ] ;
+                       sh:property [ sh:path dp:sourceStatus ; sh:hasValue "PINNED_BYTES" ] ] ] ;
+           sh:property [ sh:path dp:reviewContractSha256 ; sh:minCount 1 ; sh:maxCount 1 ; sh:pattern "^[a-f0-9]{64}$" ] ;
+           sh:not [ sh:property [ sh:path [ sh:inversePath mp:acceptance ] ; sh:hasValue <urn:omc:development-plan:d08> ] ] ]
          [ sh:property [ sh:path dp:status ; sh:hasValue "LOCAL_PROPOSAL_VERIFIED" ] ;
            sh:property [ sh:path dp:proof ; sh:minCount 1 ; sh:maxCount 1 ; sh:class mp:SourceArtifact ;
              sh:node [ sh:property [ sh:path dp:sourceKind ; sh:hasValue "OWNER_DOCUMENT" ] ;
@@ -481,4 +487,67 @@ dp:D04OwnerRecoveryProofShape a sh:NodeShape ;
     FILTER NOT EXISTS { $this dp:proof ?source .
       ?source dp:runId "d04-test-credit-20261126-01" ; dp:hostUid "host:windows-metahumo-wsl" ;
               dp:ownerStatusVerified true ; dp:expectedPythonSha256 ?pin ; dp:observedPythonSha256 ?pin . }
+  }""" ] .
+
+
+dp:ContinuationPlanShape a sh:NodeShape ; sh:targetSubjectsOf dp:continuationPolicy ;
+ sh:class mp:Plan ;
+ sh:property [ sh:path dp:continuationPolicy ; sh:minCount 1 ; sh:maxCount 1 ; sh:class dp:ContinuationPolicy ] ;
+ sh:property [ sh:path (dp:continuationPolicy dp:requiredCriteria) ; sh:class mp:AcceptanceCriterion ] ;
+ sh:sparql [ sh:prefixes dp:DiagnosisPrefixes ; sh:message "Continuation must cover exactly the member acceptance criteria and implementation units." ;
+  sh:select """SELECT $this WHERE {
+   $this dp:continuationPolicy ?policy .
+   { $this dp:workItems/mp:acceptance ?c . FILTER NOT EXISTS { ?policy dp:requiredCriteria ?c } }
+   UNION { ?policy dp:requiredCriteria ?c . FILTER NOT EXISTS { $this dp:workItems/mp:acceptance ?c } }
+   UNION { $this dp:workItems/dp:implementationUnits ?u . FILTER NOT EXISTS { ?policy dp:requiredUnits ?u } }
+   UNION { ?policy dp:requiredUnits ?u . FILTER NOT EXISTS { $this dp:workItems/dp:implementationUnits ?u } }
+   UNION { $this dp:workItems ?w . ?h a dp:RepositoryHandoff ; dp:relatedWork ?w .
+           FILTER NOT EXISTS { ?policy dp:requiredHandoffs ?h } }
+   UNION { ?policy dp:requiredHandoffs ?h . FILTER NOT EXISTS { $this dp:workItems ?w . ?h dp:relatedWork ?w } }
+  }""" ] .
+
+dp:ContinuationShape a sh:NodeShape ; sh:targetClass dp:ContinuationPolicy ;
+ sh:property [ sh:path [ sh:inversePath dp:continuationPolicy ] ; sh:minCount 1 ; sh:maxCount 1 ; sh:class mp:Plan ] ;
+ sh:property [ sh:path prov:wasDerivedFrom ; sh:minCount 1 ; sh:class mp:SourceArtifact ] ;
+ sh:property [ sh:path prov:wasAttributedTo ; sh:minCount 1 ; sh:maxCount 1 ; sh:class prov:SoftwareAgent ] ;
+ sh:property [ sh:path dp:requiredCriteria ; sh:minCount 1 ; sh:class mp:AcceptanceCriterion ] ;
+ sh:property [ sh:path dp:requiredUnits ; sh:class dp:ImplementationUnit ] ;
+ sh:property [ sh:path dp:requiredHandoffs ; sh:class dp:RepositoryHandoff ] ;
+ sh:property [ sh:path dp:transitions ; sh:minCount 5 ; sh:maxCount 5 ; sh:class dp:LoopTransition ] ;
+ sh:property [ sh:path dp:pollSeconds ; sh:hasValue 30 ; sh:maxCount 1 ] ;
+ sh:property [ sh:path dp:unchangedLimit ; sh:hasValue 3 ; sh:maxCount 1 ] ;
+ sh:property [ sh:path dp:maxWaitSeconds ; sh:hasValue 3600 ; sh:maxCount 1 ] ;
+ sh:property [ sh:path dp:budgetRule ; sh:hasValue "INHERIT_OWNER_LEDGER" ; sh:maxCount 1 ] ;
+ sh:property [ sh:path dp:uncertainEffectRule ; sh:hasValue "READ_ORIGINAL_OPERATION_ID" ; sh:maxCount 1 ] ;
+ sh:sparql [ sh:prefixes dp:DiagnosisPrefixes ; sh:message "Each loop state needs one transition." ;
+  sh:select """SELECT $this WHERE { $this dp:transitions ?a, ?b . ?a dp:onState ?s . ?b dp:onState ?s . FILTER(?a != ?b) }""" ] .
+
+dp:TransitionShape a sh:NodeShape ; sh:targetClass dp:LoopTransition ;
+ sh:property [ sh:path [ sh:inversePath dp:transitions ] ; sh:minCount 1 ; sh:maxCount 1 ] ;
+ sh:property [ sh:path dp:resumeWhen ; sh:minCount 1 ; sh:maxCount 1 ; sh:minLength 1 ] ;
+ sh:property [ sh:path dp:onState ; sh:minCount 1 ; sh:maxCount 1 ] ;
+ sh:property [ sh:path dp:nextAction ; sh:minCount 1 ; sh:maxCount 1 ] ;
+ sh:or (
+  [ sh:property [ sh:path dp:onState ; sh:hasValue "READY_FOR_OWNER_WORK" ], [ sh:path dp:nextAction ; sh:hasValue "OWNER_WORK" ] ]
+  [ sh:property [ sh:path dp:onState ; sh:hasValue "REVIEW_OBSERVATION" ], [ sh:path dp:nextAction ; sh:hasValue "VALIDATE_OBSERVATION" ] ]
+  [ sh:property [ sh:path dp:onState ; sh:hasValue "REVIEW_ACCEPTANCE" ], [ sh:path dp:nextAction ; sh:hasValue "REVIEW_OUTPUT" ] ]
+  [ sh:property [ sh:path dp:onState ; sh:hasValue "AWAITING_EVIDENCE" ], [ sh:path dp:nextAction ; sh:hasValue "WAIT_FOR_CHANGE" ] ]
+  [ sh:property [ sh:path dp:onState ; sh:hasValue "PLAN_COMPLETE" ], [ sh:path dp:nextAction ; sh:hasValue "END" ] ]
+ ) .
+
+dp:OwnerReviewShape a sh:NodeShape ; sh:targetSubjectsOf dp:reviewOwner ;
+ sh:class mp:SourceArtifact ;
+ sh:property [ sh:path dp:path ; sh:datatype xsd:string ; sh:minCount 1 ; sh:maxCount 1 ; sh:minLength 1 ] ;
+ sh:property [ sh:path dp:bytes ; sh:datatype xsd:integer ; sh:minCount 1 ; sh:maxCount 1 ; sh:minInclusive 1 ; sh:maxInclusive 1048576 ] ;
+ sh:property [ sh:path dp:reviewOwner ; sh:class mp:Owner ; sh:minCount 1 ; sh:maxCount 1 ] ;
+ sh:property [ sh:path dp:revision ; sh:pattern "^[a-f0-9]{40}$" ; sh:minCount 1 ; sh:maxCount 1 ] ;
+ sh:property [ sh:path dp:sha256 ; sh:pattern "^[a-f0-9]{64}$" ; sh:minCount 1 ; sh:maxCount 1 ] ;
+ sh:property [ sh:path dp:sourceKind ; sh:hasValue "OWNER_REVIEW" ] ;
+ sh:property [ sh:path dp:sourceStatus ; sh:hasValue "PINNED_BYTES" ] .
+
+dp:OwnerAcceptedWorkShape a sh:NodeShape ; sh:targetSubjectsOf mp:acceptance ;
+ sh:sparql [ sh:prefixes dp:DiagnosisPrefixes ; sh:message "Acceptance requires a review from the assigned owner." ;
+  sh:select """SELECT $this WHERE {
+    $this mp:acceptance ?criterion ; mp:assignedTo ?owner . ?criterion dp:status "OWNER_ACCEPTED" .
+    FILTER NOT EXISTS { ?criterion dp:proof/dp:reviewOwner ?owner }
   }""" ] .

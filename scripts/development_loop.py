@@ -86,8 +86,11 @@ def fingerprint(report):
     include_capacity = report.get("fingerprintVersion", 1) == FINGERPRINT_VERSION
     signals = {uid: signal(obs, include_retained_capacity=include_capacity)
                for uid, obs in report["observations"].items()}
-    return digest([report["workItems"], report["steps"], report["repositoryHandoffs"],
-                   report["verifiedPrerequisites"], report["sources"], signals])
+    fields = [report["workItems"], report["steps"], report["repositoryHandoffs"],
+              report["verifiedPrerequisites"], report["sources"], signals]
+    if "continuation" in report:
+        fields.extend([report["planId"], report["graphDigest"], report["continuation"]])
+    return digest(fields)
 
 
 def changes(before, after):
@@ -249,6 +252,9 @@ def previous_cursor(path):
     plan.require(isinstance(previous, dict) and previous.get("schema") == SCHEMA and
                  isinstance(previous.get("stateFingerprint"), str) and
                  re.fullmatch(r"[0-9a-f]{64}", previous["stateFingerprint"]), "Invalid prior loop report")
+    if "continuation" in previous or "checkpointDigest" in previous:
+        stored = {k: v for k, v in previous.items() if k != "checkpointDigest"}
+        plan.require(previous.get("checkpointDigest") == digest(stored), "Continuation checkpoint digest differs")
     version = previous.get("fingerprintVersion", 1)
     plan.require(type(version) is int and version in (1, FINGERPRINT_VERSION),
                  "Invalid prior loop report fingerprint version")
@@ -263,7 +269,7 @@ def previous_cursor(path):
     return previous
 
 
-def watch(observe, wait_seconds, previous=None, *, clock=time.monotonic, sleep=time.sleep):
+def watch(observe, wait_seconds, previous=None, *, clock=time.monotonic, sleep=time.sleep, observation_limit=None, on_wait=None):
     """Stop on a relevant change, actionable result, time limit, or unchanged evidence."""
     plan.require(type(wait_seconds) is int and 0 <= wait_seconds <= MAX_WAIT_SECONDS,
                  f"Wait must be between 0 and {MAX_WAIT_SECONDS} seconds")
@@ -277,22 +283,36 @@ def watch(observe, wait_seconds, previous=None, *, clock=time.monotonic, sleep=t
     unchanged = prior_loop.get("unchangedObservations", prior_rounds)
     plan.require(type(prior_total) is int and type(unchanged) is int and 0 <= unchanged <= prior_total,
                  "Invalid observation counters in loop cursor")
+    if observation_limit is not None:
+        plan.require(type(observation_limit) is int and observation_limit > 0, "Invalid cumulative observation limit")
+        if prior_total >= observation_limit:
+            return {**previous, "loop": {**prior_loop, "observations": 0, "stopReason": "OBSERVATION_BUDGET_EXHAUSTED"}}
     while True:
         result = observe()
         observations += 1
         if previous is not None:
-            plan.require((previous.get("scope"), previous.get("probesEnabled")) ==
-                         (result["scope"], result["probesEnabled"]), "Loop cursor scope or probe mode differs")
+            plan.require(set(previous.get("scope", [])) == set(result["scope"])
+                         and previous.get("probesEnabled") is result["probesEnabled"], "Loop cursor scope or probe mode differs")
+        if result.get("continuation", {}).get("complete") is True:
+            if baseline is not None and result["stateFingerprint"] != baseline["stateFingerprint"]:
+                result["changes"] = changes(baseline, result)
+                unchanged = 0
+            unchanged += 1
+            reason = "PLAN_COMPLETE"
+            break
         if baseline is not None and result["stateFingerprint"] != baseline["stateFingerprint"]:
             unchanged = 1
             result["changes"] = changes(baseline, result)
             reason = "EVIDENCE_CHANGED"
             break
         unchanged += 1
-        if previous is None and result["state"] != "AWAITING_EVIDENCE":
+        if (previous is None or "continuation" in result) and result["state"] != "AWAITING_EVIDENCE":
             reason = result["state"]
             break
         baseline = result
+        if observation_limit is not None and prior_total + observations >= observation_limit:
+            reason = "OBSERVATION_BUDGET_EXHAUSTED"
+            break
         if not wait_seconds:
             reason = "SAME_EVIDENCE" if previous else "SINGLE_OBSERVATION"
             break
@@ -307,6 +327,11 @@ def watch(observe, wait_seconds, previous=None, *, clock=time.monotonic, sleep=t
             # Do not repeat a physical probe before the next observation interval.
             reason = "TIME_LIMIT"
             break
+        if on_wait is not None:
+            result["loop"] = {"stopReason": "POLLING", "observations": observations,
+                              "totalObservations": prior_total + observations, "unchangedObservations": unchanged,
+                              "waitSeconds": wait_seconds, "pollSeconds": POLL_SECONDS, "unchangedLimit": UNCHANGED_LIMIT}
+            on_wait(result)
         sleep(min(delay, POLL_SECONDS))
     result["loop"] = {"stopReason": reason, "observations": observations,
                       "totalObservations": prior_total + observations, "unchangedObservations": unchanged,

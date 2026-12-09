@@ -96,11 +96,17 @@ def roadmap(model, root=plan.ROOT):
         finals.append({"output": output_id, "producer": producer,
                        "prerequisiteWork": [uid for layer in layers for uid in layer if uid in ancestors[producer]]})
     states = Counter(row["state"] for row in steps.values())
+    continuation = {}
+    if "continuationPolicy" in header:
+        policy = nodes[header["continuationPolicy"]]
+        continuation["continuationPolicy"] = {**policy, "transitions": [nodes[uid] for uid in policy["transitions"]]}
+        evidence.update(policy["derivedFrom"])
     return {
         "schema": "omc-development-roadmap/1", "scope": "RECORDED_OWNER_PLAN", "runtimeEffects": False,
         "plan": {k: header[k] for k in ("id", "label", "scope", "authority", "attributedTo", "derivedFrom")},
         "latestWorkObservationDate": max((r["observation"]["observedOn"] for r in items if r["observation"]), default=None),
         "terminalOutputBasis": "DECLARED" if "terminalOutputs" in header else "DERIVED_FROM_HANDOFFS",
+        **continuation,
         "dependencyLayers": layers, "terminalDeliverables": finals,
         "summary": {"workItems": len(works), "activeSteps": len(steps) if resolved else None,
                     "verifiedSteps": states["VERIFIED"] if resolved else None,

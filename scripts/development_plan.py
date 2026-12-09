@@ -7,6 +7,7 @@ import os
 from pathlib import Path
 import re
 import sys
+import subprocess
 
 ROOT = Path(__file__).resolve().parents[1]
 GRAPH = "graph/development-plan.jsonld"
@@ -22,11 +23,11 @@ INTERPRETER_FIELDS = ("runId", "hostUid", "expectedPythonSha256", "observedPytho
                       "ownerStatusObservedAtMs", "ownerStatusCheckedAtMs")
 SOURCE_PROJECTION_FIELDS = ("label", "authority", "sourceStatus", "observedOn", "path", "locator",
                             "quote", "command", "result", "sha256", "freshnessSeconds",
-                            "registryRepository", "mainModuleRevision", *BINDING_COUNTS, *RETAINED_CAPACITY_FIELDS, *INTERPRETER_FIELDS)
+                            "registryRepository", "mainModuleRevision", "reviewOwner", "revision", *BINDING_COUNTS, *RETAINED_CAPACITY_FIELDS, *INTERPRETER_FIELDS)
 FIELDS = {
  "prov:SoftwareAgent": set(),
  "Owner": {"repository"},
- "SourceArtifact": {"sourceKind","sourceStatus","path","sha256","bytes","locator","quote","command","observedOn","result","freshnessSeconds","registryRepository","mainModuleRevision",*BINDING_COUNTS,*RETAINED_CAPACITY_FIELDS,*INTERPRETER_FIELDS},
+ "SourceArtifact": {"sourceKind","sourceStatus","path","sha256","bytes","locator","quote","command","observedOn","result","freshnessSeconds","registryRepository","mainModuleRevision","reviewOwner","revision",*BINDING_COUNTS,*RETAINED_CAPACITY_FIELDS,*INTERPRETER_FIELDS},
  "DefinitionElement": {"elementKind","developmentScope","derivedFrom"},
  "ExistingWork": {"graphPath","externalPlan","externalIds","identityMerge"},
  "WorkItem": {"status","relationshipStatus","ordinal","assignedTo","dependsOn","realizes","delegatesTo","evidence","derivedFrom","attributedTo","executionClass","targetPaths","inputContract","expectsOutput","requiresOutput","acceptance","budget","onFailure","stopWhen","userDecision","implementationUnits"},
@@ -37,14 +38,17 @@ FIELDS = {
  "OutputContract": {"status","expectedProducer","assignedTo","requiredFields"},
  "AcceptanceCriterion": {"status","successCondition","negativeCases","proof","reviewContractSha256"},
  "CompetencyQuestion": {"sparql","expectedIds"},
- "Plan": {"status","executionStatus","runtimeEffects","recordedAt","workItems","terminalOutputs","derivedFrom","attributedTo","scope","description"},
+ "ContinuationPolicy": {"requiredCriteria","requiredHandoffs","requiredUnits","transitions","budgetRule","uncertainEffectRule","pollSeconds","unchangedLimit","maxWaitSeconds","derivedFrom","attributedTo"},
+ "LoopTransition": {"onState","nextAction","resumeWhen"},
+ "Plan": {"continuationPolicy","status","executionStatus","runtimeEffects","recordedAt","workItems","terminalOutputs","derivedFrom","attributedTo","scope","description"},
  "RoleBoundary": {"owner","checkout","responsibilities","excludes","ownsPaths","derivedFrom"},
  "StatusObservation": {"observes","progress","observedOn","summary","evidence","blockedBy","verificationGaps","historicalBlockers","attributedTo"},
  "Blocker": {"blockerKind","needsUserDecision","actor","evidence","detail","attributedTo"},
  "BlockerDiagnosis": {"diagnoses","basisKind","timeScope","asOf","affectedOperation","symptom","mechanism","comparisonEvidence","nextCheck","clearWhen","evidence","attributedTo"},
  "RouteOption": {"forWork","optionStatus","host","reason","addresses","conflictsWith","decidedBy","attributedTo"},
 }
-REFS = {"assignedTo":"Owner","dependsOn":"WorkItem","realizes":"DefinitionElement","delegatesTo":"ExistingWork",
+REFS = {"continuationPolicy":"ContinuationPolicy","requiredCriteria":"AcceptanceCriterion","requiredHandoffs":"RepositoryHandoff",
+ "requiredUnits":"ImplementationUnit","transitions":"LoopTransition","reviewOwner":"Owner","assignedTo":"Owner","dependsOn":"WorkItem","realizes":"DefinitionElement","delegatesTo":"ExistingWork",
  "acceptance":"AcceptanceCriterion","evidence":"SourceArtifact","expectsOutput":"OutputContract","requiresOutput":"OutputContract",
  "expectedProducer":"WorkItem","workItems":"WorkItem","derivedFrom":"SourceArtifact","attributedTo":"prov:SoftwareAgent","owner":"Owner",
  "implementationUnits":"ImplementationUnit","implementsWork":"WorkItem","unitOwner":"Owner","unitDependsOn":"ImplementationUnit",
@@ -53,7 +57,7 @@ REFS = {"assignedTo":"Owner","dependsOn":"WorkItem","realizes":"DefinitionElemen
  "blockedBy":"Blocker","verificationGaps":"Blocker","historicalBlockers":"Blocker","forWork":"WorkItem","addresses":"Blocker","conflictsWith":"SourceArtifact","actor":"Owner","decidedBy":"SourceArtifact",
  "diagnoses":"Blocker","comparisonEvidence":"SourceArtifact"}
 # A source keeps the authority of what it is; a label or summary never raises it.
-SOURCE_AUTHORITY = {"USER_MESSAGE":"USER_PRIMARY","ARCHIVE_DOCUMENT":"SOURCE_DOCUMENT","RECORD_WITH_USER_QUOTE":"SECONDARY_AI","OWNER_DOCUMENT":"SECONDARY_AI","LIVE_OBSERVATION":"SECONDARY_AI"}
+SOURCE_AUTHORITY = {"USER_MESSAGE":"USER_PRIMARY","ARCHIVE_DOCUMENT":"SOURCE_DOCUMENT","RECORD_WITH_USER_QUOTE":"SECONDARY_AI","OWNER_DOCUMENT":"SECONDARY_AI","OWNER_REVIEW":"SECONDARY_AI","LIVE_OBSERVATION":"SECONDARY_AI"}
 CLASSES = {"DELEGATED_PLAN","OWNER_RUNTIME_CHANGE","MEASUREMENT","PROPOSAL"}
 IMPLEMENTATION_STATUS = {"IMPLEMENTED","IN_PROGRESS","PLANNED"}
 # Progress is observed, never accepted: completion needs an evaluated acceptance this plan does not hold.
@@ -93,6 +97,8 @@ def review_contract_digest(work, output, criterion):
  """Fingerprint the requirements reviewed, independently of the verdict and its evidence."""
  scope = {key:work[key] for key in ("id","assignedTo","executionClass","targetPaths","inputContract",
                                     "dependsOn","budget","userDecision","stopWhen")}
+ if work["executionClass"] != "PROPOSAL":
+  scope.update(onFailure=work["onFailure"],requiresOutput=work["requiresOutput"],delegatesTo=work.get("delegatesTo",[]))
  fields = {"work": scope, "output": output, "criterion": criterion["id"], "condition": criterion["successCondition"],
            "negativeCases": criterion["negativeCases"]}
  return hashlib.sha256(json.dumps(fields, sort_keys=True, separators=(",", ":"),
@@ -160,6 +166,10 @@ def model_check(model):
   require(out.get("expectedProducer")==w["id"] and out.get("assignedTo")==w["assignedTo"],"Output producer mismatch")
   require(set(w["requiresOutput"])=={nodes[d]["expectsOutput"] for d in w["dependsOn"]},"Input handoff differs from dependencies")
   visit(w["id"])
+ if "continuationPolicy" in context or "continuationPolicy" in plan or any(n["type"] in {"ContinuationPolicy","LoopTransition"} for n in rows):
+  if not __package__:sys.path.insert(0,str(ROOT))
+  from scripts.development_continuation import validate_policy
+  validate_policy(plan, nodes, context)
  if "terminalOutputs" in context or "terminalOutputs" in plan:
   require(context.get("terminalOutputs")=={"@id":"dp:terminalOutputs","@type":"@id"},
           "Terminal outputs must be IRI references")
@@ -216,7 +226,7 @@ def model_check(model):
    require((n["developmentScope"]=="IN_PLAN")==(n["id"] in realized),"Definition coverage: "+n["id"])
    require(n.get("derivedFrom"),"Definition without source")
    used_sources.update(n["derivedFrom"])
-  if kind in {"WorkItem","Plan","RoleBoundary","ImplementationUnit"}:
+  if kind in {"WorkItem","Plan","RoleBoundary","ImplementationUnit","ContinuationPolicy"}:
    used_sources.update(n.get("evidence",[]));used_sources.update(n.get("derivedFrom",[]))
   if kind=="OutputContract":
    require(n.get("status")=="EXPECTED" and n.get("requiredFields") and len(n["requiredFields"])==len(set(n["requiredFields"])),"Output contract")
@@ -231,6 +241,14 @@ def model_check(model):
             "Proposal acceptance requires a pinned owner output")
     require(n.get("reviewContractSha256")==review_contract_digest(work,nodes[work["expectsOutput"]],n),
             "Reviewed proposal requirements changed")
+    used_sources.add(source["id"])
+   elif n.get("status")=="OWNER_ACCEPTED":
+    owners=[w for w in works if w["acceptance"]==n["id"]]
+    source=nodes.get(n.get("proof"),{})
+    require(len(owners)==1 and owners[0]["id"]!=NS+"d08" and source.get("sourceKind")=="OWNER_REVIEW"
+            and source.get("reviewOwner")==owners[0]["assignedTo"],"Acceptance needs its own published owner verdict")
+    require(isinstance(n.get("reviewContractSha256"),str) and re.fullmatch("[0-9a-f]{64}",n["reviewContractSha256"]),
+            "Missing owner review contract digest")
     used_sources.add(source["id"])
    else:
     require(n.get("status")=="NOT_EVALUATED" and "proof" not in n and "reviewContractSha256" not in n,
@@ -262,6 +280,13 @@ def model_check(model):
    used_sources.update(n["evidence"])
   if kind=="SourceArtifact":
    status=n.get("sourceStatus")
+   if n["sourceKind"]=="OWNER_REVIEW" or "reviewOwner" in n or "revision" in n:
+    require(n["sourceKind"]=="OWNER_REVIEW" and status=="PINNED_BYTES" and n.get("reviewOwner") in nodes
+            and isinstance(n.get("revision"),str) and re.fullmatch("[0-9a-f]{40}",n["revision"])
+            and isinstance(n.get("sha256"),str) and re.fullmatch("[0-9a-f]{64}",n["sha256"])
+            and type(n.get("bytes")) is int and 0<n["bytes"]<=1024**2,"Invalid published owner review reference")
+    require(any(c.get("status")=="OWNER_ACCEPTED" and c.get("proof")==n["id"] for c in rows if c["type"]=="AcceptanceCriterion"),
+            "Owner review has no acceptance criterion")
    if any(key in n for key in INTERPRETER_FIELDS):
     require(n.get("sourceKind")=="LIVE_OBSERVATION" and status=="POINT_IN_TIME"
             and n.get("runId")=="d04-test-credit-20261126-01" and n.get("hostUid")=="host:windows-metahumo-wsl"
@@ -506,7 +531,7 @@ def verify_sources(model, root=ROOT):
  """Compare pinned bytes and live paths with the working tree."""
  pinned=live=0
  for n in model_check(model).values():
-  if n["type"]=="SourceArtifact" and n["sourceStatus"] not in {"INLINE_QUOTE","POINT_IN_TIME"}:
+  if n["type"]=="SourceArtifact" and n["sourceKind"]!="OWNER_REVIEW" and n["sourceStatus"] not in {"INLINE_QUOTE","POINT_IN_TIME"}:
    target=root/n["path"]
    if n["sourceStatus"]=="PINNED_BYTES":
     raw=target.read_bytes()
@@ -636,6 +661,9 @@ def shape_check(data, shapes=ROOT/SHAPES, *, diagnosis_profile=True, resolution_
   schema.remove((URIRef(VOCAB+"ResolutionCoverageShape"),SH.targetClass,URIRef(MP+"WorkItem")))
  if handoff_profile:
   targets["handoff"]=len(set(data.subjects(RDF.type,URIRef(VOCAB+"RepositoryHandoff"))))
+ if any(data.triples((None,URIRef(VOCAB+"continuationPolicy"),None))):
+  for key,kind in (("continuationPolicy","ContinuationPolicy"),("loopTransition","LoopTransition")):
+   targets[key]=len(set(data.subjects(RDF.type,URIRef(VOCAB+kind))))
  require(all(targets.values()),"SHACL target coverage")
  conforms,_,report=validate(data,shacl_graph=schema,inference="none",advanced=False,do_owl_imports=False)
  return {"conforms":bool(conforms),"targets":targets,"triples":len(data),"report":str(report) if not conforms else None}
@@ -661,12 +689,29 @@ def acceptance(model, name=None, root=ROOT, *, prepare_updates=False):
  if name is not None:
   works=[work for work in works if name in (work["id"],work["id"].removeprefix(NS))]
   require(works,"Unknown work item: "+name)
- results=[]
- for work in works:
+ if not __package__:sys.path.insert(0,str(ROOT))
+ from scripts.development_owner_review import read_review
+ evaluated={}
+ def evaluate(work):
+  if work["id"] in evaluated:return evaluated[work["id"]]
   criterion=nodes[work["acceptance"]]
   row={"work":work["id"],"criterion":criterion["id"],"condition":criterion["successCondition"],
        "state":criterion["status"]}
-  if criterion["status"]=="LOCAL_PROPOSAL_VERIFIED":
+  if criterion["status"]=="OWNER_ACCEPTED":
+   try:
+    require(criterion["reviewContractSha256"]==review_contract_digest(work,nodes[work["expectsOutput"]],criterion),
+            "Reviewed owner requirements changed")
+    inputs={}
+    for dep in work["dependsOn"]:
+     parent=evaluate(nodes[dep])
+     require(parent["state"] in {"OWNER_ACCEPTED","LOCAL_PROPOSAL_VERIFIED"},"Upstream acceptance is pending")
+     inputs[nodes[dep]["expectsOutput"]]=parent["sha256"]
+    row.update(read_review(root,nodes,work,criterion,inputs))
+   except (OSError,ValueError,TypeError,KeyError,subprocess.SubprocessError) as error:
+    if not prepare_updates:raise ValueError("Unverified owner acceptance: "+str(error)) from error
+    row.update(state="REVIEW_REQUIRED",recordedState="OWNER_ACCEPTED",previousProof=criterion["proof"],
+               reason="OWNER_REVIEW_UNVERIFIED",detail=str(error)[:240])
+  elif criterion["status"]=="LOCAL_PROPOSAL_VERIFIED":
    source=nodes[criterion["proof"]]
    raw=graph_checks.source_bytes(root,source)
    packet=json.loads(raw,object_pairs_hook=unique_object)
@@ -677,14 +722,15 @@ def acceptance(model, name=None, root=ROOT, *, prepare_updates=False):
    if packet!=expected and prepare_updates:
     row.update(state="REVIEW_REQUIRED",recordedState=criterion["status"],previousProof=source["id"],
                path=source["path"],reason="DELIVERED_PROPOSAL_CHANGED",candidateOutput=expected)
-    results.append(row)
-    continue
+    evaluated[work["id"]]=row
+    return row
    require(packet==expected,"Delivered proposal differs from the validated sources, manifest or decisions")
    row.update(proof=source["id"],path=source["path"],sha256=source["sha256"],
               pendingDecisions=[decision["step"] for decision in packet["unresolved_items"]],
               recordedDecisions=[decision["step"] for decision in packet["recorded_decisions"]])
-  results.append(row)
- return {"scope":"WORK_OUTPUT_CRITERIA","runtimeEffects":False,"items":results}
+  evaluated[work["id"]]=row
+  return row
+ return {"scope":"WORK_OUTPUT_CRITERIA","runtimeEffects":False,"items":[evaluate(w) for w in works]}
 
 
 def check(model, root=ROOT):
@@ -695,7 +741,7 @@ def check(model, root=ROOT):
  require(shapes["conforms"],shapes["report"])
  return {"status":"PASS","scope":"LOCAL_PLAN_STRUCTURE_RDF_SHACL_EXACT_QUERY_ANSWERS_SOURCE_BYTES_DELEGATED_UIDS_ROLE_PATHS_AND_RECORDED_STATUS; observations are not re-read live","nodes":len(nodes),"shacl":shapes,
   "questions":len(questions(model)),"sources":verify_sources(model,root),
-  "verifiedOutputs":[row["work"] for row in acceptance(model,root=root)["items"] if row["state"]=="LOCAL_PROPOSAL_VERIFIED"],
+  "verifiedOutputs":[row["work"] for row in acceptance(model,root=root)["items"] if row["state"] in {"LOCAL_PROPOSAL_VERIFIED","OWNER_ACCEPTED"}],
   "delegatedWork":verify_delegations(model,root),"roles":verify_roles(model,root),"execution":"NOT_STARTED","runtimeEffects":False}
 def status(model):
  """Each work's recorded observation, its blockers and the D05 route options, without re-measuring."""
@@ -951,15 +997,33 @@ def development(model):
 
 def main():
  parser=argparse.ArgumentParser(description=__doc__)
- parser.add_argument("command",choices=["check","query","show","status","development","roadmap","diagnose","resolve","remaining","loop","bhgman","acceptance","export"])
+ parser.add_argument("command",choices=["check","query","show","status","development","roadmap","diagnose","resolve","remaining","continue","loop","bhgman","acceptance","export"])
  parser.add_argument("name",nargs="?")
  parser.add_argument("--graph",type=Path,default=ROOT/GRAPH)
  parser.add_argument("--probe",action="store_true",help="Read registered owner evidence for the loop frontier")
  parser.add_argument("--wait-seconds",type=int,default=0,help="Watch the development loop for a bounded interval")
  parser.add_argument("--after",type=Path,help="Compare with a prior loop JSON report of the same scope")
  parser.add_argument("--format",choices=["json","mermaid"],help="Output format for the roadmap (default: json)")
+ parser.add_argument("--checkpoint",type=Path,help="Persistent whole-plan cursor for continue")
+ parser.add_argument("--max-observations",type=int,help="Explicit cumulative observation limit for continue; retained on resume")
+ parser.add_argument("--follow",action="store_true",help="Follow local owner evidence until whole-plan completion")
  args=parser.parse_args()
  require(args.format is None or args.command=="roadmap","--format is available for roadmap")
+ if args.command=="continue":
+  require(args.name is None and args.after is None,"continue resumes the whole plan via --checkpoint")
+  if not __package__:sys.path.insert(0,str(ROOT))
+  from scripts import development_continuation as controller
+  path=args.checkpoint or (controller.DEFAULT.with_name("whole-plan-probed.json") if args.probe else controller.DEFAULT)
+  require(args.max_observations is None or args.max_observations>0,"Invalid cumulative observation limit")
+  if args.follow:
+   require(not (args.wait_seconds or args.probe),"--follow watches local evidence; use a bounded --probe round for devices")
+   for packet in controller.follow(args.graph,path,observation_limit=args.max_observations):
+    print(json.dumps(packet,ensure_ascii=False),flush=True)
+  else:
+   report=controller.advance(args.graph,path,probe=args.probe,wait_seconds=args.wait_seconds,observation_limit=args.max_observations)
+   print(json.dumps(controller.handoff(report,path),ensure_ascii=False,indent=2))
+  return 0
+ require(not args.follow and args.checkpoint is None and args.max_observations is None,"Continuation options require development continue")
  if args.command in ("loop","bhgman"):
   if args.command=="bhgman":
    require(not (args.wait_seconds or args.after),"Use development loop to watch or resume a cursor")

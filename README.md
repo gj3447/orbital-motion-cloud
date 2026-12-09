@@ -10,6 +10,8 @@ Copyright (c) 2026 **MetaHumotonic Open Source Foundation Initiative contributor
 
 [전체 개발 로드맵](docs/DEVELOPMENT_PLAN.md#전체-작업-로드맵)은 `omc development roadmap`으로 조회한다. D01–D08의 의존 순서, 산출물을 넘겨받는 작업, 담당자, 수용 기준, 증거 및 현재 대기 단계를 제공한다.
 
+`omc development continue`는 D01–D08에서 지금 수행하거나 검토할 일과 대기 사유를 보여 주고 체크포인트를 저장한다. `omc development continue --follow`는 입력이 바뀔 때마다 전체 조건을 다시 판정하고 완료되면 종료한다. [재개 명령과 전체 완료 기준](docs/DEVELOPMENT_PLAN.md#전체-완료까지-이어가는-루프)
+
 고정 HOH 작업의 배치·정산을 재개할 때는 `python3 cli.py development bhgman d04 --probe`로 WSL 원장 조회, HOH 검증기, 입장, MHC 단일 지급의 선행 조건을 확인한다. WSL Python이 달라지면 `rollout_impact.operation`은 `INTERPRETER_RENEWAL`이고, `request_review`에서 인터프리터 갱신에 영향받는 원래 요청 ID와 다음 조치를 읽는다. 검증기만 교체하는 경우에는 `FEEDBACK_WORKER_UPDATE`로 표시한다. `python3 cli.py development query d04-owner-recovery`는 [개발 그래프](graph/development-plan.jsonld)에 기록된 소유 단계와 관측 출처를 반환한다.
 
 운영 D04 감시 상태는 `python3 scripts/d04_resume.py --status`로 읽는다. `omc-d04-resume.path`가 등록된 WSL 카탈로그와 두 실행 ID의 로컬 기록 변경을 감지한다. 타이머는 15분마다 누락된 변경을 확인한다. 인터프리터 불일치가 계속될 때는 시간당 최대 한 번 비특권 해시와 로컬 갱신 영향 목록을 확인한다. 인터프리터, 대상 요청 또는 원래 입력의 복구 상태가 달라지면 기존 개발 루프를 재개한다. 일시적인 조회 실패는 같은 조건에서 최대 세 번 다시 확인한다. 원래 요청의 종료는 등록 소유자의 신선한 상태, 요청 해시와 반납 영수증으로 확인한다. 그 뒤 고정 HOH 작업의 검증기·입장 또는 기존 실행 결과를 대조한다. D04 결과와 일치하는 기존 MHC 원장이 `RUNNING` 또는 `VERIFIED`이면 소유 CLI로 10 TEST_CREDIT 단일 지급과 재호출 잔액을 검증한다. 신규 제출과 시험금 예약은 원래 HOH·MHC 실행 절차에서 처리한다.
