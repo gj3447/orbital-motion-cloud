@@ -924,7 +924,7 @@ def command(n, p, profile, key, memory, input_snapshot=None, input_sha256=None, 
     return remote(n, ['/bin/sh', '-c', 'cd -- ' + shlex.quote(profile['cwd']) + ' && exec ' + shlex.join(argv)])
 
 
-def execute(argv, cwd, source, directory, timeout, output_limit, *, absolute_deadline=None):
+def execute(argv, cwd, source, directory, timeout, output_limit, *, absolute_deadline=None, shutdown_at=None):
     """Bound output while streaming it to private files; never capture it in RAM."""
     outputs = [directory / 'stdout', directory / 'stderr']
     streams = []; proc = None
@@ -937,28 +937,37 @@ def execute(argv, cwd, source, directory, timeout, output_limit, *, absolute_dea
         started = time.monotonic()
         deadline = started + timeout + 30 if absolute_deadline is None else absolute_deadline
         require(math.isfinite(deadline) and deadline >= started, 'Execution deadline is unavailable')
+        require(shutdown_at is None or (absolute_deadline is not None and math.isfinite(shutdown_at)
+                and shutdown_at < deadline), 'Invalid owner shutdown deadline')
         count = 0; reason = None
+        shutdown_requested = False
         with selectors.DefaultSelector() as selector:
             for pipe, dest in zip((proc.stdout, proc.stderr), streams):
                 os.chmod(dest.name, 0o600); selector.register(pipe, selectors.EVENT_READ, dest)
-            while selector.get_map():
-                remaining = deadline - time.monotonic()
+            while selector.get_map() or (shutdown_at is not None and proc.poll() is None):
+                now = time.monotonic()
+                if shutdown_at is not None and not shutdown_requested and shutdown_at <= now < deadline:
+                    stop_group(proc, signal.SIGTERM)
+                    shutdown_requested = True
+                remaining = deadline - now
                 if remaining <= 0:
                     reason = 'TRANSPORT_DEADLINE'; break
-                for key, _ in selector.select(timeout=min(.25, remaining)):
+                next_event = shutdown_at - now if shutdown_at is not None and not shutdown_requested else remaining
+                for key, _ in selector.select(timeout=min(.25, remaining, next_event)):
                     chunk = os.read(key.fileobj.fileno(), 65536)
                     if not chunk: selector.unregister(key.fileobj); continue
                     count += len(chunk)
                     if count > output_limit: reason = 'OUTPUT_LIMIT'; break
                     key.data.write(chunk)
                 if reason: break
-        if reason:
+        if reason and not shutdown_requested:
             stop_group(proc, signal.SIGTERM)
         remaining = max(0, deadline - time.monotonic())
         try: code = proc.wait(timeout=min(5, remaining))
         except subprocess.TimeoutExpired:
             stop_group(proc, signal.SIGKILL); code = proc.wait()
-        return {'returncode': code, 'transport_error': reason}
+        return {'returncode': code, 'transport_error': reason,
+                **({'owner_shutdown_requested': True} if shutdown_requested else {})}
     finally:
         if proc is not None and proc.poll() is None:
             stop_group(proc, signal.SIGTERM)
@@ -1689,6 +1698,20 @@ def fresh_dispatch_result(adapter, result, sent_at, observed_at, elapsed):
     return finished - duration >= sent_at - 0.001
 
 
+def confirm_recovery_shutdown(directory, key, project, ram, disk, exit_code, sent_at, observed_at):
+    from .async_phase_evidence import _owner_receipt
+    _, terminal = _owner_receipt(directory, key)
+    require(all(isinstance(terminal.get(field), str) for field in ('started_at', 'finished_at')),
+            'Owner shutdown receipt has no execution interval')
+    began = datetime.fromisoformat(terminal['started_at'])
+    ended = datetime.fromisoformat(terminal['finished_at'])
+    require(terminal.get('label') == owner_label(key) and terminal.get('project') == project
+            and terminal.get('ram_limit_bytes') == ram and terminal.get('budget_bytes') == disk
+            and type(terminal.get('exit_code')) is int and terminal['exit_code'] == exit_code
+            and began.tzinfo and ended.tzinfo and sent_at <= began.timestamp() <= ended.timestamp() <= observed_at,
+            'Owner shutdown did not produce the terminal receipt for this attempt')
+
+
 def run(c, name, root, key, input_path=None, memory=None, on=None, prefer='auto', planner=plan, executor=execute,
         expected_input_sha256=None, *, timing_runs=(), expected_stdout_sha256=None, plan_ticket=None,
         rollout_scope_sha256=None, recover_preworker=False, admission_preflight=None, archive_stage=None):
@@ -1889,9 +1912,14 @@ def run(c, name, root, key, input_path=None, memory=None, on=None, prefer='auto'
             else:
                 recovery_timeout = recovery['native_timeout_seconds'] if recovery is not None else None
                 recovery_deadline = time.monotonic() + recovery_timeout if recovery_timeout is not None else None
+                # Inside the existing permit, allow the adapter to collect the worker verdict
+                # and the scratch owner to stop its group (10s) and systemd scope (20s).
+                shutdown_window = min(30, recovery_timeout / 3) if recovery_timeout is not None else 0
+                shutdown_at = recovery_deadline - shutdown_window if recovery_deadline is not None else None
+                worker_deadline = shutdown_at - shutdown_window if shutdown_at is not None else None
                 argv = command(n, p, profile, key, decision['memory_bytes'],
                                stdin if input_path else None, request['input_sha256'] if input_path else None,
-                               recovery_timeout=recovery_timeout, recovery_deadline=recovery_deadline)
+                               recovery_timeout=recovery_timeout, recovery_deadline=worker_deadline)
                 # The native scratch runner starts a child with empty stdin. The
                 # shim in argv opens and verifies this snapshot itself. Test
                 # executors retain the source argument as their assertion seam.
@@ -1900,7 +1928,8 @@ def run(c, name, root, key, input_path=None, memory=None, on=None, prefer='auto'
                     output_directory.mkdir(mode=0o700, exist_ok=False)
                 if recovery is not None and executor is execute:
                     result = executor(argv, profile['cwd'], source_for_executor, output_directory,
-                                      recovery_timeout, p['max_output_bytes'], absolute_deadline=recovery_deadline)
+                                      recovery_timeout, p['max_output_bytes'], absolute_deadline=recovery_deadline,
+                                      shutdown_at=shutdown_at)
                 elif n['adapter']=='scratch' and executor is execute:
                     # The local owner counts shared disk use before and after its
                     # timed payload. Two complete 90s attempts in either phase
@@ -1919,6 +1948,14 @@ def run(c, name, root, key, input_path=None, memory=None, on=None, prefer='auto'
                 require(recovery['prior_elapsed_seconds'] + elapsed <= 1200,
                         'Pre-worker recovery exceeds the original native timeout')
             observed_at = time.time()
+            if recovery is not None and result.get('owner_shutdown_requested') and not result.get('transport_error'):
+                # A supervisor exit alone cannot settle a time-limited attempt.
+                try:
+                    confirm_recovery_shutdown(output_directory, key, scratch_project_identity(profile['cwd']),
+                                              decision['memory_bytes'], p['max_disk_bytes'], result['returncode'],
+                                              sent_at, observed_at)
+                except (OSError, ValueError) as error:
+                    result.update(transport_error='OWNER_TERMINAL_UNCONFIRMED', reason=str(error)[:200])
             unknown = result['transport_error'] or (n.get('ssh') and result['returncode'] == 255)
             value.update(result, status='UNKNOWN' if unknown else ('SUCCEEDED' if result['returncode'] == 0 else 'FAILED'))
             collection = (result_collection(output_directory, p['max_output_bytes'])

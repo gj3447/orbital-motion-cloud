@@ -47,6 +47,57 @@ def planning(c, name, memory=None, on=None, prefer='dev-01'):
 
 
 class LaunchTests(unittest.TestCase):
+    def test_recovery_shutdown_requires_its_persisted_receipt_and_returned_lease(self):
+        from scripts import async_phase_evidence
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            for name in ('receipts','leases','attempt'):
+                (root/name).mkdir()
+            receipt_id = 'b'*32
+            receipt = {'schema':'storage-job-receipt/v1', 'id':receipt_id, 'label':l.owner_label('example'),
+                       'project':'project', 'ram_limit_bytes':123, 'budget_bytes':456, 'exit_code':143,
+                       'started_at':'2026-12-09T00:00:01+00:00', 'finished_at':'2026-12-09T00:00:02+00:00'}
+            line = json.dumps(receipt)
+            (root/'attempt/stderr').write_text(line+'\n')
+            (root/'receipts'/(receipt_id+'.json')).write_text(line)
+            begin = l.datetime.fromisoformat(receipt['started_at']).timestamp()
+            with patch.object(async_phase_evidence, 'SCRATCH_RECEIPTS_ROOT', root/'receipts'):
+                args = (root/'attempt','example','project',123,456,143)
+                l.confirm_recovery_shutdown(*args,begin-1,begin+2)
+                with self.assertRaisesRegex(ValueError, 'this attempt'):
+                    l.confirm_recovery_shutdown(*args,begin+1,begin+2)
+                (root/'leases'/(receipt_id+'.json')).write_text('{}')
+                with self.assertRaisesRegex(ValueError, 'lease remains'):
+                    l.confirm_recovery_shutdown(*args,begin-1,begin+2)
+
+    def test_owner_can_publish_a_terminal_receipt_before_the_original_hard_deadline(self):
+        program = """import signal, sys, time
+def close(sig, frame):
+    time.sleep(.05)
+    print('native terminal receipt', file=sys.stderr, flush=True)
+    sys.exit(125)
+signal.signal(signal.SIGTERM, close)
+while True:
+    time.sleep(.05)
+"""
+        with tempfile.TemporaryDirectory() as folder:
+            root = Path(folder)
+            start = time.monotonic()
+            result = l.execute([sys.executable, '-c', program], folder, None, root, 2, 4096,
+                               absolute_deadline=start+2, shutdown_at=start+.5)
+            self.assertEqual(result, {'returncode':125, 'transport_error':None, 'owner_shutdown_requested':True})
+            self.assertIn('native terminal receipt', (root/'stderr').read_text())
+
+    def test_unresponsive_owner_stays_unknown_at_hard_deadline(self):
+        program = "import signal,time; signal.signal(signal.SIGTERM, signal.SIG_IGN); time.sleep(12)"
+        with tempfile.TemporaryDirectory() as folder:
+            start = time.monotonic()
+            result = l.execute([sys.executable, '-c', program], folder, None, Path(folder), 1, 4096,
+                               absolute_deadline=start+1, shutdown_at=start+.5)
+            self.assertEqual(result['transport_error'], 'TRANSPORT_DEADLINE')
+            self.assertLess(result['returncode'], 0)
+            self.assertTrue(result['owner_shutdown_requested'])
+
     def test_parallel_rollout_requires_shared_native_ledger_and_distinct_runner(self):
         c = catalog()
         c['nodes']['wsl'] = dict(uid='host:windows-metahumo-wsl', adapter='cluster-job', authority='Dimension Walker',

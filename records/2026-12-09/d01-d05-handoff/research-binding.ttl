@@ -15,3 +15,14 @@
     prov:wasAttributedTo <urn:omc:agent:codex> ;
     prov:wasDerivedFrom <urn:omc:development-plan:source:d01-canary-inventory-timeout-20261209>,
                         <urn:omc:development-plan:source:d01-d05-handoff-query-20261209> .
+
+<urn:omc:development-plan:proposal:bulk-terminal-receipt-fields>
+    a research:BlockerResearchBinding ;
+    dp:status "PROPOSED" ;
+    dp:authority "SECONDARY_AI" ;
+    research:forBlocker <urn:omc:development-plan:blocker:d01-bulk-terminal-receipt> ;
+    research:researchField field:deadlinePropagation, field:failureLedger,
+                           field:budgetAuthorization, field:admissionReadback ;
+    rdfs:comment "같은 bulk ID의 작업기 마감과 감독 종료·영수증 회수 기한을 구분한다. 미확정 반환과 남은 예약을 보존하고, 단회 허가 소비와 다음 ID의 발급 여부는 HOH 원장에서 읽는다."@ko ;
+    prov:wasAttributedTo <urn:omc:agent:codex> ;
+    prov:wasDerivedFrom <urn:omc:development-plan:source:d01-bulk-terminal-unknown-20261209> .
