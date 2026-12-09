@@ -304,6 +304,25 @@ class PlacementFilesystemTests(unittest.TestCase):
             self.assertEqual((output['status'],output['reason'],output['space_reclaim_bytes']),('POOL_RECOVERY','WAIT_FOR_BACKUP',0))
             self.assertEqual(p.load(self.root/'state.json'),state)
 
+    def test_large_auto_delegates_fixed_plan_and_requires_the_committed_receipt(self):
+        h,s,o,r=fixture();h['state_dir']=str(self.root);o['config_digest']=p.digest(h)
+        plan=p.make_plan(h,s,o,r,1001);key=p.auto_key(plan);registry=self.root/'host.json'
+        receipt={'operation':key,'plan_digest':plan['plan_digest'],'status':'COMPLETE'}
+        def owner(argv,**kwargs):
+            self.assertEqual(argv[:3],['proxmox-scratch','run','omc-auto-placement'])
+            self.assertEqual(int(argv[argv.index('--max-bytes')+1]),plan['transfer_bytes_upper_bound'])
+            self.assertEqual(argv[-5], 'apply')
+            self.assertEqual(p.load(argv[argv.index('--plan')+1]),plan)
+            self.assertEqual(argv[-1],key)
+            p.atomic(self.root/'operations'/key/'result.json',receipt)
+            return receipt
+        with patch.object(p,'MANAGED_THRESHOLD',1),patch.dict(p.os.environ,{'STORAGE_ARTIFACT_DIR':''}), \
+                patch.object(p,'command',side_effect=owner):
+            self.assertEqual(p.execute_auto(h,registry,plan,key),receipt)
+        with patch.object(p,'MANAGED_THRESHOLD',1),patch.dict(p.os.environ,{'STORAGE_ARTIFACT_DIR':''}), \
+                patch.object(p,'command',return_value={**receipt,'operation':'other'}),self.assertRaises(p.Refused):
+            p.execute_auto(h,registry,plan,key)
+
     def test_same_bytes_pin_and_size_limit(self):
         file = self.root / 'source'; file.write_bytes(b'stored memory')
         self.assertEqual(p.pin(file)['bytes'], 13)

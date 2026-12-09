@@ -17,7 +17,7 @@
       "label": "implementation",
       "authority": "SOURCE_DOCUMENT",
       "path": "scripts/placement.py",
-      "sha256": "b8d67b1356d51b99135d7ff24cc0ef7d47dd2edb41ec19488c46c0a892c27410",
+      "sha256": "afb17d712897c6b7fccd26568eb4a91597d3f51b63496eea480b27c7b832e030",
       "recorded_on": "2026-12-09"
     },
     {
@@ -26,7 +26,7 @@
       "label": "tests",
       "authority": "SOURCE_DOCUMENT",
       "path": "tests/test_placement.py",
-      "sha256": "86467337027885aeab3e302f306ddaee3a20d269197198ee30baa46ccfd2db62",
+      "sha256": "0ec940427153d1f09af6273d52bc2406d71a79acaf5f014cb1379f38924e55dd",
       "recorded_on": "2026-12-09"
     },
     {

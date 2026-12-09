@@ -18,6 +18,7 @@ import socket
 import stat
 import subprocess
 import sys
+import tempfile
 import time
 import uuid
 from contextlib import contextmanager
@@ -26,6 +27,7 @@ ROOT = Path(__file__).resolve().parents[1]
 JSON_LIMIT = 2 * 1024 * 1024
 FILE_LIMIT = 64 * 1024 * 1024
 BATCH_LIMIT = 256 * 1024 * 1024
+MANAGED_THRESHOLD = 100 * 1024**2
 SAFE_CLASSES = {'closed_artifact', 'research_snapshot', 'memory_snapshot'}
 DIGEST = re.compile(r'sha256:[a-f0-9]{64}')
 
@@ -505,7 +507,7 @@ def validate_plan(plan):
 
 def managed_budget(plan):
     """Require the deployed runner's live job group for larger transfers."""
-    if plan['transfer_bytes_upper_bound'] <= 100 * 1024**2:
+    if plan['transfer_bytes_upper_bound'] <= MANAGED_THRESHOLD:
         return
     artifact = Path(os.environ.get('STORAGE_ARTIFACT_DIR', ''))
     require(artifact.is_absolute() and artifact.is_relative_to('/mnt/development/managed-dev') and
@@ -655,7 +657,28 @@ def auto_key(plan):
     return 'auto-' + digest(identity).split(':')[1][:48]
 
 
-def automatic(host, execute=False):
+def execute_auto(host, registry, plan, operation, recover=False):
+    size = plan['transfer_bytes_upper_bound']
+    if size <= MANAGED_THRESHOLD or os.environ.get('STORAGE_ARTIFACT_DIR'):
+        return apply(host, plan, operation, recover=recover)
+    require(registry is not None, 'Large automatic placement needs its registered host file')
+    # The child consumes this plan, even if a new higher-priority asset appears while queued.
+    directory = Path(host['state_dir'])
+    with tempfile.TemporaryDirectory(prefix='auto-plan-', dir=directory) as work:
+        plan_path = Path(work) / 'plan.json'
+        atomic(plan_path, plan)
+        result = command(['proxmox-scratch', 'run', 'omc-auto-placement', '--timeout', '600',
+                          '--max-bytes', str(size), '--', sys.executable, str(Path(__file__).resolve()),
+                          '--host', str(Path(registry).absolute()), 'recover' if recover else 'apply',
+                          '--plan', str(plan_path), '--operation', operation], cwd=ROOT, timeout=900)
+    receipt = load(directory / 'operations' / operation / 'result.json')
+    require(result == receipt and receipt.get('operation') == operation and
+            receipt.get('plan_digest') == plan['plan_digest'] and receipt.get('status') == 'COMPLETE',
+            'Managed placement result differs from the committed receipt')
+    return receipt
+
+
+def automatic(host, execute=False, registry=None):
     """Advance one registered closed snapshot, or read the emergency pool owner's decision."""
     with locked(host) as directory:
         state = load(directory / 'state.json')
@@ -692,7 +715,7 @@ def automatic(host, execute=False):
                 'dispatch_status': recovery.get('status') if execute else 'PREVIEW',
                 'pending_operation': operation if previous else None, 'space_reclaim_bytes': 0}
     if previous:
-        return apply(host, previous, operation, recover=True) if execute else {
+        return execute_auto(host, registry, previous, operation, recover=True) if execute else {
             'status': 'RESUME', 'operation': operation}
     observation = observe(host)
     ready(host, observation)
@@ -713,7 +736,7 @@ def automatic(host, execute=False):
         plan = make_plan(host, state, observation, request)
         if plan['status'] == 'READY':
             key = auto_key(plan)
-            return apply(host, plan, key) if execute else {
+            return execute_auto(host, registry, plan, key) if execute else {
                 'status': 'READY', 'operation': key, 'resource': uid, 'copies': plan['placements'][0]['copies']}
         rejected.extend(plan['rejected'])
     return {'status': 'NO_FEASIBLE_RESOURCE' if rejected else 'NO_PENDING_RESOURCE', 'rejected': rejected}
@@ -747,7 +770,7 @@ def main(argv=None):
         elif args.command in ('apply', 'recover'):
             result = apply(host, load(args.plan), args.operation, args.command == 'recover', getattr(args, 'reviewed_implementation', None))
         elif args.command == 'auto':
-            result = automatic(host, args.apply)
+            result = automatic(host, args.apply, args.host)
         elif args.command == 'status':
             state = load(Path(host['state_dir']) / 'state.json')
             result = {'generation': state['generation'], 'state_digest': digest(state),
