@@ -17,6 +17,12 @@ def scope():
     return {'host_uid':'host:dgx','source_scope':{'projects':list(job.DGX_CI_PROJECTS),'purpose':'FIXED_COMMIT_CI_ONLY','decision_ref':'urn:x'}}
 
 
+def stage_catalog():
+    return {"authority": "OWNER_LOCAL_CONFIGURATION",
+            "nodes": {"dgx": {**scope(), "uid": "host:dgx", "adapter": "cluster-job", "state_root": "/remote/runs"}},
+            "programs": {"chu-ci-check": {"profiles": {"dgx": {}}}}}
+
+
 @unittest.skipUnless((CHU_OS/'.git').exists(),'CHU_OS checkout not hydrated')
 class ChuArchiveTests(unittest.TestCase):
     def test_commit_archive_passes_the_dgx_input_check(self):
@@ -73,7 +79,8 @@ class CollectionTests(unittest.TestCase):
             with patch.object(chu_ci.cluster_owner, 'stage', return_value=stage), \
                  patch.object(chu_ci.launch, 'run', return_value=replay), \
                  patch.object(chu_ci, '_collect', return_value=([], {})):
-                result = chu_ci._run_locked({}, {'state_root': '/owner'}, 'fixed', 'gj3447/CHU',
+                c = stage_catalog()
+                result = chu_ci._run_locked(c, c['nodes']['dgx'], 'fixed', 'gj3447/CHU',
                                             record['revision'], b'archive', [], local)
             self.assertEqual(result, record)
             self.assertEqual((local / 'record.json').read_bytes(), raw)
@@ -93,8 +100,7 @@ class FailurePhaseEvidenceTests(unittest.TestCase):
     REVISION = "b" * 40
 
     def _catalog(self):
-        return {"nodes": {"dgx": {**scope(), "state_root": "/remote/runs"}},
-                "programs": {"chu-ci-check": {"program": "fixed"}}}
+        return stage_catalog()
 
     def _revision(self, *_args, **_kwargs):
         return subprocess.CompletedProcess([], 0, self.REVISION + "\n", "")

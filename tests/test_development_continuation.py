@@ -15,7 +15,8 @@ class ContinuationTests(unittest.TestCase):
         self.nodes = {r["id"]: r for r in self.model["@graph"]}
         self.policy = self.nodes[plan.NS + "loop:whole-plan"]
 
-    def test_real_plan_offers_independent_implementation_review_while_devices_wait(self):
+    def test_unfinished_independent_implementation_is_offered_while_devices_wait(self):
+        self.nodes[plan.NS + "unit:generic-stage-verification-retrieval-timing"]["implementationStatus"] = "IN_PROGRESS"
         report = loop.assess(self.model)
         result = cont.decide(self.nodes, self.policy, report)
         self.assertFalse(result["complete"])
@@ -64,7 +65,7 @@ class ContinuationTests(unittest.TestCase):
                 packet = cont.handoff(held, checkpoint)
                 self.assertEqual(packet["nextAction"], "REVIEW_OBSERVATION_LIMIT")
                 self.assertEqual(packet["implementationReviews"], [])
-                self.assertEqual(packet["lastEvaluatedState"], "READY_FOR_OWNER_WORK")
+                self.assertEqual(packet["lastEvaluatedState"], one["state"])
             resumed = cont.advance(*args, observation_limit=3)
             self.assertEqual(resumed["loop"]["totalObservations"], 2)
             before = checkpoint.read_bytes()

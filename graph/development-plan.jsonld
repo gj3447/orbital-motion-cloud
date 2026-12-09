@@ -1179,7 +1179,7 @@
    "unitDependsOn": [
     "urn:omc:development-plan:unit:generic-route-feedback"
    ],
-   "implementationStatus": "IN_PROGRESS",
+   "implementationStatus": "IMPLEMENTED",
    "targetPaths": [
     "scripts/program_launch.py",
     "tests/test_program_launch.py",
@@ -1190,7 +1190,9 @@
     "scripts/chu_phase_evidence.py",
     "scripts/chu_timing.py",
     "tests/test_chu_phase_evidence.py",
-    "tests/test_chu_timing.py"
+    "tests/test_chu_timing.py",
+    "scripts/launch_phases.py",
+    "scripts/cluster_owner.py"
    ],
    "completion": "일반 등록 batch마다 archive stage, 검증, 결과 회수의 단계별 시작·종료와 실패를 판본·입력·경로에 결속해 기록하고, 다음 선택·효능 측정이 해당 기록을 구분하여 읽는다.",
    "evidence": [
@@ -1199,7 +1201,8 @@
     "urn:omc:development-plan:source:tgf-rebalancing-evaluation",
     "urn:omc:development-plan:source:obs-d03-windows-20261126",
     "urn:omc:development-plan:source:d03-worker-scoped-phase-medians-20261129",
-    "urn:omc:development-plan:source:d03-chu-dgx-two-measurements-20261129"
+    "urn:omc:development-plan:source:d03-chu-dgx-two-measurements-20261129",
+    "urn:omc:development-plan:source:d03-generic-batch-phases-20261209"
    ],
    "attributedTo": "urn:omc:agent:codex"
   },
@@ -2762,8 +2765,8 @@
    "authority": "SECONDARY_AI",
    "observes": "urn:omc:development-plan:d03",
    "progress": "PARTIAL",
-   "observedOn": "2026-12-04",
-   "summary": "Windows 고정 stdout과 DGX CHU의 선행 성공 표본은 각각 다음 계획에서 소비됐다. 12월 4일 dev-01의 소형 검증 작업은 시작되지 않았다. bulk와 tmpfs 모두 목표 검사 시간은 미관측이며 이번 대조에서 추가된 D03 표본은 0건이다.",
+   "observedOn": "2026-12-09",
+   "summary": "일반 등록 배치의 다음 계획이 실행 ID·입력·경로에 결속한 아카이브 전송, 출력 검증과 파일 회수 시간을 읽는다. 로컬 두 경로 시험에서 전송 시간에 따라 후속 선택이 바뀌었고, 11월 29일 DGX 두 실행의 단계 근거를 다시 검사했다. HOH dev-01 비용 예측에는 같은 판본의 검증·회수가 성공한 실물 표본 두 건이 필요하다.",
    "evidence": [
     "urn:omc:development-plan:source:mobility-doc",
     "urn:omc:development-plan:source:obs-d03-lifecycle-20261126",
@@ -2777,7 +2780,8 @@
     "urn:omc:development-plan:source:d01-paired-bulk-inventory-timeout-20261203",
     "urn:omc:development-plan:source:d01-paired-preworker-retry-20261203",
     "urn:omc:development-plan:source:d01-registered-canary-readback-20261204",
-    "urn:omc:development-plan:source:d01-registered-canary-measurement-20261204"
+    "urn:omc:development-plan:source:d01-registered-canary-measurement-20261204",
+    "urn:omc:development-plan:source:d03-generic-batch-phases-20261209"
    ],
    "blockedBy": [
     "urn:omc:development-plan:blocker:d01-paired-native-inventory"
@@ -2943,7 +2947,7 @@
    "observes": "urn:omc:development-plan:plan:20261110",
    "progress": "PARTIAL",
    "observedOn": "2026-12-09",
-   "summary": "활성 해결 단계는 검증한 선행 단계 26개와 남은 단계 27개다. 등록된 구현 단위는 5개 중 4개 구현, 1개 진행 중이다. 12월 9일 dev-01 소형 작업은 입장 후 전체 사용량 집계에서 종료됐고, WSL D02 용량은 인터프리터 결속 때문에 미측정이다. D04 실물 제출·지급은 0건이며 D08 로컬 제안서가 검증됐다.",
+   "summary": "활성 해결 단계는 검증한 선행 단계 26개와 남은 단계 27개다. 등록된 구현 단위 5개를 구현했다. D03의 일반 경로 계측은 로컬 회귀를 통과했고, D01–D07의 전체 산출물 수용은 미판정이다. 12월 9일 dev-01 소형 작업은 입장 후 전체 사용량 집계에서 종료됐고, WSL D02 용량은 인터프리터 결속 때문에 미측정이다. D04 실물 제출·지급은 0건이며 D08 로컬 제안서가 검증됐다.",
    "evidence": [
     "urn:omc:development-plan:source:obs-checks",
     "urn:omc:development-plan:source:plan-doc",
@@ -2957,7 +2961,8 @@
     "urn:omc:development-plan:source:git-bundle-restore-20261207",
     "urn:omc:development-plan:source:d01-canary-inventory-timeout-20261209",
     "urn:omc:development-plan:source:d02-capacity-interpreter-refusal-20261209",
-    "urn:omc:development-plan:source:d04-interpreter-impact-20261209"
+    "urn:omc:development-plan:source:d04-interpreter-impact-20261209",
+    "urn:omc:development-plan:source:d03-generic-batch-phases-20261209"
    ],
    "blockedBy": [],
    "attributedTo": "urn:omc:agent:codex"
@@ -5036,7 +5041,9 @@
    "completion": "인역강 소유자가 같은 등록의 동시 편집을 조정한 뒤 본류에서 합의한 모듈 판본을 다시 읽는다. 그 판본의 연구 질의가 D01·D05 각 경로에 연결된 연구 분야 네 개를 반환해야 한다.",
    "evidence": [
     "urn:omc:development-plan:source:tgf-hub-main-pin-20261129",
-    "urn:omc:development-plan:source:tgf-hub-candidate-pin-20261129"
+    "urn:omc:development-plan:source:tgf-hub-candidate-pin-20261129",
+    "urn:omc:development-plan:source:d01-d05-handoff-query-20261209",
+    "urn:omc:development-plan:source:d01-d05-research-binding-proposal-20261209"
    ],
    "attributedTo": "urn:omc:agent:codex",
    "expectedModuleRevision": "b957a2628cff62ab32c5fd794463b503854bae2d"
@@ -6149,6 +6156,42 @@
     "urn:omc:development-plan:transition:waiting",
     "urn:omc:development-plan:transition:complete"
    ]
+  },
+  {
+   "id": "urn:omc:development-plan:source:d03-generic-batch-phases-20261209",
+   "type": "SourceArtifact",
+   "label": "D03 등록 배치의 단계 시각·후속 선택·실패 보류 검사",
+   "authority": "SECONDARY_AI",
+   "sourceKind": "LIVE_OBSERVATION",
+   "sourceStatus": "POINT_IN_TIME",
+   "observedOn": "2026-12-09",
+   "command": "python3 -B -m unittest tests.test_launch_timing tests.test_program_launch tests.test_chu_ci tests.test_mobility_compare; python3 cli.py async-evidence audit --evidence .local/chu-ci/d03-chu-dgx-20261129-{01,02}/async-phases.json --require-complete (각 ID 별도 실행)",
+   "result": "등록 배치 두 경로·각 두 회의 격리 시험에서 같은 요청·출력에 대한 전송 5초와 1초를 비교해 후속 계획이 1초 경로를 선택했다. 실행 ID 재조회는 원래 값을 유지했다. 수집 근거 철회, 다른 입력과 아카이브, 시간 불일치는 표본에서 제외됐다. DGX 기존 두 파일의 구조 재검사가 각각 통과했다. 새 실물 장비 표본은 0건이다."
+  },
+  {
+   "id": "urn:omc:development-plan:source:d01-d05-handoff-query-20261209",
+   "type": "SourceArtifact",
+   "label": "인역강 후보의 무충돌 병합과 현재 경로의 연구 분야 조회",
+   "authority": "SECONDARY_AI",
+   "sourceKind": "LIVE_OBSERVATION",
+   "sourceStatus": "POINT_IN_TIME",
+   "observedOn": "2026-12-09",
+   "registryRepository": "https://github.com/gj3447/the-great-flow",
+   "mainModuleRevision": "74f7f20b2d27a24e44c81d57804f497a5517b85f",
+   "command": "인역강 origin/main의 graph/research-modules.json에서 ACTIVE 모듈 UID 조회. 소유 integrate.build_merge로 후보와 본류의 두 원장 검사. omc development export의 Turtle을 연구 모듈 resolution_frontier.py 표준 입력에 전달해 두 path의 addresses[].fields 조회.",
+   "locator": "인역강 main 4d5930e50c3308bfcc3562df67f495b774981d6a, 후보 5b2b86a7ee789fe05be676fc0b23924d02bfb5ac, 연구 모듈 b957a2628cff62ab32c5fd794463b503854bae2d",
+   "result": "두 원장 병합 검사 통과. 후보의 ACTIVE 등록은 기대 판본에 일치하고 게시된 본류 등록은 이전 판본이다. 새 경로 질의에서 d01-next-campaign과 d05-next-campaign은 모두 d01-paired-native-inventory를 가리키고 연구 분야는 각 0개다. 후보의 분야 4개는 역사적 d01-d05-next-campaign 조건에 결속돼 있다. 인계 미검증. OMC의 별도 제안 Turtle을 입력에 함께 넣으면 해당 차단 조건을 사용하는 네 경로가 각각 0개에서 정확히 4개로 바뀐다. 다른 차단 조건의 분야 집합은 모두 동일하다. 제안은 연구 모듈 게시판본에 미포함이다."
+  },
+  {
+   "id": "urn:omc:development-plan:source:d01-d05-research-binding-proposal-20261209",
+   "type": "SourceArtifact",
+   "label": "현재 저장량 계측 조건에 맞춘 OMC 연구 연결 제안",
+   "authority": "SECONDARY_AI",
+   "sourceKind": "OWNER_DOCUMENT",
+   "sourceStatus": "PINNED_BYTES",
+   "path": "records/2026-12-09/d01-d05-handoff/research-binding.ttl",
+   "sha256": "d243648f2f8de81618225061aafe9b27a1b48667289083bb142c8c5ffd12cead",
+   "bytes": 1341
   }
  ]
 }

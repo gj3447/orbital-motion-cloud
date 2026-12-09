@@ -19,7 +19,7 @@ import uuid
 
 ROOT=Path(__file__).resolve().parents[1]
 sys.path.insert(0,str(ROOT))
-from scripts import async_phase_evidence
+from scripts import async_phase_evidence, launch_phases
 from scripts import chu_phase_evidence,cluster_owner,program_launch as launch
 
 REPOSITORIES={'CHU':'gj3447/CHU','CHU_OS':'gj3447/CHU_OS'}
@@ -235,7 +235,8 @@ def _run_locked(c, node, key, repository, revision, data, dropped, local):
     started=time.monotonic()
     stage_started = time.time()
     try:
-        stage=cluster_owner.stage(node,lambda output:output.write(data))
+        stage, stage_observation = launch_phases.stage_for_run(
+            c, 'chu-ci-check', 'dgx', key, body, lambda output: output.write(data), local, external_artifacts=True)
         launch.require(stage.get('status') == 'READY' and stage.get('sha256') == archive_sha256 and
                        stage.get('bytes') == len(data) and type(stage.get('reused')) is bool, 'Staged archive differs')
     except (OSError, ValueError, KeyError, TypeError, subprocess.SubprocessError) as error:
@@ -251,12 +252,14 @@ def _run_locked(c, node, key, repository, revision, data, dropped, local):
     if request.exists():launch.require(request.read_bytes()==body,'Run input changed')
     else:request.write_bytes(body)
     launch_started = time.time()
-    value=launch.run(c,'chu-ci-check',launch.DEFAULT.parent/'runs',key,request,memory=4*1024**3,on='dgx')
+    value=launch.run(c,'chu-ci-check',launch.DEFAULT.parent/'runs',key,request,memory=4*1024**3,on='dgx',
+                     archive_stage=stage_observation)
     launch_finished = time.time()
     receipt=value.get('owner_receipt') or {};task=receipt.get('task_result') or {}
     collector_started=time.time()
     try:
-        artifacts,collected=_collect(node,Path(node['state_root'])/'runs'/key,task,local)
+        with launch_phases.external_collection(launch.DEFAULT.parent/'runs', value):
+            artifacts,collected=_collect(node,Path(node['state_root'])/'runs'/key,task,local)
     except (OSError, ValueError, KeyError, TypeError, subprocess.SubprocessError) as error:
         collector_finished = time.time()
         try:

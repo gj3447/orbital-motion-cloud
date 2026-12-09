@@ -24,7 +24,7 @@ import time
 
 ROOT=Path(__file__).resolve().parents[1]
 sys.path.insert(0,str(ROOT))
-from scripts import program_launch as launch,cluster_owner
+from scripts import program_launch as launch,cluster_owner,launch_phases
 
 PROGRAM='hoh-feedback-browser'
 MEMORY_BYTES=3 * 1024**3
@@ -461,14 +461,14 @@ def replayed_attempt(key, node_name, node, ledger, runs, round_name):
 def execute_reserved_attempt(key, node_name, catalog, runs, metadata, emit):
     node = catalog['nodes'][node_name]
     before=pressure(node);start=time.monotonic();wall=time.time()
-    stage=cluster_owner.stage(node,emit)
-    launch.require(stage['sha256']==PINNED_ARCHIVE,'Staged archive differs')
+    body=json.dumps({'archive_sha256':PINNED_ARCHIVE,'revision':metadata['baseCommit']},sort_keys=True,separators=(',',':')).encode()
+    stage, stage_observation = launch_phases.stage_for_run(catalog, PROGRAM, node_name, key, body, emit, AREA,
+                                                          external_artifacts=True)
     staged=time.monotonic()
     request=AREA/(key+'.input.json')
-    body=json.dumps({'archive_sha256':stage['sha256'],'revision':metadata['baseCommit']},sort_keys=True,separators=(',',':')).encode()
     if request.exists():launch.require(request.read_bytes()==body,'Run input changed')
     else:request.write_bytes(body)
-    value=launch.run(catalog,PROGRAM,runs,key,request,memory=MEMORY_BYTES,on=node_name)
+    value=launch.run(catalog,PROGRAM,runs,key,request,memory=MEMORY_BYTES,on=node_name,archive_stage=stage_observation)
     if value.get('replayed'):
         return {'schema':'omc-d05-attempt-replay/1', 'runId':key, 'node':node_name,
                 'status':'RECONCILE_REQUIRED', 'replayed':True,
@@ -476,7 +476,8 @@ def execute_reserved_attempt(key, node_name, catalog, runs, metadata, emit):
                 'next':'Use the existing OMC launch show/reconcile and feedback artifact paths before another D05 call.'}
     executed=time.monotonic()
     receipt=value.get('owner_receipt') or {}
-    collected=collect(node,value) if receipt.get('task_result') else None
+    with launch_phases.external_collection(runs, value):
+        collected=collect(node,value) if receipt.get('task_result') else None
     end=time.monotonic();after=pressure(node)
     task=receipt.get('task_result') or {}
     record={'schema':'omc-d05-attempt/1','runId':key,'node':node_name,'physicalHost':node['physical_host_uid'],

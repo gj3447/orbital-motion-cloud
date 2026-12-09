@@ -108,7 +108,7 @@ class ClusterArchiveTests(unittest.TestCase):
             replies=[{'status':'REJECTED','reason':'OWNER_BUSY'},
                      {'status':'SUCCEEDED','host_uid':node['uid'],**{k:v for k,v in node.items() if k!='uid'},
                       'key':'same','input_sha256':__import__('hashlib').sha256(data).hexdigest(),
-                      'archive_sha256':'d'*64,'reason':None,'stdout':'passed','stderr':''}]
+                      'archive_sha256':'d'*64,'returncode':0,'reason':None,'stdout':'passed','stderr':''}]
             def transport(argv,cwd,source,wire,*args):
                 reply=replies.pop(0)
                 if reply.get('status')=='SUCCEEDED':

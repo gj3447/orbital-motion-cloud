@@ -264,7 +264,7 @@ class DevelopmentPlanTests(unittest.TestCase):
   self.assertEqual(rows[p.NS+"d02"]["sources"][0]["id"],self.node("d02")["evidence"][0])
   self.assertEqual([u["status"] for u in rows[p.NS+"d02"]["implementationUnits"]],["IMPLEMENTED","IMPLEMENTED"])
   self.assertEqual(rows[p.NS+"d03"]["implementationUnits"][0]["status"],"IMPLEMENTED")
-  self.assertEqual(rows[p.NS+"d03"]["implementationUnits"][-1]["status"],"IN_PROGRESS")
+  self.assertEqual(rows[p.NS+"d03"]["implementationUnits"][-1]["status"],"IMPLEMENTED")
   feedback=rows[p.NS+"d03"]["implementationUnits"][1]
   self.assertIn("INCOMPLETE_ROUTE_COVERAGE",feedback["completion"])
   self.assertNotIn("HOLD_UNCALIBRATED",feedback["completion"])

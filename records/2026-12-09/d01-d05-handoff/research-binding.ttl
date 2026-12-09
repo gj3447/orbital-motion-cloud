@@ -1,0 +1,17 @@
+@prefix dp: <https://gj3447.github.io/orbital_motion_cloud/development-plan/v1/> .
+@prefix field: <urn:inyeokgang:omc-executor-rollout:knowledge:> .
+@prefix research: <urn:inyeokgang:omc-blocker-diagnosis:> .
+@prefix prov: <http://www.w3.org/ns/prov#> .
+@prefix rdfs: <http://www.w3.org/2000/01/rdf-schema#> .
+
+<urn:omc:development-plan:proposal:paired-native-inventory-fields>
+    a research:BlockerResearchBinding ;
+    dp:status "PROPOSED" ;
+    dp:authority "SECONDARY_AI" ;
+    research:forBlocker <urn:omc:development-plan:blocker:d01-paired-native-inventory> ;
+    research:researchField field:deadlinePropagation, field:failureLedger,
+                           field:budgetAuthorization, field:admissionReadback ;
+    rdfs:comment "전체 사용량 집계에 걸린 시간은 원래 상위 마감과 비교한다. 작업기 시작 전 종료 코드 125와 예약 반납은 원래 실행 ID에 결속한다. 재개 허가는 HOH의 기존 회차·누적 예산 원장에서 읽는다. 실제 재입장은 같은 프로젝트의 완전한 계측 및 반납 영수증을 읽어 판정한다."@ko ;
+    prov:wasAttributedTo <urn:omc:agent:codex> ;
+    prov:wasDerivedFrom <urn:omc:development-plan:source:d01-canary-inventory-timeout-20261209>,
+                        <urn:omc:development-plan:source:d01-d05-handoff-query-20261209> .

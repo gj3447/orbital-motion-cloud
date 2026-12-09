@@ -508,7 +508,7 @@ def stage_size_args(n, size):
     return []
 
 
-def stage(n, emit, timeout=300):
+def stage(n, emit, timeout=300, *, expected_sha256=None):
     """Stream an immutable archive twice: digest, then owner-admitted transfer.
 
     No local source tree or unbounded local archive is created.
@@ -521,6 +521,8 @@ def stage(n, emit, timeout=300):
             self.hash.update(data);return len(data)
         def flush(self):pass
     sink=HashSink();emit(sink);expected=sink.hash.hexdigest()
+    if expected_sha256 is not None:
+        require(expected == expected_sha256 and sink.bytes > 0, 'Archive bytes differ from the intended launch')
     size_args=stage_size_args(n,sink.bytes)
     if 'physical_pool' in n:
         from . import launch_pool
@@ -528,8 +530,12 @@ def stage(n, emit, timeout=300):
         stage_id = hashlib.sha256(json.dumps([n['uid'], n['state_root'], expected],
                                              separators=(',', ':')).encode()).hexdigest()
         with launch_pool.stage_capacity(n['physical_pool'], sink.bytes, stage_id):
-            return _transfer_stage(n, emit, timeout, expected, size_args)
-    return _transfer_stage(n, emit, timeout, expected, size_args)
+            result = _transfer_stage(n, emit, timeout, expected, size_args)
+    else:
+        result = _transfer_stage(n, emit, timeout, expected, size_args)
+    if expected_sha256 is not None:
+        require(type(result.get('bytes')) is int and result['bytes'] == sink.bytes, 'Staged archive size differs')
+    return result
 
 
 def _transfer_stage(n, emit, timeout, expected, size_args):

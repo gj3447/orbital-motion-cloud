@@ -9,7 +9,7 @@ from __future__ import annotations
 import math
 from statistics import median
 
-from . import program_launch as launch
+from . import launch_phases, program_launch as launch
 
 SELECTION_SCHEMA = "omc-launch-timing-selection/1"
 MAX_AGE_SECONDS = 7 * 24 * 60 * 60
@@ -32,6 +32,16 @@ def _timing(record, host, *, name, program_sha256, route_binding_sha256,
         collection = phases.get("result_collection") if isinstance(phases, dict) else None
         if not isinstance(collection, dict) or collection.get("status") != "COLLECTED":
             return "RESULT_COLLECTION_UNCONFIRMED"
+        if record["lifecycle"].get("schema") == "omc-launch-lifecycle/2":
+            stage = phases.get("archive_stage")
+            if not isinstance(stage, dict) or stage.get("status") != "STAGED":
+                return "ARCHIVE_STAGE_UNCONFIRMED"
+            receipt = record.get("owner_receipt")
+            task = receipt.get("task_result") if isinstance(receipt, dict) else None
+            if isinstance(task, dict) and "state" in task and task["state"] != "success":
+                return "OWNER_VERIFICATION_UNCONFIRMED"
+        if launch_phases.needs_external_collection(record) and not launch_phases.collected(record, now):
+            return "EXTERNAL_COLLECTION_UNCONFIRMED"
     request, plan = record.get("request"), record.get("plan")
     if not isinstance(request, dict) or not isinstance(plan, dict):
         return "MALFORMED_REQUEST_OR_PLAN"
@@ -182,7 +192,8 @@ def choose(catalog, name, decision, records, *, input_sha256, input_present, now
         if isinstance(value, str):
             routes[host]["rejected"].append({"run_id": run_id, "reason": value})
         else:
-            samples[host].append((run_id, value))
+            phases = launch_phases.phase_seconds(record, route_bindings[host], now - MAX_AGE_SECONDS)
+            samples[host].append((run_id, value, phases))
 
     verified = expected_stdout_sha256 is not None
     metric = "median_verified_total_seconds" if verified else "median_dispatch_seconds"
@@ -190,10 +201,17 @@ def choose(catalog, name, decision, records, *, input_sha256, input_present, now
     complete = True
     for host in eligible:
         rows = samples[host]
-        routes[host]["sample_run_ids"] = sorted(run_id for run_id, _ in rows)
+        routes[host]["sample_run_ids"] = sorted(run_id for run_id, _, _ in rows)
         if len(rows) >= 2:
             routes[host]["status"] = "MEASURED"
-            routes[host][metric] = median(value for _, value in rows)
+            routes[host][metric] = median(value for _, value, _ in rows)
+            breakdown = {}
+            for phase in ("archive_stage", "owner_dispatch", "result_collection", "verification", "external_collection"):
+                measured = [(uid, phases[phase]) for uid, _, phases in rows if phase in phases]
+                if len(measured) >= 2:
+                    breakdown[phase] = {"median_seconds": median(seconds for _, seconds in measured),
+                                        "sample_run_ids": sorted(uid for uid, _ in measured)}
+            routes[host]["coordinator_phases"] = breakdown
         else:
             routes[host]["status"] = "INSUFFICIENT_SAMPLES" if rows else "NO_MATCHING_SAMPLES"
             complete = False
@@ -201,6 +219,19 @@ def choose(catalog, name, decision, records, *, input_sha256, input_present, now
         result["timing_selection"] = selection
         return result
 
+    # Use the combined cost only when all comparable samples include the external stage.
+    # The dispatch already includes native execution and transport.
+    costs = [phases for rows in samples.values() for _, _, phases in rows]
+    if (all("archive_stage" in phases for phases in costs)
+            and len({"external_collection" in phases for phases in costs}) == 1):
+        metric = "median_staged_verified_total_seconds" if verified else "median_staged_dispatch_seconds"
+        policy = "MEASURED_STAGED_VERIFIED_TOTAL_MEDIAN" if verified else "MEASURED_STAGED_DISPATCH_MEDIAN"
+        selection["timing_scope"] = "STAGE_PLUS_" + selection["timing_scope"]
+        if "external_collection" in costs[0]:
+            selection["timing_scope"] += "_PLUS_EXTERNAL_COLLECTION"
+        for host, rows in samples.items():
+            routes[host][metric] = median(value + phases["archive_stage"] + phases.get("external_collection", 0)
+                                          for _, value, phases in rows)
     lowest = min(routes[host][metric] for host in eligible)
     tied = [host for host in eligible if routes[host][metric] == lowest]
     selected = tied[0]

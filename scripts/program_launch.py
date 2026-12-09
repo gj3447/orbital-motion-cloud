@@ -34,7 +34,7 @@ from contextlib import contextmanager
 from .resource_judgment import verdict
 from .placement import atomic, canonical, load, require
 from .execution_observation import observe
-from . import launch_pool
+from . import launch_pool, launch_phases
 
 from .resource_state import location as resource_state
 
@@ -1427,7 +1427,7 @@ def workload_input(program, input_path):
 def result_collection(directory, output_limit):
     """Hash local result files without treating absent or unreadable files as a pass."""
     from .rebalance_corpus import read_bytes
-    started = time.perf_counter()
+    started = launch_phases.clock_start()
     artifacts = []
     try:
         for name in ('stdout', 'stderr'):
@@ -1435,14 +1435,14 @@ def result_collection(directory, output_limit):
             require(path.is_file() and not path.is_symlink(), 'Result file unavailable: ' + name)
             raw = read_bytes(path.absolute(), limit=output_limit)
             artifacts.append({'name': name, 'bytes': len(raw), 'sha256': sha(raw)})
-        return {'status': 'COLLECTED', 'elapsed_seconds': round(time.perf_counter() - started, 6),
+        return {'status': 'COLLECTED', **launch_phases.clock_end(started),
                 'artifacts': artifacts}
     except (OSError, ValueError) as error:
-        return {'status': 'FAILED', 'elapsed_seconds': round(time.perf_counter() - started, 6),
+        return {'status': 'FAILED', **launch_phases.clock_end(started),
                 'artifacts': artifacts, 'reason': str(error)[:160]}
 
 
-def lifecycle_trace(input_elapsed, input_present, input_sha256, dispatch=None, collection=None, verification=None):
+def lifecycle_trace(input_elapsed, input_present, input_sha256, dispatch=None, collection=None, verification=None, archive_stage=None):
     """Describe only phases the general launcher directly observes.
 
     A program registration has no generic verifier or remote artifact collector.
@@ -1453,9 +1453,10 @@ def lifecycle_trace(input_elapsed, input_present, input_sha256, dispatch=None, c
     if input_present:
         snapshot['input_sha256'] = input_sha256
     return {
-        'schema': 'omc-launch-lifecycle/1',
+        'schema': 'omc-launch-lifecycle/2' if archive_stage is not None else 'omc-launch-lifecycle/1',
         'phases': {
             'input_snapshot': snapshot,
+            'archive_stage': archive_stage if archive_stage is not None else {'status': 'NOT_OBSERVED'},
             'owner_dispatch': dispatch or {'status': 'PENDING'},
             'result_collection': collection or {'status': 'PENDING'},
             'verification': verification or {'status': 'NOT_DECLARED',
@@ -1467,16 +1468,16 @@ def lifecycle_trace(input_elapsed, input_present, input_sha256, dispatch=None, c
 
 
 def verify_stdout(collection, expected_stdout_sha256):
-    started = time.perf_counter()
+    started = launch_phases.clock_start()
     if expected_stdout_sha256 is None:
         return {'status': 'NOT_DECLARED', 'reason': 'NO_EXPECTED_STDOUT_SHA256'}
     if collection.get('status') != 'COLLECTED':
         return {'status': 'NOT_ATTEMPTED', 'reason': 'RESULT_COLLECTION_UNCONFIRMED',
-                'elapsed_seconds': round(time.perf_counter() - started, 6)}
+                **launch_phases.clock_end(started)}
     stdout = next((item for item in collection['artifacts'] if item['name'] == 'stdout'), None)
     require(stdout is not None, 'Collected result lacks stdout')
     status = 'VERIFIED' if stdout['sha256'] == expected_stdout_sha256 else 'FAILED'
-    return {'status': status, 'elapsed_seconds': round(time.perf_counter() - started, 6),
+    return {'status': status, **launch_phases.clock_end(started),
             'expected_stdout_sha256': expected_stdout_sha256, 'actual_stdout_sha256': stdout['sha256']}
 
 
@@ -1551,8 +1552,17 @@ def timing_ids(ids, on, prefer):
 def timing_records(root, ids):
     records = []
     for key in ids:
-        record = load(run_directory(root, key, create=False) / 'run.json')
+        directory = run_directory(root, key, create=False)
+        record = load(directory / 'run.json')
         require(isinstance(record, dict) and record.get('run_id') == key, 'Timing run ID differs from saved record')
+        record.pop('external_collection', None)
+        external = directory / 'external-collection.json'
+        if external.is_file() and not external.is_symlink():
+            from .rebalance_corpus import read_bytes
+            try:
+                record['external_collection'] = json.loads(read_bytes(external, limit=8192))
+            except (OSError, ValueError):
+                pass  # The timing selector will exclude an unconfirmed required collection.
         records.append(record)
     return records
 
@@ -1681,7 +1691,7 @@ def fresh_dispatch_result(adapter, result, sent_at, observed_at, elapsed):
 
 def run(c, name, root, key, input_path=None, memory=None, on=None, prefer='auto', planner=plan, executor=execute,
         expected_input_sha256=None, *, timing_runs=(), expected_stdout_sha256=None, plan_ticket=None,
-        rollout_scope_sha256=None, recover_preworker=False, admission_preflight=None):
+        rollout_scope_sha256=None, recover_preworker=False, admission_preflight=None, archive_stage=None):
     if plan_ticket is not None:
         on, memory, expected_input_sha256, expected_stdout_sha256 = bind_plan_ticket(
             c, name, plan_ticket, input_path, memory, on, prefer, timing_runs,
@@ -1765,9 +1775,15 @@ def run(c, name, root, key, input_path=None, memory=None, on=None, prefer='auto'
         from .cluster_owner import describe_observer
         describe_observer(c, decision, root.parent)
         if deferred:decision['deferred_prestart_nodes']=sorted(deferred)
+        if archive_stage is not None:
+            require(on is not None and launch_phases.bound_stage(
+                archive_stage, key, request['input_sha256'], request['program_sha256'],
+                execution_binding(c, name, on), c['nodes'][on]['uid'])
+                and archive_stage['archive_sha256'] == json.loads(data).get('archive_sha256'),
+                'Archive stage differs from the registered launch')
         value = {'schema': 'omc-program-run/1', 'run_id': key, 'request': request, 'plan': decision,
                  'status': decision['status'], 'updated_at': time.time(),
-                 'lifecycle': lifecycle_trace(input_elapsed, bool(input_path), request['input_sha256'])}
+                 'lifecycle': lifecycle_trace(input_elapsed, bool(input_path), request['input_sha256'], archive_stage=archive_stage)}
         if proof is not None:value['admission_preflight']=proof
         if plan_ticket is not None:
             value['consumed_plan_ticket'] = plan_ticket
@@ -1913,9 +1929,9 @@ def run(c, name, root, key, input_path=None, memory=None, on=None, prefer='auto'
                 input_elapsed, bool(input_path), request['input_sha256'],
                 dispatch={'status': 'UNKNOWN' if unknown else ('ADMISSION_REFUSED' if result.get('admission_refused')
                           else ('SUCCEEDED' if result['returncode'] == 0 else 'FAILED')),
-                          'elapsed_seconds': round(elapsed, 6),
+                          'elapsed_seconds': round(elapsed, 6), 'started_at_epoch': sent_at, 'finished_at_epoch': observed_at,
                           'owner': n['adapter']},
-                collection=collection, verification=verification)
+                collection=collection, verification=verification, archive_stage=archive_stage)
             if result.get('admission_refused'):
                 if recovery is not None:
                     value.update(status='FAILED', reason='RECOVERY_ADMISSION_REFUSED',
@@ -1940,8 +1956,10 @@ def run(c, name, root, key, input_path=None, memory=None, on=None, prefer='auto'
             value.update(status='UNKNOWN', reason=str(e)[:500])
             value['lifecycle'] = lifecycle_trace(
                 input_elapsed, bool(input_path), request['input_sha256'],
-                dispatch={'status': 'UNKNOWN', 'reason': str(e)[:160], 'owner': n['adapter']},
-                collection={'status': 'NOT_ATTEMPTED', 'reason': 'DISPATCH_UNKNOWN'})
+                dispatch={'status': 'UNKNOWN', 'reason': str(e)[:160], 'owner': n['adapter'],
+                          'started_at_epoch': sent_at, 'finished_at_epoch': time.time(),
+                          'elapsed_seconds': round(time.monotonic() - started, 6)},
+                collection={'status': 'NOT_ATTEMPTED', 'reason': 'DISPATCH_UNKNOWN'}, archive_stage=archive_stage)
         value.update(updated_at=time.time(), stdout=str(output_directory / 'stdout'), stderr=str(output_directory / 'stderr'))
         collection = value['lifecycle']['phases']['result_collection']
         value.update({item['name'] + '_sha256': item['sha256'] for item in collection.get('artifacts', [])})

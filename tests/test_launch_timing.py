@@ -1,5 +1,6 @@
 import copy
 import hashlib
+import io
 import time
 import json
 from pathlib import Path
@@ -7,7 +8,7 @@ import tempfile
 import unittest
 from unittest.mock import patch
 
-from scripts import program_launch as launch
+from scripts import cluster_owner, launch_phases, program_launch as launch
 
 
 EXECUTABLE = "a" * 64
@@ -100,6 +101,120 @@ def verified_record(catalog_value, node, elapsed, *, output=b"answer", input_dat
 
 
 class LaunchTimingTests(unittest.TestCase):
+    def test_wrong_archive_bytes_are_recorded_before_any_transfer(self):
+        c = catalog()
+        c["nodes"]["worker-a"]["adapter"] = "cluster-job"
+        body = json.dumps({"archive_sha256": launch.sha(b"approved")}).encode()
+        with tempfile.TemporaryDirectory() as tmp, patch.object(cluster_owner, "_transfer_stage") as transfer:
+            with self.assertRaisesRegex(ValueError, "Archive bytes differ"):
+                launch_phases.stage_for_run(c, "unit", "worker-a", "bound", body, lambda out: out.write(b"changed"), tmp)
+            transfer.assert_not_called()
+            receipt, = Path(tmp).glob("bound.archive-stage-*.json")
+            row = json.loads(receipt.read_bytes())
+            self.assertEqual((row["status"], row["input_sha256"]), ("UNCONFIRMED", launch.sha(body)))
+            self.assertTrue(launch_phases.measured_window(row))
+
+    def test_staged_runs_feed_the_normal_plan_and_replay_preserves_first_observation(self):
+        from scripts.launch_timing import choose
+        c = catalog()
+        for host, node in c["nodes"].items():
+            node.update(adapter="cluster-job", ssh=[host], python="/usr/bin/python3",
+                        runner="/opt/runner", config="/opt/config", state_root="/state",
+                        python_sha256=EXECUTABLE, runner_sha256=EXECUTABLE, policy_sha256=EXECUTABLE)
+            c["programs"]["unit"]["profiles"][host]["argv"] = [node["python"], node["runner"], "--task", "check"]
+        raw = b"fixed archive contents"
+        archive = launch.sha(raw)
+        body = json.dumps({"archive_sha256": archive, "revision": "1" * 40}).encode()
+        stdout = b"verified output"
+        expected = launch.sha(stdout)
+        def planner(catalog_value, name, memory=None, on=None, prefer="auto"):
+            return launch.plan(catalog_value, name, memory, on, prefer, probe=probe, pinner=lambda *_: EXECUTABLE)
+        def owner(node, program, profile, key, memory, data, directory):
+            start = time.time()
+            (directory/"stdout").write_bytes(stdout)
+            (directory/"stderr").write_bytes(b"")
+            (directory/"report").write_bytes(stdout)
+            return {"returncode": 0, "transport_error": None, "owner_receipt": {
+                "key": key, "status": "SUCCEEDED", "host_uid": node["uid"], "elapsed_seconds": 0,
+                "started_at_epoch": start, "finished_at_epoch": time.time(),
+                "input_sha256": launch.sha(data), "archive_sha256": archive,
+                "task_result": {"artifacts": [{"name": "report", "sha256": expected, "bytes": len(stdout)}]}}}
+        def stage(node, emit, *, expected_sha256):
+            sink = io.BytesIO()
+            emit(sink)
+            self.assertEqual(launch.sha(sink.getvalue()), expected_sha256)
+            return {"status": "READY", "sha256": launch.sha(sink.getvalue()), "bytes": sink.tell(), "reused": False}
+
+        with tempfile.TemporaryDirectory() as tmp:
+            directory = Path(tmp)
+            source = directory/"input"
+            source.write_bytes(body)
+            runs = directory/"runs"
+            ids = []
+            with patch.object(cluster_owner, "execute", side_effect=owner) as execute, patch.object(cluster_owner, "stage", side_effect=stage):
+                for host, seconds in (("worker-a", 5), ("worker-b", 1)):
+                    for index in range(2):
+                        key = host + str(index)
+                        end = time.time()
+                        window = {"started_at_epoch": end-seconds, "finished_at_epoch": end, "elapsed_seconds": seconds}
+                        with patch.object(launch_phases, "clock_end", return_value=window):
+                            _, observed = launch_phases.stage_for_run(c, "unit", host, key, body,
+                                lambda dst: dst.write(raw), directory, external_artifacts=True)
+                        saved = launch.run(c, "unit", runs, key, source, on=host, planner=planner,
+                                           archive_stage=observed, expected_stdout_sha256=expected)
+                        self.assertEqual(saved["status"], "SUCCEEDED", saved.get("reason"))
+                        self.assertEqual(saved["lifecycle"]["phases"]["archive_stage"], observed)
+                        self.assertFalse(launch_phases.collected(saved))
+                        with launch_phases.external_collection(runs, saved):
+                            self.assertEqual(launch.sha((runs/key/"report").read_bytes()), expected)
+                        ids.append(key)
+                replay = launch.run(c, "unit", runs, key, source, on=host, planner=planner,
+                                    expected_stdout_sha256=expected)
+                self.assertTrue(replay["replayed"])
+                self.assertEqual(replay["lifecycle"], saved["lifecycle"])
+                self.assertEqual(execute.call_count, 4)
+            decision = planner(c, "unit")
+            with patch.object(launch, "plan", return_value=decision):
+                result = launch.plan_with_timing(c, "unit", runs, ids, source, expected_stdout_sha256=expected)
+            self.assertEqual(result["selection_policy"], "MEASURED_STAGED_VERIFIED_TOTAL_MEDIAN")
+            self.assertEqual(result["selected"], "worker-b")
+            route = result["timing_selection"]["routes"]["worker-b"]
+            self.assertEqual(set(route["coordinator_phases"]), {"archive_stage","owner_dispatch","verification","result_collection","external_collection"})
+            self.assertEqual(route["coordinator_phases"]["archive_stage"], {"median_seconds": 1, "sample_run_ids": ids[2:]})
+            for defect in ("different_input","different_archive","late_stage","missing_window","withdrawn_collection","empty_manifest"):
+                records = launch.timing_records(runs, ids)
+                stage_row = records[0]["lifecycle"]["phases"]["archive_stage"]
+                if defect == "different_input":
+                    stage_row["input_sha256"] = "a"*64
+                elif defect == "different_archive":
+                    records[0]["owner_receipt"]["archive_sha256"] = "b"*64
+                elif defect == "late_stage":
+                    stage_row["started_at_epoch"] += 20
+                    stage_row["finished_at_epoch"] += 20
+                elif defect == "missing_window":
+                    del records[0]["lifecycle"]["phases"]["archive_stage"]
+                elif defect == "empty_manifest":
+                    records[0]["owner_receipt"]["task_result"]["artifacts"] = []
+                else:
+                    records[0]["external_collection"]["status"] = "UNCONFIRMED"
+                result = choose(c, "unit", decision, records, input_sha256=launch.sha(body), input_present=True,
+                                now=time.time(), expected_stdout_sha256=expected)
+                first = result["timing_selection"]["routes"]["worker-a"]
+                self.assertFalse(result["timing_selection"]["applied"], defect)
+                reason = "ARCHIVE_STAGE_UNCONFIRMED" if defect == "missing_window" else "EXTERNAL_COLLECTION_UNCONFIRMED"
+                self.assertEqual(first["rejected"][0]["reason"], reason)
+
+            original = (runs/key/"external-collection.json").read_bytes()
+            with launch_phases.external_collection(runs, replay):
+                pass
+            self.assertEqual(original, (runs/key/"external-collection.json").read_bytes())
+            with self.assertRaisesRegex(ValueError, "artifact mismatch"):
+                with launch_phases.external_collection(runs, saved):
+                    raise ValueError("artifact mismatch")
+            failed, = launch.timing_records(runs, [key])
+            self.assertEqual(failed["external_collection"]["status"], "UNCONFIRMED")
+            self.assertFalse(launch_phases.collected(failed))
+
     def test_reconciliation_cannot_promote_a_failed_output_contract(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
