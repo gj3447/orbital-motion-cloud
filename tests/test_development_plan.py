@@ -116,7 +116,7 @@ class DevelopmentPlanTests(unittest.TestCase):
   d05=p.resolutions(self.model,"d05")["items"][0]
   budget=p.NS+"resolution-step:d01-d05-new-fixed-budget"
   authorization=p.NS+"resolution-step:d01-d05-user-budget-authorized"
-  root=p.NS+"resolution-step:d01-d05-paired-accounting-readiness"
+  root=p.NS+"resolution-step:d01-d05-paired-continuation"
   self.assertEqual(d01["paths"][0]["waitingOn"],[root])
   previous_budget = p.NS+"blocker:d01-d05-next-campaign"
   for work in ("d01", "d05"):
@@ -176,7 +176,8 @@ class DevelopmentPlanTests(unittest.TestCase):
   retry=uid("d01-d05-paired-first-id-retry-contract")
   continuation=uid("d01-d05-paired-continuation")
   self.assertEqual(self.node(recovery.removeprefix(p.NS))["stepState"],"VERIFIED")
-  self.assertEqual(self.node(accounting.removeprefix(p.NS))["stepState"],"WAITING_RESOURCE")
+  self.assertEqual(self.node(accounting.removeprefix(p.NS))["proof"],p.NS+"source:d01-canary-full-count-success-20261209")
+  self.assertEqual(self.node(retry.removeprefix(p.NS))["proof"],p.NS+"source:d01-bulk-owner-permit-20261209")
   self.assertEqual(self.node(retry.removeprefix(p.NS))["requiresStep"],[accounting])
   self.assertEqual(self.node(continuation.removeprefix(p.NS))["requiresStep"],[retry])
   source=self.node("source:d01-paired-bulk-inventory-timeout-20261203")
@@ -465,9 +466,10 @@ class DevelopmentPlanTests(unittest.TestCase):
   self.assertEqual(list(map(short,r["outputs"][p.NS+"output:d02"]["consumedBy"])),["d03","d04","d06"])
   shared=p.NS+"resolution-step:d01-d05-paired-accounting-readiness"
   self.assertEqual(set(map(short,r["resolutionSteps"][shared]["workItems"])),{"d01","d03","d05"})
-  self.assertIn(shared,r["frontier"]["WAITING_RESOURCE"])
+  self.assertEqual(r["resolutionSteps"][shared]["state"], "VERIFIED")
+  self.assertNotIn(shared,r["frontier"]["WAITING_RESOURCE"])
   self.assertNotIn(p.NS+"resolution-step:d02-census-readback",r["resolutionSteps"])
-  self.assertEqual((r["summary"]["activeSteps"],r["summary"]["verifiedSteps"],r["summary"]["remainingSteps"]),(53,26,27))
+  self.assertEqual((r["summary"]["activeSteps"],r["summary"]["verifiedSteps"],r["summary"]["remainingSteps"]),(53,28,25))
   self.assertEqual(r["summary"]["acceptanceStates"],{"NOT_EVALUATED":7,"LOCAL_PROPOSAL_VERIFIED":1})
   for row in r["workItems"]:
    self.assertIn(row["assignedTo"],r["owners"])
@@ -543,7 +545,7 @@ class DevelopmentPlanTests(unittest.TestCase):
    for n in self.model["@graph"]:
     for path in ([n["path"]] if "path" in n else [])+n.get("targetPaths",[]):
      target=root/"repo"/path;target.parent.mkdir(parents=True,exist_ok=True);shutil.copyfile(p.ROOT/path,target)
-   self.assertEqual(p.verify_sources(self.model,root/"repo")["pinned"],28)
+   self.assertEqual(p.verify_sources(self.model,root/"repo")["pinned"],29)
    (root/"repo"/source["path"]).write_text("입운구는 다른 것이다\n")
    with self.assertRaisesRegex(ValueError,"Source bytes changed"):p.verify_sources(self.model,root/"repo")
    shutil.copyfile(p.ROOT/source["path"],root/"repo"/source["path"]);(root/"repo/scripts/rebalance.py").unlink()

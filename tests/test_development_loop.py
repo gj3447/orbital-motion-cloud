@@ -215,6 +215,13 @@ class DevelopmentLoopTests(unittest.TestCase):
                 probe.interpreter_digest({"ssh": ["node"]}, ["ssh"])
 
     def test_match_is_only_a_review_and_checks_stay_in_scope(self):
+        # Recreate the open gate before the canary and the owner's one-shot permit.
+        for name, state in (("d01-d05-paired-accounting-readiness", "WAITING_RESOURCE"),
+                            ("d01-d05-paired-first-id-retry-contract", "WAITING_OWNER"),
+                            ("d01-d05-paired-continuation", "WAITING_OWNER")):
+            step = self.nodes[self.step + name]
+            step["stepState"] = state
+            step.pop("proof", None)
         read = Mock(return_value={"status": "MATCH", "reason": "MEASURED"})
         one = loop.assess(self.model, "d01", probe=True, reader=read)
         read.assert_called_once_with("dev01-storage-canary-admission")
