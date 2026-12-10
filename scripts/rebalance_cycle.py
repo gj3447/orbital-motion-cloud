@@ -378,6 +378,8 @@ def main(argv=None):
     sub.add_parser("catalog", help="List agent operations and their effect boundaries as JSON")
     sub.add_parser("plan", add_help=False, help="Plan CPU, RAM, GPU, network and shared disk placement")
     sub.add_parser("execute", add_help=False, help="Recheck the plan and execute through its registered owner")
+    review = sub.add_parser("review", help="Replay an archived corpus route decision from its worker receipts")
+    review.add_argument("--state", type=Path, required=True, help="Saved corpus feedback loop state")
     observe = sub.add_parser("observe-disks", help="Join registered physical pool budgets to a host observation snapshot")
     for field in ("catalog", "registry", "observations", "out"):
         observe.add_argument("--" + field, type=Path, required=True)
@@ -410,8 +412,17 @@ def main(argv=None):
                                     "readback": "placement export-current"},
                 "memory": {"observe": "ops memory status", "step": "ops memory feedback-step",
                            "apply": "ops memory feedback-step --apply"},
-                "batch": {"plan": "launch plan", "dispatch": "launch run", "readback": "launch show"},
+                "batch": {"plan": "launch plan", "dispatch": "launch run", "readback": "launch show",
+                          "review_corpus_routes": "rebalance review"},
                 "service": {"plan": "ops route-plan", "apply": "ops route-apply", "controller": "ops loop"}}}
+        elif args.command == "review":
+            try:
+                from .route_review import review
+            except ImportError:
+                from route_review import review
+            output = review(load(args.state))
+            print(json.dumps(output, ensure_ascii=False, indent=2))
+            return 0 if output["status"] == "REPRODUCED" else 1
         elif args.command == "observe-disks":
             output = observe_disks(args.catalog, args.registry, args.observations, args.out)
         elif args.command == "disk":

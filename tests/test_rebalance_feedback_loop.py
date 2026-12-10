@@ -8,6 +8,7 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "scripts"))
 import rebalance_feedback_loop as loop
 import rebalance_cost as cost
+from route_review import review
 
 
 def bundle(template, mode):
@@ -92,9 +93,11 @@ class FeedbackLoopTests(unittest.TestCase):
             state = self.admit(state, route, index, score)
         self.assertEqual(state["active_route_uid"], "baseline")
         self.assertEqual(state["decision"]["kind"], "CHALLENGER_PENDING_CONFIRMATION")
+        self.assertIsNone(review(state)["selected_route_uid"])
         for index, (route, score) in enumerate((("challenger", 30), ("baseline", 20), ("baseline", 20), ("challenger", 30)), 5):
             state = self.admit(state, route, index, score)
         self.assertEqual(state["state"], "ROUTE_ROLLED_BACK")
+        self.assertEqual(review(state)["selected_route_uid"], "baseline")
         self.assertEqual(state["active_route_uid"], "baseline")
         self.assertEqual(len(state["attempts"]), 8)
 
@@ -106,6 +109,34 @@ class FeedbackLoopTests(unittest.TestCase):
         self.assertEqual(state["state"], "ROUTE_COMMITTED")
         self.assertEqual(state["active_route_uid"], "challenger")
         self.assertEqual(state["decision"]["kind"], "CHALLENGER_CONFIRMED")
+        self.assertEqual(review(state)["selected_route_uid"], "challenger")
+
+    def test_review_rejects_inconsistent_history_even_with_a_new_state_digest(self):
+        state = self.state
+        for index, route in enumerate(("baseline", "challenger", "challenger", "baseline"), 1):
+            state = self.admit(state, route, index, 20)
+        damaged = copy.deepcopy(state)
+        damaged["attempts"][-1]["evidence"]["boot_id"] = "rebooted"
+        with self.assertRaisesRegex(loop.Refused, "changed node"):
+            review(loop._save(damaged))
+        damaged = copy.deepcopy(state)
+        damaged["attempts"][2] = damaged["attempts"][1]
+        with self.assertRaisesRegex(loop.Refused, "more than once"):
+            review(loop._save(damaged))
+        damaged = copy.deepcopy(state)
+        damaged["attempts"][0]["score_ms"] += 1
+        with self.assertRaisesRegex(loop.Refused, "score_ms"):
+            review(loop._save(damaged))
+        damaged = copy.deepcopy(state)
+        damaged["decision"]["kind"] = "CHALLENGER_CONFIRMED"
+        with self.assertRaisesRegex(loop.Refused, "decision differs"):
+            review(loop._save(damaged))
+
+        legacy = copy.deepcopy(state)
+        for row in legacy["attempts"]:
+            del row["outcome_digest"], row["observer_gap_ms"], row["coordinator_cost"]
+        legacy["decision"] = {k: state["decision"][k] for k in ("kind", "gains_ms")}
+        self.assertEqual(review(loop._save(legacy))["status"], "REPRODUCED")
 
     def test_epoch_change_invalidates_and_duplicate_is_idempotent(self):
         state, value = self.wrapper(self.state, "baseline", 1, 20)
@@ -148,6 +179,7 @@ class FeedbackLoopTests(unittest.TestCase):
         def failed(owner, path, selected, key): return {"job": {"job_id": "job-f", "state": "FAILED", "run_id": "run-f"}, "next_action": "INSPECT_FAILURE"}
         held = loop.step(self.state, "/owner", "/tmp/ops", now=2, run=failed, consume=None, source_pins=lambda root: {"pin": "a"})
         self.assertEqual(held["state"], "HOLD"); self.assertEqual(held["attempts"][0]["status"], "EXCLUDED")
+        self.assertEqual(review(held)["status"], "INCOMPLETE")
 
     def test_success_step_consumes_once_and_records_verified_outcome(self):
         _, verified = self.wrapper(self.state, "baseline", 1, 20)
@@ -185,6 +217,7 @@ class FeedbackLoopTests(unittest.TestCase):
         self.assertEqual(state["decision"]["kind"], "BASELINE_RETAINED")
         self.assertEqual(state["decision"]["raw_gains_ms"], [10.0, 10.0])
         self.assertEqual(state["decision"]["uncertainty_ms"], [20.0, 20.0])
+        self.assertEqual(review(state)["replayed_decision"]["uncertainty_ms"], [20.0, 20.0])
         self.assertEqual(state["attempts"][0]["score_ms"], 100.0)
         self.assertEqual(state["attempts"][0]["observer_gap_ms"], 10.0)
 
