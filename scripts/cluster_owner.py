@@ -112,6 +112,19 @@ def verify(n, value):
     require(value.get('host_uid')==n['uid'],'Cluster host identity')
 
 
+INTERPRETER_ERROR = 'Cluster query failed: Interpreter changed'
+INTERPRETER_REFUSAL = {
+    'resource': 'EXECUTOR_IDENTITY', 'code': 'INTERPRETER_CHANGED',
+    'next_action': 'VERIFY_PACKAGE_AND_REENROLL_OWNER', 'observation_verified': False,
+}
+
+
+def interpreter_refused(reason, diagnostic):
+    return (reason == INTERPRETER_ERROR and isinstance(diagnostic, dict)
+            and diagnostic.get('observation_verified') is False and 'retained_storage' not in diagnostic
+            and all(diagnostic.get(k) == v for k, v in INTERPRETER_REFUSAL.items()))
+
+
 def query_failure(result):
     from .program_launch import AdmissionBlocked
     # Only the enrolled runner's fixed refusal vocabulary may cross this boundary on stdout.
@@ -122,10 +135,7 @@ def query_failure(result):
             reply = None
         if (isinstance(reply, dict) and reply.get('status') == 'REJECTED' and
                 reply.get('reason') == 'Interpreter changed'):
-            return AdmissionBlocked('Cluster query failed: Interpreter changed', {
-                'resource': 'EXECUTOR_IDENTITY', 'code': 'INTERPRETER_CHANGED',
-                'next_action': 'VERIFY_PACKAGE_AND_REENROLL_OWNER', 'observation_verified': False,
-            })
+            return AdmissionBlocked(INTERPRETER_ERROR, dict(INTERPRETER_REFUSAL))
     detail = result.stderr[-300:].decode(errors='replace').strip()
     return ValueError('Cluster query failed: ' + (detail or 'exit ' + str(result.returncode)))
 

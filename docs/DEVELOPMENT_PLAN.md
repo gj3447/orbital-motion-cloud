@@ -111,6 +111,8 @@ D05 평가 VM의 SSH 시간 초과는 dev-01 별칭에 남은 이전 주소 때�
 
 `omc development query easy-first-checks`와 `omc development query hard-closeouts`는 해당 등급의 현재 대상 UID를 반환한다. WSL 판독·요청 보존을 먼저 풀면 D02의 직접 소비자인 D03·D04·D06이 진행할 수 있다. 병행할 기술 작업은 dev-01 준비본의 호환성 검증이다. 이번에는 npm 잠금 파일의 SHA-512로 캐시 원본 세 개를 검증하고 Vitest·TypeScript·esbuild의 다섯 파일 내용을 대조했다. 5/5개가 일치했다. 설치 시 소유자 전용 모드가 적용되어 원본 0755·0644가 각각 0700·0600이었다. 이 표본 점검 뒤 현재 서비스 계정의 격리 공간에서 검증한 복원 트리와 목표 사례 결과는 아래 단건 실행 기록에 있다. 각 항목의 `recheckWhen`에 적힌 입력이 바뀔 때 같은 ID를 다시 판정한다. [선행 연구](https://github.com/gj3447/the-great-flow/blob/a7114275feed6fac34627971fdb8132d86899774/data/research-organization/omc-post-closeout-bottlenecks-20261209/HOW_TO.md)
 
+12월 11일 06:21 UTC에 평가 VM 별칭이 다시 이전 주소를 가리켜 시간 초과가 발생했다. VM309의 주 NIC와 등록된 소유자를 대조해 주소를 복구했고, 재조회에서 `CURRENT`를 확인했다. 06:26 UTC에 같은 작업을 비교하자 평가 VM은 `MEMORY_RESERVE`, WSL은 등록 인터프리터 불일치 `INTERPRETER_CHANGED`를 반환했다. 두 경로 비교는 `WAITING`이다. 통신 오류로 소유자의 응답을 확인할 수 없으면 `UNKNOWN`으로 남는다. [평가 VM 주소 복구 명령](AI_OPERATIONS.md#eval-locator)
+
 ## 먼저 검증할 원래 요청 한 건과 Vitest 한 건
 
 `omc development focus wsl-original-id`와 `omc development focus dev01-focused-vitest`로 대상, 소유자, 선행 확인, 통과 증거 및 재개 조건을 읽는다. 인수 없이 호출하면 두 설계를 함께 출력한다. `omc development triage d02` 등의 `verificationPlans`에서 해당 병목과 연결된 설계 UID를 찾는다. 각 설계의 `subjectSha256`은 WSL에서 원래 전송 요청의 정규 JSON 해시, Vitest에서 고정 테스트 파일 원본의 해시다. [두 대상의 입력 결속](../records/2026-12-09/focused-verification/inputs.json)

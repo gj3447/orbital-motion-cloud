@@ -10,6 +10,19 @@ Object와 테스트 bundle, 자동 선택·재조회·복구는 [프로그램 �
 `ops inspect`에도 `fleet_nodes` 요약이 들어가므로 기존 관측 에이전트가 같은 상태를 읽는다.
 관측 등록이 원격 실행 허용이나 GPU workload 설치를 뜻하지 않는다.
 
+<a id="eval-locator"></a>
+## dev-01에서 평가 VM의 SSH 주소 복구
+
+`inspect-eval-01` 연결이 시간 초과되면 아래 첫 명령으로 Proxmox VM309의 주 NIC 주소와 기존 별칭을 확인한다. 현재 NIC 주소에서 기존 SSH 신뢰 키, 등록된 Python과 실행기 파일의 해시, 소유자 상태를 대조한다.
+
+```sh
+python3 -B deploy/refresh_eval_address.py
+python3 -B deploy/refresh_eval_address.py --apply
+omc development bhgman d05 --probe
+```
+
+`CURRENT`이면 기존 별칭이 정상이다. `VERIFIED_ADDRESS_CHANGE`이면 기존 주소의 연결에 실패했고 현재 NIC 주소에서 같은 소유자를 확인했다. 이때 `--apply`는 기존 설정을 로컬에 백업하고 해당 별칭의 `HostName` 한 줄을 바꾼다. 변경된 별칭의 검증에 실패하면 다른 수정이 끼어들지 않은 경우 원래 바이트를 복구한다. 마지막 명령은 실제 작업의 입장 조건을 두 호스트별로 보여준다.
+
 ## Proxmox 저장소 장애와 입운구 복구 — 2026-11-26
 
 01:17 UTC의 `pve/data`는 데이터 사용률 **100.00%**, 메타데이터 **3.87%**였다.

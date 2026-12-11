@@ -10,7 +10,7 @@ from pathlib import Path
 import subprocess
 import sys
 
-from . import comparison_routes, program_launch
+from . import cluster_owner, comparison_routes, program_launch
 
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -88,6 +88,14 @@ def _evidence(compare, metadata):
             program_launch.require(type(at) in (int, float) and comparison_routes._fresh(
                 {"at": row.get("observed_at_epoch"), "ttl": row.get("ttl_seconds")}, at),
                 "Compare route observation expired")
+        detail = {}
+        if "owner_admission" in row:
+            refusal = row["owner_admission"]
+            program_launch.require(row.get("adapter") == "cluster-job" and row.get("eligible") is False
+                                   and row.get("observed_at_epoch") is None and row.get("ttl_seconds") is None
+                                   and cluster_owner.interpreter_refused(row.get("reason"), refusal),
+                                   "Inconsistent native interpreter refusal")
+            detail = {"owner_refusal_code": refusal["code"], "next_owner_action": refusal["next_action"]}
         evidence.append({
             "node": name,
             "host_uid": row.get("host_uid"),
@@ -97,6 +105,7 @@ def _evidence(compare, metadata):
             "observed_at_epoch": row.get("observed_at_epoch"),
             "ttl_seconds": row.get("ttl_seconds"),
             "execution_binding_sha256": metadata["route_bindings"][name],
+            **detail,
         })
     program_launch.require({row["node"] for row in evidence} == ROUTES and len(evidence) == len(ROUTES),
                            "Compare plan did not return both fixed routes")
@@ -131,12 +140,15 @@ def evaluate(check_id):
     missing = [row for row in routes if row["eligible"] is not True]
     known_waiting = {"MEMORY_RESERVE", "OWNER_BATCH_HEADROOM", "DISK_RESERVE", "OWNER_BUSY"}
     unknown_row = next((row for row in missing
-                        if not isinstance(row["reason"], str) or row["reason"] not in known_waiting), None)
+                        if not row.get("owner_refusal_code") and
+                        (not isinstance(row["reason"], str) or row["reason"] not in known_waiting)), None)
     if (compare.get("status") == "TWO_PHYSICAL_ROUTES" and
             len(eligible) == len(ROUTES) and len(parents) == len(ROUTES)):
         status, reason = "MATCH", "TWO_DISTINCT_ELIGIBLE_PHYSICAL_PARENTS"
     elif unknown_row is not None:
         status, reason = "UNKNOWN", unknown_row["reason"] or "ROUTE_OBSERVATION_UNAVAILABLE"
+    elif any(row.get("owner_refusal_code") == "INTERPRETER_CHANGED" for row in missing):
+        status, reason = "WAITING", "WAITING_INTERPRETER_REVISION"
     else:
         status = "WAITING"
         reason = (next((row["reason"] for row in missing if row["reason"] in known_waiting),

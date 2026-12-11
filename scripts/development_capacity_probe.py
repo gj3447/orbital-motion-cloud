@@ -63,11 +63,8 @@ def classify(plan, catalog, input_sha256, *, now, elapsed):
                     "No current owner capacity verdict")
             refusal = row["owner_admission"]
             if isinstance(refusal, dict) and refusal.get("code") == "INTERPRETER_CHANGED":
-                require(row.get("reason") == "Cluster query failed: Interpreter changed"
-                        and "observation" not in row and refusal.get("resource") == "EXECUTOR_IDENTITY"
-                        and refusal.get("observation_verified") is False
-                        and refusal.get("next_action") == "VERIFY_PACKAGE_AND_REENROLL_OWNER"
-                        and "retained_storage" not in refusal, "Contradictory interpreter refusal")
+                require("observation" not in row and cluster_owner.interpreter_refused(row.get("reason"), refusal),
+                        "Contradictory interpreter refusal")
                 return _result("WAITING", "WAITING_INTERPRETER_REVISION", {
                     **evidence, "owner_refusal_code": refusal["code"],
                     "next_owner_action": refusal["next_action"], "capacity_observed": False,

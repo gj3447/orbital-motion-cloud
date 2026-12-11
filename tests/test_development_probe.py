@@ -102,6 +102,28 @@ class DevelopmentProbeTests(unittest.TestCase):
         value["routes"][0]["host_uid"] = "host:unverified"
         self.assertEqual(self.evaluate(value)["status"], "UNKNOWN")
 
+    def test_only_native_identity_refusal_is_a_known_wait(self):
+        from scripts import cluster_owner
+        value = comparison(eval_eligible=False, wsl_eligible=False)
+        eval_row, wsl = value["routes"]
+        del wsl["observed_at_epoch"], wsl["ttl_seconds"]
+        wsl.update(adapter="cluster-job", reason=cluster_owner.INTERPRETER_ERROR)
+        self.assertEqual(self.evaluate(value)["status"], "UNKNOWN")
+        wsl["owner_admission"] = dict(cluster_owner.INTERPRETER_REFUSAL)
+        known = self.evaluate(value)
+        self.assertEqual((known["status"], known["reason"]), ("WAITING", "WAITING_INTERPRETER_REVISION"))
+        self.assertFalse(known["evidence"]["reservation_created"])
+        self.assertEqual(known["evidence"]["routes"][0]["reason"], "MEMORY_RESERVE")
+        self.assertEqual(known["evidence"]["routes"][1]["owner_refusal_code"], "INTERPRETER_CHANGED")
+        eval_row["reason"] = "connection timed out"
+        self.assertEqual(self.evaluate(value)["status"], "UNKNOWN")
+        eval_row["reason"] = "MEMORY_RESERVE"
+        wsl["owner_admission"]["observation_verified"] = True
+        self.assertEqual(self.evaluate(value)["status"], "UNKNOWN")
+        wsl["owner_admission"]["observation_verified"] = False
+        wsl["eligible"] = True
+        self.assertEqual(self.evaluate(value)["status"], "UNKNOWN")
+
     def test_extra_route_cannot_make_the_fixed_pair_match(self):
         value = comparison(eval_eligible=False)
         value["routes"].append({

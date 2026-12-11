@@ -24,6 +24,22 @@ def candidate(name, *, eligible=True, reason=None, at=None, ttl=30, reservation=
 
 
 class ComparisonRoutesTests(unittest.TestCase):
+    def test_comparison_preserves_only_the_bound_native_refusal(self):
+        from scripts import cluster_owner
+        from tests.test_versioned_rollout_review import catalog as cluster_catalog
+        value = cluster_catalog()
+        name, = value["programs"]
+        row = {"node":"fixture", "host_uid":"host:fixture", "eligible":False,
+               "reason":cluster_owner.INTERPRETER_ERROR,
+               "owner_admission":{**cluster_owner.INTERPRETER_REFUSAL, "other":"unrelated"}}
+        def compare(candidate):
+            return routes.comparison_routes(value, name, planner=planner([candidate], []))["routes"][0]
+        self.assertEqual(compare(row)["owner_admission"], cluster_owner.INTERPRETER_REFUSAL)
+        for changed in ({"host_uid":"host:other"}, {"reason":"connection failed"}, {"observation":{}},
+                        {"owner_admission":{**cluster_owner.INTERPRETER_REFUSAL, "observation_verified":0}}):
+            with self.subTest(changed=changed):
+                self.assertNotIn("owner_admission", compare({**row, **changed}))
+
     def configured(self):
         value = catalog()
         value["nodes"]["dev-01"]["physical_host_uid"] = "host:physical-a"

@@ -11,7 +11,7 @@ import math
 import re
 import time
 
-from . import program_launch
+from . import cluster_owner, program_launch
 
 
 def physical_host_uid(node):
@@ -72,6 +72,10 @@ def comparison_routes(catalog, name, memory=None, *, planner=program_launch.plan
             row["reason"] = "HOST_IDENTITY_MISMATCH"
         elif planned.get("eligible") is not True:
             row["reason"] = planned.get("reason") or "PLANNER_INELIGIBLE"
+            refusal = planned.get("owner_admission")
+            if (node["adapter"] == "cluster-job" and planned.get("eligible") is False
+                    and "observation" not in planned and cluster_owner.interpreter_refused(row["reason"], refusal)):
+                row["owner_admission"] = dict(cluster_owner.INTERPRETER_REFUSAL)
         elif not isinstance(observation, dict) or observation.get("reservation") is not False:
             row["reason"] = "RESERVATION_PRESENT_OR_UNKNOWN"
         elif not _fresh(observation, checked_at):
