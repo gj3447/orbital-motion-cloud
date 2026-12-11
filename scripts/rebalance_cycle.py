@@ -373,11 +373,18 @@ def main(argv=None):
         return rebalance.main(argv[1:])
     if argv[:1] == ["execute"]:
         return runtime.main(argv[1:])
+    if argv[:1] == ["feedback"]:
+        if __package__:
+            from . import rebalance_feedback_loop
+        else:
+            import rebalance_feedback_loop
+        return rebalance_feedback_loop.main(argv[1:])
     parser = argparse.ArgumentParser(description=__doc__)
     sub = parser.add_subparsers(dest="command", required=True)
     sub.add_parser("catalog", help="List agent operations and their effect boundaries as JSON")
     sub.add_parser("plan", add_help=False, help="Plan CPU, RAM, GPU, network and shared disk placement")
     sub.add_parser("execute", add_help=False, help="Recheck the plan and execute through its registered owner")
+    sub.add_parser("feedback", add_help=False, help="Prepare, advance, or inspect a bounded corpus route comparison")
     review = sub.add_parser("review", help="Replay an archived corpus route decision from its worker receipts")
     review.add_argument("--state", type=Path, required=True, help="Saved corpus feedback loop state")
     observe = sub.add_parser("observe-disks", help="Join registered physical pool budgets to a host observation snapshot")
@@ -413,7 +420,7 @@ def main(argv=None):
                 "memory": {"observe": "ops memory status", "step": "ops memory feedback-step",
                            "apply": "ops memory feedback-step --apply"},
                 "batch": {"plan": "launch plan", "dispatch": "launch run", "readback": "launch show",
-                          "review_corpus_routes": "rebalance review"},
+                          "review_corpus_routes": "rebalance review", "next_comparison":"rebalance feedback follow-up"},
                 "service": {"plan": "ops route-plan", "apply": "ops route-apply", "controller": "ops loop"}}}
         elif args.command == "review":
             try:

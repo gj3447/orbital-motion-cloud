@@ -18,11 +18,13 @@ try:
     from . import rebalance_workload as workload
     from . import rebalance_cost as cost
     from .rebalance_runtime import locked
+    from .resource_judgment import compiled_program, verdict
 except ImportError:
     from placement import Refused, atomic, digest, load, require
     import rebalance_workload as workload
     import rebalance_cost as cost
     from rebalance_runtime import locked
+    from resource_judgment import compiled_program, verdict
 
 
 SCHEMA = "omc-corpus-feedback-loop/1"
@@ -91,6 +93,18 @@ def _checked(state):
     require(isinstance(state.get("routes"), list) and len(state["routes"]) == 2, "Exactly two routes required")
     routes = {row.get("uid"): row for row in state["routes"] if isinstance(row, dict)}
     require(len(routes) == 2 and state.get("baseline_route_uid") in routes and state.get("active_route_uid") in routes, "Invalid route set")
+    if "previous_comparison" in state:
+        origin = state["previous_comparison"]
+        require(isinstance(origin, dict) and origin.get("selected_route_uid") == state["baseline_route_uid"]
+                and isinstance(origin.get("loop_id"), str) and re.fullmatch(r"[a-z0-9][a-z0-9-]{0,49}", origin["loop_id"])
+                and origin["loop_id"] != state["loop_id"] and state.get("owner_source_pins"),
+                "Follow-up baseline or owner binding differs")
+        jobs = origin.get("job_ids")
+        require(isinstance(jobs, list) and len(jobs) in (4, 8) and all(isinstance(job, str) and job for job in jobs)
+                and len(set(jobs)) == len(jobs), "Invalid previous comparison job IDs")
+        require(isinstance(origin.get("state_digest"), str) and re.fullmatch(r"sha256:[a-f0-9]{64}", origin["state_digest"])
+                and isinstance(origin.get("review_program_sha256"), str)
+                and re.fullmatch(r"[a-f0-9]{64}", origin["review_program_sha256"]), "Invalid previous comparison pins")
     for route in routes.values():
         _bundle(route.get("bundle")); require(route.get("bundle_digest") == route["bundle"].get("bundle_digest"), "Route bundle changed")
     first = next(iter(routes.values()))["bundle"]
@@ -182,6 +196,11 @@ def _decision(kind, gains):
     return {"kind": kind, "gains_ms": raw, "raw_gains_ms": raw, "uncertainty_ms": [row[1] for row in gains]}
 
 
+def cohort_verdict(gains, confirmation):
+    return verdict('corpus_route', {'confirmation': confirmation, 'both_gain': all(row[2] for row in gains),
+                                    'any_regression': any(row[3] for row in gains)})
+
+
 def _apply_decision(state):
     verified = [row for row in state["attempts"] if row.get("status") == "VERIFIED"]
     if len(verified) < 4:
@@ -195,14 +214,12 @@ def _apply_decision(state):
         require(b["route_uid"] == baseline and c["route_uid"] != baseline, "Counterbalance sequence corrupted")
         gains.append(_gain(b, c, state["policy"]))
     challenger = pairs[0][1]["route_uid"]
-    if all(row[2] for row in gains):
-        # A first cohort nominates a challenger; it is not a route switch.
-        state["active_route_uid"] = baseline; state["state"] = "READY"
-        state["decision"] = _decision("CHALLENGER_PENDING_CONFIRMATION", gains)
-    else:
-        state["active_route_uid"] = baseline; state["state"] = "HOLD"
-        state["decision"] = _decision("BASELINE_RETAINED", gains)
-    if len(verified) < 8 or state["decision"]["kind"] != "CHALLENGER_PENDING_CONFIRMATION":
+    kind = cohort_verdict(gains, confirmation=False)
+    state["decision_program_sha256"] = compiled_program()[0]
+    state["active_route_uid"] = baseline
+    state["state"] = "READY" if kind == "CHALLENGER_PENDING_CONFIRMATION" else "HOLD"
+    state["decision"] = _decision(kind, gains)
+    if len(verified) < 8 or kind != "CHALLENGER_PENDING_CONFIRMATION":
         return
     second = verified[4:8]
     pairs = [(second[1], second[0]), (second[2], second[3])]
@@ -210,12 +227,12 @@ def _apply_decision(state):
     for b, c in pairs:
         require(b["route_uid"] == baseline and c["route_uid"] == challenger, "Confirmation sequence corrupted")
         gains.append(_gain(b, c, state["policy"]))
-    if all(row[2] for row in gains):
-        state["active_route_uid"] = challenger; state["state"] = "ROUTE_COMMITTED"; state["decision"] = _decision("CHALLENGER_CONFIRMED", gains)
-    elif any(row[3] for row in gains):
-        state["active_route_uid"] = baseline; state["state"] = "ROUTE_ROLLED_BACK"; state["decision"] = _decision("BASELINE_RESTORED_AFTER_REGRESSION", gains)
-    else:
-        state["active_route_uid"] = baseline; state["state"] = "HOLD"; state["decision"] = _decision("BASELINE_RETAINED_AFTER_UNCONFIRMED", gains)
+    kind = cohort_verdict(gains, confirmation=True)
+    state["decision"] = _decision(kind, gains)
+    state["state"] = {"CHALLENGER_CONFIRMED":"ROUTE_COMMITTED", "BASELINE_RESTORED_AFTER_REGRESSION":"ROUTE_ROLLED_BACK",
+                      "BASELINE_RETAINED_AFTER_UNCONFIRMED":"HOLD"}[kind]
+    if kind == "CHALLENGER_CONFIRMED":
+        state["active_route_uid"] = challenger
 
 
 def step(state, owner_root, operations_root, now=None, run=workload.run, consume=workload.consume,
@@ -225,6 +242,11 @@ def step(state, owner_root, operations_root, now=None, run=workload.run, consume
     if value["state"] in {"HOLD", "ROUTE_COMMITTED", "ROUTE_ROLLED_BACK", "EXHAUSTED", "INVALIDATED"}:
         return _save(value)
     pending = value.get("pending")
+    origin = value.get("previous_comparison")
+    if origin and pending is None and not value["attempts"] and origin["review_program_sha256"] != compiled_program()[0]:
+        value["state"] = "INVALIDATED"
+        value["decision"] = {"kind":"DECISION_PROGRAM_CHANGED"}
+        return _save(value)
     # A wall budget prevents a *new* owner submission.  It cannot erase an
     # already-issued job whose reservation/outcome remains uncertain.
     if pending is None and now - value["created_at_epoch"] > value["policy"]["max_wall_seconds"]:
@@ -311,6 +333,8 @@ def record(state, wrapper, now=None):
     pending = value.get("pending"); require(isinstance(pending, dict) and pending.get("route_uid") in routes, "No pending route to consume")
     evidence = _evidence(wrapper, routes[pending["route_uid"]])
     require(evidence["job_id"] == pending.get("job_id"), "Evidence job does not match pending operation")
+    require(evidence["job_id"] not in value.get("previous_comparison", {}).get("job_ids", ()),
+            "Previous comparison job cannot count as a new observation")
     # The result importer deliberately produces small, path-free evidence.  Keep
     # the complete normalized record for audit, but never permit this state file
     # to become an unbounded artifact store.
@@ -369,6 +393,31 @@ def record(state, wrapper, now=None):
     return _save(value)
 
 
+def follow_up(previous, loop_id, max_attempts, max_wall_seconds, now=None):
+    """Use a reproduced route choice as the baseline of a fresh comparison."""
+    if __package__:
+        from .route_review import review
+    else:
+        from route_review import review
+    require(loop_id != previous.get("loop_id"), "Follow-up needs a new loop ID")
+    result = review(previous)
+    require(result["status"] == "REPRODUCED" and result["selected_route_uid"] is not None,
+            "Previous comparison has no reproduced final selection")
+    require(previous["owner_source_pins"], "Previous comparison has no owner source pins")
+    routes = {r["uid"]: r for r in previous["routes"]}
+    baseline = routes.pop(result["selected_route_uid"])
+    challenger, = routes.values()
+    policy = {**previous["policy"], "max_attempts":max_attempts, "max_wall_seconds":max_wall_seconds}
+    state = init(loop_id, baseline, challenger, policy, now)
+    state["owner_source_pins"] = copy.deepcopy(previous["owner_source_pins"])
+    state["previous_comparison"] = {"loop_id":previous["loop_id"], "state_digest":previous["state_digest"],
+                                    "decision":result["replayed_decision"]["kind"],
+                                    "selected_route_uid":baseline["uid"],
+                                    "job_ids":[row["job_id"] for row in previous["attempts"]],
+                                    "review_program_sha256":result["review_program_sha256"]}
+    return _save(state)
+
+
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__); commands = parser.add_subparsers(dest="command", required=True)
     init_p = commands.add_parser("init")
@@ -377,6 +426,11 @@ def main(argv=None):
     init_p.add_argument("--min-gain-ms", type=float, default=5); init_p.add_argument("--min-gain-fraction", type=float, default=0)
     init_p.add_argument("--regression-ms", type=float, default=0); init_p.add_argument("--regression-fraction", type=float, default=0)
     init_p.add_argument("--score-scope", choices=(WORKER_SCOPE, cost.SCOPE), default=WORKER_SCOPE)
+    follow = commands.add_parser("follow-up", help="Prepare a new comparison from a reproduced prior decision")
+    for name in ("prior-state", "loop-id", "state"):
+        follow.add_argument("--" + name, required=True)
+    follow.add_argument("--max-attempts", type=int, required=True)
+    follow.add_argument("--max-wall-seconds", type=float, required=True)
     step_p = commands.add_parser("step"); step_p.add_argument("--owner", required=True); step_p.add_argument("--state", required=True); step_p.add_argument("--operations-root", required=True)
     status_p = commands.add_parser("status"); status_p.add_argument("--state", required=True)
     args = parser.parse_args(argv)
@@ -391,12 +445,20 @@ def main(argv=None):
                 require(not state_path.exists(), "Feedback state already exists")
                 result = init(args.loop_id, {"uid": "baseline", "bundle": baseline}, {"uid": "challenger", "bundle": challenger}, policy)
                 atomic(state_path, result)
+        elif args.command == "follow-up":
+            state_path = Path(args.state).absolute()
+            with locked(state_path):
+                require(not state_path.exists(), "Feedback state already exists")
+                result = follow_up(load(args.prior_state), args.loop_id, args.max_attempts, args.max_wall_seconds)
+                atomic(state_path, result)
         elif args.command == "step":
             state_path = Path(args.state).absolute()
             with locked(state_path):
                 result = step(load(state_path), args.owner, args.operations_root, checkpoint=lambda value: atomic(state_path, value))
                 atomic(state_path, result)
-        else: result = _checked(load(args.state)) and load(args.state)
+        else:
+            result = load(args.state)
+            _checked(result)
         print(json.dumps(result, ensure_ascii=False, indent=2, allow_nan=False)); return 0
     except (Refused, OSError, KeyError, TypeError, ValueError) as error:
         print(json.dumps({"status": "BLOCKED", "reason": str(error)}, ensure_ascii=False)); return 2

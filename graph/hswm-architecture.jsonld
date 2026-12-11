@@ -351,8 +351,8 @@
       "artifactKind": "CODE",
       "storedBy": "omc:architecture:owner:omc",
       "path": "scripts/rebalance_feedback_loop.py",
-      "sha256": "e3e31c6ab0a977dc29bf650f045b70b7f3a0505cf2904ea7fd31a9ad80028fec",
-      "bytes": 26181
+      "sha256": "775dd430a1e6960dbf2718aa99c4bcfbffc72dcfbe57bc7fb18ec95d15cbc06d",
+      "bytes": 29979
     },
     {
       "id": "omc:architecture:source:hswm-contract",

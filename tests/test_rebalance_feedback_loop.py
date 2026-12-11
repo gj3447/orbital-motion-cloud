@@ -111,6 +111,42 @@ class FeedbackLoopTests(unittest.TestCase):
         self.assertEqual(state["decision"]["kind"], "CHALLENGER_CONFIRMED")
         self.assertEqual(review(state)["selected_route_uid"], "challenger")
 
+    def test_follow_up_uses_reproduced_selection_and_starts_with_no_old_jobs(self):
+        state = loop._save({**self.state, "owner_source_pins":{"owner":"r1"}})
+        scores = (20,10,10,20,10,20,20,10)
+        for index, (uid, score) in enumerate(zip(loop._schedule(state), scores), 1):
+            state = self.admit(state, uid, index, score)
+            if index == 4:
+                with self.assertRaisesRegex(loop.Refused, "no reproduced final"):
+                    loop.follow_up(state, "again", 4, 60, now=10)
+        original = copy.deepcopy(state)
+        fresh = loop.follow_up(state, "again", 4, 60, now=10)
+        self.assertEqual((fresh["baseline_route_uid"], fresh["attempts"], fresh["pending"]), ("challenger", [], None))
+        self.assertEqual(fresh["previous_comparison"]["state_digest"], state["state_digest"])
+        self.assertEqual(fresh["policy"], {**state["policy"], "max_attempts":4, "max_wall_seconds":60})
+        with self.assertRaisesRegex(loop.Refused, "Previous comparison job"):
+            self.admit(fresh, "challenger", 1, 10)
+        damaged = loop._save({**state, "decision_program_sha256":"0"*64})
+        with self.assertRaisesRegex(loop.Refused, "program revision differs"):
+            loop.follow_up(damaged, "again", 4, 60)
+        with self.assertRaisesRegex(loop.Refused, "new loop ID"):
+            loop.follow_up(state, state["loop_id"], 4, 60, now=10)
+        calls = []
+        def run(owner, path, b, key):
+            calls.append((key,b["bundle_digest"]))
+            return {"job":{"job_id":"fresh-job"}, "next_action":"SHOW"}
+        with tempfile.TemporaryDirectory() as tmp:
+            stale = copy.deepcopy(fresh)
+            stale["previous_comparison"]["review_program_sha256"] = "0"*64
+            invalid = loop.step(loop._save(stale), "owner", tmp, now=11, run=run)
+            self.assertEqual((invalid["decision"]["kind"], calls), ("DECISION_PROGRAM_CHANGED", []))
+            invalid = loop.step(fresh, "owner", tmp, now=11, source_pins=lambda _: {"owner":"r2"}, run=run)
+            self.assertEqual((invalid["state"], calls), ("INVALIDATED", []))
+            waiting = loop.step(fresh, "owner", tmp, now=11, source_pins=lambda _: {"owner":"r1"}, run=run)
+            self.assertEqual(waiting["pending"]["route_uid"], "challenger")
+            self.assertEqual(calls, [("again-1", state["routes"][1]["bundle_digest"])])
+        self.assertEqual(state, original)
+
     def test_review_rejects_inconsistent_history_even_with_a_new_state_digest(self):
         state = self.state
         for index, route in enumerate(("baseline", "challenger", "challenger", "baseline"), 1):

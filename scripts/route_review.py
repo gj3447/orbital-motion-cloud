@@ -2,8 +2,10 @@
 
 try:
     from . import rebalance_feedback_loop as loop
+    from .resource_judgment import compiled_program
 except ImportError:
     import rebalance_feedback_loop as loop
+    from resource_judgment import compiled_program
 
 
 FINAL = {"HOLD", "ROUTE_COMMITTED", "ROUTE_ROLLED_BACK"}
@@ -16,7 +18,7 @@ def review(state):
     replay = loop.init(state["loop_id"], routes[baseline], challenger, state["policy"], state["created_at_epoch"])
     schedule = loop._schedule(replay)
     verified = []
-    jobs = set()
+    jobs = set(state.get("previous_comparison", {}).get("job_ids", []))
     excluded = None
     for index, row in enumerate(state["attempts"]):
         loop.require(replay["state"] == "READY", "Attempt follows a completed comparison")
@@ -62,9 +64,13 @@ def review(state):
         loop.require(state["state"] not in {"ROUTE_COMMITTED", "ROUTE_ROLLED_BACK"}, "Incomplete route comparison")
         loop.require(excluded is not None or state["state"] != "HOLD",
                      "Recorded hold lacks a completed comparison or exclusion")
+    program_sha = compiled_program()[0]
+    if "decision_program_sha256" in state:
+        loop.require(state["decision_program_sha256"] == program_sha, "Recorded decision program revision differs")
     return {"schema": "omc-route-review/1", "status": "REPRODUCED" if complete else "INCOMPLETE",
             "loop_id": state["loop_id"], "state_digest": state["state_digest"],
             "semantic_context_digest": state["semantic_context_digest"], "policy": state["policy"],
             "recorded_state": state["state"], "verified_attempts": verified, "excluded": excluded,
+            "recorded_program_sha256": state.get("decision_program_sha256"), "review_program_sha256": program_sha,
             "recorded_decision": state["decision"], "replayed_decision": decision,
             "selected_route_uid": replay["active_route_uid"] if complete else None}

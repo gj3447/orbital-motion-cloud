@@ -38,6 +38,7 @@ class DevelopmentLoopTests(unittest.TestCase):
         report = loop.bhgman_work(original)
         self.assertEqual([item["id"] for item in report["workItems"]], original["scope"])
         self.assertEqual(len(report["workItems"]), 8)
+        self.assertEqual(report["progress"], {"activeSteps":55, "verifiedSteps":29, "remainingSteps":26, "exhaustedSteps":0})
         self.assertEqual([item["id"] for item in report["frontier"]], original["frontier"])
         self.assertEqual(len(set(original["frontier"])), len(report["frontier"]))
         self.assertTrue(any(len(row["workItems"]) > 1 for row in report["frontier"]))
@@ -45,6 +46,12 @@ class DevelopmentLoopTests(unittest.TestCase):
         self.assertEqual({row["id"] for row in report["deferred"]},
                          {uid for uid, row in steps.items() if row["unmet"]})
         for item, source in zip(report["workItems"], original["workItems"]):
+            self.assertTrue(item["operatingAreas"])
+            for uid in item["operatingAreas"]:
+                area = report["operatingAreas"][uid]
+                roles = {p["id"]: p["role"] for p in area["parts"]}
+                self.assertEqual(roles[area["decisionPart"]], "bhgman:trinity:son")
+                self.assertEqual(set(roles.values()), {"bhgman:trinity:"+r for r in ("father","son","spirit")})
             for field in ("owner", "inputContract", "requiredOutput", "budget", "stopWhen",
                           "onFailure", "acceptance", "negativeCases"):
                 self.assertEqual(item[field], source[field])
@@ -53,6 +60,7 @@ class DevelopmentLoopTests(unittest.TestCase):
     def test_bhgman_keeps_scoped_proof_and_probe_match_short_of_acceptance(self):
         d04 = loop.bhgman_work(loop.assess(self.model, "d04"))
         self.assertEqual([w["id"] for w in d04["workItems"]], [plan.NS + "d04"])
+        self.assertEqual(set(d04["operatingAreas"]), {"omc:trinity:market", "omc:trinity:recovery_flow"})
         self.assertEqual(d04["workItems"][0]["acceptance"]["state"], "NOT_EVALUATED")
         decisions = {row["id"]: row["nextAction"] for row in d04["frontier"]}
         budget = self.step + "d04-user-budget"

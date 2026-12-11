@@ -197,6 +197,8 @@ def assess(model, name=None, *, probe=False, reader=read_probe, root=plan.ROOT):
         "state": state, "graphDigest": digest(model), "groups": groups,
         "frontier": [row["id"] for row in frontier], "reviewSteps": review, "reviewOutputs": due_outputs,
         "workItems": work_items, "steps": steps, "repositoryHandoffs": handoffs,
+        "progress": {"activeSteps":len(seen), "verifiedSteps":len(verified), "remainingSteps":len(steps),
+                     "exhaustedSteps":sum(nodes[uid]["stepState"] == "EXHAUSTED" for uid in seen)},
         "verifiedPrerequisites": verified, "sources": sources, "observations": observations, "workloadsSubmitted": 0,
     }
     # A refreshed timestamp or drifting free memory must not wake the same blocked step.
@@ -208,10 +210,24 @@ def assess(model, name=None, *, probe=False, reader=read_probe, root=plan.ROOT):
 
 def bhgman_work(report):
     """Keep each acceptance criterion with its dependent work and the owner's next decision."""
+    from . import omc_trinity
+    catalog = omc_trinity.load()
+    areas = omc_trinity.areas(catalog)
     work = [{key: item[key] for key in (
         "id", "label", "owner", "ownerRepository", "dependsOn", "requiresOutput", "delegatesTo", "inputContract", "targetPaths",
         "requiredOutput", "acceptance", "negativeCases", "budget", "onFailure", "stopWhen",
     )} for item in report["workItems"]]
+    operating_areas = {}
+    for item in work:
+        item["operatingAreas"] = [area["id"] for area in areas if item["id"] in area.get("workItem", [])]
+    linked = {uid for item in work for uid in item["operatingAreas"]}
+    for area in areas:
+        if area["id"] in linked:
+            operating_areas[area["id"]] = {
+                "label": area["label"], "question": area["question"], "decisionPart": area["decisionPart"],
+                "controllerGroup": area["controllerGroup"], "program": area["program"],
+                "parts": [{k: part[k] for k in ("id", "role", "path", "symbol")} for part in area["parts"]],
+            }
     steps = {step["id"]: step for step in report["steps"]}
     frontier = []
     for uid in report["frontier"]:
@@ -234,6 +250,8 @@ def bhgman_work(report):
         "stateFingerprint": report["stateFingerprint"],
         "observedAt": report.get("observedAt"), "probesEnabled": report["probesEnabled"], "state": report["state"],
         "workItems": work, "frontier": frontier, "reviewOutputs": report["reviewOutputs"],
+        "operatingAreas": operating_areas, "operatingCatalogDigest": digest(catalog),
+        **({"progress":report["progress"]} if "progress" in report else {}),
         "deferred": [{key: step[key] for key in ("id", "label", "workItems", "owner", "unmet", "passCondition", "evidence")}
                      for step in report["steps"] if step["unmet"]],
         "verifiedPrerequisites": report["verifiedPrerequisites"],

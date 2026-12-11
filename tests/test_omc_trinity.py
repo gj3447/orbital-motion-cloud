@@ -18,7 +18,8 @@ class TrinityResponsibilitiesTests(unittest.TestCase):
         son, = trinity.categories(model, '성자')['roles']
         self.assertEqual(son['role'], 'bhgman:trinity:son')
         self.assertTrue(all(row['parts'] for row in son['areas']))
-        self.assertEqual(trinity.development_work(model,'d04')['areas'], ['omc:trinity:market'])
+        self.assertEqual(set(trinity.development_work(model,'d04')['areas']),
+                         {'omc:trinity:recovery_flow', 'omc:trinity:market'})
         part = trinity.areas(model)[0]['parts'][0]
         part['symbol'] = 'missing_function'
         with self.assertRaisesRegex(ValueError,'Missing implementation'):
