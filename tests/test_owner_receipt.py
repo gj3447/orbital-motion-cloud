@@ -91,6 +91,29 @@ class ReceiptBindingTests(unittest.TestCase):
                         module.reconcile(node,copy.deepcopy(record),Path(folder))
                     self.assertFalse((Path(folder)/'stdout').exists())
 
+    def test_same_terminal_job_preserves_native_streams_and_rejects_changed_replies(self):
+        node, record, raw = self.fixture('cluster-job')
+        raw.update(stdout='기록\r\n', stderr='')
+        with tempfile.TemporaryDirectory() as folder:
+            directory = Path(folder)
+            def recover(saved, reply):
+                with patch.object(cluster_owner, 'query', return_value=reply):
+                    return cluster_owner.reconcile(node, copy.deepcopy(saved), directory)
+            saved = recover(record, raw)
+            digests = {name: hashlib.sha256(raw[name].encode()).hexdigest() for name in ('stdout', 'stderr')}
+            self.assertEqual(saved['owner_output_sha256'], digests)
+            self.assertEqual([saved[name+'_sha256'] for name in digests], list(digests.values()))
+            (directory/'stderr').unlink()
+            self.assertEqual(recover(saved, raw)['owner_output_sha256'], digests)
+            self.assertEqual((directory/'stderr').read_bytes(), b'')
+            for change in ({'stdout':'other'}, {'status':'RUNNING'}, {'status':'FAILED','returncode':7}):
+                with self.subTest(change=change), self.assertRaises(ValueError):
+                    recover(saved, {**raw, **change})
+            self.assertEqual((directory/'stdout').read_bytes(), raw['stdout'].encode())
+            unavailable = recover(record, {**raw, 'missing_output_files':['stderr']})
+            self.assertNotIn('stderr', unavailable['owner_output_sha256'])
+            self.assertNotIn('stderr_sha256', unavailable)
+
     def test_reply_loss_can_use_adapter_binding_without_legacy_coordinator_field(self):
         for adapter,module in [('cluster-job',cluster_owner),('windows-job',windows_owner)]:
             with tempfile.TemporaryDirectory() as folder:

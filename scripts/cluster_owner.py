@@ -436,6 +436,24 @@ def prepare_request(n,p,profile,key,memory,data,directory, *, rollout_scope_sha2
     return request,binding
 
 
+def terminal_outputs(reply, limit):
+    """Separate delivered output from a missing stream represented by empty text."""
+    from .program_launch import require
+    missing = reply.get('missing_output_files', [])
+    require(isinstance(missing, list) and all(name in ('stdout','stderr') for name in missing),
+            'Invalid cluster output availability')
+    outputs, hashes = {}, {}
+    for name in ('stdout','stderr'):
+        text = reply.get(name, '')
+        require(isinstance(text, str), 'Cluster output must be text')
+        data = text.encode('utf-8')
+        require(len(data) <= limit and (name not in missing or not data), 'Cluster output bound or availability')
+        outputs[name] = data
+        if name in reply and name not in missing:
+            hashes[name] = hashlib.sha256(data).hexdigest()
+    return outputs, hashes
+
+
 def execute(n,p,profile,key,memory,data,directory, *, rollout_scope_sha256=None):
     from .program_launch import require,execute as transport
     from . import owner_receipt
@@ -468,21 +486,31 @@ def execute(n,p,profile,key,memory,data,directory, *, rollout_scope_sha256=None)
             raw.get('archive_sha256')==request['archive_sha256'],'Cluster output/input mismatch')
     limit=owner_receipt.verify(raw,binding)
     require(raw['status'] in {'SUCCEEDED','FAILED','CANCELLED'},'Cluster run not settled')
-    for name in ('stdout','stderr'):
-        output=raw.pop(name,'').encode();require(len(output)<=limit,'Output bound')
-        (directory/name).write_bytes(output)
+    outputs, hashes = terminal_outputs(raw, limit)
+    for name, data in outputs.items():
+        (directory/name).write_bytes(data)
+        raw.pop(name, None)
     return {'returncode':0 if raw['status']=='SUCCEEDED' else (raw.get('returncode') or 125),
-            'transport_error':None,'owner_receipt':raw}
+            'transport_error':None,'owner_receipt':raw,'owner_output_sha256':hashes}
 
 
 def reconcile(n,value,directory, *, persist_outputs=True):
     from .program_launch import require
     from . import owner_receipt
+    from .memory_tier import atomic
     raw=query(n,'show',value['run_id'])
     require(raw.get('key')==value['run_id'] and raw.get('input_sha256')==value['request']['input_sha256'],'Cluster job/input mismatch')
     previous=next(r for r in value['plan']['candidates'] if r['node']==value['node'])['observation']['owner_identity']
     require(all(raw.get(k)==v for k,v in previous.items()),'Original execution owner changed')
+    previous_hashes = value.get('owner_output_sha256')
+    prior = value.get('owner_receipt') or {}
+    if prior.get('status') in {'SUCCEEDED','FAILED','CANCELLED'}:
+        stable = ('status', 'returncode', 'effect_status', 'task_result', 'termination',
+                  'reason', 'boot_id', 'unit_identity', 'finished_at_epoch')
+        require(all(raw.get(k) == prior[k] for k in stable if k in prior),
+                'Previously confirmed cluster outcome differs on replay')
     if raw['status'] not in {'SUCCEEDED','FAILED','CANCELLED'}:
+        require(previous_hashes is None, 'Previously confirmed cluster execution is no longer terminal')
         return {**value,'status':'UNKNOWN','owner_status':raw['status']}
     modern = (value.get('native_request_binding') is not None or value.get('owner_receipt') or
               'binding_schema' in value.get('request', {}) or 'execution_binding_sha256' in value.get('request', {}) or
@@ -491,12 +519,21 @@ def reconcile(n,value,directory, *, persist_outputs=True):
                else owner_receipt.legacy_cluster_wire_binding(value, directory))
     limit=owner_receipt.verify(raw,binding)
     owner_receipt.verify_legacy_cluster_terminal(raw, binding)
-    outputs={name:raw.get(name,'') for name in ('stdout','stderr')}
-    require(all(isinstance(text,str) and len(text.encode())<=limit for text in outputs.values()),'Cluster output bound')
-    for name in ('stdout','stderr'):
+    outputs, hashes = terminal_outputs(raw, limit)
+    if previous_hashes is not None:
+        require(isinstance(previous_hashes, dict) and all(k in hashes and hashes[k] == v for k, v in previous_hashes.items()),
+                'Previously delivered cluster output differs on replay')
+    for name, data in outputs.items():
         if persist_outputs:
-            (directory/name).write_text(outputs[name]);value[name]=str(directory/name)
-        raw.pop(name,None)
+            atomic(directory/name, data)
+            value[name] = str(directory/name)
+            if name in hashes:
+                value[name+'_sha256'] = hashes[name]
+            else:
+                value.pop(name+'_sha256', None)
+    if persist_outputs:
+        value['owner_output_sha256'] = hashes
+    raw = {k: v for k, v in raw.items() if k not in outputs}
     value.update(status='SUCCEEDED' if raw['status']=='SUCCEEDED' else 'FAILED',
                  returncode=0 if raw['status']=='SUCCEEDED' else (raw.get('returncode') or 125),
                  owner_receipt=raw,reconciled_at=time.time(),transport_error=None)

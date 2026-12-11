@@ -125,6 +125,10 @@ D05 평가 VM의 SSH 시간 초과는 dev-01 별칭에 남은 이전 주소 때�
 2. 두 확인이 끝나면 같은 ID를 조회한다. 현재 판독자 판본과 원래 실행 영수증에 결속된 판본을 따로 대조한다. 응답 누락, 실행 중, 요청 해시 불일치 또는 종료·반납 미확인은 미결이다. 같은 효과를 다시 제출하는 비용과 중복 위험을 피하기 위해 원래 ID의 새 소유 증거를 기다린다. [AWS의 요청 ID 및 재시도 설계](https://aws.amazon.com/builders-library/making-retries-safe-with-idempotent-APIs/)
 3. 원래 요청에 맞는 종결 영수증을 확인한 뒤 승인된 소유 카탈로그의 `launch reconcile`로 같은 ID의 로컬 출력과 원장을 조정한다. 같은 ID를 재조회해 원래 실행의 종결 영수증 부분·출력 바이트의 해시와 성공 또는 실패 상태가 유지되고 추가 효과가 0건이면 **이 한 건의 판독**을 닫는다. W08의 미결 요청 처리와 D04의 시험 지급에는 각각의 기존 수용 조건이 적용된다.
 
+원래 ID의 로컬 상태는 `python3 -B scripts/d04_resume.py --check-original`로 다시 읽는다. 이 명령은 전송 전에 보관한 요청·입력을 확인하고, 종결 영수증이 있으면 소유자가 반환한 표준 출력·오류의 SHA-256을 두 파일의 실제 바이트와 대조한다. 0바이트가 명시된 스트림은 검증할 수 있다. 소유자가 누락으로 표시한 스트림이나 해시가 없는 과거 결과는 등록된 경로에서 같은 ID를 다시 읽어야 한다. 상태 조회로 실행 예약이나 지급을 만들지 않는다.
+
+12월 11일 원래 요청의 로컬 상태는 `START_INTENT`, 판독 결과는 `WAITING_OWNER_RECEIPT`였다. 별도 과거 WSL 응답 9건(성공 2·실패 6·취소 1)을 임시 폴더에서 각각 두 번 판독해 출력 바이트가 일치하는지 확인했다. 아홉 건 모두 오류 출력을 바꾼 응답을 거절했다. 이 자료들은 개별 원격 실행의 자원 반납까지 증명하는 영수증을 담고 있지 않다.
+
 ### dev-01 준비본으로 목표 사례 판독
 
 고정 아카이브의 `backend/ts/test/program-feed-chat-turns.test.ts:159`에서 전체 이름 `archives completed turns without losing replay identities, lineage or stable pagination`과 파일 SHA-256 `0d093b0a…`를 확인했다. 사례 제한은 5,000 ms다. 준비본 `feedback-verify-deps-20261129-01`은 잠금 파일·Node 판본 및 254개 패키지 메타데이터가 일치하고, 최근 대조한 다섯 파일 내용이 원본과 일치한다. 준비 작업기 판본이 다르며 종결된 bulk/tmpfs 회차에서는 목표 검사가 미측정이다. [준비본·예산·종결 원문](../records/2026-12-09/d01-d05-handoff/placement-closeout.json)

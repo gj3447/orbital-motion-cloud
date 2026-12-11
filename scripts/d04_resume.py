@@ -80,15 +80,56 @@ def terminal_receipt(record, directory, request_sha=REQUEST):
     return "EFFECT_UNKNOWN" if receipt.get("effect_status") == "UNKNOWN" else receipt["status"]
 
 
-def original_handoff(record, directory):
-    """An offline handoff must still match the original outbound request saved before transport."""
+def original_binding(record, directory):
+    """Verify the original outbound request and input saved before transport."""
     binding = owner_receipt.from_record(record, "cluster-job", directory)
     outbound = directory / ("native-request-" + launch.digest(binding) + ".json")
     launch.require(json.loads(read_regular(outbound, 8192)) == binding
                    and binding["expected"]["request_sha256"] == REQUEST
                    and launch.sha(read_regular(directory / "input", 512*1024)) == binding["expected"]["input_sha256"],
                    "Separate reader result lacks matching original outbound evidence")
-    return terminal_receipt(record, directory)
+    return binding
+
+
+def original_handoff(record, directory):
+    binding = original_binding(record, directory)
+    status = terminal_receipt(record, directory)
+    if status == "EFFECT_UNKNOWN":
+        return status
+    return status if collected_outputs_match(record, directory, binding["output_limit"]) else None
+
+
+def collected_outputs_match(record, directory, limit):
+    hashes = record.get("owner_output_sha256")
+    if (not isinstance(hashes, dict) or set(hashes) != {"stdout", "stderr"}
+            or record["owner_receipt"].get("missing_output_files")
+            or any(record.get(name+"_sha256", digest) != digest for name, digest in hashes.items())):
+        return False
+    try:
+        return all(launch.sha(read_regular(directory / name, limit)) == digest for name, digest in hashes.items())
+    except FileNotFoundError:
+        return False
+
+
+def check_original(catalog_path):
+    """Audit the fixed local handoff without contacting the WSL owner or advancing the cursor."""
+    runs = catalog_path.parent / "runs"
+    directory = launch.run_directory(runs, ORIGINAL, create=False)
+    record = load_run(runs, ORIGINAL)
+    binding = original_binding(record, directory)
+    terminal = record["status"] in TERMINAL
+    outcome = terminal_receipt(record, directory) if terminal else None
+    outputs = collected_outputs_match(record, directory, binding["output_limit"]) if terminal else None
+    launch.require(record == load_run(runs, ORIGINAL), "Original run changed during readback")
+    status = "WAITING_OWNER_RECEIPT"
+    if terminal:
+        status = "VERIFIED" if outputs else "WAITING_OUTPUT_EVIDENCE"
+        if outcome == "EFFECT_UNKNOWN":
+            status = outcome
+    return {"run_id": ORIGINAL, "local_status": record["status"], "request_sha256": REQUEST,
+            "input_sha256": binding["expected"]["input_sha256"], "terminal_receipt_verified": terminal,
+            "native_outcome": outcome, "collected_outputs_verified": outputs,
+            "status": status}
 
 
 def reconcile_original(catalog_path, inputs, observation):
@@ -101,13 +142,18 @@ def reconcile_original(catalog_path, inputs, observation):
     with launch.run_lock(directory / ".lock"):
         record = load_run(runs, ORIGINAL)
         if record["status"] in TERMINAL:
-            return "ORIGINAL_" + terminal_receipt(record, directory)
-        if record["status"] not in {"UNKNOWN", "START_INTENT", "RUNNING"}:
+            closed = original_handoff(record, directory)
+            if closed is not None:
+                return "ORIGINAL_" + closed
+            # A legacy terminal record or lost local stream needs the same enrolled
+            # owner's reply again. The original outbound binding was checked above.
+        elif record["status"] not in {"UNKNOWN", "START_INTENT", "RUNNING"}:
             return "REVIEW_ORIGINAL_STATE"
-        recovery = (reviewed or {}).get("native_recovery", {})
-        if (recovery.get("action") != "RECONCILE_SAME_ID_ON_ENROLLED_OWNER"
-                or recovery.get("original_request_sha256") != REQUEST):
-            return "REVIEW_ORIGINAL_BINDING"
+        else:
+            recovery = (reviewed or {}).get("native_recovery", {})
+            if (recovery.get("action") != "RECONCILE_SAME_ID_ON_ENROLLED_OWNER"
+                    or recovery.get("original_request_sha256") != REQUEST):
+                return "REVIEW_ORIGINAL_BINDING"
         catalog = launch.validate(launch.load(catalog_path))
         node = launch.original_node(catalog, record)
         if (node != catalog["nodes"][ALIAS] or launch.digest(node) != inputs["owner"]
@@ -131,11 +177,18 @@ def reconcile_bound(node, record, directory, binding):
         if result["status"] not in TERMINAL:
             return None
         status = terminal_receipt(result, temporary, request_sha)
+        if (record["run_id"] == ORIGINAL and status != "EFFECT_UNKNOWN"
+                and not collected_outputs_match(result, temporary, binding["output_limit"])):
+            return "OUTPUTS_UNCONFIRMED"
         for name in ("stdout", "stderr"):
             atomic(directory / name, read_regular(temporary / name, binding["output_limit"]))
             result[name] = str(directory / name)
         launch.save_reconciled(directory / "run.json", result)
-    terminal_receipt(load_run(directory.parent, record["run_id"]), directory, request_sha)
+    saved = load_run(directory.parent, record["run_id"])
+    terminal_receipt(saved, directory, request_sha)
+    if (record["run_id"] == ORIGINAL and status != "EFFECT_UNKNOWN"
+            and not collected_outputs_match(saved, directory, binding["output_limit"])):
+        return "OUTPUTS_UNCONFIRMED"
     return status
 
 
@@ -219,7 +272,7 @@ def next_step(catalog_path, inputs, report):
         if closed == "EFFECT_UNKNOWN":
             return {"outcome": "ORIGINAL_EFFECT_UNKNOWN"}, False
         submitted = load_run(runs, probe.RUN, optional=True)
-        if submitted and submitted["status"] == "SUCCEEDED" and (ARTIFACTS / "result.json").is_file():
+        if closed and submitted and submitted["status"] == "SUCCEEDED" and (ARTIFACTS / "result.json").is_file():
             detail, transient = historical_campaign(catalog_path)
             return {**detail, "originalOutcome": "ORIGINAL_" + closed}, transient
     obs = report["observations"].get(OWNER_STEP)
@@ -230,7 +283,7 @@ def next_step(catalog_path, inputs, report):
     outcome = "ORIGINAL_" + closed if closed else reconcile_original(catalog_path, inputs, obs)
     if outcome not in {"ORIGINAL_" + status for status in TERMINAL}:
         return {"outcome": outcome}, (obs["status"] == "UNKNOWN" or outcome in {
-            "RECHECK_OWNER_AND_INTENT", "WAITING_ORIGINAL_TERMINATION"})
+            "RECHECK_OWNER_AND_INTENT", "WAITING_ORIGINAL_TERMINATION", "ORIGINAL_OUTPUTS_UNCONFIRMED"})
     worker = probe.observe()
     if worker["status"] == "MATCH":
         detail, transient = campaign_readback(catalog_path, inputs, worker)
@@ -316,9 +369,14 @@ def cycle(checkpoint, catalog_path, graph, *, seed=None, retry=False):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--seed", type=Path, help="Initialize from a validated D04 loop cursor")
-    parser.add_argument("--retry", action="store_true", help="Retry a transient observation when due")
-    parser.add_argument("--status", action="store_true", help="Read the last persistent result without probing")
+    group = parser.add_mutually_exclusive_group()
+    group.add_argument("--retry", action="store_true", help="Retry a transient observation when due")
+    group.add_argument("--status", action="store_true", help="Read the last persistent result without probing")
+    group.add_argument("--check-original", action="store_true", help="Audit the original ID and local output bytes only")
     args = parser.parse_args()
+    if args.check_original:
+        print(json.dumps(check_original(launch.DEFAULT), ensure_ascii=False, indent=2))
+        return
     if args.status:
         print(json.dumps(scoped_cursor(CHECKPOINT)["d04Follow"], ensure_ascii=False, indent=2))
         return

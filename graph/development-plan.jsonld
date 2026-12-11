@@ -6891,6 +6891,18 @@
    "result": "08:48 UTC 원래 요청과 입력 해시가 일치한다. 동일 원장에 대한 등록 Python과 현재 Python이 달라 원격 결과는 UNKNOWN이다. 재제출은 0건이다."
   },
   {
+   "id": "urn:omc:development-plan:source:d04-original-output-audit-20261211",
+   "type": "SourceArtifact",
+   "label": "원래 WSL 요청의 로컬 판독 및 저장된 응답 9건의 출력 대조",
+   "authority": "SECONDARY_AI",
+   "sourceKind": "LIVE_OBSERVATION",
+   "sourceStatus": "POINT_IN_TIME",
+   "observedOn": "2026-12-11",
+   "locator": "hoh-paper-archive-166deab-public · 35a2bf31292b96e3b80f202b33fabb4a5bdea747a056fe45b8e10191adc789c8",
+   "command": "python3 -B scripts/d04_resume.py --check-original 및 임시 수집 디렉터리에서 보관된 기존 WSL 응답의 재판독",
+   "result": "원래 ID는 START_INTENT이며 요청·입력 결속이 일치하고 원격 종결 영수증은 미확인이다. 별도 보관 응답 9건(성공 2·실패 6·취소 1)은 같은 응답을 두 번 수집했을 때 두 스트림 해시가 일치했고 오류 출력이 달라진 응답은 모두 거절됐다. 이 대조에서 원격 제출·조회·지급은 0건이다."
+  },
+  {
    "id": "urn:omc:development-plan:verification:wsl-original-id",
    "type": "VerificationPlan",
    "label": "WSL 기존 요청 한 건의 원장 대조",
@@ -6925,7 +6937,8 @@
     "urn:omc:development-plan:source:d04-reconcile-review-20261208",
     "urn:omc:development-plan:source:triage-owner-probes-20261209",
     "urn:omc:development-plan:source:focus-wsl-readback-20261209",
-    "urn:omc:development-plan:source:focus-wsl-observation-20261209"
+    "urn:omc:development-plan:source:focus-wsl-observation-20261209",
+    "urn:omc:development-plan:source:d04-original-output-audit-20261211"
    ],
    "guidance": [
     "https://learn.microsoft.com/en-us/windows/wsl/basic-commands",
@@ -7028,7 +7041,8 @@
    "recheckWhen": "같은 ID의 소유 종결 증거 또는 원래 소유자의 복구 결과가 도착할 때",
    "evidence": [
     "urn:omc:development-plan:source:focus-bound-inputs-20261209",
-    "urn:omc:development-plan:source:d04-reconcile-review-20261208"
+    "urn:omc:development-plan:source:d04-reconcile-review-20261208",
+    "urn:omc:development-plan:source:d04-original-output-audit-20261211"
    ],
    "guidance": [
     "https://aws.amazon.com/builders-library/making-retries-safe-with-idempotent-APIs/"
@@ -7063,7 +7077,8 @@
    "recheckWhen": "원래 ID에 대한 수정된 소유 증거가 있을 때",
    "evidence": [
     "urn:omc:development-plan:source:d04-reconcile-review-20261208",
-    "urn:omc:development-plan:source:focus-bound-inputs-20261209"
+    "urn:omc:development-plan:source:focus-bound-inputs-20261209",
+    "urn:omc:development-plan:source:d04-original-output-audit-20261211"
    ],
    "guidance": [
     "https://aws.amazon.com/builders-library/making-retries-safe-with-idempotent-APIs/"

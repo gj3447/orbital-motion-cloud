@@ -2304,6 +2304,9 @@ def main(argv=None):
                 if a.action=='cancel': value=cluster_owner.cancel(n,value)
                 else:
                     with run_lock(directory/'.lock'):
+                        value=load(record)
+                        require(value.get('run_id')==a.id and original_node(c,value)==n,
+                                'Original cluster run changed before reconciliation')
                         value=cluster_owner.reconcile(n,value,directory);save_reconciled(record,value)
             elif n['adapter']=='systemd-edge':
                 from . import edge_owner

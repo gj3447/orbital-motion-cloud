@@ -147,6 +147,11 @@ class ResumeTests(unittest.TestCase):
             self.assertFalse((directory/"stdout").exists())
             self.assertEqual(json.loads((directory/"run.json").read_bytes()),record)
             response["termination"] = {"confirmed":True,"cgroup_empty":True}
+            response["missing_output_files"] = ["stderr"]
+            self.assertEqual(watch.reconcile_bound(self.node, record, directory, binding), "OUTPUTS_UNCONFIRMED")
+            self.assertFalse((directory/"stdout").exists())
+            self.assertEqual(json.loads((directory/"run.json").read_bytes()), record)
+            del response["missing_output_files"]
             self.assertEqual(watch.reconcile_bound(self.node, record, directory, binding),"SUCCEEDED")
         self.assertEqual((directory/"stdout").read_text(),"verified output")
         self.assertEqual(json.loads((directory/"run.json").read_bytes())["status"],"SUCCEEDED")
@@ -164,7 +169,33 @@ class ResumeTests(unittest.TestCase):
             watch.original_handoff(record, directory)
         watch.owner_receipt.persist(directory, binding)
         (directory/"input").write_bytes(data)
+        self.assertIsNone(watch.original_handoff(record, directory))
+        (directory/"stdout").write_bytes(b"reported")
+        (directory/"stderr").write_bytes(b"")
+        record["owner_output_sha256"] = {"stdout":watch.launch.sha(b"reported"), "stderr":watch.launch.sha(b"")}
+        (directory/"run.json").write_text(json.dumps(record))
+        with patch.object(watch.cluster_owner, "query") as remote:
+            self.assertEqual(watch.check_original(self.catalog)["status"], "VERIFIED")
+            remote.assert_not_called()
         self.assertEqual(watch.original_handoff(record,directory),"SUCCEEDED")
+        (directory/"stdout").write_bytes(b"changed")
+        self.assertIsNone(watch.original_handoff(record, directory))
+        self.assertEqual(watch.check_original(self.catalog)["status"], "WAITING_OUTPUT_EVIDENCE")
+        observation = {"status":"MATCH","evidence":{"owner_status_verified":True,
+                       "request_review":{"requests":[]}, "host_uid":watch.probe.HOST,
+                       "enrolled_policy_sha256":self.node["policy_sha256"],
+                       "observed_python_sha256":self.node["python_sha256"], "valid_until_epoch":self.now()+30}}
+        inputs = {"owner":watch.launch.digest(self.node), "original":watch.launch.digest(record)}
+        catalog = {"nodes":{watch.ALIAS:self.node}}
+        self.catalog.write_text(json.dumps(catalog))
+        with (patch.object(watch.launch,"validate",return_value=catalog),
+              patch.object(watch.launch,"original_node",return_value=self.node),
+              patch.object(watch,"reconcile_bound",return_value="SUCCEEDED") as recover):
+            self.assertEqual(watch.reconcile_original(self.catalog,inputs,observation), "ORIGINAL_SUCCEEDED")
+            self.assertEqual(recover.call_args.args[-1], binding)
+        (directory/"stdout").write_bytes(b"reported")
+        (directory/"stderr").unlink()
+        self.assertIsNone(watch.original_handoff(record, directory))
         (directory/"input").write_bytes(b"different")
         with self.assertRaises(ValueError):
             watch.original_handoff(record,directory)
